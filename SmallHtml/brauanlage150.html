@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brauwerk 150 – Zwieselbrau 150-L-Anlage in 3D</title>
+<style>
+  :root { --bg:#14161a; --pan:#1d2026ee; --tx:#e8e6e1; --mu:#9aa0a8; --ak:#e0a530; --li:#2c3038; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--tx); font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  #view { position:fixed; inset:0; }
+  header { position:fixed; top:0; left:0; right:0; padding:10px 14px; display:flex; gap:12px; align-items:baseline; pointer-events:none;
+           background:linear-gradient(#14161af0, #14161a00); }
+  header h1 { margin:0; font-size:18px; letter-spacing:.02em; }
+  header h1 b { color:var(--ak); }
+  header span { color:var(--mu); font-size:12px; }
+  header a { pointer-events:auto; color:var(--ak); font-size:12px; margin-left:auto; }
+  #panel { position:fixed; top:48px; left:10px; width:290px; max-height:calc(100% - 60px); overflow:auto; background:var(--pan);
+           border:1px solid var(--li); border-radius:10px; padding:10px 12px; backdrop-filter: blur(6px); }
+  #panel.zu .inhalt { display:none; }
+  #panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--mu); margin:12px 0 6px; }
+  #panel h2:first-of-type { margin-top:4px; }
+  .knopf { background:#2a2e36; color:var(--tx); border:1px solid #3a3f49; border-radius:6px; padding:5px 8px; cursor:pointer; font-size:12px; }
+  .knopf:hover { border-color:var(--ak); }
+  .knopf.an { background:#4a3a14; border-color:var(--ak); }
+  .reihe { display:flex; flex-wrap:wrap; gap:5px; }
+  label.cb { display:flex; gap:6px; align-items:center; font-size:13px; margin:2px 0; cursor:pointer; }
+  .sl { display:grid; grid-template-columns: 1fr auto; gap:2px 6px; font-size:12px; margin:6px 0; }
+  .sl input { grid-column: 1 / 3; width:100%; accent-color: var(--ak); }
+  .sl output { color:var(--ak); font-variant-numeric: tabular-nums; }
+  select, input[type=number] { background:#2a2e36; color:var(--tx); border:1px solid #3a3f49; border-radius:6px; padding:4px; font-size:12px; }
+  #info { position:fixed; right:10px; top:48px; width:330px; max-height:calc(100% - 60px); overflow:auto; background:var(--pan);
+          border:1px solid var(--li); border-radius:10px; padding:12px 14px; display:none; backdrop-filter: blur(6px); }
+  #info h3 { margin:0 0 4px; color:var(--ak); font-size:16px; }
+  #info .x { float:right; cursor:pointer; color:var(--mu); }
+  #info ul { margin:6px 0; padding-left:18px; }
+  #info li { margin:2px 0; }
+  #info a { color:var(--ak); }
+  #info table { border-collapse:collapse; width:100%; font-size:12px; margin-top:6px; }
+  #info td { border-top:1px solid var(--li); padding:3px 2px; vertical-align:top; }
+  #info td:first-child { color:var(--mu); width:45%; }
+  .lbl { background:#000000b0; color:#fff; border:1px solid var(--ak); border-radius:4px; padding:1px 5px; font-size:11px; white-space:nowrap; pointer-events:none; }
+  .lbl.name { border-color:#6aa0ff; font-weight:600; }
+  #fuss { position:fixed; bottom:6px; right:10px; font-size:11px; color:var(--mu); }
+  #fuss a { color:var(--ak); }
+  #hilfe { position:fixed; bottom:6px; left:10px; font-size:11px; color:var(--mu); }
+  @media (max-width: 760px) {
+    #panel { width: calc(100% - 20px); max-height: 42%; top:auto; bottom:24px; }
+    #info { width: calc(100% - 20px); max-height: 45%; }
+    #hilfe { display:none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<header>
+  <h1><b>Brauwerk 150</b> · Zwieselbrau 150-L-Anlage</h1>
+  <span>Brauverein Schwabach e.V. · Maßstab 1:1 in mm</span>
+  <a href="https://zwieselbrau.wordpress.com/?s=150l" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a>
+</header>
+
+<div id="panel">
+  <div class="reihe" style="justify-content:space-between">
+    <b style="color:var(--ak)">Steuerung</b>
+    <button class="knopf" id="klapp">–</button>
+  </div>
+  <div class="inhalt">
+    <h2>Ansicht</h2>
+    <div class="reihe">
+      <button class="knopf" data-ansicht="vorn">Vorn</button>
+      <button class="knopf" data-ansicht="schraeg">Schräg</button>
+      <button class="knopf" data-ansicht="oben">Oben</button>
+      <button class="knopf" data-ansicht="maische">Maische</button>
+      <button class="knopf" data-ansicht="laeuter">Läutern</button>
+      <button class="knopf" data-ansicht="nachguss">Nachguss</button>
+      <button class="knopf" data-ansicht="koch">Kochstation</button>
+    </div>
+
+    <h2>Baugruppen</h2>
+    <label class="cb"><input type="checkbox" id="z_koch" checked> 200-L-Kochstation</label>
+    <label class="cb"><input type="checkbox" id="z_nachguss" checked> Nachguss 130 L</label>
+    <label class="cb"><input type="checkbox" id="z_laeuter" checked> Läuterbottich 170 L</label>
+    <label class="cb"><input type="checkbox" id="z_maische" checked> Maischepfanne 170 L</label>
+    <label class="cb"><input type="checkbox" id="z_deckel" checked> Deckel</label>
+    <label class="cb"><input type="checkbox" id="z_ruehr" checked> Rührwerk</label>
+    <label class="cb"><input type="checkbox" id="z_raum" checked> Raum (Fliesen)</label>
+    <label class="cb"><input type="checkbox" id="z_mass" checked> Höhenmaße</label>
+    <label class="cb"><input type="checkbox" id="z_durch"> Töpfe durchsichtig (Innenleben)</label>
+    <label class="cb"><input type="checkbox" id="z_dreh" checked> Rührwerk läuft (50 U/min)</label>
+
+    <h2>Füllstände</h2>
+    <div class="sl"><span>Maischepfanne</span><output id="o_maische"></output><input type="range" id="f_maische" min="0" max="169" value="120"></div>
+    <div class="sl"><span>Läuterbottich</span><output id="o_laeuter"></output><input type="range" id="f_laeuter" min="0" max="169" value="0"></div>
+    <div class="sl"><span>Nachguss</span><output id="o_nachguss"></output><input type="range" id="f_nachguss" min="0" max="140" value="120"></div>
+    <div class="sl"><span>Kochstation</span><output id="o_koch"></output><input type="range" id="f_koch" min="0" max="210" value="0"></div>
+
+    <h2>Export</h2>
+    <div class="reihe" style="align-items:center">
+      <select id="ex_teil">
+        <option value="alles">Gesamtanlage</option>
+        <option value="maischepfanne">Maischepfanne</option>
+        <option value="laeuterbottich">Läuterbottich</option>
+        <option value="nachguss">Nachguss</option>
+        <option value="kochstation">200-L-Kochstation</option>
+        <option value="ruehrwerk">Rührwerk</option>
+        <option value="podest_maische">Podest Maische 76×66×80</option>
+        <option value="podest_laeuter">Podest Läutern 36×36×21</option>
+        <option value="podest_nachguss">Podest Nachguss 50×40×90</option>
+        <option value="podest_koch">Podest Kochstation 60×60×86</option>
+        <option value="verbinder_ecke">Druckteil: Eckverbinder</option>
+        <option value="verbinder_T">Druckteil: T-Verbinder</option>
+        <option value="verbinder_kreuz">Druckteil: Kreuzverbinder</option>
+        <option value="verbinder_stern">Druckteil: Sternverbinder</option>
+        <option value="triclamp_ferrule">Druckteil: Tri-Clamp-Ferrule DN40</option>
+      </select>
+      <span style="font-size:12px">1 :</span><input type="number" id="ex_mass" value="1" min="1" max="200" style="width:56px">
+    </div>
+    <div class="reihe" style="margin-top:6px">
+      <button class="knopf" id="ex_scad">OpenSCAD (.scad)</button>
+      <button class="knopf" id="ex_stl">STL (sichtbare Szene)</button>
+    </div>
+    <p style="font-size:11px;color:var(--mu);margin:6px 0 0">Die .scad-Datei ist monolithisch (kein include/use). Teil und Maßstab werden oben in die Datei geschrieben; die Sichtbarkeit der Baugruppen wird übernommen.</p>
+  </div>
+</div>
+
+<div id="info"><span class="x" id="info_x">✕</span><div id="info_inhalt"></div></div>
+<div id="hilfe">Ziehen = drehen · rechts/zwei Finger = schieben · Rad = zoomen · Klick auf ein Gerät = Daten</div>
+<div id="fuss"><a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a> · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></div>
+
+<script type="text/plain" id="scad_quelle">
+// =====================================================================
+//  Zwieselbrau 150-L-Brauanlage  –  OpenSCAD-Modell (monolithisch)
+//  Brauverein Schwabach e.V.  ·  Maße in mm
+//
+//  Quellen: zwieselbrau.wordpress.com, Serie "150L – Anlage 1…8",
+//  "Nachguss 130L Topf", "Podest Nachguss", "200L Kochstation"
+//  sowie Zollstock-Messungen vom 29.11.2026.
+//  https://zwieselbrau.wordpress.com  ·  https://itzwieseltal.wordpress.com
+//
+//  Aufstellung (von links nach rechts, Blick auf die Wand):
+//   1  200-L-Kochstation (Doppelmaische) auf Podest 60×60×86 cm
+//   2  Nachguss 130 L auf Hendi-Induktion, Podest 50×40×90 cm
+//   3  Läuterbottich 170 L mit Läuterblech, Podest 36×36×21 cm
+//   4  Maischepfanne 170 L mit Rührwerk auf 2× YATO 3,5 kW,
+//      Podest 76×66×80 cm; Auslauf DN40 → Scheibenventil → Rohr 15 cm → Bogen
+//      → 45-cm-Rohr in den Läuterbottich
+//
+//  Koordinaten: Wand bei y = 0, Betrachter steht vorn (+y) und blickt
+//  zur Wand – dabei liegt +x links. Boden z = 0.
+// =====================================================================
+
+/* [Auswahl] */
+// Was soll erzeugt werden?
+teil = "alles"; // [alles, kochstation, nachguss, laeuterbottich, maischepfanne, ruehrwerk, podest_koch, podest_nachguss, podest_laeuter, podest_maische, verbinder_ecke, verbinder_T, verbinder_kreuz, verbinder_stern, triclamp_ferrule]
+// Maßstab (1 = Original, 0.05 = 1:20 für den 3D-Druck)
+massstab = 1;
+// Detailgrad Rundungen
+$fn = 64;
+
+/* [Sichtbarkeit (nur bei teil = alles)] */
+zeige_koch      = true;
+zeige_nachguss  = true;
+zeige_laeuter   = true;
+zeige_maische   = true;
+zeige_deckel    = true;
+zeige_ruehrwerk = true;
+
+/* [Alu-Gestell] */
+profil      = 25;    // Vierkantrohr 25×25
+profil_wand = 1.5;
+knoten      = 27;    // Steckverbinder (Stahlkern, Kunststoffmantel)
+
+/* [Töpfe] */
+// GVK ECO KTES-6060, 169,6 L – Maischepfanne und Läuterbottich
+topf170_d = 600;  topf170_h = 600;
+// Royal Catering 130 L – Nachguss (außen 57 cm)
+topf130_d = 570;  topf130_h = 600;
+// 200 L Kochstation, innen 63 cm, 68 cm hoch
+topf200_d = 632;  topf200_h = 680;
+topf_wand = 1;
+
+/* [Podeste: Breite x, Tiefe y, Höhe] */
+podest_maische  = [760, 660, 800];
+podest_laeuter  = [360, 360, 210];
+podest_nachguss = [500, 400, 900];
+podest_koch     = [600, 600, 860];
+
+/* [Positionen (Podest-Mitte)] */
+pos_koch     = [2540,  450];
+pos_nachguss = [1820,  350];
+pos_laeuter  = [1240,  730];
+pos_maische  = [ 460,  480];
+
+// ---------------------------------------------------------------------
+//  Farben
+// ---------------------------------------------------------------------
+C_EDEL  = [0.78, 0.80, 0.82];
+C_ALU   = [0.85, 0.86, 0.88];
+C_KNOT  = [0.10, 0.10, 0.10];
+C_SCHW  = [0.12, 0.12, 0.13];
+C_BLAU  = [0.15, 0.35, 0.85];
+C_ROT   = [0.80, 0.15, 0.12];
+C_GELB  = [0.95, 0.80, 0.10];
+
+// =====================================================================
+//  Grundbausteine
+// =====================================================================
+
+// Vierkantrohr zwischen zwei Punkten (achsparallel)
+module vkt(a, b) {
+    d = b - a;
+    l = norm(d);
+    color(C_ALU)
+    translate(a)
+    if (abs(d[0]) > 0.1)      rotate([0, 90, 0]) rohr_vkt(l, d[0] < 0);
+    else if (abs(d[1]) > 0.1) rotate([-90, 0, 0]) rohr_vkt(l, d[1] < 0);
+    else                      rohr_vkt(l, d[2] < 0);
+}
+module rohr_vkt(l, neg) {
+    translate([0, 0, neg ? -l : 0])
+    difference() {
+        translate([-profil/2, -profil/2, 0]) cube([profil, profil, l]);
+        translate([-profil/2 + profil_wand, -profil/2 + profil_wand, -1])
+            cube([profil - 2*profil_wand, profil - 2*profil_wand, l + 2]);
+    }
+}
+
+module knoten_w(p) { color(C_KNOT) translate(p - [knoten/2, knoten/2, knoten/2]) cube(knoten); }
+
+// Steckgestell: 3×3 Knoten je Ebene, Stahlkernverbinder
+//   groesse = [B, T, H], ebenen = Anzahl Rahmen (2 oder 3)
+module alu_podest(groesse, ebenen = 3, platte = 2) {
+    B = groesse[0]; T = groesse[1]; H = groesse[2];
+    xs = [knoten/2, B/2, B - knoten/2];
+    ys = [knoten/2, T/2, T - knoten/2];
+    zs = [for (i = [0:ebenen-1]) knoten/2 + i * (H - knoten) / (ebenen - 1)];
+    translate([-B/2, -T/2, 0]) {
+        for (z = zs) {
+            for (x = xs, y = ys) knoten_w([x, y, z]);
+            for (y = ys, i = [0:1]) vkt([xs[i] + knoten/2, y, z], [xs[i+1] - knoten/2, y, z]);
+            for (x = xs, i = [0:1]) vkt([x, ys[i] + knoten/2, z], [x, ys[i+1] - knoten/2, z]);
+        }
+        for (x = xs, y = ys, i = [0:ebenen-2])
+            vkt([x, y, zs[i] + knoten/2], [x, y, zs[i+1] - knoten/2]);
+        if (platte > 0)
+            color(C_EDEL) translate([0, 0, H]) cube([B, T, platte]);
+    }
+}
+
+// Kochtopf: Boden auf z = 0
+module topf(d, h, wand = topf_wand, boden = 3, griffe = true, rand = true,
+            henkel = [140, 60, 12, 15, 55]) {   // [Breite, Ausladung, Stab-Ø, Neigung, Abstand Oberkante]
+    color(C_EDEL) {
+        difference() {
+            cylinder(d = d, h = h);
+            translate([0, 0, boden]) cylinder(d = d - 2*wand, h = h);
+        }
+        if (rand) translate([0, 0, h - 6]) difference() {
+            cylinder(d = d + 6, h = 6);
+            translate([0, 0, -1]) cylinder(d = d - 2*wand, h = 8);
+        }
+        if (griffe) for (s = [-1, 1])
+            translate([s * d/2, 0, h - henkel[4]]) rotate([0, 0, s > 0 ? 0 : 180])
+                topfhenkel(henkel[0], henkel[1], henkel[2], henkel[3]);
+    }
+}
+// Topfhenkel: gebogener Rundstab (U-Form), mit 2 Laschen an die Wand genietet.
+//   b = Breite, a = Ausladung, dd = Stabdurchmesser, neig = Neigung nach unten
+//   lokal: x radial nach außen (Wand bei x = 0), y tangential, z oben
+module topfhenkel(b = 140, a = 60, dd = 12, neig = 15) {
+    r = 18;
+    rotate([0, neig, 0]) {
+        for (s = [-1, 1]) {
+            translate([0, s * b/2, 0]) rotate([0, 90, 0]) cylinder(d = dd, h = a - r, $fn = 20);
+            translate([a - r, s * (b/2 - r), 0]) rotate([0, 0, s > 0 ? 0 : -90])
+                rotate_extrude(angle = 90, $fn = 24) translate([r, 0]) circle(d = dd, $fn = 20);
+        }
+        translate([a, -(b/2 - r), 0]) rotate([-90, 0, 0]) cylinder(d = dd, h = b - 2*r, $fn = 20);
+    }
+    // Laschen mit Nieten
+    for (s = [-1, 1]) translate([-1, s * b/2, 0]) {
+        hull() for (z = [-18, 18]) translate([0, 0, z]) rotate([0, 90, 0]) cylinder(d = 26, h = 4, $fn = 24);
+        for (z = [-14, 14]) translate([4, 0, z]) scale([0.5, 1, 1]) sphere(d = 9, $fn = 16);
+    }
+}
+
+module topfdeckel(d) {
+    color(C_EDEL) {
+        cylinder(d = d + 10, h = 2);
+        translate([0, 0, 2]) cylinder(d1 = d - 10, d2 = d - 80, h = 12);
+        translate([0, 0, 14]) for (s = [-1, 1]) translate([s * 60, 0, 0]) cylinder(d = 12, h = 40, $fn = 16);
+        translate([-66, -6, 50]) cube([132, 12, 10]);
+    }
+}
+
+// ---------------------------------------------------------------------
+//  Tri-Clamp DN40 / 1,5"  (DIN 32676, Flansch 50,5 mm)
+//  Achse = +z, Dichtfläche bei z = 0 (Rohr zeigt nach -z)
+// ---------------------------------------------------------------------
+TC_FL = 50.5; TC_ID = 38; TC_OD = 41;
+
+module tc_ferrule(l = 21.5, fl = TC_FL, od = TC_OD, id = TC_ID) {
+    color(C_EDEL) difference() {
+        union() {
+            translate([0, 0, -l]) cylinder(d = od, h = l);
+            translate([0, 0, -2.85]) cylinder(d = fl, h = 2.85);
+        }
+        translate([0, 0, -l - 1]) cylinder(d = id, h = l + 2);
+        // Dichtnut
+        translate([0, 0, -1]) difference() { cylinder(d = 46, h = 2); cylinder(d = 41, h = 2); }
+    }
+}
+module tc_klemme(fl = TC_FL) {
+    color(C_EDEL) {
+        difference() {
+            cylinder(d = fl + 14, h = 12, center = true);
+            cylinder(d = fl - 2, h = 14, center = true);
+        }
+        translate([fl/2 + 12, 0, 0]) rotate([90, 0, 0]) cylinder(d = 8.9, h = 34, center = true, $fn = 16);
+        translate([fl/2 + 12, 20, 0]) rotate([0, 90, 0]) cylinder(d = 7.5, h = 15, center = true, $fn = 16);
+    }
+}
+// Verbindung zweier Ferrulen an Dichtfläche z = 0
+module tc_verbindung(fl = TC_FL) { tc_klemme(fl); }
+
+// Gerades Rohr mit Ferrulen an beiden Enden, Achse +z, Länge l
+module tc_rohr(l, od = TC_OD, id = TC_ID) {
+    color(C_EDEL) difference() { cylinder(d = od, h = l); translate([0, 0, -1]) cylinder(d = id, h = l + 2); }
+    translate([0, 0, l]) tc_ferrule(8);
+    rotate([180, 0, 0]) tc_ferrule(8);
+}
+
+// 90°-Bogen DN40, Radius 80 mm: Eintritt in +x-Richtung bei Ursprung,
+// Austritt nach -z bei [r, 0, -r]
+module tc_bogen(r = 80, od = TC_OD, id = TC_ID) {
+    color(C_EDEL)
+    translate([0, 0, -r]) rotate([90, 0, 0])
+        rotate([0, 0, 90]) rotate_extrude(angle = -90, $fn = 48)
+            translate([r, 0]) difference() { circle(d = od, $fn = 24); circle(d = id, $fn = 24); }
+    rotate([0, -90, 0]) tc_ferrule(8);
+    translate([r, 0, -r]) rotate([180, 0, 0]) tc_ferrule(8);
+}
+
+// Scheibenventil DN40, Baulänge 70 mm, Achse +z (0 … 70)
+module scheibenventil() {
+    color(C_EDEL) {
+        cylinder(d = TC_OD + 4, h = 70);
+        translate([0, 0, 25]) cylinder(d = 78, h = 20);
+        for (a = [0:60:359]) rotate([0, 0, a]) translate([33, 0, 22]) cylinder(d = 7, h = 26, $fn = 12);
+    }
+    rotate([180, 0, 0]) tc_ferrule(6);
+    translate([0, 0, 70]) tc_ferrule(6);
+    // Hebel
+    color(C_EDEL) translate([0, 38, 35]) rotate([-90, 0, 0]) cylinder(d = 10, h = 30, $fn = 16);
+    color(C_BLAU) translate([-8, 66, 30]) cube([16, 140, 10]);
+}
+
+// Kugelhahn 1,5"-Flansch, DN16 innen, Achse +z
+module kugelhahn(griff = 110) {
+    color(C_EDEL) {
+        cylinder(d = 34, h = 80);
+        translate([0, 0, 40]) sphere(d = 46);
+        translate([0, 0, 40]) rotate([0, 90, 0]) cylinder(d = 16, h = 36, $fn = 16);
+    }
+    rotate([180, 0, 0]) tc_ferrule(6, TC_FL, 34, 16);
+    translate([0, 0, 80]) tc_ferrule(6, TC_FL, 34, 16);
+    color(C_BLAU) translate([-9, 20, 32]) cube([18, griff, 10]);
+}
+
+// Schlauchtülle 90° (DN40 → 19 mm)
+module schlauchtuelle90() {
+    color(C_EDEL) {
+        cylinder(d = 30, h = 30);
+        translate([0, 0, 30]) sphere(d = 30);
+        translate([0, 0, 30]) rotate([0, 90, 0]) {
+            cylinder(d = 19, h = 70, $fn = 24);
+            for (i = [0:3]) translate([0, 0, 30 + i*10]) cylinder(d1 = 22, d2 = 19, h = 8, $fn = 24);
+        }
+    }
+    rotate([180, 0, 0]) tc_ferrule(6);
+}
+
+// Gardena-Adapter 1,5" (SmallCircuits/TriClampGardena)
+module gardena_adapter() {
+    color([0.25, 0.25, 0.27]) {
+        cylinder(d = 50.5, h = 6);
+        cylinder(d = 26, h = 26);
+        translate([0, 0, 26]) cylinder(d1 = 19.6, d2 = 15.7, h = 18);
+    }
+}
+
+// Abgang an einer Topfwand: wandelt lokale Achse +z in Radialrichtung
+//   r = Topfradius, z = Höhe der Achse über Topfboden, w = Winkel
+module am_topf(r, z, w) {
+    rotate([0, 0, w]) translate([r, 0, z]) rotate([0, 90, 0]) children();
+}
+
+// =====================================================================
+//  Geräte
+// =====================================================================
+
+// YATO YG-04700, 3,5 kW, 328 × 425 × 105 mm (Front = -y lokal)
+module yato_platte() {
+    B = 328; T = 425; H = 105;
+    color(C_EDEL) translate([-B/2, -T/2, 18]) cube([B, T, H - 22]);
+    color(C_SCHW) {
+        for (x = [-B/2 + 40, B/2 - 40], y = [-T/2 + 40, T/2 - 40])
+            translate([x, y, 0]) cylinder(d1 = 26, d2 = 34, h = 18, $fn = 20);
+        translate([-B/2 + 5, -T/2 + 95, H - 4]) cube([B - 10, T - 100, 4]);   // Glaskeramik
+        // schräges Bedienfeld vorn
+        translate([-B/2 + 6, -T/2 - 2, 30]) rotate([28, 0, 0]) cube([B - 12, 4, 72]);
+    }
+    color(C_EDEL) translate([B/2 - 70, -T/2 + 20, 70]) rotate([-62, 0, 0]) cylinder(d = 30, h = 14, $fn = 24);
+    color([0.9, 0.1, 0.1]) translate([B/2 - 110, -T/2 + 40, H]) cube([40, 14, 1]);
+}
+
+// Hendi 3500 W mit Gestell, ca. 340 × 440 × 100 mm
+module hendi_platte() {
+    B = 340; T = 440; H = 100;
+    color(C_EDEL) translate([-B/2, -T/2, 15]) cube([B, T, H - 19]);
+    color(C_SCHW) {
+        translate([-B/2 + 6, -T/2 + 80, H - 4]) cube([B - 12, T - 86, 4]);
+        for (x = [-B/2 + 35, B/2 - 35], y = [-T/2 + 35, T/2 - 35])
+            translate([x, y, 0]) cylinder(d = 30, h = 15, $fn = 20);
+        translate([-B/2 + 10, -T/2 - 1, 25]) cube([B - 20, 3, 60]);
+    }
+    // Kabelbinder wie auf dem Foto
+    for (i = [0:3]) color([C_ROT, C_BLAU, C_GELB, [0.1, 0.6, 0.2]][i])
+        translate([-B/2 - 2, -T/2 - 3 + i*2, H - 20 + i*3]) cube([B + 4 + i*30, 4, 3]);
+}
+
+// =====================================================================
+//  Rührwerk (Anlage 4): V2A-Deckel 2,5 mm zweiteilig, JCF63R 24 V 50 U/min,
+//  Welle Ø10 × 565 mm, 4× M8-Stützstangen à 250 mm, Rührflügel 2 mm
+// =====================================================================
+module ruehrwerk(d = topf170_d) {
+    rd = d + 120;
+    // großes Deckelteil mit Motorhalter
+    color(C_EDEL) difference() {
+        union() {
+            linear_extrude(2.5) intersection() {
+                circle(d = rd);
+                translate([-rd/2, -rd/2]) square([rd, rd * 0.62]);
+            }
+            // kleines Teil mit Griff (Klappe)
+            translate([0, 0, 2.5]) linear_extrude(2.5) intersection() {
+                circle(d = rd - 40);
+                translate([-rd/2, rd * 0.12 + 10]) square([rd, rd]);
+            }
+        }
+        translate([0, 0, -1]) cylinder(d = 14, h = 10);
+        translate([150, -60, -1]) cylinder(d = 21, h = 10);   // G1/2" Tauchhülse
+    }
+    color(C_EDEL) translate([-48, rd * 0.32, 5]) {
+        for (x = [0, 96]) cylinder(d = 10, h = 30, $fn = 16);
+        translate([-6, -5, 30]) cube([108, 10, 8]);
+    }
+    // 4 M8-Stützstangen, 250 mm, stehen auf dem Topfrand und ragen hoch
+    for (a = [45, 135, 225, 315]) rotate([0, 0, a]) translate([d/2 + 35, 0, -120]) {
+        color(C_EDEL) cylinder(d = 8, h = 250, $fn = 12);
+        color(C_SCHW) translate([0, 0, 250]) sphere(d = 16, $fn = 16);
+        color(C_EDEL) for (z = [118, 125]) translate([0, 0, z]) cylinder(d = 13, h = 6, $fn = 6);
+    }
+    // Motor JCF63R (Getriebe + Motor + Kühlkörper mit 2 Lüftern)
+    translate([0, 0, 2.5]) {
+        color([0.55, 0.57, 0.6]) cylinder(d = 63, h = 55);
+        color([0.55, 0.57, 0.6]) translate([0, 0, 55]) cylinder(d = 52, h = 12);
+        color([0.15, 0.15, 0.16]) translate([0, 0, 67]) rotate([0, 0, 0]) cylinder(d = 63, h = 95);
+        color([0.2, 0.2, 0.22]) for (s = [-1, 1]) translate([s * 40 - 20, -20, 85]) cube([40, 40, 12]);
+        color(C_ROT) translate([0, 0, 162]) cylinder(d = 10, h = 25, $fn = 12);
+    }
+    // Welle, Kupplung, Rührflügel, Störblech, Tauchhülse
+    color(C_EDEL) {
+        translate([0, 0, -45]) cylinder(d = 32, h = 45);
+        translate([0, 0, -565]) cylinder(d = 10, h = 520, $fn = 20);
+        translate([0, 0, -560]) ruehrfluegel(d);
+        translate([d/2 - 70, -10, -540]) cube([2.5, 60, 520]);          // Störblech
+        translate([150, -60, -300]) cylinder(d = 15, h = 300, $fn = 16);   // Tauchhülse V4A
+        translate([150, -60, 2.5]) cylinder(d = 26, h = 10, $fn = 6);
+    }
+}
+module ruehrfluegel(d) {
+    // flacher V2A-Flügel 2 mm, Breite ~ 0,8·d, mit 3 Linearführungen
+    w = d * 0.78;
+    rotate([0, 0, 30]) {
+        translate([-w/2, -45, 0]) cube([w, 90, 2]);
+        for (s = [-1, 1]) translate([s * w/2 - (s > 0 ? 2 : 0), -45, 0]) cube([2, 90, 60]);
+        for (x = [-60, 0, 60]) translate([x, 0, 2]) cylinder(d = 22, h = 30, $fn = 16);
+    }
+}
+
+// =====================================================================
+//  Baugruppen
+// =====================================================================
+
+// ---------- Maischepfanne: Podest + 2× YATO + 170-L-Topf + Rührwerk ----
+// Rückgabe der Auslaufrichtung: Winkel zur Läuterbottich-Mitte
+w_auslauf = atan2(pos_laeuter[1] - pos_maische[1], pos_laeuter[0] - pos_maische[0]);
+z_maischtopf = podest_maische[2] + 2 + 105;   // Topfboden über Boden
+// gerades Zwischenrohr zwischen Scheibenventil und Bogen (über den Tischrand)
+rohr_horizontal = 150;
+
+module maischepfanne_gruppe() {
+    alu_podest(podest_maische, 3, 2);
+    translate([0, 0, podest_maische[2] + 2]) {
+        for (s = [-1, 1]) translate([s * 165, 0, 0]) rotate([0, 0, 180]) yato_platte();
+        translate([0, 0, 105]) maischtopf();
+    }
+}
+module maischtopf() {
+    topf(topf170_d, topf170_h);
+    // Auslauf DN40 bodennah (Achse 40 mm über Boden) → Scheibenventil → Bogen → 45-cm-Rohr
+    rotate([0, 0, w_auslauf]) translate([topf170_d/2, 0, 40]) rotate([0, 90, 0]) {
+        translate([0, 0, 21.5]) {
+            rotate([180, 0, 0]) tc_ferrule(21.5);
+            tc_verbindung();
+            scheibenventil();
+            translate([0, 0, 70]) {
+                tc_verbindung();
+                tc_rohr(rohr_horizontal);
+                translate([0, 0, rohr_horizontal]) {
+                    tc_verbindung();
+                    // Bogen: lokale +z ist radial, Austritt nach unten
+                    rotate([0, -90, 0]) tc_bogen();
+                }
+            }
+        }
+    }
+    // Rohr nach unten (45 cm) ab Bogenaustritt
+    rotate([0, 0, w_auslauf]) translate([topf170_d/2 + 21.5 + 70 + rohr_horizontal + 80, 0, 40 - 80]) {
+        tc_verbindung();
+        translate([0, 0, -450]) tc_rohr(450);
+    }
+    if (zeige_ruehrwerk) translate([0, 0, topf170_h]) ruehrwerk();
+}
+
+// ---------- Läuterbottich: Podest + 170-L-Topf + Läuterblech ----------
+module laeuterbottich_gruppe() {
+    alu_podest(podest_laeuter, 2, 0);
+    translate([0, 0, podest_laeuter[2]]) laeutertopf();
+}
+module laeutertopf() {
+    topf(topf170_d, topf170_h);
+    // Läuterblech V2A 2,5 mm, Ø597, auf 5 Bügeln (H = 65 mm)
+    color(C_EDEL) translate([0, 0, 68]) difference() {
+        cylinder(d = 594, h = 2.5);
+        for (r = [60:45:270]) for (a = [0:360/floor(r/9):359]) rotate([0, 0, a])
+            translate([r, 0, -1]) cube([18, 1.2, 5], center = false);
+    }
+    color(C_EDEL) for (a = [0:72:359]) rotate([0, 0, a]) translate([170, 0, 3]) {
+        translate([-95, -8, 0]) cube([190, 16, 2]);
+        for (x = [-95, 93]) translate([x, -8, 0]) cube([2, 16, 65]);
+    }
+    color(C_EDEL) for (s = [-1, 1]) translate([s * 220, 0, 70.5]) {
+        translate([0, -40, 0]) cylinder(d = 10, h = 30, $fn = 12);
+        translate([0, 40, 0]) cylinder(d = 10, h = 30, $fn = 12);
+        translate([-5, -40, 30]) cube([10, 80, 8]);
+    }
+    // Nachguss-Läutersieb: Ausleger über den Rand (2× M8), Zulaufrohr, Prallscheibe
+    color(C_EDEL) translate([0, 0, topf170_h]) rotate([0, 0, 255]) {
+        for (y = [-25, 25]) translate([0, y, 30]) rotate([0, 90, 0]) cylinder(d = 8, h = topf170_d/2 + 40, $fn = 12);
+        translate([-20, -40, 22]) cube([60, 80, 8]);
+        translate([topf170_d/2 - 10, -30, -40]) cube([30, 60, 80]);
+        translate([0, 0, -180]) cylinder(d = 16, h = 210, $fn = 16);
+        translate([0, 0, -184]) cylinder(d = 110, h = 4);
+        translate([0, 0, 60]) cylinder(d = 38, h = 30);
+    }
+    // Auslauf vorne (+y): Ferrule → Kugelhahn → Schlauchtülle 90°
+    am_topf(topf170_d/2, 40, 90) translate([0, 0, 21.5]) {
+        rotate([180, 0, 0]) tc_ferrule(21.5);
+        tc_verbindung();
+        kugelhahn();
+        translate([0, 0, 80]) { tc_verbindung(); schlauchtuelle90(); }
+    }
+}
+
+// ---------- Nachguss: Podest 50×40×90 + Hendi + 130-L-Topf ----------
+module nachguss_gruppe() {
+    alu_podest(podest_nachguss, 3, 2);
+    translate([0, 0, podest_nachguss[2] + 2]) {
+        rotate([0, 0, 180]) hendi_platte();
+        translate([0, 0, 100]) nachgusstopf();
+    }
+}
+module nachgusstopf() {
+    topf(topf130_d, topf130_h);
+    if (zeige_deckel) translate([0, 0, topf130_h]) topfdeckel(topf130_d);
+    // Auslauf vorne: Kugelhahn mit Gardena-Adapter (ersetzt die Pumpe)
+    am_topf(topf130_d/2, 40, 90) translate([0, 0, 21.5]) {
+        rotate([180, 0, 0]) tc_ferrule(21.5);
+        tc_verbindung();
+        kugelhahn();
+        translate([0, 0, 80]) { tc_verbindung(); gardena_adapter(); }
+    }
+}
+
+// ---------- 200-L-Kochstation (Doppelmaischeverfahren) ----------
+module kochstation_gruppe() {
+    alu_podest(podest_koch, 3, 1);
+    translate([0, 0, podest_koch[2] + 1]) kochtopf200();
+}
+module kochtopf200() {
+    rotate([0, 0, 70]) topf(topf200_d, topf200_h, 1, 1.5, henkel = [200, 80, 16, 25, 70]);
+    // 2"-Heizstab (10 kW, 3 Heizschleifen) von rechts vorn, 55 mm über Boden
+    am_topf(topf200_d/2, 55, 120) {
+        color(C_EDEL) translate([0, 0, -1]) cylinder(d = 51, h = 42);
+        color(C_EDEL) translate([0, 0, 41]) cylinder(d = 64, h = 3);
+        tc_klemme(64);
+        color(C_SCHW) translate([0, 0, 44]) cylinder(d = 56, h = 90);
+        color(C_SCHW) translate([0, 0, 134]) rotate([0, 90, 0]) cylinder(d = 10, h = 300, $fn = 12);
+    }
+    // Heizschleifen im Topf
+    color([0.7, 0.72, 0.74]) rotate([0, 0, 120]) for (i = [0:2])
+        translate([topf200_d/2 - 520, -18 + i * 18, 55 + (i - 1) * 6])
+            rotate([0, 90, 0]) cylinder(d = 8.5, h = 520, $fn = 12);
+    // 1,5"-Auslauf links mit Kugelhahn und Siphon-Bogen innen
+    am_topf(topf200_d/2, 40, 20) translate([0, 0, 21.5]) {
+        rotate([180, 0, 0]) tc_ferrule(21.5);
+        tc_verbindung();
+        kugelhahn();
+    }
+    color(C_EDEL) rotate([0, 0, 20]) translate([topf200_d/2 - 70, 0, 40]) {
+        rotate([0, 90, 0]) cylinder(d = 22, h = 70, $fn = 16);
+        cylinder(d = 22, h = 90, $fn = 16);
+    }
+    // Bedienbox mit Kabel (Foto) am Griff
+    color(C_SCHW) translate([-topf200_d/2 - 20, -80, topf200_h - 160]) cube([40, 30, 150]);
+}
+
+// =====================================================================
+//  Druckteile: Steckverbinder für 25×25-Alurohr
+// =====================================================================
+module verbinder(arme) {
+    zap = profil - 2*profil_wand - 0.4;     // Steckzapfen
+    difference() {
+        union() {
+            translate([-knoten/2, -knoten/2, -knoten/2]) cube(knoten);
+            for (a = arme) {
+                rotate(a) translate([0, 0, knoten/2]) {
+                    translate([-zap/2, -zap/2, 0]) cube([zap, zap, 30]);
+                    for (s = [0:3]) rotate([0, 0, s*90]) translate([zap/2, -3, 8]) rotate([0, 0, 0]) cube([0.6, 6, 18]);
+                }
+            }
+        }
+        // Kanal für Stahlkern Ø8
+        for (a = arme) rotate(a) cylinder(d = 8.4, h = 60);
+    }
+}
+OBEN = [0, 0, 0]; UNTEN = [180, 0, 0];
+XP = [0, 90, 0]; XM = [0, -90, 0]; YP = [-90, 0, 0]; YM = [90, 0, 0];
+
+// =====================================================================
+//  Gesamtanlage
+// =====================================================================
+module gesamt() {
+    if (zeige_koch)     translate([pos_koch[0], pos_koch[1], 0]) kochstation_gruppe();
+    if (zeige_nachguss) translate([pos_nachguss[0], pos_nachguss[1], 0]) nachguss_gruppe();
+    if (zeige_laeuter)  translate([pos_laeuter[0], pos_laeuter[1], 0]) laeuterbottich_gruppe();
+    if (zeige_maische)  translate([pos_maische[0], pos_maische[1], 0]) maischepfanne_gruppe();
+}
+
+scale(massstab) {
+    if      (teil == "alles")            gesamt();
+    else if (teil == "kochstation")      kochstation_gruppe();
+    else if (teil == "nachguss")         nachguss_gruppe();
+    else if (teil == "laeuterbottich")   laeuterbottich_gruppe();
+    else if (teil == "maischepfanne")    maischepfanne_gruppe();
+    else if (teil == "ruehrwerk")        ruehrwerk();
+    else if (teil == "podest_koch")      alu_podest(podest_koch, 3, 1);
+    else if (teil == "podest_nachguss")  alu_podest(podest_nachguss, 3, 2);
+    else if (teil == "podest_laeuter")   alu_podest(podest_laeuter, 2, 0);
+    else if (teil == "podest_maische")   alu_podest(podest_maische, 3, 2);
+    else if (teil == "verbinder_ecke")   verbinder([XP, YP, OBEN]);
+    else if (teil == "verbinder_T")      verbinder([XP, XM, YP, OBEN]);
+    else if (teil == "verbinder_kreuz")  verbinder([XP, XM, YP, YM, OBEN]);
+    else if (teil == "verbinder_stern")  verbinder([XP, XM, YP, YM, OBEN, UNTEN]);
+    else if (teil == "triclamp_ferrule") rotate([180, 0, 0]) tc_ferrule();
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+
+// =====================================================================
+//  Maße (mm) – identisch mit brauanlage150.scad
+// =====================================================================
+const M = {
+  profil: 25, knoten: 27,
+  topf170: { d: 600, h: 600 }, topf130: { d: 570, h: 600 }, topf200: { d: 632, h: 680 },
+  podest: { maische: [760, 660, 800], laeuter: [360, 360, 210], nachguss: [500, 400, 900], koch: [600, 600, 860] },
+  pos:    { koch: [2540, 450], nachguss: [1820, 350], laeuter: [1240, 730], maische: [460, 480] },
+  TC: { fl: 50.5, id: 38, od: 41 },
+  rohrH: 150,   // Zwischenrohr Scheibenventil → Bogen
+};
+
+// =====================================================================
+//  Renderer, Szene, Kamera
+// =====================================================================
+const box = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+box.appendChild(renderer.domElement);
+
+const lblRenderer = new CSS2DRenderer();
+lblRenderer.setSize(innerWidth, innerHeight);
+Object.assign(lblRenderer.domElement.style, { position: 'fixed', inset: '0', pointerEvents: 'none' });
+document.body.appendChild(lblRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1c20);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.02).texture;
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 10, 30000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+scene.add(new THREE.HemisphereLight(0xfff4e0, 0x403830, 0.6));
+const sonne = new THREE.DirectionalLight(0xffffff, 1.6);
+sonne.position.set(-1200, 3200, 2600);
+sonne.castShadow = true;
+sonne.shadow.mapSize.set(2048, 2048);
+Object.assign(sonne.shadow.camera, { left: -2200, right: 2200, top: 2200, bottom: -2200, near: 100, far: 9000 });
+sonne.target.position.set(-1250, 0, -400);
+scene.add(sonne, sonne.target);
+
+// Welt in OpenSCAD-Koordinaten (z oben) → three (y oben)
+const welt = new THREE.Group();
+welt.rotation.x = -Math.PI / 2;
+scene.add(welt);
+
+// =====================================================================
+//  Materialien
+// =====================================================================
+function canvasTex(w, h, mal) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  mal(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+// gebürsteter Edelstahl
+const texBuerst = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#c8ccd0'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? 255 : 90},${Math.random() < .5 ? 255 : 95},${Math.random() < .5 ? 255 : 100},${Math.random() * .07})`; g.fillRect(Math.random() * w, 0, 1, h); }
+});
+texBuerst.wrapS = texBuerst.wrapT = THREE.RepeatWrapping; texBuerst.repeat.set(8, 1);
+// Hammerschlag-/Spiegelpunkte der 200-L-Kochstation (Foto)
+const texPunkte = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#b9bdc2'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 10; x++) {
+    const cx = x * 52 + (y % 2) * 26 + 10, cy = y * 56 + 24;
+    const gr = g.createRadialGradient(cx, cy, 2, cx, cy, 34);
+    gr.addColorStop(0, '#f4f6f8'); gr.addColorStop(.35, '#9aa0a6'); gr.addColorStop(.7, '#d8dce0'); gr.addColorStop(1, '#b9bdc2');
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 34, 0, 7); g.fill();
+    g.strokeStyle = '#ffffff30'; for (let a = 0; a < 12; a++) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + 30 * Math.cos(a / 12 * 6.283), cy + 30 * Math.sin(a / 12 * 6.283)); g.stroke(); }
+  }
+});
+texPunkte.wrapS = texPunkte.wrapT = THREE.RepeatWrapping; texPunkte.repeat.set(4, 2);
+
+const MAT = {
+  edel:  new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: .7, roughness: .3, map: texBuerst, envMapIntensity: 1.5 }),
+  topf:  new THREE.MeshStandardMaterial({ color: 0xe4e7ea, metalness: .5, roughness: .25, map: texBuerst, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
+  topf200: new THREE.MeshStandardMaterial({ color: 0xeef0f2, metalness: .55, roughness: .2, map: texPunkte, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
+  alu:   new THREE.MeshStandardMaterial({ color: 0xdfe1e4, metalness: .55, roughness: .42 }),
+  knot:  new THREE.MeshStandardMaterial({ color: 0x151515, metalness: .1, roughness: .7 }),
+  schw:  new THREE.MeshStandardMaterial({ color: 0x18191b, metalness: .2, roughness: .35 }),
+  glas:  new THREE.MeshStandardMaterial({ color: 0x0b0b0c, metalness: .3, roughness: .08 }),
+  grau:  new THREE.MeshStandardMaterial({ color: 0x8c9096, metalness: .7, roughness: .4 }),
+  blau:  new THREE.MeshStandardMaterial({ color: 0x2457d6, metalness: .1, roughness: .45 }),
+  rot:   new THREE.MeshStandardMaterial({ color: 0xc8261c, metalness: .1, roughness: .5 }),
+  gelb:  new THREE.MeshStandardMaterial({ color: 0xf2cc1a, metalness: .1, roughness: .5 }),
+  gruen: new THREE.MeshStandardMaterial({ color: 0x1f9a4a, metalness: .1, roughness: .5 }),
+  wasser: new THREE.MeshStandardMaterial({ color: 0x9fd0e8, metalness: 0, roughness: .05, transparent: true, opacity: .55 }),
+  maische: new THREE.MeshStandardMaterial({ color: 0xb9893f, metalness: 0, roughness: .8, transparent: true, opacity: .92 }),
+  wuerze: new THREE.MeshStandardMaterial({ color: 0xc77c1c, metalness: 0, roughness: .15, transparent: true, opacity: .8 }),
+  led:   new THREE.MeshBasicMaterial({ color: 0xff2a1a }),
+};
+const TOPF_MATS = [MAT.topf, MAT.topf200];
+
+// =====================================================================
+//  Geometrie-Helfer (OpenSCAD-Semantik: Z oben, rotate = Rz·Ry·Rx)
+// =====================================================================
+const D = Math.PI / 180;
+function G(p, t = [0, 0, 0], r = [0, 0, 0]) {
+  const g = new THREE.Group(); g.position.set(...t); g.rotation.set(r[0] * D, r[1] * D, r[2] * D, 'ZYX'); p.add(g); return g;
+}
+function mesh(p, geo, mat, t = [0, 0, 0], r = [0, 0, 0]) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(...t); m.rotation.set(r[0] * D, r[1] * D, r[2] * D, 'ZYX');
+  m.castShadow = true; m.receiveShadow = true; p.add(m); return m;
+}
+// cube([w,d,h]) an Ecke t
+function quader(p, t, s, mat) {
+  return mesh(p, new THREE.BoxGeometry(s[0], s[1], s[2]), mat, [t[0] + s[0] / 2, t[1] + s[1] / 2, t[2] + s[2] / 2]);
+}
+// cylinder(d1,d2,h) mit Boden bei z=0
+function zyl(p, d1, d2, h, mat, t = [0, 0, 0], r = [0, 0, 0], seg = 40) {
+  const geo = new THREE.CylinderGeometry(d2 / 2, d1 / 2, h, seg);
+  geo.translate(0, h / 2, 0); geo.rotateX(Math.PI / 2);
+  return mesh(p, geo, mat, t, r);
+}
+// Rohr (Hohlzylinder) per Lathe
+function ring(p, da, di, h, mat, t = [0, 0, 0], r = [0, 0, 0], seg = 40) {
+  const pts = [[di / 2, 0], [da / 2, 0], [da / 2, h], [di / 2, h], [di / 2, 0]].map(v => new THREE.Vector2(v[0], v[1]));
+  const geo = new THREE.LatheGeometry(pts, seg); geo.rotateX(Math.PI / 2);
+  return mesh(p, geo, mat, t, r);
+}
+function kugel(p, d, mat, t) { return mesh(p, new THREE.SphereGeometry(d / 2, 24, 16), mat, t); }
+// Viertelbogen, Mittelpunkt im Ursprung, in XY-Ebene von 0° bis bogen°
+function torus(p, R, d, bogen, mat, t = [0, 0, 0], r = [0, 0, 0]) {
+  return mesh(p, new THREE.TorusGeometry(R, d / 2, 16, 32, bogen * D), mat, t, r);
+}
+function platteAusForm(p, form, dicke, mat, t = [0, 0, 0]) {
+  return mesh(p, new THREE.ExtrudeGeometry(form, { depth: dicke, bevelEnabled: false, curveSegments: 48 }), mat, t);
+}
+
+// =====================================================================
+//  Alu-Steckpodest (3×3 Knoten je Ebene)
+// =====================================================================
+function aluPodest(p, [B, T, H], ebenen, platte) {
+  const k = M.knoten, pr = M.profil;
+  const g = G(p, [-B / 2, -T / 2, 0]);
+  const xs = [k / 2, B / 2, B - k / 2], ys = [k / 2, T / 2, T - k / 2];
+  const zs = []; for (let i = 0; i < ebenen; i++) zs.push(k / 2 + i * (H - k) / (ebenen - 1));
+  const kg = new THREE.BoxGeometry(k, k, k);
+  for (const z of zs) {
+    for (const x of xs) for (const y of ys) mesh(g, kg, MAT.knot, [x, y, z]);
+    for (const y of ys) for (let i = 0; i < 2; i++) { const l = xs[i + 1] - xs[i] - k; mesh(g, new THREE.BoxGeometry(l, pr, pr), MAT.alu, [(xs[i] + xs[i + 1]) / 2, y, z]); }
+    for (const x of xs) for (let i = 0; i < 2; i++) { const l = ys[i + 1] - ys[i] - k; mesh(g, new THREE.BoxGeometry(pr, l, pr), MAT.alu, [x, (ys[i] + ys[i + 1]) / 2, z]); }
+  }
+  for (const x of xs) for (const y of ys) for (let i = 0; i < ebenen - 1; i++) {
+    const l = zs[i + 1] - zs[i] - k; mesh(g, new THREE.BoxGeometry(pr, pr, l), MAT.alu, [x, y, (zs[i] + zs[i + 1]) / 2]);
+  }
+  if (platte > 0) quader(g, [0, 0, H], [B, T, platte], MAT.edel);
+  return g;
+}
+
+// =====================================================================
+//  Töpfe
+// =====================================================================
+// Topfhenkel: gebogener Rundstab (U-Form) mit 2 genieteten Laschen; lokal x radial, Wand bei x = 0
+function henkel(p, b = 140, a = 60, dd = 12, neig = 15) {
+  const r = 18, V = (x, y) => new THREE.Vector3(x, y, 0);
+  const pfad = new THREE.CurvePath();
+  pfad.add(new THREE.LineCurve3(V(0, -b / 2), V(a - r, -b / 2)));
+  pfad.add(new THREE.QuadraticBezierCurve3(V(a - r, -b / 2), V(a, -b / 2), V(a, -b / 2 + r)));
+  pfad.add(new THREE.LineCurve3(V(a, -b / 2 + r), V(a, b / 2 - r)));
+  pfad.add(new THREE.QuadraticBezierCurve3(V(a, b / 2 - r), V(a, b / 2), V(a - r, b / 2)));
+  pfad.add(new THREE.LineCurve3(V(a - r, b / 2), V(0, b / 2)));
+  const bg = G(p, [0, 0, 0], [0, neig, 0]);
+  mesh(bg, new THREE.TubeGeometry(pfad, 64, dd / 2, 14, false), MAT.edel);
+  for (const s of [-1, 1]) {
+    const l = G(p, [-1, s * b / 2, 0]);
+    const f = new THREE.Shape(); f.absarc(0, 18, 13, 0, Math.PI, false); f.absarc(0, -18, 13, Math.PI, Math.PI * 2, false);
+    const lg = new THREE.ExtrudeGeometry(f, { depth: 4, bevelEnabled: false, curveSegments: 16 });
+    mesh(l, lg, MAT.edel, [0, 0, 0], [90, 0, 90]);
+    for (const z of [-14, 14]) { const n = kugel(l, 9, MAT.edel, [4, 0, z]); n.scale.x = .5; }
+  }
+  return p;
+}
+function topf(p, d, h, wand = 1, boden = 3, mat = MAT.topf, hk = [140, 60, 12, 15, 55]) {
+  const R = d / 2;
+  const pts = [[0, 0], [R - 8, 0], [R, 8], [R, h - 6], [R + 3, h - 6], [R + 3, h], [R - wand, h], [R - wand, boden + 6], [R - wand - 6, boden], [0, boden]]
+    .reverse().map(v => new THREE.Vector2(v[0], v[1]));
+  const geo = new THREE.LatheGeometry(pts, 96); geo.rotateX(Math.PI / 2);
+  const g = G(p);
+  mesh(g, geo, mat);
+  for (const s of [-1, 1]) henkel(G(g, [s * R, 0, h - hk[4]], [0, 0, s > 0 ? 0 : 180]), ...hk);
+  return g;
+}
+function topfdeckel(p, d) {
+  const g = G(p);
+  zyl(g, d + 10, d + 10, 2, MAT.edel, [0, 0, 0], [0, 0, 0], 96);
+  zyl(g, d - 10, d - 80, 12, MAT.edel, [0, 0, 2], [0, 0, 0], 96);
+  for (const s of [-1, 1]) zyl(g, 12, 12, 40, MAT.edel, [s * 60, 0, 14], [0, 0, 0], 12);
+  quader(g, [-66, -6, 50], [132, 12, 10], MAT.edel);
+  return g;
+}
+// Flüssigkeit, Höhe aus Litern
+function fluessig(p, dInnen, boden, mat) {
+  const geo = new THREE.CylinderGeometry(dInnen / 2 - 2, dInnen / 2 - 2, 1, 72); geo.translate(0, .5, 0); geo.rotateX(Math.PI / 2);
+  const m = new THREE.Mesh(geo, mat); m.position.z = boden; m.userData.dInnen = dInnen; p.add(m);
+  m.setLiter = L => { const hh = L * 1e6 / (Math.PI * (dInnen / 2) ** 2); m.scale.z = Math.max(hh, .01); m.visible = L > 0; return hh; };
+  return m;
+}
+
+// =====================================================================
+//  Tri-Clamp DN40 und Armaturen (Achse +z, Dichtfläche z = 0)
+// =====================================================================
+function ferrule(p, l = 21.5, fl = M.TC.fl, od = M.TC.od, id = M.TC.id) {
+  const g = G(p);
+  ring(g, od, id, l, MAT.edel, [0, 0, -l], [0, 0, 0], 32);
+  ring(g, fl, id, 2.85, MAT.edel, [0, 0, -2.85], [0, 0, 0], 32);
+  return g;
+}
+function klemme(p, fl = M.TC.fl) {
+  const g = G(p);
+  ring(g, fl + 14, fl - 2, 12, MAT.edel, [0, 0, -6], [0, 0, 0], 32);
+  zyl(g, 8.9, 8.9, 34, MAT.edel, [fl / 2 + 12, 17, 0], [90, 0, 0], 12);
+  zyl(g, 7.5, 7.5, 15, MAT.edel, [fl / 2 + 4.5, 20, 0], [0, 90, 0], 12);
+  return g;
+}
+function tcRohr(p, l) {
+  const g = G(p);
+  ring(g, M.TC.od, M.TC.id, l, MAT.edel);
+  ferrule(G(g, [0, 0, l]), 8); ferrule(G(g, [0, 0, 0], [180, 0, 0]), 8);
+  return g;
+}
+function bogen(p, r = 80) {
+  const g = G(p);
+  torus(g, r, M.TC.od, 90, MAT.edel, [0, 0, -r], [90, 0, 0]);
+  ferrule(G(g, [0, 0, 0], [0, -90, 0]), 8);
+  ferrule(G(g, [r, 0, -r], [180, 0, 0]), 8);
+  return g;
+}
+function scheibenventil(p) {
+  const g = G(p);
+  zyl(g, M.TC.od + 4, M.TC.od + 4, 70, MAT.edel);
+  zyl(g, 78, 78, 20, MAT.edel, [0, 0, 25]);
+  for (let a = 0; a < 360; a += 60) zyl(g, 7, 7, 26, MAT.edel, [33 * Math.cos(a * D), 33 * Math.sin(a * D), 22], [0, 0, 0], 10);
+  ferrule(G(g, [0, 0, 0], [180, 0, 0]), 6); ferrule(G(g, [0, 0, 70]), 6);
+  zyl(g, 10, 10, 30, MAT.edel, [0, 38, 35], [-90, 0, 0], 12);
+  quader(g, [-8, 66, 30], [16, 140, 10], MAT.blau);
+  return g;
+}
+function kugelhahn(p, griff = 110) {
+  const g = G(p);
+  zyl(g, 34, 34, 80, MAT.edel); kugel(g, 46, MAT.edel, [0, 0, 40]);
+  zyl(g, 16, 16, 36, MAT.edel, [0, 0, 40], [0, 90, 0], 12);
+  ferrule(G(g, [0, 0, 0], [180, 0, 0]), 6, M.TC.fl, 34, 16); ferrule(G(g, [0, 0, 80]), 6, M.TC.fl, 34, 16);
+  quader(g, [-9, 20, 32], [18, griff, 10], MAT.blau);
+  return g;
+}
+function schlauchtuelle(p) {
+  const g = G(p);
+  zyl(g, 30, 30, 30, MAT.edel); kugel(g, 30, MAT.edel, [0, 0, 30]);
+  zyl(g, 19, 19, 70, MAT.edel, [0, 0, 30], [0, 90, 0], 20);
+  for (let i = 0; i < 4; i++) zyl(g, 22, 19, 8, MAT.edel, [30 + i * 10, 0, 30], [0, 90, 0], 20);
+  ferrule(G(g, [0, 0, 0], [180, 0, 0]), 6);
+  return g;
+}
+function gardena(p) {
+  const g = G(p), m = new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: .6 });
+  zyl(g, 50.5, 50.5, 6, m); zyl(g, 26, 26, 26, m); zyl(g, 19.6, 15.7, 18, m, [0, 0, 26]);
+  return g;
+}
+// Abgang an der Topfwand: lokale +z → radial
+function amTopf(p, r, z, w) { return G(G(p, [0, 0, 0], [0, 0, w]), [r, 0, z], [0, 90, 0]); }
+
+// =====================================================================
+//  Induktionsplatten
+// =====================================================================
+function yato(p) {
+  const B = 328, T = 425, H = 105, g = G(p);
+  quader(g, [-B / 2, -T / 2, 18], [B, T, H - 22], MAT.edel);
+  for (const x of [-B / 2 + 40, B / 2 - 40]) for (const y of [-T / 2 + 40, T / 2 - 40]) zyl(g, 26, 34, 18, MAT.schw, [x, y, 0], [0, 0, 0], 20);
+  quader(g, [-B / 2 + 5, -T / 2 + 95, H - 4], [B - 10, T - 100, 4], MAT.glas);
+  // schräges Bedienfeld vorne (lokal -y), YATO-Logo
+  const bf = G(g, [0, -T / 2 + 6, 30], [28, 0, 0]);
+  quader(bf, [-B / 2 + 6, -8, 0], [B - 12, 4, 72], MAT.schw);
+  const logo = canvasTex(256, 64, (c, w, h) => { c.fillStyle = '#18191b'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = 'bold 40px sans-serif'; c.fillText('YATO', 20, 46); c.fillStyle = '#e03020'; c.fillRect(150, 18, 26, 30); });
+  mesh(bf, new THREE.PlaneGeometry(110, 28), new THREE.MeshBasicMaterial({ map: logo }), [-60, -8.2, 36], [90, 0, 0]);
+  zyl(bf, 30, 30, 14, MAT.edel, [B / 2 - 60, -8, 36], [90, 0, 0], 24);
+  quader(g, [B / 2 - 110, -T / 2 + 50, H], [40, 14, 1], MAT.led);
+  return g;
+}
+function hendi(p) {
+  const B = 340, T = 440, H = 100, g = G(p);
+  quader(g, [-B / 2, -T / 2, 15], [B, T, H - 19], MAT.edel);
+  quader(g, [-B / 2 + 6, -T / 2 + 80, H - 4], [B - 12, T - 86, 4], MAT.glas);
+  for (const x of [-B / 2 + 35, B / 2 - 35]) for (const y of [-T / 2 + 35, T / 2 - 35]) zyl(g, 30, 30, 15, MAT.schw, [x, y, 0], [0, 0, 0], 20);
+  quader(g, [-B / 2 + 10, -T / 2 - 1, 25], [B - 20, 3, 60], MAT.schw);
+  // Kabelbinder (Foto)
+  [MAT.rot, MAT.blau, MAT.gelb, MAT.gruen].forEach((m, i) => quader(g, [-B / 2 - 2, -T / 2 - 3 + i * 2, H - 20 + i * 3], [B + 4 + i * 30, 4, 3], m));
+  return g;
+}
+
+// =====================================================================
+//  Rührwerk
+// =====================================================================
+function ruehrwerk(p, d) {
+  const g = G(p), rd = d + 120, R = rd / 2, c = 0.12 * rd;
+  // großes Deckelteil (y ≤ c), 2,5 mm V2A, mit Wellen- und Tauchhülsenbohrung
+  const t1 = Math.asin(c / R);
+  const f1 = new THREE.Shape(); f1.moveTo(R * Math.cos(t1), c);
+  f1.absarc(0, 0, R, t1, Math.PI - t1, true); f1.lineTo(R * Math.cos(t1), c);
+  const l1 = new THREE.Path(); l1.absarc(0, 0, 7, 0, Math.PI * 2, false); f1.holes.push(l1);
+  const l2 = new THREE.Path(); l2.absarc(150, -60, 10.5, 0, Math.PI * 2, false); f1.holes.push(l2);
+  platteAusForm(g, f1, 2.5, MAT.edel);
+  // Klappe (y ≥ c+10)
+  const R2 = R - 20, c2 = c + 10, t2 = Math.asin(c2 / R2);
+  const f2 = new THREE.Shape(); f2.moveTo(R2 * Math.cos(t2), c2);
+  f2.absarc(0, 0, R2, t2, Math.PI - t2, false); f2.lineTo(R2 * Math.cos(t2), c2);
+  platteAusForm(g, f2, 2.5, MAT.edel, [0, 0, 2.5]);
+  const gr = G(g, [-48, rd * 0.32, 5]);
+  for (const x of [0, 96]) zyl(gr, 10, 10, 30, MAT.edel, [x, 0, 0], [0, 0, 0], 12);
+  quader(gr, [-6, -5, 30], [108, 10, 8], MAT.edel);
+  // M8-Stützstangen
+  for (const a of [45, 135, 225, 315]) {
+    const s = G(g, [0, 0, 0], [0, 0, a]);
+    zyl(s, 8, 8, 250, MAT.edel, [d / 2 + 35, 0, -120], [0, 0, 0], 10);
+    kugel(s, 16, MAT.schw, [d / 2 + 35, 0, 130]);
+    for (const z of [-2, 5]) zyl(s, 13, 13, 6, MAT.edel, [d / 2 + 35, 0, z], [0, 0, 0], 6);
+  }
+  // Motor JCF63R mit Kühlkörper und 2 Lüftern
+  const mo = G(g, [0, 0, 2.5]);
+  zyl(mo, 63, 63, 55, MAT.grau); zyl(mo, 52, 52, 12, MAT.grau, [0, 0, 55]);
+  zyl(mo, 63, 63, 95, MAT.schw, [0, 0, 67]);
+  for (const s of [-1, 1]) quader(mo, [s * 40 - 20, -20, 85], [40, 40, 12], MAT.schw);
+  zyl(mo, 10, 10, 25, MAT.rot, [0, 0, 162], [0, 0, 0], 12);
+  // Tauchhülse G1/2", Störblech
+  zyl(g, 15, 15, 300, MAT.edel, [150, -60, -300], [0, 0, 0], 16);
+  zyl(g, 26, 26, 10, MAT.edel, [150, -60, 2.5], [0, 0, 0], 6);
+  quader(g, [d / 2 - 70, -10, -540], [2.5, 60, 520], MAT.edel);
+  // drehender Teil: Kupplung, Welle, Rührflügel
+  const dreh = G(g);
+  zyl(dreh, 32, 32, 45, MAT.edel, [0, 0, -45]);
+  zyl(dreh, 10, 10, 520, MAT.edel, [0, 0, -565], [0, 0, 0], 16);
+  const fl = G(dreh, [0, 0, -560], [0, 0, 30]), w = d * 0.78;
+  quader(fl, [-w / 2, -45, 0], [w, 90, 2], MAT.edel);
+  for (const s of [-1, 1]) quader(fl, [s > 0 ? w / 2 - 2 : -w / 2, -45, 0], [2, 90, 60], MAT.edel);
+  for (const x of [-60, 0, 60]) zyl(fl, 22, 22, 30, MAT.edel, [x, 0, 2], [0, 0, 0], 16);
+  g.userData.dreh = dreh;
+  return g;
+}
+
+// =====================================================================
+//  Baugruppen
+// =====================================================================
+const GRUPPEN = {}, FUELL = {}, DECKEL = [], LABELS = [];
+let ruehrDreh = null, ruehrGruppe = null;
+
+function label(p, text, t, klasse = 'lbl') {
+  const el = document.createElement('div'); el.className = klasse; el.textContent = text;
+  const o = new CSS2DObject(el); o.position.set(...t); p.add(o); LABELS.push(o); return o;
+}
+function masslinie(p, x, y, z0, z1, text) {
+  const g = G(p);
+  const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, y, z0), new THREE.Vector3(x, y, z1)]);
+  const lin = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xe0a530 })); g.add(lin);
+  for (const z of [z0, z1]) { const q = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x - 25, y, z), new THREE.Vector3(x + 25, y, z)]), lin.material); g.add(q); }
+  label(g, text, [x, y, (z0 + z1) / 2]);
+  g.userData.mass = true; LABELS.push(g);
+  return g;
+}
+
+const wAuslauf = Math.atan2(M.pos.laeuter[1] - M.pos.maische[1], M.pos.laeuter[0] - M.pos.maische[0]) / D;
+
+// ---------- Maischepfanne ----------
+{
+  const [px, py] = M.pos.maische, P = M.podest.maische;
+  const g = G(welt, [px, py, 0]); GRUPPEN.maische = g;
+  aluPodest(g, P, 3, 2);
+  const oben = G(g, [0, 0, P[2] + 2]);
+  for (const s of [-1, 1]) yato(G(oben, [s * 165, 0, 0], [0, 0, 180]));
+  const t = G(oben, [0, 0, 105]);
+  topf(t, M.topf170.d, M.topf170.h);
+  FUELL.maische = fluessig(t, M.topf170.d - 2, 3, MAT.maische);
+  // Auslauf → Scheibenventil → Bogen → 45-cm-Rohr
+  const a = amTopf(t, M.topf170.d / 2, 40, wAuslauf);
+  const a2 = G(a, [0, 0, 21.5]);
+  ferrule(G(a2, [0, 0, 0], [180, 0, 0]), 21.5); klemme(a2); scheibenventil(a2);
+  const a3 = G(a2, [0, 0, 70]); klemme(a3); tcRohr(a3, M.rohrH);
+  const a4 = G(a3, [0, 0, M.rohrH]); klemme(a4); bogen(G(a4, [0, 0, 0], [0, -90, 0]));
+  const r2 = G(G(t, [0, 0, 0], [0, 0, wAuslauf]), [M.topf170.d / 2 + 21.5 + 70 + M.rohrH + 80, 0, -40]);
+  klemme(r2); tcRohr(G(r2, [0, 0, -450]), 450);
+  ruehrGruppe = ruehrwerk(G(t, [0, 0, M.topf170.h]), M.topf170.d);
+  ruehrDreh = ruehrGruppe.userData.dreh;
+  label(g, 'Maischepfanne 170 L', [0, 0, P[2] + 107 + M.topf170.h + 230], 'lbl name');
+  masslinie(g, -P[0] / 2 - 60, P[1] / 2, 0, P[2], 'Podest 80 cm');
+  masslinie(g, -P[0] / 2 - 60, P[1] / 2, P[2], P[2] + 107, '+ YATO 10,5 cm');
+  g.userData.info = 'maische';
+}
+// ---------- Läuterbottich ----------
+{
+  const [px, py] = M.pos.laeuter, P = M.podest.laeuter;
+  const g = G(welt, [px, py, 0]); GRUPPEN.laeuter = g;
+  aluPodest(g, P, 2, 0);
+  const t = G(g, [0, 0, P[2]]);
+  topf(t, M.topf170.d, M.topf170.h);
+  FUELL.laeuter = fluessig(t, M.topf170.d - 2, 3, MAT.wuerze);
+  // Läuterblech mit Schlitzbild
+  const sieb = canvasTex(1024, 1024, (c, w, h) => {
+    c.clearRect(0, 0, w, h); c.fillStyle = '#cfd3d6'; c.beginPath(); c.arc(512, 512, 510, 0, 7); c.fill();
+    c.fillStyle = '#1b1c1e';
+    for (let r = 100; r < 470; r += 38) { const n = Math.floor(r / 9); for (let i = 0; i < n; i++) { const a = i / n * 6.283; c.save(); c.translate(512 + r * Math.cos(a), 512 + r * Math.sin(a)); c.rotate(a + Math.PI / 2); c.fillRect(-14, -1.5, 28, 3); c.restore(); } }
+    c.fillStyle = '#9ea3a8'; for (const s of [-1, 1]) c.fillRect(512 + s * 375 - 8, 440, 16, 145);
+  });
+  const sm = new THREE.MeshStandardMaterial({ map: sieb, metalness: .85, roughness: .3, transparent: true, alphaTest: .5, side: THREE.DoubleSide });
+  mesh(t, new THREE.CircleGeometry(297, 96), sm, [0, 0, 70.5]);
+  for (let a = 0; a < 360; a += 72) {
+    const b = G(t, [0, 0, 3], [0, 0, a]);
+    quader(b, [75, -8, 0], [190, 16, 2], MAT.edel);
+    for (const x of [75, 263]) quader(b, [x, -8, 0], [2, 16, 67], MAT.edel);
+  }
+  for (const s of [-1, 1]) {
+    const h = G(t, [s * 220, 0, 70.5]);
+    for (const y of [-40, 40]) zyl(h, 10, 10, 30, MAT.edel, [0, y, 0], [0, 0, 0], 12);
+    quader(h, [-5, -40, 30], [10, 80, 8], MAT.edel);
+  }
+  // Nachguss-Läutersieb am Ausleger
+  const n = G(t, [0, 0, M.topf170.h], [0, 0, 255]);
+  for (const y of [-25, 25]) zyl(n, 8, 8, M.topf170.d / 2 + 40, MAT.edel, [0, y, 30], [0, 90, 0], 10);
+  quader(n, [-20, -40, 22], [60, 80, 8], MAT.edel);
+  quader(n, [M.topf170.d / 2 - 10, -30, -40], [30, 60, 80], MAT.edel);
+  zyl(n, 16, 16, 210, MAT.edel, [0, 0, -180], [0, 0, 0], 16);
+  zyl(n, 110, 110, 4, MAT.edel, [0, 0, -184]);
+  zyl(n, 38, 38, 30, MAT.edel, [0, 0, 60]);
+  // Auslauf vorn: Kugelhahn + Schlauchtülle
+  const a = G(amTopf(t, M.topf170.d / 2, 40, 90), [0, 0, 21.5]);
+  ferrule(G(a, [0, 0, 0], [180, 0, 0]), 21.5); klemme(a); kugelhahn(a);
+  const a2 = G(a, [0, 0, 80]); klemme(a2); schlauchtuelle(a2);
+  label(g, 'Läuterbottich 170 L', [0, 0, P[2] + M.topf170.h + 150], 'lbl name');
+  masslinie(g, P[0] / 2 + 330, P[1] / 2, 0, P[2], '21 cm');
+  masslinie(g, P[0] / 2 + 330, P[1] / 2, P[2], P[2] + M.topf170.h, 'Topf 60 cm');
+  g.userData.info = 'laeuter';
+}
+// ---------- Nachguss ----------
+{
+  const [px, py] = M.pos.nachguss, P = M.podest.nachguss;
+  const g = G(welt, [px, py, 0]); GRUPPEN.nachguss = g;
+  aluPodest(g, P, 3, 2);
+  const o = G(g, [0, 0, P[2] + 2]);
+  hendi(G(o, [0, 0, 0], [0, 0, 180]));
+  const t = G(o, [0, 0, 100]);
+  topf(t, M.topf130.d, M.topf130.h);
+  FUELL.nachguss = fluessig(t, 550, 3, MAT.wasser);
+  DECKEL.push(topfdeckel(G(t, [0, 0, M.topf130.h]), M.topf130.d));
+  const a = G(amTopf(t, M.topf130.d / 2, 40, 90), [0, 0, 21.5]);
+  ferrule(G(a, [0, 0, 0], [180, 0, 0]), 21.5); klemme(a); kugelhahn(a);
+  const a2 = G(a, [0, 0, 80]); klemme(a2); gardena(a2);
+  label(g, 'Nachguss 130 L', [0, 0, P[2] + 102 + M.topf130.h + 150], 'lbl name');
+  masslinie(g, -P[0] / 2 - 50, -P[1] / 2 + 40, 0, P[2], 'Podest 90 cm');
+  masslinie(g, -P[0] / 2 - 50, -P[1] / 2 + 40, P[2], P[2] + 102, '+ Hendi ≈ 10 cm');
+  g.userData.info = 'nachguss';
+}
+// ---------- 200-L-Kochstation ----------
+{
+  const [px, py] = M.pos.koch, P = M.podest.koch;
+  const g = G(welt, [px, py, 0]); GRUPPEN.koch = g;
+  aluPodest(g, P, 3, 1);
+  const t = G(g, [0, 0, P[2] + 1]);
+  topf(G(t, [0, 0, 0], [0, 0, 70]), M.topf200.d, M.topf200.h, 1, 1.5, MAT.topf200, [200, 80, 16, 25, 70]);
+  FUELL.koch = fluessig(t, 630, 1.5, MAT.wuerze);
+  // 2"-Heizstab 10 kW
+  const hz = amTopf(t, M.topf200.d / 2, 55, 120);
+  zyl(hz, 51, 51, 42, MAT.edel, [0, 0, -1]); zyl(hz, 64, 64, 3, MAT.edel, [0, 0, 41]);
+  klemme(G(hz, [0, 0, 42]), 64);
+  zyl(hz, 56, 56, 90, MAT.schw, [0, 0, 44]);
+  // Kabel nach unten
+  zyl(hz, 10, 10, 300, MAT.schw, [0, 0, 134], [0, 90, 0], 10);
+  const hs = G(t, [0, 0, 0], [0, 0, 120]);
+  for (let i = 0; i < 3; i++) zyl(hs, 8.5, 8.5, 520, MAT.grau, [M.topf200.d / 2 - 520, -18 + i * 18, 55 + (i - 1) * 6], [0, 90, 0], 12);
+  // 1,5"-Auslauf mit Kugelhahn, innen Siphon
+  const a = G(amTopf(t, M.topf200.d / 2, 40, 20), [0, 0, 21.5]);
+  ferrule(G(a, [0, 0, 0], [180, 0, 0]), 21.5); klemme(a); kugelhahn(a);
+  const si = G(t, [0, 0, 0], [0, 0, 20]);
+  zyl(si, 22, 22, 70, MAT.edel, [M.topf200.d / 2 - 70, 0, 40], [0, 90, 0], 16);
+  zyl(si, 22, 22, 90, MAT.edel, [M.topf200.d / 2 - 70, 0, 40], [0, 0, 0], 16);
+  quader(t, [-M.topf200.d / 2 - 20, -80, M.topf200.h - 160], [40, 30, 150], MAT.schw);
+  label(g, '200-L-Kochstation', [0, 0, P[2] + M.topf200.h + 150], 'lbl name');
+  masslinie(g, P[0] / 2 - 40, P[1] / 2 + 60, 0, P[2], 'Podest 86 cm');
+  masslinie(g, P[0] / 2 - 40, P[1] / 2 + 60, P[2], P[2] + M.topf200.h, 'Topf 68 cm');
+  g.userData.info = 'koch';
+}
+
+// ---------- Raum: Fliesen wie im Vereinsraum ----------
+const raum = G(welt);
+{
+  const fl = canvasTex(512, 512, (c, w, h) => {
+    c.fillStyle = '#5a4a44'; c.fillRect(0, 0, w, h);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 85 + Math.random() * 14; c.fillStyle = `rgb(${v + 10},${v - 6},${v - 14})`; c.fillRect(x * 128 + 3, y * 128 + 3, 122, 122); }
+  });
+  fl.wrapS = fl.wrapT = THREE.RepeatWrapping; fl.repeat.set(3400 / 600, 2400 / 600);
+  const boden = mesh(raum, new THREE.PlaneGeometry(3400, 2400), new THREE.MeshStandardMaterial({ map: fl, roughness: .6, metalness: .05 }), [1700, 1200, -1]);
+  boden.castShadow = false;
+  const wd = canvasTex(512, 512, (c, w, h) => {
+    c.fillStyle = '#3b3532'; c.fillRect(0, 0, w, h);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 196 + Math.random() * 10; c.fillStyle = `rgb(${v + 14},${v - 8},${v - 30})`; c.fillRect(x * 128 + 3, y * 128 + 3, 122, 122); }
+  });
+  wd.wrapS = wd.wrapT = THREE.RepeatWrapping; wd.repeat.set(3400 / 600, 2200 / 600);
+  const wm = new THREE.MeshStandardMaterial({ map: wd, roughness: .35, metalness: .05, side: THREE.DoubleSide });
+  mesh(raum, new THREE.PlaneGeometry(3400, 2200), wm, [1700, -1, 1100], [90, 0, 0]).castShadow = false;
+  const wd2 = wd.clone(); wd2.needsUpdate = true; wd2.repeat.set(2400 / 600, 2200 / 600);
+  mesh(raum, new THREE.PlaneGeometry(2400, 2200), new THREE.MeshStandardMaterial({ map: wd2, roughness: .35, side: THREE.DoubleSide }), [-1, 1200, 1100], [90, 0, 90]).castShadow = false;
+  // Wandleiste mit Maischpaddel, Handschuhen, Hopfensäcken (Foto)
+  const ls = G(raum, [1250, 60, 1780]);
+  zyl(ls, 25, 25, 1100, MAT.edel, [-550, 0, 0], [0, 90, 0], 16);
+  quader(ls, [-760, -3, -80], [210, 6, 160], MAT.edel);
+  const sack = new THREE.MeshStandardMaterial({ color: 0xc4a04a, roughness: .9, transparent: true, opacity: .92 });
+  zyl(ls, 110, 90, 560, sack, [120, 0, -620], [0, 0, 0], 20);
+  zyl(ls, 90, 80, 470, sack, [-340, 0, -540], [0, 0, 0], 20);
+  zyl(ls, 100, 130, 290, MAT.edel, [-440, 20, -300], [-10, 0, 0], 20);
+  for (const x of [-210, -130]) zyl(ls, 80, 70, 360, new THREE.MeshStandardMaterial({ color: 0x7c8088, roughness: .7 }), [x, 0, -380]);
+}
+
+// =====================================================================
+//  Infotexte (aus den Blogartikeln)
+// =====================================================================
+const Z = 'https://zwieselbrau.wordpress.com/';
+const INFO = {
+  maische: { t: 'Maischepfanne 170 L mit Rührwerk', z: [
+    ['Topf', 'GVK ECO KTES-6060, 169,6 L, Ø 60 × 60 cm, V2A, Rand 2,2–2,5 mm, Wand 0,8–1 mm, 18 kg'],
+    ['Füllhöhe', '150 L ≈ 53 cm · 10 L ≈ 3,54 cm'],
+    ['Heizung', '2× YATO YG-04700 à 3,5 kW (32,8 × 42,5 × 10,5 cm), je eigene Phase 230 V/16 A aus CEE 400 V'],
+    ['Aufheizen', '≈ 1,2 °C/min (8,5 → 80 °C, Wasser)'],
+    ['Rührwerk', 'JCF63R 24 V, 80 W, 50 U/min, 6 Nm; Welle Ø 10 × 565 mm; Deckel V2A 2,5 mm zweiteilig (4,9 + 2 kg); 4× M8-Stützstangen 25 cm; Tauchhülse V4A G1/2" 30 cm'],
+    ['Auslauf', 'Tri-Clamp DN40 (Flansch 50,5 mm) → Scheibenventil 70 mm → Rohr 15 cm → 90°-Bogen R 80 → Rohr 45 cm in den Läuterbottich'],
+    ['Podest', '76 × 66 × 80 cm, 25×25-Alu, 18× 360 + 18× 340 + 18× 300 mm, Edelstahlplatte 75,5 × 67,5 × 0,2 cm'],
+  ], l: [['Anlage 2: Heizplatten + Töpfe', Z + '2021/11/14/150l-anlage-2-heizplatten-topfe/'], ['Anlage 3: Anschlüsse', Z + '2021/11/19/150l-anlage-3-anschlusse/'], ['Anlage 4: Rührwerk', Z + '2021/12/06/150l-anlage-4-ruhrwerk/'], ['Anlage 6: Podeste', Z + '2021/12/09/150l-anlage-6-podeste-fur-maischepfanne-und-lauterbottich/']] },
+  laeuter: { t: 'Läuterbottich 170 L', z: [
+    ['Topf', 'baugleich zur Maischepfanne, Ø 60 × 60 cm (innen gemessen 597 mm)'],
+    ['Läuterblech', 'V2A 2,5 mm, Ø 597 mm, gelasert, auf 5 Bügeln (L 19 cm, H ≈ 6,5–7 cm)'],
+    ['Treberkuchen', '15–18 cm auf 0,28 m² → 42–50 L Treber'],
+    ['Nachguss', 'Läutersieb an 2× M8-Gewindestangen, Zulauf per Schwerkraft vom Nachguss-Podest'],
+    ['Auslauf', 'DN40 bodennah → Kugelhahn 1,5" (DN16) → Schlauchtülle 90° für 19-mm-Schlauch'],
+    ['Podest', '36 × 36 × 21 cm, 24× 140 mm + 9× 160 mm Alu 25×25'],
+    ['Messung 29.11.26', 'Läuterblech bis Topfoberkante 53,5 cm; bis Bogenrohr 55,5 cm'],
+  ], l: [['Anlage 5: Läutern', Z + '2021/12/08/150l-anlage-5-lautern/'], ['Anlage 7: Komplett', Z + '2021/12/10/150l-anlage-7-komplett/']] },
+  nachguss: { t: 'Nachguss 130 L', z: [
+    ['Topf', 'Royal Catering 130 L, außen Ø 57 cm, innen 55 cm, 66 × 58 × 60 cm mit Griffen, 15,8 kg'],
+    ['Füllhöhe', '≈ 4,21 cm je 10 L'],
+    ['Heizung', 'Hendi-Induktion 3500 W, Thermostat −20 … +120 °C'],
+    ['Nachgussmenge', '≈ 120 L bei 30 kg Malz, 76–78 °C'],
+    ['Auslauf', 'DN40-Schweißstutzen → Kugelhahn → Gardena-Adapter 1/2" (statt Pumpe)'],
+    ['Podest', '50 × 40 × 90 cm, Schwerkraft: Auslauf ≈ 100 cm über Boden; 18× 160 + 18× 210 + 18× 410 mm; Platte 40 × 50 × 0,2 cm lose aufgelegt'],
+  ], l: [['Nachguss 130-L-Topf', Z + '2022/02/15/150l-anlage-nachguss-130l-topf/'], ['Podest Nachguss', Z + '2022/03/11/150l-anlage-podest-nachguss/']] },
+  koch: { t: '200-L-Kochstation (Doppelmaische)', z: [
+    ['Topf', '200 L, innen Ø 63 cm, Höhe 68 cm, 18/10 (1.4301), Wand 1 mm, Boden 1,5 mm, 14,3 kg'],
+    ['Füllhöhe', '10 L ≈ 3,21 cm · 150 L ≈ 48 cm · 160 L ≈ 52 cm'],
+    ['Heizstab', 'Tri-Clamp 2" (64 mm), 10 kW, drei getrennt schaltbare Schleifen, seitlich eingebaut'],
+    ['Auslauf', '1,5"-Stutzen bodennah, Kugelhahn DN16, innen Siphon 3/4" für Whirlpool/Trub'],
+    ['Aufheizen', '≈ 0,5 °C/min'],
+    ['Podest', '60 × 60 cm, 36× 265 mm + 18× 378 mm; gemessen ≈ 86 cm; Platte 60 × 60 × 0,1 cm'],
+  ], l: [['200-L-Kochstation', Z + '2022/11/14/150l-anlage-200l-kochstation-fur-doppelmaischeverfahren/'], ['Anlage 8: Würzepfanne', Z + '2021/12/29/150l-anlage-8-wurzepfanne/']] },
+};
+const infoEl = document.getElementById('info'), infoIn = document.getElementById('info_inhalt');
+function zeigeInfo(k) {
+  const i = INFO[k]; if (!i) return;
+  infoIn.innerHTML = `<h3>${i.t}</h3><table>${i.z.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>
+    <p style="margin:8px 0 2px;color:var(--mu);font-size:12px">Artikel auf zwieselbrau:</p><ul>${i.l.map(x => `<li><a href="${x[1]}" target="_blank" rel="noopener">${x[0]}</a></li>`).join('')}</ul>`;
+  infoEl.style.display = 'block';
+}
+document.getElementById('info_x').onclick = () => infoEl.style.display = 'none';
+
+// Klick-Auswahl
+const ray = new THREE.Raycaster(), maus = new THREE.Vector2();
+let downPos = null;
+renderer.domElement.addEventListener('pointerdown', e => downPos = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downPos || Math.hypot(e.clientX - downPos[0], e.clientY - downPos[1]) > 5) return;
+  maus.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(maus, camera);
+  const hit = ray.intersectObjects(Object.values(GRUPPEN), true).find(h => h.object.visible);
+  if (!hit) return;
+  let o = hit.object; while (o && !o.userData.info) o = o.parent;
+  if (o) { zeigeInfo(o.userData.info); fahre(o.userData.info); }
+});
+
+// =====================================================================
+//  Bedienung
+// =====================================================================
+// Szene-Koordinate (OpenSCAD) → three
+const S = (x, y, z) => new THREE.Vector3(x + 80, z, -(y + 150));   // Anlage 8 cm nach rechts, 15 cm vor
+const ANSICHT = {
+  vorn:     [S(1350, 4800, 1300), S(1350, 300, 750)],
+  schraeg:  [S(3300, 3700, 2700), S(1200, 300, 700)],
+  oben:     [S(1350, 700, 5400), S(1350, 360, 0)],
+  maische:  [S(1300, 1900, 2000), S(380, 330, 1100)],
+  laeuter:  [S(1620, 1900, 1700), S(1160, 580, 600)],
+  nachguss: [S(2300, 1800, 1900), S(1740, 200, 1200)],
+  koch:     [S(3200, 1900, 1900), S(2460, 300, 1100)],
+};
+let flug = null;
+function fahre(name) {
+  const a = ANSICHT[name]; if (!a) return;
+  flug = { t0: performance.now(), p0: camera.position.clone(), z0: controls.target.clone(), p1: a[0], z1: a[1] };
+}
+camera.position.copy(ANSICHT.schraeg[0]); controls.target.copy(ANSICHT.schraeg[1]);
+document.querySelectorAll('[data-ansicht]').forEach(b => b.onclick = () => fahre(b.dataset.ansicht));
+
+const $ = id => document.getElementById(id);
+const sichtbar = () => {
+  GRUPPEN.koch.visible = $('z_koch').checked; GRUPPEN.nachguss.visible = $('z_nachguss').checked;
+  GRUPPEN.laeuter.visible = $('z_laeuter').checked; GRUPPEN.maische.visible = $('z_maische').checked;
+  DECKEL.forEach(d => d.visible = $('z_deckel').checked);
+  ruehrGruppe.visible = $('z_ruehr').checked;
+  raum.visible = $('z_raum').checked;
+  LABELS.forEach(l => l.visible = $('z_mass').checked);
+  if (!$('z_mass').checked) lblRenderer.domElement.innerHTML = '';
+  const d = $('z_durch').checked;
+  TOPF_MATS.forEach(m => { m.transparent = d; m.opacity = d ? .22 : 1; m.depthWrite = !d; m.needsUpdate = true; });
+};
+['z_koch', 'z_nachguss', 'z_laeuter', 'z_maische', 'z_deckel', 'z_ruehr', 'z_raum', 'z_mass', 'z_durch'].forEach(i => $(i).onchange = sichtbar);
+
+const fuell = () => {
+  for (const k of ['maische', 'laeuter', 'nachguss', 'koch']) {
+    const L = +$('f_' + k).value, h = FUELL[k].setLiter(L);
+    $('o_' + k).textContent = `${L} L · ${(h / 10).toFixed(1)} cm`;
+  }
+};
+['maische', 'laeuter', 'nachguss', 'koch'].forEach(k => $('f_' + k).oninput = fuell);
+fuell(); sichtbar();
+
+$('klapp').onclick = () => { $('panel').classList.toggle('zu'); $('klapp').textContent = $('panel').classList.contains('zu') ? '+' : '–'; };
+
+// ---------- Export ----------
+function lade(name, inhalt, typ) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([inhalt], { type: typ })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+$('ex_scad').onclick = () => {
+  let s = $('scad_quelle').textContent.replace(/^\n/, '');
+  const teil = $('ex_teil').value, n = Math.max(1, +$('ex_mass').value || 1);
+  const setz = (k, v) => { s = s.replace(new RegExp('^(' + k + '\\s*=\\s*)[^;]+;', 'm'), `$1${v};`); };
+  setz('teil', `"${teil}"`); setz('massstab', n === 1 ? '1' : `1/${n}`);
+  setz('zeige_koch', $('z_koch').checked); setz('zeige_nachguss', $('z_nachguss').checked);
+  setz('zeige_laeuter', $('z_laeuter').checked); setz('zeige_maische', $('z_maische').checked);
+  setz('zeige_deckel', $('z_deckel').checked); setz('zeige_ruehrwerk', $('z_ruehr').checked);
+  lade(teil === 'alles' ? 'brauanlage150.scad' : `brauanlage150_${teil}.scad`, s, 'text/plain');
+};
+$('ex_stl').onclick = () => {
+  const r = raum.visible; raum.visible = false;
+  const stl = new STLExporter().parse(welt, { binary: true });
+  raum.visible = r;
+  lade('brauanlage150.stl', stl, 'application/octet-stream');
+};
+
+// =====================================================================
+//  Schleife
+// =====================================================================
+const uhr = new THREE.Clock();
+function schleife() {
+  const dt = uhr.getDelta();
+  if (flug) {
+    const k = Math.min((performance.now() - flug.t0) / 900, 1), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    camera.position.lerpVectors(flug.p0, flug.p1, e); controls.target.lerpVectors(flug.z0, flug.z1, e);
+    if (k >= 1) flug = null;
+  }
+  if ($('z_dreh').checked && ruehrDreh) ruehrDreh.rotation.z += dt * 50 / 60 * Math.PI * 2;
+  controls.update();
+  renderer.render(scene, camera);
+  if ($('z_mass').checked) lblRenderer.render(scene, camera);
+  requestAnimationFrame(schleife);
+}
+schleife();
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); lblRenderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
