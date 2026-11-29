@@ -1,0 +1,1764 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>TM2Train Simulator</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #1a1a2e; color: #e0e0e0; font-family: monospace; font-size: 13px; }
+#app { display: flex; flex-direction: column; height: 100vh; }
+#toolbar {
+  background: #16213e; border-bottom: 2px solid #0f3460;
+  padding: 8px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+button {
+  padding: 5px 13px; border: 1px solid #0f3460; border-radius: 4px;
+  background: #0f3460; color: #e0e0e0; cursor: pointer;
+  font-family: monospace; font-size: 12px; transition: background 0.15s;
+}
+button:hover { background: #1a5276; }
+button:disabled { opacity: 0.35; cursor: default; }
+#btn-play  { background: #1a6b3a; border-color: #27ae60; }
+#btn-stop  { background: #7b241c; border-color: #c0392b; }
+input[type=range]{ width: 90px; cursor: pointer; vertical-align: middle; }
+input[type=file] { display: none; }
+select {
+  background: #0f3460; color: #e0e0e0; border: 1px solid #1a5276;
+  border-radius: 4px; padding: 4px 6px; font-family: monospace; font-size: 12px; cursor: pointer;
+}
+#status { font-size: 11px; color: #7fb3d3; padding: 2px 10px; border-left: 2px solid #0f3460; min-width: 200px; }
+#info-bar {
+  background: #0d1b2a; padding: 4px 12px; font-size: 11px; color: #7fb3d3;
+  border-bottom: 1px solid #0f3460; display: flex; gap: 18px;
+}
+#info-bar span { white-space: nowrap; }
+#tm-panel {
+  background: #10223a; border-bottom: 1px solid #0f3460; padding: 8px 12px;
+  display: flex; gap: 18px; align-items: stretch; min-height: 96px;
+}
+#tm-links { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+#tm-band { display: flex; gap: 3px; flex-wrap: nowrap; align-items: flex-end; min-height: 46px;
+  overflow-x: auto; overflow-y: hidden; position: relative; padding-bottom: 2px; }
+.zelle { flex: none; }
+.zelle { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.zelle .kopf { height: 13px; font-size: 10px; color: #ffd84d; font-weight: bold; }
+.zelle .sym {
+  width: 26px; height: 24px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid #2c4f7a; border-radius: 3px; font-size: 14px; font-weight: bold;
+}
+.zelle .sym.t { background: #1e5b34; color: #c9f7d6; }
+.zelle .sym.f { background: #2a3445; color: #b8c4d6; }
+.zelle .sym.u { background: transparent; color: #7f8ea3; border-style: dashed; }
+.zelle.aktiv .sym { border: 2px solid #ffd84d; box-shadow: 0 0 6px rgba(255,216,77,0.6); }
+.zelle .idx { font-size: 9px; color: #5f7c9c; }
+#tm-zeile { font-size: 13px; color: #e0e0e0; line-height: 1.5; }
+#tm-zeile b { color: #ffd84d; }
+#tm-zeile code { color: #9fe0ff; background: #0d1b2a; padding: 1px 5px; border-radius: 3px; }
+#tm-zeile .warn { color: #ff8a7a; }
+#tm-zeile .ende { color: #ffb347; font-weight: bold; }
+#tm-zeile .beschr { color: #a0c4ff; font-style: italic; }
+#tm-log {
+  width: 360px; max-height: 96px; overflow-y: auto; font-size: 11px; position: relative;
+  background: #0d1b2a; border: 1px solid #0f3460; border-radius: 4px; padding: 4px 6px;
+}
+#tm-log div { color: #7f8ea3; white-space: nowrap; padding: 1px 0; }
+#tm-log div.done { color: #a9c3dd; }
+#tm-log div.aktiv { color: #0d1b2a; background: #ffd84d; border-radius: 2px; padding: 1px 3px; }
+@media (max-width: 760px) { #tm-panel { flex-direction: column; } #tm-log { width: auto; } }
+#canvas-wrap {
+  flex: 1; min-height: 0; overflow: auto; background: #0d1b2a; padding: 16px;
+}
+canvas { image-rendering: pixelated; cursor: crosshair; }
+#canvas-wrap.aus { padding: 0; overflow: hidden; position: relative; }
+#canvas-wrap.aus canvas { position: absolute; left: 0; top: 0; cursor: grab; }
+#canvas-wrap.aus canvas.zieht { cursor: grabbing; }
+#mini-wrap { display: none; background: #0d1b2a; border-top: 1px solid #0f3460; padding: 4px 8px; }
+#mini-wrap.an { display: block; }
+#MINI { display: block; width: 100%; cursor: pointer; border: 1px solid #2c4f7a; }
+.sep { width: 1px; height: 26px; background: #0f3460; margin: 0 2px; }
+label.lbl { color: #a0c4ff; font-size: 11px; line-height: 1.4; }
+label.chk { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+label.chk input { width: 15px; height: 15px; cursor: pointer; accent-color: #27ae60; }
+#blog-link { margin-left: auto; color: #7fb3d3; font-size: 11px; text-decoration: none; }
+#blog-link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <button onclick="document.getElementById('fi').click()">📂 .tm laden</button>
+    <input type="file" id="fi" accept=".tm">
+    <label class="lbl">Beispiel-TM<br>
+      <select id="bsp-sel" onchange="beispielLaden()" title="Mitgelieferte Turingmaschine laden"></select>
+    </label>
+    <div class="sep"></div>
+    <button id="btn-step"  onclick="stepOnce()"  disabled>⏭ Step</button>
+    <button id="btn-play"  onclick="startPlay()" disabled>▶ Play</button>
+    <button id="btn-tm"    onclick="tmStepOnce()" disabled title="Zug bis zum nächsten TM-Schritt fahren lassen">⏩ TM-Schritt</button>
+    <button id="btn-stop"  onclick="stopPlay()"  disabled>⏹ Stop</button>
+    <button id="btn-reset" onclick="resetSim()"  disabled>↺ Reset</button>
+    <div class="sep"></div>
+    <label class="lbl">Geschwindigkeit<br>
+      <input type="range" id="speed" min="1" max="200" value="15" oninput="updateSpeed()">
+      <span id="speed-val">15 fps</span>
+    </label>
+    <label class="lbl" title="Wie viele Kacheln der Zug je Takt fährt – für große Maschinen">Kacheln je Takt<br>
+      <select id="mult-sel" onchange="updateMult()">
+        <option value="1" selected>1</option>
+        <option value="10">10</option>
+        <option value="100">100</option>
+        <option value="1000">1 000</option>
+        <option value="10000">10 000</option>
+        <option value="100000">100 000</option>
+        <option value="tm">bis TM-Schritt</option>
+      </select>
+    </label>
+    <div class="sep"></div>
+    <label class="lbl">Zoom<br>
+      <select id="zoom-sel" onchange="changeZoom()">
+        <option value="1/9">1/9</option>
+        <option value="1/3">1/3</option>
+        <option value="1">1×</option>
+        <option value="2">2×</option>
+        <option value="3" selected>3×</option>
+        <option value="4">4×</option>
+        <option value="6">6×</option>
+        <option value="8">8×</option>
+        <option value="10">10×</option>
+        <option value="12">12×</option>
+      </select>
+    </label>
+    <div class="sep"></div>
+    <label class="lbl chk" title="Jede Kreuzung durch die kreuzungsfreie Brücke aus vier Schleifen mit gefederten Weichen ersetzen (Chalcraft &amp; Greene)">
+      <input type="checkbox" id="chk-bruecke" onchange="brueckeUmschalten()"> Brücken statt<br>Kreuzungen
+    </label>
+    <div class="sep"></div>
+    <label class="lbl chk" title="Nur den sichtbaren Ausschnitt zeichnen (Ziehen mit der Maus, Mausrad scrollt, Strg+Rad zoomt). Wird automatisch eingeschaltet, wenn die Maschine nicht mehr in ein Canvas passt.">
+      <input type="checkbox" id="chk-aus" onchange="ausUmschalten()"> Ausschnitt-<br>Modus
+    </label>
+    <label class="lbl chk" title="Ausschnitt läuft mit dem Zug mit">
+      <input type="checkbox" id="chk-folgen" checked onchange="renderFrame()"> Zug<br>folgen
+    </label>
+    <div class="sep"></div>
+    <button onclick="fitZoom()" title="Zoom ans Fenster anpassen">⊡ Fit</button>
+    <button id="btn-png" onclick="savePng()" title="Ganze Maschine im aktuellen Zoom als PNG speichern – auch wenn sie nicht mehr in ein Canvas passt">💾 PNG</button>
+    <button id="btn-savehtml" onclick="saveHtml()" disabled title="Diese Seite mit der aktuell geladenen TM als Beispiel abspeichern">💾 HTML + TM</button>
+    <div id="status">Keine TM geladen</div>
+    <a id="blog-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a>
+  </div>
+  <div id="info-bar">
+    <span id="i-step">Schritt: —</span>
+    <span id="i-tile">Tile: —</span>
+    <span id="i-dir">Richtung: —</span>
+    <span id="i-band">Band: —</span>
+    <span id="i-tok">Token: —</span>
+    <span id="i-grid">Gitter: —</span>
+  </div>
+  <div id="tm-panel">
+    <div id="tm-links">
+      <div id="tm-band"></div>
+      <div id="tm-zeile">Keine TM geladen</div>
+    </div>
+    <div id="tm-log" title="Ausgeführte TM-Schritte"></div>
+  </div>
+  <div id="canvas-wrap"><canvas id="C"></canvas></div>
+  <div id="mini-wrap" title="Übersicht der ganzen Maschine – klicken oder ziehen, um dorthin zu springen"><canvas id="MINI"></canvas></div>
+</div>
+<!--
+  Eingebettete Turingmaschine: wird beim Öffnen der Seite automatisch geladen.
+  "💾 HTML + TM" schreibt die jeweils geladene TM hier hinein.
+  data-name = Dateiname der TM (für Anzeige und Speichername).
+  data-bruecken="1" = Haken "Brücken statt Kreuzungen" beim Öffnen gesetzt.
+-->
+<script type="text/plain" id="tm-embedded" data-name="tm2trainDemo.tm">
+# (start zustand, start band position)
+(1,0)
+# turing band
+(tt)
+#transitionen (aktueller zustand, gelesenes symbol,neuer zustand,schreibendes symbol,bewegung)
+(1,t,2,f,R) (1,f,2,f,L)
+(2,t,1,f,R) (2,f,1,f,L)
+</script>
+<script>
+// Unveränderte Kopie des Dokuments, bevor das Skript irgendetwas am DOM ändert –
+// Grundlage für "HTML + TM speichern".
+const PRISTINE_DOC=document.documentElement.cloneNode(true);
+// =============================================================
+// COLORS (RGBA arrays)
+// =============================================================
+const W=[255,255,255,255],BK=[0,0,0,255],GR=[0,188,0,255],RE=[149,0,0,255],BL=[0,0,220,255];
+
+// =============================================================
+// PIXEL DATA  9×9 per element
+// =============================================================
+const ED={};
+const M=(r)=>r;
+ED[1]=M([[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W],[BK,BK,BK,BK,BK,BK,BK,BK,BK],[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W]]);
+ED[2]=M([[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[BK,BK,BK,W,W,W,W,W,W],[W,W,W,BK,W,W,W,W,W],[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W],[W,W,W,W,BK,W,W,W,W]]);
+ED[3]=M([[W,W,W,W,GR,W,W,W,W],[W,W,W,GR,W,W,W,W,W],[W,W,GR,W,W,W,W,W,W],[W,GR,W,W,W,W,W,W,W],[BK,BK,BK,BK,BK,BK,BK,BK,BK],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[4]=M([[W,W,W,W,BK,W,W,W,W],[W,W,W,BK,W,W,W,W,W],[W,W,BK,W,W,W,W,W,W],[W,BK,W,W,W,W,W,W,W],[BK,GR,GR,GR,GR,BK,BK,BK,BK],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[5]=M([[W,W,W,W,RE,W,W,W,W],[W,W,W,RE,W,W,W,W,W],[W,W,RE,W,W,W,W,W,W],[W,RE,W,W,W,W,W,W,W],[BK,BK,BK,BK,BK,BK,BK,BK,BK],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[6]=M([[W,W,W,W,BK,W,W,W,W],[W,W,W,BK,W,W,W,W,W],[W,W,BK,W,W,W,W,W,W],[W,BK,W,W,W,W,W,W,W],[BK,RE,RE,RE,RE,BK,BK,BK,BK],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[7]=M([[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[BK,BK,BK,BK,BK,BK,BK,BK,BK],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[8]=M([[W,W,W,W,BL,W,W,W,W],[W,W,W,BL,W,W,W,W,W],[W,W,BL,W,W,W,W,W,W],[W,BL,W,W,W,W,W,W,W],[BK,BK,BK,BK,BK,BK,BK,BK,BK],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[9]=M([[W,W,W,W,BK,W,W,W,W],[W,W,W,BK,W,W,W,W,W],[W,W,BK,W,W,W,W,W,W],[W,BK,W,W,W,W,W,W,W],[BK,BL,BL,BL,BL,BK,BK,BK,BK],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[10]=M([[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,BK,BK,BK,W,W,W],[W,W,BK,W,W,W,BK,W,W],[BK,BK,BK,W,W,W,BK,BK,BK],[W,W,BK,W,W,W,BK,W,W],[W,W,W,BK,BK,BK,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+ED[11]=M([[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,BK,W],[W,W,W,W,W,W,W,BK,W],[BK,BK,BK,BK,BK,BK,BK,BK,W],[W,W,W,W,W,W,W,BK,W],[W,W,W,W,W,W,W,BK,W],[W,W,W,W,W,W,W,W,W],[W,W,W,W,W,W,W,W,W]]);
+
+// =============================================================
+// TOKEN PARSING
+// =============================================================
+function parseTok(tok){
+  tok=(tok||'').trim();
+  if(!tok||tok==='0')return null;
+  const ci=tok.indexOf(':');
+  if(ci<0)return null;
+  const nr=parseInt(tok.slice(0,ci));
+  const rest=tok.slice(ci+1);
+  if(!rest.startsWith('r'))return null;
+  const drehen=parseInt(rest[1]);
+  const s=rest.slice(2);
+  if(!ED[nr]||![1,2,3,4].includes(drehen))return null;
+  return{nr,drehen,hFlip:s.includes('H'),vFlip:s.includes('V')};
+}
+
+// =============================================================
+// PIXEL TRANSFORMS
+// =============================================================
+function rot90CW(a){
+  const n=9,o=Array.from({length:n},()=>Array(n));
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)o[c][n-1-r]=a[r][c];
+  return o;
+}
+function flipH(a){return a.map(r=>[...r].reverse());}
+function flipV(a){return[...a].reverse();}
+
+function getPixels(nr,drehen,hFlip,vFlip){
+  let a=ED[nr].map(r=>r.map(p=>[...p]));
+  const steps={1:0,2:1,3:2,4:3}[drehen];
+  for(let i=0;i<steps;i++)a=rot90CW(a);
+  if(hFlip)a=flipH(a);
+  if(vFlip)a=flipV(a);
+  return a;
+}
+
+// =============================================================
+// GITTER  (kompakte Kachelmatrix: Uint16-Token-IDs statt Strings)
+// =============================================================
+// Auch Maschinen mit Millionen Kacheln passen so in den Speicher.
+const TOKS=['0'],TOKID=new Map([['0',0]]),TOKP=[null];
+function tokId(t){
+  let i=TOKID.get(t);
+  if(i===undefined){i=TOKS.length;TOKS.push(t);TOKID.set(t,i);TOKP.push(parseTok(t));}
+  return i;
+}
+class Gitter{
+  constructor(H,B){this.H=H;this.B=B;this.a=new Uint16Array(H*B);}
+  id(y,x){return(y<0||y>=this.H||x<0||x>=this.B)?0:this.a[y*this.B+x];}
+  tok(y,x){return TOKS[this.id(y,x)];}
+  p(y,x){return TOKP[this.id(y,x)];}
+  set(y,x,t){this.a[y*this.B+x]=tokId(t);}
+}
+
+// =============================================================
+// RENDER
+// =============================================================
+// SCALE = Bildpunkte je Pixel eines 9×9-Elements. 1/9 und 1/3 gibt es nur im
+// Ausschnitt-Modus (eine Kachel = 1 bzw. 3 Bildpunkte).
+let SCALE=3;
+const zellPx=()=>Math.round(9*SCALE);
+const zoomWert=v=>String(v).includes('/')?1/+String(v).split('/')[1]:+v;
+const canvas=document.getElementById('C');
+const ctx=canvas.getContext('2d');
+const mini=document.getElementById('MINI');
+const mctx=mini.getContext('2d');
+
+// Kachel-Sprites werden je Zoomstufe einmal erzeugt.
+const SPRITES=new Map();
+function sprite(nr,dr,h,v){
+  const key=`${nr}:${dr}${h?'H':''}${v?'V':''}@${SCALE}`;
+  let c=SPRITES.get(key);
+  if(c)return c;
+  const cell=zellPx(),px=getPixels(nr,dr,h,v);
+  c=document.createElement('canvas');c.width=c.height=cell;
+  const id=c.getContext('2d').createImageData(cell,cell),buf=id.data;
+  for(let gy=0;gy<cell;gy++)for(let gx=0;gx<cell;gx++){
+    const col=px[Math.floor(gy/SCALE)][Math.floor(gx/SCALE)],i=(gy*cell+gx)*4;
+    buf[i]=col[0];buf[i+1]=col[1];buf[i+2]=col[2];buf[i+3]=col[3];
+  }
+  c.getContext('2d').putImageData(id,0,0);
+  SPRITES.set(key,c);
+  return c;
+}
+// Weichenstellung → anzuzeigendes Element (zeigt den gestellten Strang farbig)
+function weichenNr(nr,v){
+  const rmp={3:v===1?3:4,4:v===1?3:4,5:v===1?5:6,6:v===1?5:6,8:v===1?8:9,9:v===1?8:9};
+  return rmp[nr]!==undefined?rmp[nr]:nr;
+}
+// RGB-Raster einer Kachel (cell×cell×3) für Streaming-PNG und Kleinzoom.
+// zust = Weichenstellung (0 = keine Weiche). Unter 9 Bildpunkten je Kachel wird
+// verkleinert: farbiger Pixel vor schwarzem vor weißem, damit nichts verschwindet.
+const RASTER=new Map();
+function raster(id,zust,cell){
+  let tab=RASTER.get(cell);if(!tab){tab=[];RASTER.set(cell,tab);}
+  const k=id*3+zust;if(tab[k])return tab[k];
+  const out=new Uint8Array(cell*cell*3).fill(255),p=TOKP[id];
+  if(p){
+    const px=getPixels(zust?weichenNr(p.nr,zust):p.nr,p.drehen,p.hFlip,p.vFlip);
+    const rang=c=>(c[0]===255&&c[1]===255&&c[2]===255)?0:(c[0]===0&&c[1]===0&&c[2]===0)?1:2;
+    for(let r=0;r<cell;r++)for(let c=0;c<cell;c++){
+      let col;
+      if(cell>=9)col=px[Math.floor(r*9/cell)][Math.floor(c*9/cell)];
+      else{
+        const b=9/cell;col=W;
+        for(let yy=r*b;yy<(r+1)*b;yy++)for(let xx=c*b;xx<(c+1)*b;xx++)if(rang(px[yy][xx])>rang(col))col=px[yy][xx];
+      }
+      const i=(r*cell+c)*3;out[i]=col[0];out[i+1]=col[1];out[i+2]=col[2];
+    }
+  }
+  return tab[k]=out;
+}
+
+// --- Ganzes Bild (Maschine passt in ein Canvas) ---
+// Grundbild (Weichen in Ausgangsstellung) einmal je Layout/Zoom; pro Frame wird nur
+// das Grundbild kopiert und die Weichen übermalt, die gerade anders stehen.
+let BASIS=null;
+function basisBild(){
+  const g=st.grid;
+  if(BASIS&&BASIS.grid===g&&BASIS.scale===SCALE)return BASIS.canvas;
+  BASIS=null;
+  const cell=zellPx(),c=document.createElement('canvas');
+  c.width=g.B*cell;c.height=g.H*cell;
+  const c2=c.getContext('2d');
+  c2.fillStyle='#fff';c2.fillRect(0,0,c.width,c.height);
+  for(let y=0;y<g.H;y++)for(let x=0;x<g.B;x++){
+    const p=TOKP[g.a[y*g.B+x]];
+    if(p)c2.drawImage(sprite(p.nr,p.drehen,p.hFlip,p.vFlip),x*cell,y*cell);
+  }
+  BASIS={grid:g,scale:SCALE,canvas:c};
+  return c;
+}
+function zeichneGleise(c2){
+  c2.drawImage(basisBild(),0,0);
+  const g=st.grid,ws=st.sim.ws,cell=zellPx();
+  for(const i of st.sim.wl){
+    const p=TOKP[g.a[i]],n=weichenNr(p.nr,ws[i]);
+    if(n!==p.nr){const y=(i/g.B)|0;c2.drawImage(sprite(n,p.drehen,p.hFlip,p.vFlip),(i-y*g.B)*cell,y*cell);}
+  }
+}
+// Kantenlänge und Fläche, die ein Browser-Canvas noch schafft
+const CANVAS_MAX=32000,CANVAS_FL=120e6;
+const passt=(w,h)=>w<=CANVAS_MAX&&h<=CANVAS_MAX&&w*h<=CANVAS_FL;
+// Größte ganzzahlige Zoomstufe fürs ganze Bild; 0 = passt auch bei 1× nicht
+function maxScale(){
+  if(!st.grid)return 12;
+  const w=st.grid.B*9,h=st.grid.H*9;
+  let s=12;
+  while(s>=1&&!passt(w*s,h*s))s--;
+  return s;
+}
+function zoomSelSetzen(){
+  const sel=document.getElementById('zoom-sel');
+  for(const o of sel.options)if(Math.abs(zoomWert(o.value)-SCALE)<1e-9)sel.value=o.value;
+}
+function zoomOptionenPruefen(){
+  const sel=document.getElementById('zoom-sel'),mx=st.aus?Infinity:maxScale();
+  for(const o of sel.options){const v=zoomWert(o.value);o.disabled=!st.aus&&(v<1||v>mx);}
+  if(!st.aus&&(SCALE<1||SCALE>mx)){
+    const ok=[...sel.options].map(o=>zoomWert(o.value)).filter(v=>v>=1&&v<=mx);
+    SCALE=ok.length?Math.max(...ok):1;
+  }
+  zoomSelSetzen();
+}
+
+// --- Ausschnitt-Modus (große Maschinen) ---
+// Das Canvas ist nur so groß wie das Fenster; gezeichnet werden nur die sichtbaren
+// Kacheln. st.vx/st.vy = linke obere Ecke des Ausschnitts in Bildpunkten.
+function modusPruefen(){
+  const chk=document.getElementById('chk-aus'),erzw=!!st.grid&&maxScale()<1;
+  chk.disabled=erzw;chk.checked=erzw||st.ausWahl;
+  const aus=!!st.grid&&chk.checked;
+  if(aus!==st.aus){
+    st.aus=aus;
+    document.getElementById('canvas-wrap').classList.toggle('aus',aus);
+    document.getElementById('mini-wrap').classList.toggle('an',aus);
+    if(!aus)BASIS=null;
+  }
+  if(aus&&(!MINI||MINI.grid!==st.grid))miniBauen();
+}
+function sichtKlemmen(cw,ch){
+  const cell=zellPx(),W=st.grid.B*cell,H=st.grid.H*cell;
+  st.vx=Math.round(W<=cw?(W-cw)/2:Math.max(0,Math.min(st.vx,W-cw)));
+  st.vy=Math.round(H<=ch?(H-ch)/2:Math.max(0,Math.min(st.vy,H-ch)));
+}
+function zugZeigen(cw,ch,immer){
+  if(!st.lauf)return;
+  const cell=zellPx(),z=st.lauf,zx=z.x*cell+cell/2,zy=z.y*cell+cell/2;
+  const px=zx-st.vx,py=zy-st.vy;
+  if(immer||px<cw*0.2||px>cw*0.8||py<ch*0.2||py>ch*0.8){st.vx=zx-cw/2;st.vy=zy-ch/2;}
+}
+function zeichneAusschnitt(c2,cw,ch){
+  const g=st.grid,B=g.B,cell=zellPx(),ws=st.sim.ws;
+  c2.fillStyle='#0d1b2a';c2.fillRect(0,0,cw,ch);
+  const x0=Math.max(0,Math.floor(st.vx/cell)),y0=Math.max(0,Math.floor(st.vy/cell));
+  const x1=Math.min(B,Math.ceil((st.vx+cw)/cell)),y1=Math.min(g.H,Math.ceil((st.vy+ch)/cell));
+  if(x1<=x0||y1<=y0)return;
+  const ox=x0*cell-st.vx,oy=y0*cell-st.vy;
+  c2.fillStyle='#fff';c2.fillRect(ox,oy,(x1-x0)*cell,(y1-y0)*cell);
+  if(cell>=9){
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+      const i=y*B+x,p=TOKP[g.a[i]];if(!p)continue;
+      const n=ws[i]?weichenNr(p.nr,ws[i]):p.nr;
+      c2.drawImage(sprite(n,p.drehen,p.hFlip,p.vFlip),x*cell-st.vx,y*cell-st.vy);
+    }
+  }else{
+    // Kleinzoom: Kacheln direkt als Bildpunkte schreiben (schneller als drawImage)
+    const iw=(x1-x0)*cell,ih=(y1-y0)*cell,img=c2.createImageData(iw,ih),d=img.data;
+    d.fill(255);
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+      const i=y*B+x,id=g.a[i];if(!id||!TOKP[id])continue;
+      const ras=raster(id,ws[i],cell);
+      for(let r=0;r<cell;r++){
+        let o=(((y-y0)*cell+r)*iw+(x-x0)*cell)*4,s=r*cell*3;
+        for(let c=0;c<cell;c++,o+=4,s+=3){d[o]=ras[s];d[o+1]=ras[s+1];d[o+2]=ras[s+2];}
+      }
+    }
+    c2.putImageData(img,ox,oy);
+  }
+}
+// Übersichtskarte der ganzen Maschine mit Ausschnitt-Rahmen und Zug
+let MINI=null;
+function miniBauen(){
+  const g=st.grid,wrap=document.getElementById('mini-wrap');
+  const mw=Math.max(60,wrap.clientWidth-16),mh=Math.max(40,Math.min(90,Math.round(mw*g.H/g.B)));
+  mini.width=mw;mini.height=mh;mini.style.height=mh+'px';
+  const occ=new Uint8Array(mw*mh),sx=mw/g.B,sy=mh/g.H;
+  for(let y=0;y<g.H;y++){
+    const my=Math.min(mh-1,(y*sy)|0)*mw,base=y*g.B;
+    for(let x=0;x<g.B;x++)if(g.a[base+x])occ[my+Math.min(mw-1,(x*sx)|0)]=1;
+  }
+  const img=mctx.createImageData(mw,mh),d=img.data;
+  for(let i=0;i<mw*mh;i++){const o=i*4;if(occ[i]){d[o]=70;d[o+1]=100;d[o+2]=140;}else{d[o]=d[o+1]=d[o+2]=250;}d[o+3]=255;}
+  MINI={grid:g,img,mw,mh,sx,sy};
+}
+function miniZeichnen(cw,ch){
+  if(!MINI)return;
+  const cell=zellPx(),{sx,sy}=MINI;
+  mctx.putImageData(MINI.img,0,0);
+  mctx.strokeStyle='#e0a800';mctx.lineWidth=2;
+  mctx.strokeRect(st.vx/cell*sx,st.vy/cell*sy,Math.max(3,cw/cell*sx),Math.max(3,ch/cell*sy));
+  if(st.lauf){
+    mctx.fillStyle='#e01b1b';mctx.beginPath();
+    mctx.arc((st.lauf.x+0.5)*sx,(st.lauf.y+0.5)*sy,3.5,0,2*Math.PI);mctx.fill();
+  }
+}
+
+// Lok in Draufsicht, Spitze zeigt in Fahrtrichtung f (N/O/S/W).
+// Bis ca. 4x Zoom etwa 1,8 Zellen lang (mit Mindestgröße für kleinen Zoom), darüber
+// stetig flacher (8x ≈ 1,2 Zellen, 12x ≈ 1 Zelle), damit sie bei großem Zoom keine Nachbarweichen verdeckt.
+function lokMass(){
+  const cell=zellPx();
+  const L=Math.max(26,Math.min(cell*1.8,cell*0.6+43.2));
+  return{L,B:L/2,halo:L*0.75};
+}
+const LOK_WINKEL={O:0,S:Math.PI/2,W:Math.PI,N:-Math.PI/2};
+function rrect(c2,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);
+  c2.beginPath();
+  c2.moveTo(x+r,y);c2.lineTo(x+w-r,y);c2.quadraticCurveTo(x+w,y,x+w,y+r);
+  c2.lineTo(x+w,y+h-r);c2.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  c2.lineTo(x+r,y+h);c2.quadraticCurveTo(x,y+h,x,y+h-r);
+  c2.lineTo(x,y+r);c2.quadraticCurveTo(x,y,x+r,y);c2.closePath();
+}
+function drawTrain(c2,y,x,f){
+  const cell=zellPx(),cx=x*cell+cell/2,cy=y*cell+cell/2;
+  const{L,B}=lokMass();
+  c2.save();
+  c2.translate(cx,cy);
+  // Leuchthof, damit die Lok auf dem Gleisbild sofort auffällt
+  const g=c2.createRadialGradient(0,0,B*0.3,0,0,L*0.75);
+  g.addColorStop(0,'rgba(255,230,0,0.55)');g.addColorStop(1,'rgba(255,230,0,0)');
+  c2.fillStyle=g;c2.beginPath();c2.arc(0,0,L*0.75,0,2*Math.PI);c2.fill();
+  c2.rotate(LOK_WINKEL[f]||0);
+  const lw=Math.max(1.5,SCALE*0.35);
+  c2.lineWidth=lw;c2.strokeStyle='#111';
+  // Räder (seitlich überstehend)
+  c2.fillStyle='#222';
+  const rw=L*0.14,rh=B*0.16;
+  for(const rx of[-0.30,-0.08,0.14]){
+    c2.fillRect(rx*L,-B/2-rh*0.6,rw,rh);
+    c2.fillRect(rx*L,B/2-rh*0.4,rw,rh);
+  }
+  // Kessel
+  rrect(c2,-L*0.22,-B*0.36,L*0.68,B*0.72,B*0.3);
+  c2.fillStyle='#1e8a3a';c2.fill();c2.stroke();
+  // Führerhaus hinten
+  rrect(c2,-L/2,-B/2,L*0.30,B,B*0.12);
+  c2.fillStyle='#145c27';c2.fill();c2.stroke();
+  c2.fillStyle='#bfe9ff';
+  c2.fillRect(-L*0.42,-B*0.30,L*0.14,B*0.60);
+  // Schornstein
+  c2.beginPath();c2.arc(L*0.28,0,B*0.17,0,2*Math.PI);
+  c2.fillStyle='#111';c2.fill();
+  // Pufferbohle vorne
+  c2.fillStyle='#c0392b';
+  c2.fillRect(L*0.44,-B*0.45,L*0.06,B*0.9);
+  c2.strokeRect(L*0.44,-B*0.45,L*0.06,B*0.9);
+  // Spitzenlicht
+  c2.beginPath();c2.arc(L*0.50,0,B*0.13,0,2*Math.PI);
+  c2.fillStyle='#ffe14d';c2.fill();c2.stroke();
+  c2.restore();
+}
+function drawHLite(c2,y,x){
+  const cell=zellPx();if(cell<9)return;
+  c2.strokeStyle='rgba(255,220,0,0.75)';c2.lineWidth=2;
+  c2.strokeRect(x*cell+1,y*cell+1,cell-2,cell-2);
+}
+
+// =============================================================
+// PNG-EXPORT OHNE CANVAS-GRENZE
+// =============================================================
+// Für Bilder, die kein Canvas mehr fassen kann: Bildzeilen werden einzeln aus den
+// Kachel-Rastern erzeugt, per CompressionStream (zlib) gepackt und als PNG
+// zusammengesetzt. Der Speicherbedarf bleibt bei einer Bildzeile + Ergebnis.
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(teile){let c=0xFFFFFFFF;for(const b of teile)for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
+function pngChunk(typ,daten){
+  const len=new Uint8Array(4),t=new TextEncoder().encode(typ),crc=new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0,daten.length);
+  new DataView(crc.buffer).setUint32(0,crc32([t,daten]));
+  return[len,t,daten,crc];
+}
+async function pngErzeugen(cell,pad,fortschritt){
+  const g=st.grid,B=g.B,ws=st.sim.ws;
+  const W=B*cell+2*pad,H=g.H*cell+2*pad;
+  // Lok als kleines Bild vorbereiten und später in die Zeilen mischen
+  let T=null;
+  if(st.lauf){
+    const z=st.lauf,sz=2*pad+2,tc=document.createElement('canvas');tc.width=tc.height=sz;
+    const ox=Math.round(pad+z.x*cell+cell/2-sz/2),oy=Math.round(pad+z.y*cell+cell/2-sz/2);
+    const c2=tc.getContext('2d');c2.translate(pad-ox,pad-oy);drawTrain(c2,z.y,z.x,z.f);
+    T={ox,oy,sz,d:c2.getImageData(0,0,sz,sz).data};
+  }
+  const cs=new CompressionStream('deflate'),wr=cs.writable.getWriter(),rd=cs.readable.getReader();
+  const gepackt=[];
+  const lesen=(async()=>{for(;;){const{done,value}=await rd.read();if(done)return;gepackt.push(value);}})();
+  const zeile=new Uint8Array(1+W*3);
+  let letzt=performance.now();
+  for(let py=0;py<H;py++){
+    zeile.fill(255);zeile[0]=0;
+    const gy=py-pad;
+    if(gy>=0&&gy<g.H*cell){
+      const ty=(gy/cell)|0,r=gy-ty*cell,base=ty*B,rl=cell*3;
+      for(let x=0;x<B;x++){
+        const id=g.a[base+x];if(!id||!TOKP[id])continue;
+        const ras=raster(id,ws[base+x],cell);
+        zeile.set(ras.subarray(r*rl,(r+1)*rl),1+(pad+x*cell)*3);
+      }
+    }
+    if(T&&py>=T.oy&&py<T.oy+T.sz){
+      const j=py-T.oy;
+      for(let i=0;i<T.sz;i++){
+        const px=T.ox+i;if(px<0||px>=W)continue;
+        const s=(j*T.sz+i)*4,a=T.d[s+3]/255;if(!a)continue;
+        const o=1+px*3;
+        for(let k=0;k<3;k++)zeile[o+k]=Math.round(zeile[o+k]*(1-a)+T.d[s+k]*a);
+      }
+    }
+    await wr.ready;wr.write(zeile.slice());
+    if(performance.now()-letzt>150){
+      letzt=performance.now();fortschritt(Math.floor(py*100/H));
+      await new Promise(r=>setTimeout(r,0));
+    }
+  }
+  await wr.close();await lesen;
+  const ihdr=new Uint8Array(13),dv=new DataView(ihdr.buffer);
+  dv.setUint32(0,W);dv.setUint32(4,H);ihdr[8]=8;ihdr[9]=2;   // 8 Bit, RGB
+  const teile=[new Uint8Array([137,80,78,71,13,10,26,10]),...pngChunk('IHDR',ihdr)];
+  // gepackte Stücke zu IDAT-Blöcken von höchstens 8 MB bündeln
+  let puffer=[],n=0;
+  const raus=()=>{if(!n)return;const d=new Uint8Array(n);let o=0;for(const b of puffer){d.set(b,o);o+=b.length;}teile.push(...pngChunk('IDAT',d));puffer=[];n=0;};
+  for(const b of gepackt){if(n+b.length>8e6)raus();puffer.push(b);n+=b.length;}
+  raus();
+  teile.push(...pngChunk('IEND',new Uint8Array(0)));
+  return{teile,W,H};
+}
+function herunterladen(blob,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+
+// =============================================================
+// TM PARSER
+// =============================================================
+function parseTM(text){
+  const tm={startZ:null,startPos:null,band:[],trans:[],tmap:new Map()};
+  for(const line of text.split('\n').map(l=>l.trim()).filter(l=>l&&!l.startsWith('#'))){
+    let m=line.match(/^\((\d+),(\d+)\)$/);
+    if(m){tm.startZ=+m[1];tm.startPos=+m[2];continue;}
+    m=line.match(/^\(([tf]+)\)$/);
+    if(m){tm.band=[...m[1]].map(c=>c==='t'?1:0);continue;}
+    const re=/\((\d+),([tf]),(\d+),([tf]),([LR])\)/g;
+    let t;
+    while((t=re.exec(line))){
+      const tr={z:+t[1],sym:t[2]==='t'?1:0,nz:+t[3],sch:t[4]==='t'?1:0,r:t[5]};
+      tm.trans.push(tr);
+      tm.tmap.set(tr.z+'_'+tr.sym, tr);
+    }
+  }
+  tm.zustaende=[...new Set(tm.trans.map(t=>t.z))].sort((a,b)=>a-b);
+  tm.n=tm.zustaende.length;
+  tm.getT=(z,sym)=>tm.tmap.get(z+'_'+sym)||null;
+  tm.schalter=()=>{
+    const s=[];
+    for(const z of tm.zustaende)for(const sym of[0,1]){
+      const t=tm.getT(z,sym);s.push(t?(t.sym!==t.sch?1:0):0);
+    }
+    return s;
+  };
+  tm.richtungen=()=>{
+    const r=[];
+    for(const z of tm.zustaende)for(const sym of[0,1]){
+      const t=tm.getT(z,sym);r.push(t?t.r:'L');
+    }
+    return r;
+  };
+  return tm;
+}
+
+// =============================================================
+// LAYOUT BUILDER  (faithful JS port of Python)
+// =============================================================
+const mW=(m)=>m.reduce((mx,r)=>Math.max(mx,r.length),0);
+const padR=(r,w)=>{while(r.length<w)r.push('0');};
+const padM=(m,w)=>{for(const r of m)padR(r,w);};
+
+// ShellC matrices
+function parseMS(s){return s.trim().split('\n').map(l=>l.trim().split(',').map(c=>c.trim()));}
+const SC0=parseMS(`7:r2,0,0,3:r4HV,2:r1
+7:r2,0,2:r1H,9:r1,1:r1
+7:r2,0,7:r2,0,7:r2
+1:r1,8:r1HV,5:r1,7:r1,9:r1
+7:r2,2:r1HV,7:r1,2:r1,0`);
+const SC1=parseMS(`7:r2,0,0,4:r4HV,2:r1
+7:r2,0,2:r1H,9:r1,1:r1
+7:r2,0,7:r2,0,7:r2
+1:r1,8:r1HV,6:r1,7:r1,9:r1
+7:r2,2:r1HV,7:r1,2:r1,0`);
+
+function ShellC(z){return(z===0?SC0:SC1).map(r=>[...r]);}
+
+function stackShellC(n,z){
+  const m=[['2:r1H','7:r1','7:r1','7:r1','2:r1'],['7:r2','0','0','2:r1H','9:r1H']];
+  const sc=z===0?SC0:SC1;
+  for(let i=0;i<n;i++)for(const r of sc)m.push([...r]);
+  m.push(['2:r1HV','7:r1','7:r1','2:r1V','0']);
+  return m;
+}
+
+function ShellB(n,z,sch){
+  if(!sch)sch=Array(n*2).fill(1);
+  const m=stackShellC(n,z);
+  const H=2,SH=5;
+  function _s(y,x,v){while(m.length<=y)m.push([]);while(m[y].length<=x)m[y].push('0');m[y][x]=v;}
+
+  // step1
+  for(let i=0;i<n*2;i++)m[1].push(sch[i]===1?'6:r1V':'7:r1');
+
+  // step2
+  for(let i=0;i<n;i++){
+    const b=H+i*SH,sa=5+2*i,sb=6+2*i;
+    if(sch[i*2]===1){_s(b,sa,'8:r4HV');_s(b+1,sa,'8:r1');}
+    if(sch[i*2+1]===1){_s(b+2,sb,'8:r4HV');_s(b+3,sb,'8:r1');}
+  }
+
+  // step3
+  const GZ=new Set();
+  function _sg(y,x,v){_s(y,x,v);GZ.add(y+'_'+x);}
+  for(let i=0;i<n;i++){
+    const b=H+i*SH,sa=5+2*i,sb=6+2*i;
+    if(sch[i*2]===0){
+      _sg(b+1,sa,'7:r1');_sg(b+3,sa,'7:r1');
+      for(let j=i+1;j<n;j++){const bj=H+j*SH;_sg(bj+1,sa,'7:r1');_sg(bj+3,sa,'7:r1');}
+      for(let j=i+1;j<n;j++){
+        const spa=5+2*j,spb=6+2*j;
+        if(sch[j*2]===1){_s(b,spa,'7:r2');_s(b+2,spa,'7:r2');}
+        if(sch[j*2+1]===1){_s(b,spb,'7:r2');_s(b+2,spb,'7:r2');}
+      }
+    }
+    if(sch[i*2+1]===0){
+      _sg(b+3,sb,'7:r1');
+      for(let j=i+1;j<n;j++){const bj=H+j*SH;_sg(bj+1,sb,'7:r1');_sg(bj+3,sb,'7:r1');}
+      for(let j=i+1;j<n;j++){
+        const spa=5+2*j,spb=6+2*j;
+        if(sch[j*2]===1)_s(b+2,spa,'7:r2');
+        if(sch[j*2+1]===1)_s(b+2,spb,'7:r2');
+      }
+    }
+  }
+
+  // step4: pad + fill
+  const maxB=mW(m);
+  for(let yi=0;yi<m.length;yi++){
+    const row=m[yi];
+    const hw=row.slice(5).some(c=>['8:r4HV','8:r1','9:r1'].includes(c));
+    const hg=!hw&&row.slice(5).some(c=>c==='7:r1');
+    if(hw){
+      const pr=row.findIndex((c,i)=>i>=5&&['8:r1','9:r1'].includes(c));
+      const p4=row.findIndex((c,i)=>i>=5&&c==='8:r4HV');
+      if(pr>=0){
+        for(let j=5;j<pr;j++)if(row[j]==='0')row[j]='7:r1';
+        row.splice(pr+1);
+        while(row.length<maxB){const x=row.length;row.push(GZ.has(yi+'_'+x)?'7:r1':'0');}
+      }else if(p4>=0){
+        row.splice(p4+1);
+        while(row.length<maxB)row.push('7:r1');
+      }
+    }else if(hg){
+      for(let j=5;j<row.length;j++){if(row[j]==='0'){row[j]='7:r1';GZ.add(yi+'_'+j);}else if(row[j]==='7:r1')GZ.add(yi+'_'+j);}
+      while(row.length<maxB){row.push('7:r1');GZ.add(yi+'_'+(row.length-1));}
+    }else{while(row.length<maxB)row.push('0');}
+  }
+
+  // step5
+  const WS=new Set();
+  for(const row of m)for(let x=0;x<row.length;x++)if(row[x]==='8:r4HV')WS.add(x);
+  for(let i=0;i<n-1;i++){
+    const zi=H+i*SH+(SH-1),nb=H+(i+1)*SH;
+    let ss=maxB;
+    for(let x=0;x<(m[nb]||[]).length;x++)if(m[nb][x]==='8:r4HV'){ss=x;break;}
+    padR(m[zi],maxB);
+    for(let j=ss;j<maxB;j++)if(m[zi][j]==='0'&&WS.has(j))m[zi][j]='7:r2';
+  }
+
+  // step6
+  const AZ=new Set();
+  for(let y=0;y<m.length;y++)for(const v of m[y])if(v==='8:r1'||v==='9:r1')AZ.add(y);
+  for(let y=0;y<m.length;y++){
+    for(let x=0;x<m[y].length;x++){
+      if(m[y][x]==='8:r4HV'){
+        for(let yy=y-1;yy>=1;yy--){
+          padR(m[yy],x+1);
+          const c=m[yy][x];
+          if(c==='0'){m[yy][x]='7:r2';}
+          else if(c==='7:r1'){
+            const row=m[yy];
+            const pr=row.findIndex((v,i)=>i>=5&&['8:r1','9:r1'].includes(v));
+            const p4=row.findIndex((v,i)=>i>=5&&v==='8:r4HV');
+            if(GZ.has(yy+'_'+x)){m[yy][x]='1:r1';}
+            else if(AZ.has(yy)){
+              const bel=(yy+1<m.length&&x<m[yy+1].length)?m[yy+1][x]:'0';
+              m[yy][x]=(bel==='8:r4HV')?'7:r2':'1:r1';
+            }else if(pr>=0&&x>pr){m[yy][x]='7:r2';}
+            else if(p4>=0&&x>p4){m[yy][x]='1:r1';}
+          }
+        }
+      }
+    }
+  }
+  return m;
+}
+
+function ShellBmK(n,z,sch){
+  const m=ShellB(n,z,sch);
+  const sn=sch||Array(2*n).fill(1);
+  const bA=mW(m),hA=m.length,nB=bA+2*n;
+  padM(m,nB);
+  function _z(y,x){return(y>=0&&y<m.length&&x>=0&&x<(m[y]||[]).length)?m[y][x]:'0';}
+
+  const wz=[];
+  for(let y=0;y<m.length;y++)for(const v of m[y])if(['3:r4HV','4:r4HV'].includes(v)){wz.push(y);break;}
+
+  const kz=[];
+  for(let i=0;i<wz.length;i++){
+    const wy=wz[i];
+    kz.push(wy+(sn[i*2]===1?0:1));
+    kz.push(wy+2+(sn[i*2+1]===1?0:1));
+  }
+
+  for(let k=0;k<kz.length;k++){
+    const ky=kz[k],kx=bA+(2*n-1-k);
+    for(let x=bA;x<kx;x++){const c=_z(ky,x);if(c==='0')m[ky][x]='7:r1';else if(c==='7:r2')m[ky][x]='1:r1';}
+    m[ky][kx]='2:r1';
+    for(let y=ky+1;y<hA;y++){const c=_z(y,kx);if(c==='0')m[y][kx]='7:r2';else if(c==='7:r1')m[y][kx]='1:r1';}
+  }
+  return[m,kz];
+}
+
+function ShellBmR(n,z,sch,richt){
+  if(!richt)richt=Array(2*n).fill('R');
+  const[m,kz]=ShellBmK(n,z,sch);
+  const hA=m.length,bA=mW(m),bSB=bA-2*n;
+  padM(m,bA);
+  for(let i=0;i<2*n;i++)m.push(Array(bA).fill('0'));
+  function _z(y,x){return(y>=0&&y<m.length&&x>=0&&x<(m[y]||[]).length)?m[y][x]:'0';}
+  const kxs=Array.from({length:2*n},(_,k)=>bSB+(2*n-1-k));
+  for(let k=0;k<2*n;k++){
+    const kx=kxs[k],by=hA+(2*n-1-k),r=richt[k];
+    for(let y=hA;y<by;y++){const c=_z(y,kx);if(c==='0')m[y][kx]='7:r2';else if(c==='7:r1')m[y][kx]='1:r1';}
+    if(r==='L'){
+      m[by][kx]='2:r1V';
+      for(let x=kx-1;x>=0;x--){const c=_z(by,x);if(c==='0')m[by][x]='7:r1';else if(c==='7:r2')m[by][x]='1:r1';}
+    }else{
+      m[by][kx]='2:r1HV';
+      for(let x=kx+1;x<bA;x++){const c=_z(by,x);if(c==='0')m[by][x]='7:r1';else if(c==='7:r2')m[by][x]='1:r1';}
+    }
+  }
+  return m;
+}
+
+function ShellA_links(n,z,sch,richt){
+  const m=ShellBmR(n,z,sch,richt);
+  const ez=Array.from({length:n},(_,i)=>5*(i+1));
+  const vs=2*n+1,lb=n*vs,ob=mW(m),nb=lb+ob;
+  for(const r of m){for(let i=0;i<lb;i++)r.unshift('0');while(r.length<nb)r.push('0');}
+  for(let i=0;i<ez.length;i++){
+    const y=ez[i],x0=i*vs;
+    for(let x=0;x<lb;x++)if(m[y][x]==='0')m[y][x]='7:r1';
+    m[y][x0]='9:r1H';
+    for(let k=0;k<2*n;k++)m[y][x0+1+k]='9:r1V';
+  }
+  return[m,ez];
+}
+
+function ShellA_mB(n,z,sch,richt){
+  let[m,ez]=ShellA_links(n,z,sch,richt);
+  const vs=2*n+1,rb=n*vs,ob=mW(m),nb=ob+rb;
+  padM(m,nb);
+  function _z(y,x){return(y>=0&&y<m.length&&x>=0&&x<(m[y]||[]).length)?m[y][x]:'0';}
+  function _s(y,x,v){m[y][x]=v;}
+  const rp=[];
+  for(let i=0;i<ez.length;i++){
+    const y=ez[ez.length-1-i],x0=ob+i*vs;
+    rp.push([y,x0]);_s(y,x0,'2:r1HV');
+    for(let k=0;k<2*n;k++)_s(y,x0+1+k,'9:r1HV');
+    for(let x=x0+vs;x<nb;x++)if(m[y][x]==='0')_s(y,x,'7:r1');
+  }
+  const lp=ez.map((y,i)=>[y,i*vs]);
+  const nb2=n;
+  for(const r of m)for(let i=0;i<nb2;i++)r.unshift('0');
+  for(let i=0;i<nb2;i++)m.unshift(Array(nb+nb2).fill('0'));
+  ez=ez.map(y=>y+nb2);
+  const srp=rp.map(([y,x])=>[y+nb2,x]);
+  const slp=lp.map(([y,x])=>[y+nb2,x]);
+
+  const nr1h=new Set();
+  for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++)if(m[y][x]==='9:r1H')nr1h.add(y+'_'+x);
+
+  for(let i=0;i<n;i++){
+    const by=nb2-1-i;
+    const[ry,rx]=srp[i];
+    const[ly,lx]=slp[n-1-i];
+    const blx=lx+nb2,rvt=rx+nb2,brx=rx+nb2;
+    m[by][blx]='2:r1H';
+    for(let y=by+1;y<ly;y++){
+      const c=_z(y,blx);
+      if(nr1h.has(y+'_'+blx))m[y][blx]='1:r1';
+      else if(c==='0')m[y][blx]='7:r2';
+      else if(c==='7:r1')m[y][blx]='1:r1';
+    }
+    for(let y=ry-1;y>by;y--){
+      const c=_z(y,rvt);
+      if(c==='0')m[y][rvt]='7:r2';else if(c==='7:r1')m[y][rvt]='1:r1';
+    }
+    m[by][brx]='2:r1';
+    for(let x=brx-1;x>blx;x--){const c=_z(by,x);if(c==='0')m[by][x]='7:r1';else if(c==='7:r2')m[by][x]='1:r1';}
+  }
+  for(let i=0;i<m.length;i++)m[i]=m[i].slice(nb2);
+  return[m,ez];
+}
+
+function ShellA_v(n,z,sch,richt,zustaende,tmap){
+  let[m,ez]=ShellA_mB(n,z,sch,richt);
+  function _z(y,x){return(y>=0&&y<m.length&&x>=0&&x<(m[y]||[]).length)?m[y][x]:'0';}
+  function _s(y,x,v){while(m.length<=y)m.push([]);while(m[y].length<=x)m[y].push('0');m[y][x]=v;}
+
+  const nv={},nhv={};
+  for(let y=0;y<m.length;y++){
+    const vc=[],hvc=[];
+    for(let x=0;x<m[y].length;x++){if(m[y][x]==='9:r1V')vc.push(x);if(m[y][x]==='9:r1HV')hvc.push(x);}
+    if(vc.length)nv[y]=vc;if(hvc.length)nhv[y]=hvc;
+  }
+
+  const lastEz=ez[ez.length-1];
+  const rc=[];
+  for(let y=lastEz+1;y<m.length;y++)
+    for(let x=0;x<m[y].length;x++){const v=m[y][x];if(v==='2:r1V'||v==='2:r1HV')rc.push([y,x,v]);}
+  let routing=[...rc.slice(-2*n)].reverse();
+
+  const vb=[];
+  for(let k=0;k<routing.length;k++){
+    const[ry,rx,rv]=routing[k];
+    const zi=Math.floor(k/2),sym=k%2;
+    let isH=false,t=null;
+    if(zustaende&&tmap){
+      const z2=zustaende[zi];
+      t=tmap.get(z2+'_'+sym)||null;
+      isH=(t===null||!zustaende.includes(t.nz));
+    }
+    if(isH){
+      const hr=rv==='2:r1V'?'L':'R';
+      vb.push({ry,rx,zy:null,vx:null,ri:hr,sym,h:true});continue;
+    }
+    let zi2=zi,ri2=richt?richt[k]:(rv==='2:r1HV'?'L':'R');
+    if(t){zi2=zustaende.indexOf(t.nz);ri2=t.r;}
+    const zy=ez[zi2],pl=zi*2+sym;
+    let vx;
+    if(ri2==='L'){
+      if(!nv[zy]||pl>=nv[zy].length)continue;
+      vx=nv[zy][pl];
+    }else{
+      const idx=(2*n-1)-pl;
+      if(!nhv[zy]||idx<0||idx>=nhv[zy].length)continue;
+      vx=nhv[zy][idx];
+    }
+    vb.push({ry,rx,zy,vx,ri:ri2,sym,h:false});
+  }
+
+  // Phase 1 horizontal
+  function kH(y,x){const c=_z(y,x);if(c==='0')_s(y,x,'7:r1');else if(c==='7:r2')_s(y,x,'1:r1');}
+  for(const{ry,rx,zy,vx,ri,h}of vb){
+    // Halt: Endpuffer ans Ende des vorhandenen Abzweigs setzen. Nach rechts läuft das
+    // Gleis aus ShellBmR über die Senkrechten der Routings k'<k (Kreuzungen) – direkt
+    // bei rx+1 würde der Puffer eine dieser Senkrechten kappen.
+    if(h){
+      if(ri==='L')_s(ry,rx-1,'11:r3');
+      else{let x=rx+1;while(_z(ry,x)==='7:r1'||_z(ry,x)==='1:r1')x++;_s(ry,x,'11:r1');}
+      continue;
+    }
+    if(vx>rx)for(let x=rx+1;x<vx;x++)kH(ry,x);
+    else if(vx<rx)for(let x=rx-1;x>vx;x--)kH(ry,x);
+  }
+  for(const{ry,vx,ri,h}of vb){if(h)continue;_s(ry,vx,ri==='R'?'2:r1V':'2:r1HV');}
+
+  // Phase 2 vertical
+  function kV(y,x){const c=_z(y,x);if(c==='0')_s(y,x,'7:r2');else if(c==='7:r1')_s(y,x,'1:r1');}
+  for(const{ry,zy,vx,h}of vb){if(h)continue;for(let y=ry-1;y>zy;y--)kV(y,vx);}
+
+  // Cleanup
+  const cs=5*n+3;const GP=new Set(ez);
+  let ch=true;
+  while(ch){
+    ch=false;
+    for(let y=cs;y<m.length;y++){
+      if(GP.has(y))continue;
+      const w=m[y].length;
+      for(let x=0;x<w;x++){
+        if(m[y][x]==='7:r1'){
+          let hl=false;
+          for(let xl=x-1;xl>=0;xl--){if(m[y][xl]==='0'||m[y][xl]==='7:r2')continue;hl=true;break;}
+          if(!hl){m[y][x]='0';ch=true;}
+        }
+      }
+      for(let x=1;x<w-1;x++){
+        if(m[y][x]==='1:r1'){
+          const l=m[y][x-1],r2=(x+1<w)?m[y][x+1]:'0';
+          if((l==='0'||l==='7:r2')||(r2==='0'||r2==='7:r2')){m[y][x]='7:r2';ch=true;}
+        }
+      }
+    }
+  }
+  const mxw=mW(m);for(const r of m)while(r.length<mxw)r.push('0');
+  return[m,ez];
+}
+
+function kaskadiereTM(tm,spalt=3){
+  const n=tm.n,s=tm.schalter(),r=tm.richtungen(),k=tm.band.length;
+  if(!k)return[null,null];
+  // Es gibt nur zwei verschiedene Bandzellen (t und f) – jede wird einmal gebaut
+  const cache=new Map();
+  const shell=sym=>{
+    let c=cache.get(sym);
+    if(!c){
+      const[m,ez]=ShellA_v(n,sym,s,r,tm.zustaende,tm.tmap);
+      const zellen=[];
+      for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++)if(m[y][x]!=='0')zellen.push(y,x,tokId(m[y][x]));
+      c={h:m.length,b:mW(m),ez,zellen};cache.set(sym,c);
+    }
+    return c;
+  };
+  const ez=shell(tm.band[0]).ez;
+  for(const sym of new Set(tm.band))shell(sym);
+  const alle=[...cache.values()];
+  const h=Math.max(...alle.map(c=>c.h)),ab=Math.max(...alle.map(c=>c.b));
+  const gb=spalt+k*ab+(k-1)*spalt,g=new Gitter(h,gb),xo=[];
+  for(let i=0;i<k;i++){
+    const x0=spalt+i*(ab+spalt),z=shell(tm.band[i]).zellen;xo.push(x0);
+    for(let j=0;j<z.length;j+=3)g.a[z[j]*gb+x0+z[j+1]]=z[j+2];
+  }
+  const LH=tokId('7:r1');
+  for(let i=0;i<k-1;i++){
+    const xs=xo[i]+ab,xe=xo[i+1];
+    for(const ey of ez)for(let x=xs;x<xe;x++)g.a[ey*gb+x]=LH;
+  }
+  const sp=tm.startPos!==null?tm.startPos:0,sz=tm.startZ!==null?tm.startZ:tm.zustaende[0];
+  if(sp>=0&&sp<k&&tm.zustaende.includes(sz)){
+    const zi=tm.zustaende.indexOf(sz),sy2=ez[zi];
+    const gs=xo[sp]-spalt,ge=xo[sp];
+    for(let x=gs;x<ge;x++)g.a[sy2*gb+x]=LH;
+    g.set(sy2,Math.floor((gs+ge)/2),'10:r1');
+  }
+  return[g,{ez,spalt,xo,xe:xo.map(x=>x+ab),ab,sp,sz}];
+}
+
+// =============================================================
+// BRÜCKE STATT KREUZUNG  (Chalcraft & Greene: "One further result")
+// =============================================================
+// Eine Kreuzung (Element 1) wird durch vier sich berührende Schleifen mit
+// gefederten Weichen ersetzt – kreuzungsfrei in der Ebene. Je Arm i (W,N,O,S):
+//   O_i  Anschlussweiche am Arm, P_i/Q_i die beiden Weichen der Berührung
+//   zwischen Schleife i und i+1 (gemeinsames Stück P_i.F–Q_i.F).
+// Q0..Q3 bilden den inneren Ring. Alle 12 Weichen sind auf den abzweigenden
+// Strang gefedert (Element 8). Ein Zug von W läuft O_W → P/Q(W|N) → Q/P(N|O)
+// → O_O und verlässt die Brücke nach O; die anderen Arme entsprechend gedreht.
+// Ein Sektor (Arm W + Ecke NW) im 9×9-Block, die übrigen durch Drehung.
+const BR_K=9;
+const BR_SEKTOR=[
+  {y:4,x:0,p:['W','O']},                 // Arm West
+  {y:4,x:1,f:'W',s1:'N',s2:'O'},         // O_W
+  {y:4,x:2,p:['W','S']},                 // O_W.B → hinunter zu P_SW
+  {y:3,x:1,p:['N','S']},{y:2,x:1,p:['N','S']},
+  {y:1,x:1,p:['S','O']},{y:1,x:2,p:['W','O']},{y:1,x:3,p:['W','S']},
+  {y:2,x:3,f:'S',s1:'O',s2:'N'},         // P_NW (X von oben, Y von O_N)
+  {y:3,x:3,f:'N',s1:'O',s2:'S'},         // Q_NW (innerer Ring)
+  {y:3,x:4,p:['W','O']},                 // Ring Q_NW → Q_NO
+];
+const DREH_CW={N:'O',O:'S',S:'W',W:'N'};
+function tokFuer(nr,lokal,welt){
+  // passende Lage (Drehung + Spiegelung) suchen, sodass lokal[i] → welt[i]
+  for(let dr=1;dr<=4;dr++)for(const h of[0,1])for(const v of[0,1]){
+    const w=lokal.map(d=>l2w(d,dr,h,v));
+    const ok=nr===8?w.every((d,i)=>d===welt[i]):(w.length===welt.length&&w.every(d=>welt.includes(d)));
+    if(ok)return`${nr}:r${dr}${h?'H':''}${v?'V':''}`;
+  }
+  throw new Error('keine Lage für '+nr+' '+welt);
+}
+let BR_BLOCK=null;
+function brueckenBlock(){
+  if(BR_BLOCK)return BR_BLOCK;
+  const k=BR_K,b=Array.from({length:k},()=>Array(k).fill('0'));
+  let teile=BR_SEKTOR;
+  for(let r=0;r<4;r++){
+    for(const t of teile){
+      if(b[t.y][t.x]!=='0')throw new Error('Brücke: Feld doppelt belegt');
+      b[t.y][t.x]=t.f?tokFuer(8,['W','N','O'],[t.f,t.s1,t.s2])
+        :tokFuer(t.p[0]===DREH_CW[DREH_CW[t.p[1]]]?7:2,t.p[0]===DREH_CW[DREH_CW[t.p[1]]]?['W','O']:['W','S'],t.p);
+    }
+    // 90° im Uhrzeigersinn drehen: (y,x) → (x, k-1-y)
+    teile=teile.map(t=>t.f?{y:t.x,x:k-1-t.y,f:DREH_CW[t.f],s1:DREH_CW[t.s1],s2:DREH_CW[t.s2]}
+                          :{y:t.x,x:k-1-t.y,p:t.p.map(d=>DREH_CW[d])});
+  }
+  return BR_BLOCK=b;
+}
+const PORTS={1:['N','O','S','W'],2:['W','S'],7:['W','O'],10:['W','O'],11:['W'],
+  3:['W','N','O'],4:['W','N','O'],5:['W','N','O'],6:['W','N','O'],8:['W','N','O'],9:['W','N','O']};
+// Mehr Kacheln lassen wir mit Brücken nicht zu (Speicher: Gitter + Weichen + Vorlauf)
+const BR_MAX=40e6;
+// Streckt nur die Zeilen und Spalten, in denen eine Kreuzung liegt, auf BR_K Kacheln.
+// Alle übrigen Elemente sitzen in der Blockmitte und werden mit Geraden bis zum
+// Blockrand verlängert, damit die Anschlüsse ausgerichtet bleiben.
+function ersetzeKreuzungen(g,info){
+  const H=g.H,B=g.B,k=BR_K;
+  const RH=new Uint8Array(H).fill(1),CW=new Uint8Array(B).fill(1);
+  let anzahl=0;
+  for(let y=0;y<H;y++)for(let x=0;x<B;x++){
+    const p=TOKP[g.a[y*B+x]];if(p&&p.nr===1){RH[y]=k;CW[x]=k;anzahl++;}
+  }
+  if(!anzahl)return[g,info,0];
+  const Y0=new Int32Array(H+1),X0=new Int32Array(B+1);
+  for(let y=0;y<H;y++)Y0[y+1]=Y0[y]+RH[y];
+  for(let x=0;x<B;x++)X0[x+1]=X0[x]+CW[x];
+  const OH=Y0[H],OB=X0[B];
+  if(OH*OB>BR_MAX)throw new Error(`Mit Brücken wären es ${OH}×${OB} Kacheln – zu groß. Haken „Brücken statt Kreuzungen“ bitte abwählen.`);
+  const out=new Gitter(OH,OB),o=out.a;
+  const blk=brueckenBlock().map(r=>r.map(t=>t==='0'?0:tokId(t)));
+  const LH=tokId('7:r1'),LV=tokId('7:r2');
+  for(let y=0;y<H;y++)for(let x=0;x<B;x++){
+    const id=g.a[y*B+x];if(!id)continue;
+    const p=TOKP[id];
+    const cy=Y0[y]+(RH[y]-1)/2,cx=X0[x]+(CW[x]-1)/2;
+    if(p&&p.nr===1){
+      for(let i=0;i<k;i++)for(let j=0;j<k;j++)if(blk[i][j])o[(Y0[y]+i)*OB+X0[x]+j]=blk[i][j];
+      continue;
+    }
+    o[cy*OB+cx]=id;
+    if(!p||!PORTS[p.nr])continue;
+    for(const lp of PORTS[p.nr]){
+      const d=l2w(lp,p.drehen,p.hFlip,p.vFlip);
+      if(d==='W')for(let xx=X0[x];xx<cx;xx++)o[cy*OB+xx]=LH;
+      if(d==='O')for(let xx=cx+1;xx<X0[x+1];xx++)o[cy*OB+xx]=LH;
+      if(d==='N')for(let yy=Y0[y];yy<cy;yy++)o[yy*OB+cx]=LV;
+      if(d==='S')for(let yy=cy+1;yy<Y0[y+1];yy++)o[yy*OB+cx]=LV;
+    }
+  }
+  const neu={...info,
+    ez:info.ez.map(y=>Y0[y]+(RH[y]-1)/2),
+    xo:info.xo.map(x=>X0[x]),
+    xe:info.xe.map(x=>X0[Math.min(x,B)])};
+  return[out,neu,anzahl];
+}
+
+// =============================================================
+// TRAIN SIMULATION
+// =============================================================
+const GEGEN={N:'S',S:'N',W:'O',O:'W'};
+const DELTA={N:[0,-1],S:[0,1],W:[-1,0],O:[1,0]};
+const CW=['N','O','S','W'];
+const WT={3:'ff',4:'ff',5:'la',6:'la',8:'sp',9:'sp'};
+const WV={3:1,4:2,5:1,6:2,8:1,9:2};
+
+function rotCW(d,t){return CW[(CW.indexOf(d)+t)%4];}
+function fHd(d){return{O:'W',W:'O',N:'N',S:'S'}[d];}
+function fVd(d){return{N:'S',S:'N',O:'O',W:'W'}[d];}
+function l2w(d,dr,h,v){const s={1:0,2:1,3:2,4:3}[dr];d=rotCW(d,s);if(h)d=fHd(d);if(v)d=fVd(d);return d;}
+function w2l(d,dr,h,v){const s={1:0,2:1,3:2,4:3}[dr];if(v)d=fVd(d);if(h)d=fHd(d);d=rotCW(d,(4-s)%4);return d;}
+
+// Weichenstellungen liegen in einem Uint8Array (1 Byte je Kachel, 0 = keine Weiche).
+// Die Ausgangsstellung wird nur je Weiche gemerkt (wl/w0), nicht als zweites Vollbild.
+class Sim{
+  constructor(g){
+    this.g=g;
+    const ws=new Uint8Array(g.H*g.B),wl=[];
+    for(let i=0;i<g.a.length;i++){
+      const id=g.a[i];if(!id)continue;
+      const p=TOKP[id];if(p&&WT[p.nr]){ws[i]=WV[p.nr];wl.push(i);}
+    }
+    this.wl=Int32Array.from(wl);this.w0=Uint8Array.from(this.wl,i=>ws[i]);this.ws=ws;
+  }
+  zuruecksetzen(){const{ws,wl,w0}=this;for(let k=0;k<wl.length;k++)ws[wl[k]]=w0[k];}
+  step(y,x,f){
+    const p=this.g.p(y,x);if(!p)return[null,'leer'];
+    const{nr,drehen,hFlip,vFlip}=p;
+    const el=w2l(GEGEN[f],drehen,hFlip,vFlip);
+    if(nr===7||nr===10){const e={W:'O',O:'W'}[el];if(!e)return[null,'Linie?'];return[l2w(e,drehen,hFlip,vFlip),'Linie'];}
+    if(nr===2){const e={W:'S',S:'W'}[el];if(!e)return[null,'Kurve?'];return[l2w(e,drehen,hFlip,vFlip),'Kurve'];}
+    if(nr===1){const e={W:'O',O:'W',N:'S',S:'N'}[el];if(!e)return[null,'Kreuz?'];return[l2w(e,drehen,hFlip,vFlip),'Kreuz'];}
+    if(nr===11)return[null,'Endpuffer'];
+    if(WT[nr]){
+      const typ=WT[nr],key=y*this.g.B+x,v=this.ws[key]||WV[nr];
+      let port=el==='W'?'F':el==='N'?'S1':el==='O'?'S2':null;
+      if(!port)return[null,'Weiche?'+el];
+      if(typ==='sp'){const e=port==='F'?(v===1?'N':'O'):'W';return[l2w(e,drehen,hFlip,vFlip),`Sp${v}${port}`];}
+      if(typ==='la'){
+        if(port==='F'){const e=v===1?'N':'O';return[l2w(e,drehen,hFlip,vFlip),`La F->${e}(v${v})`];}
+        else{this.ws[key]=port==='S1'?1:2;return[l2w('W',drehen,hFlip,vFlip),`La ${port}->F(v${this.ws[key]})`];}
+      }
+      if(typ==='ff'){
+        if(port==='F'){const e=v===1?'N':'O';this.ws[key]=v===1?2:1;return[l2w(e,drehen,hFlip,vFlip),`FF F->${e}(v${this.ws[key]})`];}
+        else return[l2w('W',drehen,hFlip,vFlip),`FF ${port}->F`];
+      }
+    }
+    return[null,'?'+nr];
+  }
+}
+
+// Zugfahrt Kachel für Kachel. Der Zustand nach vor() entspricht genau einem Eintrag
+// des früheren, vorab berechneten Pfads: Position, Einfahrtsrichtung und die
+// Weichenstellungen, nachdem der Zug diese Kachel durchfahren hat.
+class Lauf{
+  constructor(sim,start){
+    this.sim=sim;this.y=start[0];this.x=start[1];this.f='O';this.i=0;this.py=-1;this.px=-1;
+    [this.nf,this.desc]=sim.step(this.y,this.x,this.f);
+  }
+  naechste(){
+    if(!this.nf)return null;
+    const[dx,dy]=DELTA[this.nf],ny=this.y+dy,nx=this.x+dx;
+    return(ny<0||ny>=this.sim.g.H||nx<0||nx>=this.sim.g.B)?null:[ny,nx];
+  }
+  istLetzter(){return!this.naechste();}
+  vor(){
+    const n=this.naechste();if(!n)return false;
+    this.py=this.y;this.px=this.x;
+    [this.y,this.x]=n;this.f=this.nf;this.i++;
+    [this.nf,this.desc]=this.sim.step(this.y,this.x,this.f);
+    return true;
+  }
+}
+
+function findStart(g){
+  for(let i=0;i<g.a.length;i++){const p=TOKP[g.a[i]];if(p&&p.nr===10){const y=(i/g.B)|0;return[y,i-y*g.B];}}
+  return null;
+}
+
+// =============================================================
+// APP STATE
+// =============================================================
+const st={ende:null,tm:null,tmText:null,tmName:null,beschr:null,grid:null,info:null,start:null,
+  sim:null,lauf:null,beob:null,gesamt:null,tab:null,timer:null,fps:15,mult:1,
+  aus:false,ausWahl:false,vx:0,vy:0,logAktiv:-1,bandKey:''};
+// Vorlauf: so viele Kacheln wird die Fahrt beim Laden vorab durchgerechnet, um
+// Gesamtzahlen und das komplette TM-Protokoll zu kennen. Längere Fahrten laufen live.
+const VORLAUF_MAX=2e8,VORLAUF_MS=4000;
+const LOG_MAX=1500,LOG_VOLL=5000;
+
+function setStatus(m){document.getElementById('status').textContent=m;}
+
+// Nachschlagetabellen für die TM-Beobachtung (einmal je Layout):
+// zeileZi[y] = Zustandsindex der Zustandszeile y, zelleX[x] = Bandzelle der Spalte x,
+// bandW[c] = Kachelindex der Lazy-Weiche (5/6), deren Stellung den Bandinhalt trägt.
+function tabellenBauen(){
+  const{ez,xo,xe}=st.info,g=st.grid;
+  const zeileZi=new Int16Array(g.H).fill(-1);ez.forEach((y,i)=>{zeileZi[y]=i;});
+  const zelleX=new Int32Array(g.B).fill(-1);
+  for(let c=0;c<xo.length;c++)for(let x=xo[c];x<Math.min(xe[c],g.B);x++)zelleX[x]=c;
+  const bandW=new Int32Array(xo.length).fill(-1);
+  for(let c=0;c<xo.length;c++){
+    for(const ey of ez){
+      for(let x=xo[c];x<xe[c]&&bandW[c]<0;x++){const p=g.p(ey,x);if(p&&(p.nr===5||p.nr===6))bandW[c]=ey*g.B+x;}
+      if(bandW[c]>=0)break;
+    }
+  }
+  return{zeileZi,zelleX,bandW};
+}
+const symTxt=v=>v===1?'t':v===0?'f':'?';
+
+// TM-Ablauf aus der Zugfahrt ableiten: Jede Einfahrt des Zugs auf einer Zustandszeile ez[zi]
+// in den Block einer Bandzelle c ist ein TM-Schritt "Zustand zi, Kopf auf c".
+// Gelesenes Symbol = Bandinhalt der Schaltung in diesem Moment. Zur Kontrolle läuft
+// die TM zusätzlich abstrakt mit; Abweichungen werden markiert.
+class Beobachter{
+  constructor(behalten){
+    const tm=st.tm;
+    this.tm=tm;this.tab=st.tab;this.behalten=behalten;
+    this.schritte=[];this.anzahl=0;this.abw=0;this.letzter=null;
+    this.band=[...tm.band];this.pos=tm.startPos??0;this.z=tm.startZ??tm.zustaende[0];this.lebt=true;
+  }
+  lese(ws,c){const w=this.tab.bandW[c];return w<0?null:(ws[w]===1?0:1);}
+  bandLesen(ws){return Array.from(this.tab.bandW,(w,c)=>this.lese(ws,c));}
+  pruefe(l){
+    const zi=this.tab.zeileZi[l.y];
+    if(zi<0||l.py!==l.y)return null;
+    const cb=this.tab.zelleX[l.x],ca=this.tab.zelleX[l.px];
+    if(cb<0||ca===cb)return null;
+    const sym=this.lese(l.sim.ws,cb),z=this.tm.zustaende[zi];
+    const sc={i:l.i,c:cb,z,sym,t:sym===null?null:this.tm.getT(z,sym),ok:false};
+    if(this.lebt){
+      sc.ok=this.pos===cb&&this.z===z&&this.band[this.pos]===sym;
+      const t=this.tm.getT(this.z,this.band[this.pos]);
+      if(!t)this.lebt=false;
+      else{
+        this.band[this.pos]=t.sch;this.pos+=t.r==='R'?1:-1;this.z=t.nz;
+        if(this.pos<0||this.pos>=this.band.length)this.lebt=false;
+      }
+    }
+    if(!sc.ok)this.abw++;
+    this.anzahl++;this.letzter=sc;
+    if(this.behalten)this.schritte.push(sc);
+    return sc;
+  }
+}
+// läuft auf st.sim; der Aufrufer setzt die Weichen danach zurück
+function vorlauf(){
+  const l=new Lauf(st.sim,st.start),b=new Beobachter(true),t0=performance.now();
+  for(let n=1;l.vor();n++){
+    if(b.pruefe(l)&&b.schritte.length>LOG_VOLL){b.behalten=false;b.schritte.length=0;}
+    if(n>=VORLAUF_MAX||((n&65535)===0&&performance.now()-t0>VORLAUF_MS))return null;
+  }
+  return{kacheln:l.i+1,schritte:b.schritte,anzahl:b.anzahl,abw:b.abw,logVoll:b.behalten};
+}
+
+// --- Protokoll ---
+function logZeile(sc,k){
+  const d=document.createElement('div');
+  d.textContent=`#${k+1}  q${sc.z} @${sc.c} liest ${symTxt(sc.sym)}  → `+
+    (sc.t?`(${sc.z},${symTxt(sc.sym)},${sc.t.nz},${symTxt(sc.t.sch)},${sc.t.r})`:'HALT')+(sc.ok?'':'  ⚠');
+  return d;
+}
+function logAufbauen(){
+  const log=document.getElementById('tm-log');
+  log.innerHTML='';st.logAktiv=-1;
+  if(st.gesamt&&st.gesamt.logVoll){
+    const fr=document.createDocumentFragment();
+    st.gesamt.schritte.forEach((sc,k)=>fr.appendChild(logZeile(sc,k)));
+    log.appendChild(fr);
+  }
+}
+function logNeu(sc){
+  if(st.gesamt&&st.gesamt.logVoll)return;
+  const log=document.getElementById('tm-log');
+  log.appendChild(logZeile(sc,st.beob.anzahl-1));
+  while(log.children.length>LOG_MAX)log.firstChild.remove();
+}
+function logMarkieren(){
+  const log=document.getElementById('tm-log'),k=st.beob.anzahl-1;
+  if(st.logAktiv===k)return;
+  st.logAktiv=k;
+  // im Live-Protokoll steht der aktuelle Schritt immer ganz unten
+  const j0=st.gesamt&&st.gesamt.logVoll?k:log.children.length-1;
+  [...log.children].forEach((d,j)=>{d.className=j<j0?'done':j===j0&&k>=0?'aktiv':'';});
+  const d=log.children[j0];
+  if(k>=0&&d&&(d.offsetTop<log.scrollTop||d.offsetTop+d.offsetHeight>log.scrollTop+log.clientHeight))
+    log.scrollTop=d.offsetTop-log.clientHeight/2;
+}
+
+function updateTMPanel(){
+  const bandEl=document.getElementById('tm-band'),zEl=document.getElementById('tm-zeile');
+  if(!st.lauf){bandEl.innerHTML='';zEl.textContent='Keine TM geladen';return;}
+  const sc=st.beob.letzter,k=st.beob.anzahl-1,abw=st.gesamt?st.gesamt.abw:st.beob.abw;
+  const gesN=st.gesamt?st.gesamt.anzahl.toLocaleString('de-DE'):'?';
+  const kopf=sc?sc.c:(st.info.sp??0),zustand=sc?sc.z:st.info.sz;
+  // Band
+  const band=st.beob.bandLesen(st.sim.ws),key=band.join('')+'|'+kopf+'|'+zustand;
+  if(key!==st.bandKey){
+    st.bandKey=key;
+    bandEl.innerHTML=band.map((v,c)=>{
+      const cls=v===1?'t':v===0?'f':'u';
+      return `<div class="zelle${c===kopf?' aktiv':''}"><div class="kopf">${c===kopf?'▼ q'+zustand:''}</div>`+
+        `<div class="sym ${cls}">${symTxt(v)}</div><div class="idx">${c}</div></div>`;
+    }).join('');
+    // bei langem Band den Kopf im sichtbaren Bereich halten
+    const ak=bandEl.children[kopf];
+    if(ak&&(ak.offsetLeft<bandEl.scrollLeft||ak.offsetLeft+ak.offsetWidth>bandEl.scrollLeft+bandEl.clientWidth))
+      bandEl.scrollLeft=ak.offsetLeft-bandEl.clientWidth/2;
+  }
+  // Textzeile
+  const richtung=r=>r==='R'?'rechts':'links';
+  let html;
+  if(!sc){
+    html=`Start: Zug fährt in Zustand <b>q${zustand}</b> zur Bandzelle <b>${kopf}</b>`;
+    if(st.beschr)html+=`<br><span class="beschr">${st.beschr}</span>`;
+  }else{
+    html=`TM-Schritt <b>${(k+1).toLocaleString('de-DE')}</b>/${gesN} · Zustand <b>q${sc.z}</b> · liest <b>${symTxt(sc.sym)}</b>`;
+    if(sc.t){
+      html+=` · Übergang <code>(${sc.z},${symTxt(sc.sym)},${sc.t.nz},${symTxt(sc.t.sch)},${sc.t.r})</code>`+
+        ` → schreibt <b>${symTxt(sc.t.sch)}</b>, Kopf nach ${richtung(sc.t.r)}, neuer Zustand <b>q${sc.t.nz}</b>`;
+    }else{
+      html+=` · <span class="ende">keine Transition für (${sc.z},${symTxt(sc.sym)}) → HALT</span>`;
+    }
+    if(!sc.ok)html+=` <span class="warn">⚠ weicht von der abstrakten TM ab</span>`;
+  }
+  if(st.lauf.istLetzter()){
+    const letzter=sc;
+    if(letzter&&letzter.t&&!st.tm.zustaende.includes(letzter.t.nz)){
+      html+=`<br><span class="ende">Ende: q${letzter.t.nz} hat keine Übergänge – die Maschine hält, der Zug steht am Endpuffer.</span>`;
+    }else if(letzter&&letzter.t){
+      const ziel=letzter.c+(letzter.t.r==='R'?1:-1);
+      html+=`<br><span class="ende">Ende: Kopf läuft auf Zelle ${ziel} – außerhalb des Bands, der Zug verlässt die Schaltung.</span>`;
+    }else if(letzter){
+      html+=`<br><span class="ende">Ende: Maschine hält.</span>`;
+    }
+    const bs=band.map(symTxt).join('');
+    html+=`  Band am Ende: <b>${bs.length>120?bs.slice(0,60)+'…'+bs.slice(-60):bs}</b>`;
+    if(st.ende)html+=`<br>${st.ende(band)}`;
+  }
+  if(abw)html+=`<br><span class="warn">⚠ ${abw} Schritt(e) weichen von der abstrakten TM ab</span>`;
+  zEl.innerHTML=html;
+  logMarkieren();
+}
+
+function updateInfo(){
+  if(!st.lauf){
+    ['i-step','i-tile','i-dir','i-band','i-tok'].forEach(id=>document.getElementById(id).textContent=id.replace('i-','')+': —');
+    return;
+  }
+  const z=st.lauf;
+  document.getElementById('i-step').textContent=`Schritt: ${(z.i+1).toLocaleString('de-DE')}/${st.gesamt?st.gesamt.kacheln.toLocaleString('de-DE'):'?'}`;
+  document.getElementById('i-tile').textContent=`(${z.y},${z.x})`;
+  document.getElementById('i-dir').textContent=`→${z.f}`;
+  document.getElementById('i-tok').textContent=st.grid.tok(z.y,z.x);
+  const b=st.beob.bandLesen(st.sim.ws).map(symTxt).join('');
+  document.getElementById('i-band').textContent='Band: '+(b.length>80?b.slice(0,80)+'…':b);
+  updateTMPanel();
+}
+
+function renderFrame(){
+  if(!st.grid)return;
+  modusPruefen();
+  zoomOptionenPruefen();
+  if(st.aus){
+    const wrap=document.getElementById('canvas-wrap'),cw=wrap.clientWidth,ch=wrap.clientHeight;
+    if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
+    if(document.getElementById('chk-folgen').checked)zugZeigen(cw,ch,false);
+    sichtKlemmen(cw,ch);
+    zeichneAusschnitt(ctx,cw,ch);
+    if(st.lauf){
+      ctx.save();ctx.translate(-st.vx,-st.vy);
+      drawHLite(ctx,st.lauf.y,st.lauf.x);drawTrain(ctx,st.lauf.y,st.lauf.x,st.lauf.f);
+      ctx.restore();
+    }
+    miniZeichnen(cw,ch);
+  }else{
+    const b=basisBild();
+    if(canvas.width!==b.width||canvas.height!==b.height){canvas.width=b.width;canvas.height=b.height;}
+    zeichneGleise(ctx);
+    if(st.lauf){drawHLite(ctx,st.lauf.y,st.lauf.x);drawTrain(ctx,st.lauf.y,st.lauf.x,st.lauf.f);}
+  }
+  updateInfo();
+}
+
+// Fahrt (neu) beginnen; mitVorlauf=false behält die Gesamtzahlen (Reset)
+function neuStart(mitVorlauf){
+  st.sim.zuruecksetzen();
+  if(mitVorlauf){st.gesamt=vorlauf();st.sim.zuruecksetzen();}
+  st.lauf=new Lauf(st.sim,st.start);
+  st.beob=new Beobachter(false);
+  st.bandKey='';
+  logAufbauen();
+}
+
+function loadTM(text,name,beschr){
+  stopPlay();
+  try{
+    // Erst alles in lokale Variablen bauen und nur bei Erfolg in st übernehmen –
+    // sonst würde eine fehlerhafte Datei die zuletzt gültige TM halb überschreiben
+    // (und "HTML + TM" würde den kaputten Text zur alten Grafik speichern).
+    const tm=parseTM(text);
+    if(!tm.n)throw new Error('Keine Zustände mit Übergängen');
+    const tmName=name||'turingmaschine.tm';
+    setStatus(`Parsen OK (n=${tm.n}, Band ${tm.band.length}). Baue Layout...`);
+    setTimeout(()=>{
+      try{
+        let[g,info]=kaskadiereTM(tm);
+        if(!g)throw new Error('Layout leer');
+        let bruecken=0;
+        if(document.getElementById('chk-bruecke').checked)[g,info,bruecken]=ersetzeKreuzungen(g,info);
+        const start=findStart(g);
+        if(!start)throw new Error('Kein Startsymbol');
+        stopPlay();
+        st.tm=tm;st.tmText=text;st.tmName=tmName;
+        st.beschr=beispielAuswahlSetzen(text)||beschr||null;
+        {const b=BEISPIELE.find(b=>b.beschr===st.beschr);st.ende=b&&b.ende||null;}
+        st.grid=g;st.info=info;st.start=start;st.tab=tabellenBauen();
+        st.sim=new Sim(g);BASIS=null;MINI=null;st.vx=st.vy=0;
+        neuStart(true);
+        document.getElementById('i-grid').textContent=`Gitter: ${g.H.toLocaleString('de-DE')}×${g.B.toLocaleString('de-DE')}`;
+        fitZoom();
+        setStatus(`${st.tmName}: bereit – `+
+          (st.gesamt?`${st.gesamt.kacheln.toLocaleString('de-DE')} Schritte`:`Fahrt zu lang für den Vorlauf (${VORLAUF_MS/1000} s), läuft live`)+
+          ` · Band: ${st.tm.band.map(b=>b?'t':'f').join('').slice(0,40)}${st.tm.band.length>40?'…':''}`+
+          (document.getElementById('chk-bruecke').checked?` · ${bruecken} Kreuzung(en) als Brücke`:'')+
+          (st.aus?' · Ausschnitt-Modus':''));
+        ['btn-step','btn-tm','btn-play','btn-reset','btn-savehtml'].forEach(id=>document.getElementById(id).disabled=false);
+      }catch(e){setStatus('Fehler: '+e.message);console.error(e);}
+    },10);
+  }catch(e){setStatus('Parse-Fehler: '+e.message);console.error(e);}
+}
+
+// --- Fahren ---
+// zugVor: null = Fahrt zu Ende, 0 = Kachel ohne TM-Schritt, sonst der TM-Schritt
+function zugVor(){
+  if(!st.lauf.vor())return null;
+  const sc=st.beob.pruefe(st.lauf);
+  if(sc){logNeu(sc);return sc;}
+  return 0;
+}
+function weiter(n){for(let i=0;i<n;i++)if(zugVor()===null)return false;return true;}
+// bis zum nächsten TM-Schritt; false = Fahrt zu Ende, 'zeit' = Zeitgrenze erreicht
+function bisTM(maxMs){
+  const t0=performance.now();
+  for(let i=1;;i++){
+    const r=zugVor();
+    if(r===null)return false;
+    if(r)return true;
+    if((i&4095)===0&&performance.now()-t0>maxMs)return'zeit';
+  }
+}
+function stepOnce(){
+  if(!st.lauf)return;
+  if(!weiter(1)){setStatus('Simulation beendet');stopPlay();}
+  renderFrame();
+}
+function tmStepOnce(){
+  if(!st.lauf)return;
+  const r=bisTM(1500);
+  if(r===false){setStatus('Simulation beendet');stopPlay();}
+  else if(r==='zeit')setStatus('Noch kein TM-Schritt nach 1,5 s Fahrt – nochmal ⏩ drücken');
+  renderFrame();
+}
+function startPlay(){
+  if(st.timer||!st.lauf)return;
+  document.getElementById('btn-play').disabled=true;
+  document.getElementById('btn-stop').disabled=false;
+  st.timer=setInterval(()=>{
+    const ok=st.mult==='tm'?bisTM(200):weiter(st.mult);
+    if(ok===false){stopPlay();setStatus('Simulation beendet');}
+    renderFrame();
+  },Math.round(1000/st.fps));
+}
+function stopPlay(){
+  if(st.timer){clearInterval(st.timer);st.timer=null;}
+  document.getElementById('btn-play').disabled=!st.lauf;
+  document.getElementById('btn-stop').disabled=true;
+}
+function resetSim(){
+  stopPlay();
+  if(!st.grid)return;
+  neuStart(false);
+  if(st.aus){const w=document.getElementById('canvas-wrap');zugZeigen(w.clientWidth,w.clientHeight,true);}
+  renderFrame();
+  setStatus(`Reset – ${st.gesamt?st.gesamt.kacheln.toLocaleString('de-DE')+' Schritte':'läuft live'}`);
+}
+function updateSpeed(){
+  st.fps=+document.getElementById('speed').value;
+  document.getElementById('speed-val').textContent=st.fps+' fps';
+  if(st.timer){stopPlay();startPlay();}
+}
+function updateMult(){
+  const v=document.getElementById('mult-sel').value;
+  st.mult=v==='tm'?'tm':+v;
+}
+
+// --- Zoom & Ansicht ---
+function zoomSetzen(z){
+  const wrap=document.getElementById('canvas-wrap');
+  if(st.aus){
+    // Mitte des Ausschnitts beibehalten
+    const cw=wrap.clientWidth,ch=wrap.clientHeight,alt=zellPx();
+    const mx=(st.vx+cw/2)/alt,my=(st.vy+ch/2)/alt;
+    SCALE=z;const neu=zellPx();st.vx=mx*neu-cw/2;st.vy=my*neu-ch/2;
+  }else SCALE=z;
+  zoomSelSetzen();renderFrame();
+}
+function changeZoom(){zoomSetzen(zoomWert(document.getElementById('zoom-sel').value));}
+function ausUmschalten(){
+  st.ausWahl=document.getElementById('chk-aus').checked;
+  fitZoom();
+}
+function fitZoom(){
+  if(!st.grid)return;
+  modusPruefen();
+  const wrap=document.getElementById('canvas-wrap'),g=st.grid;
+  const opts=[...document.getElementById('zoom-sel').options].map(o=>zoomWert(o.value));
+  if(!st.aus){
+    const ww=wrap.clientWidth-32,wh=wrap.clientHeight-32,mx=maxScale();
+    const s=Math.max(1,Math.min(Math.floor(ww/(g.B*9)),Math.floor(wh/(g.H*9)),mx));
+    const ok=opts.filter(v=>v>=1&&v<=mx);
+    SCALE=ok.reduce((a,b)=>Math.abs(b-s)<Math.abs(a-s)?b:a);
+    zoomSelSetzen();renderFrame();
+    return;
+  }
+  // Ausschnitt: größter Zoom, bei dem alles passt – sonst wenigstens die Höhe; dann zum Zug
+  const cw=wrap.clientWidth,ch=wrap.clientHeight,ab=[...opts].sort((a,b)=>b-a);
+  SCALE=ab.find(z=>g.B*9*z<=cw&&g.H*9*z<=ch)??ab.find(z=>z>=1&&g.H*9*z<=ch)??ab.find(z=>g.H*9*z<=ch)??ab[ab.length-1];
+  zoomSelSetzen();
+  zugZeigen(cw,ch,true);
+  renderFrame();
+}
+
+// --- PNG ---
+async function savePng(){
+  if(!st.grid)return;
+  const cell=zellPx(),g=st.grid,pad=Math.ceil(lokMass().halo);
+  const W=g.B*cell+2*pad,H=g.H*cell+2*pad,name=`tm2train_step${st.lauf.i+1}.png`;
+  if(cell>=9&&passt(W,H)&&passt(g.B*cell,g.H*cell)){
+    // passt in ein Canvas: wie bisher zeichnen.
+    // Weißer Rand in Größe des Lok-Leuchthofs, damit die Lok am Bildrand nicht abgeschnitten wird.
+    const tmp=document.createElement('canvas');
+    tmp.width=W;tmp.height=H;
+    const tc=tmp.getContext('2d');
+    tc.fillStyle='#fff';tc.fillRect(0,0,W,H);
+    tc.translate(pad,pad);
+    zeichneGleise(tc);
+    drawTrain(tc,st.lauf.y,st.lauf.x,st.lauf.f);
+    const a=document.createElement('a');a.href=tmp.toDataURL('image/png');a.download=name;a.click();
+    if(st.aus)BASIS=null;   // großes Grundbild nicht im Speicher halten
+    return;
+  }
+  if(typeof CompressionStream==='undefined'){setStatus('Dieser Browser kann große PNGs nicht erzeugen (CompressionStream fehlt).');return;}
+  if(W*H>4e9){setStatus(`PNG wäre ${W.toLocaleString('de-DE')}×${H.toLocaleString('de-DE')} px – bitte kleineren Zoom wählen (z. B. 1/9 = 1 px je Kachel).`);return;}
+  const btn=document.getElementById('btn-png');btn.disabled=true;
+  const warPlay=!!st.timer;stopPlay();
+  try{
+    const{teile}=await pngErzeugen(cell,pad,p=>setStatus(`PNG ${W.toLocaleString('de-DE')}×${H.toLocaleString('de-DE')} px: ${p} % …`));
+    herunterladen(new Blob(teile,{type:'image/png'}),name);
+    setStatus(`PNG gespeichert: ${W.toLocaleString('de-DE')}×${H.toLocaleString('de-DE')} px (${(teile.reduce((s,b)=>s+b.length,0)/1e6).toFixed(1)} MB)`);
+  }catch(e){setStatus('PNG-Fehler: '+e.message);console.error(e);}
+  finally{btn.disabled=false;if(warPlay)startPlay();}
+}
+
+function brueckeUmschalten(){
+  if(st.tmText)loadTM(st.tmText,st.tmName,st.beschr);
+}
+
+// Speichert diese Seite als eigenständige HTML-Datei, in die die aktuell
+// geladene TM eingebettet ist. Beim Öffnen der Datei wird sie sofort geladen.
+function saveHtml(){
+  if(!st.tmText)return;
+  const doc=PRISTINE_DOC.cloneNode(true);
+  const emb=doc.querySelector('#tm-embedded');
+  // "</script" im Text würde den Block vorzeitig beenden
+  emb.textContent='\n'+st.tmText.replace(/<\/(script)/gi,'<\\/$1').replace(/\s+$/,'')+'\n';
+  emb.setAttribute('data-name',st.tmName);
+  if(document.getElementById('chk-bruecke').checked)emb.setAttribute('data-bruecken','1');
+  else emb.removeAttribute('data-bruecken');
+  const html='<!DOCTYPE html>\n'+doc.outerHTML;
+  const base=st.tmName.replace(/\.[^.]*$/,'')||'tm2train';
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`tm2train_${base}.html`;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  setStatus(`Gespeichert: tm2train_${base}.html (mit ${st.tmName})`);
+}
+
+// =============================================================
+// BEISPIEL-TURINGMASCHINEN
+// =============================================================
+// Halten = Übergang in einen Zustand ohne eigene Transitionen (hier 9) → Endpuffer.
+// Läuft der Kopf über den Bandrand, verlässt der Zug die Schaltung.
+const BEISPIELE=[
+  {name:'tm2trainDemo.tm',titel:'Pendel (Demo, 2 Zustände)',
+   beschr:'Wechselt zwischen q1 und q2, löscht dabei jedes t und läuft rechts aus dem Band.',
+   text:`# (start zustand, start band position)
+(1,0)
+# turing band
+(tt)
+#transitionen (aktueller zustand, gelesenes symbol,neuer zustand,schreibendes symbol,bewegung)
+(1,t,2,f,R) (1,f,2,f,L)
+(2,t,1,f,R) (2,f,1,f,L)`},
+  {name:'invertierer.tm',titel:'Invertierer (1 Zustand)',
+   beschr:'Kippt jedes Bit (t↔f) und läuft nach rechts aus dem Band: tfftf → fttft.',
+   text:`# Invertierer: jedes Bit umdrehen, Kopf immer nach rechts
+(1,0)
+(tfftf)
+(1,t,1,f,R) (1,f,1,t,R)`},
+  {name:'binaer_plus1.tm',titel:'Binärzähler +1 (1 Zustand)',
+   beschr:'Addiert 1 zur Binärzahl (t=1, f=0, niederwertigstes Bit rechts): 0111 (7) → 1000 (8), dann Halt.',
+   text:`# Binär +1: von rechts beginnen, Überträge 1→0 nach links weiterreichen
+(1,3)
+(fttt)
+# 1 lesen: 0 schreiben, Übertrag nach links
+(1,t,1,f,L)
+# 0 lesen: 1 schreiben, fertig (Zustand 9 = Halt)
+(1,f,9,t,R)`},
+  {name:'binaer_minus1.tm',titel:'Binärzähler −1 (1 Zustand)',
+   beschr:'Zieht 1 von der Binärzahl ab: 1100 (12) → 1011 (11), dann Halt.',
+   text:`# Binär -1: von rechts beginnen, Borgen 0→1 nach links weiterreichen
+(1,3)
+(ttff)
+(1,f,1,t,L)
+(1,t,9,f,R)`},
+  {name:'fleissiger_biber_2.tm',titel:'Fleißiger Biber (2 Zustände)',
+   beschr:'Radós Busy Beaver mit 2 Zuständen: schreibt auf leerem Band in 6 Schritten die maximal möglichen 4 t und hält.',
+   text:`# Busy Beaver BB(2): A=1, B=2, H=9
+(1,2)
+(ffff)
+(1,f,2,t,R) (1,t,2,t,L)
+(2,f,1,t,L) (2,t,9,t,R)`},
+  {name:'unaere_addition.tm',titel:'Unäre Addition 2+2 (3 Zustände)',
+   beschr:'Rechnet tt + tt in Strichschreibweise: Lücke füllen, ans Ende laufen, letztes t löschen → tttt (4).',
+   text:`# Unäre Addition: tt f tt  ->  tttt
+(1,0)
+(ttfttf)
+# q1: über den ersten Summanden, Lücke mit t füllen
+(1,t,1,t,R) (1,f,2,t,R)
+# q2: über den zweiten Summanden bis zum Ende
+(2,t,2,t,R) (2,f,3,f,L)
+# q3: ein t zu viel – löschen und halten
+(3,t,9,f,L) (3,f,9,f,L)`},
+  {name:'utm15_2_mini.tm',titel:'UTM (15,2) – Mini-Bi-Tag (15 Zustände)',
+   beschr:'Universelle TM von Neary & Woods (15 Zustände, 2 Symbole). Sie simuliert das Bi-Tag-System a0→a0, e0a0→a0e1 auf a0 e0 a0 – nach 4 Bi-Tag-Schritten steht der Haltebuchstabe e1 vorn (e1 a0 a0). Das kostet 15 821 UTM-Schritte; Tipp: „Kacheln je Takt“ hochstellen.',
+   ende:utmDekodieren,
+   text:"# Universelle Turingmaschine U(15,2) von Neary & Woods (Fundamenta Informaticae 91, 2009, Tabelle 16)\n# Symbole: c = f (Blank), b = t. Zustände u1..u15 = 1..15. Für (u10,b) gibt es keinen Übergang -> Halt.\n# Simuliert das Bi-Tag-System A={a0}, E={e0,e1}, Halt e1, P: a0->a0, e0a0->a0e1; Start a0 e0 a0 -> e1 a0 a0 (4 Schritte)\n# Band = <B> S* G <Datenwort> nach Gleichung (3)/(4) und Tabellen 1-3; Kopf auf dem rechten Symbol von G.\n# Erwartet: 15821 UTM-Schritte, Halt in u10.\n(1,105)\n(ttffftftftftffftffftffffffffffffffffffffffffffffffffffffffffftffftffffffftftftftftftffftffftffffffftftfttfftftftttftftftftftftftftftftftttfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)\n(1,f,2,f,R) (1,t,1,t,R) (2,f,3,t,R) (2,t,1,t,R)\n(3,f,7,f,L) (3,t,5,f,L) (4,f,6,f,L) (4,t,5,t,L)\n(5,f,1,t,R) (5,t,4,t,L) (6,f,4,t,L) (6,t,4,t,L)\n(7,f,8,f,L) (7,t,7,t,L) (8,f,9,t,L) (8,t,7,t,L)\n(9,f,1,f,R) (9,t,10,t,L) (10,f,11,t,L) (11,f,12,f,R)\n(11,t,14,t,R) (12,f,13,f,R) (12,t,12,t,R) (13,f,2,f,L)\n(13,t,12,t,R) (14,f,3,f,L) (14,t,15,f,R) (15,f,14,f,R)\n(15,t,14,t,R)"},
+  {name:'utm15_2_B1.tm',titel:'UTM (15,2) – Beispiel B1 aus dem Paper (groß!)',
+   beschr:'Dieselbe UTM mit dem Bi-Tag-System B1 aus Beispiel 2.1 des Papers: a1 e0 a0 → e2 a1 a1 in 7 Schritten. 190 193 UTM-Schritte, 881 Bandzellen, rund 108 Mio. Kacheln – braucht etwa 350 MB Speicher und einige Sekunden zum Aufbauen.',
+   ende:utmDekodieren,
+   text:"# Universelle Turingmaschine U(15,2) von Neary & Woods (Fundamenta Informaticae 91, 2009, Tabelle 16)\n# Symbole: c = f (Blank), b = t. Zustände u1..u15 = 1..15. Für (u10,b) gibt es keinen Übergang -> Halt.\n# Simuliert das Bi-Tag-System B1 aus Beispiel 2.1: A={a0,a1}, E={e0,e1,e2}, Halt e2, a0->a0, a1->a1, e0a0->a1e0, e0a1->a1e2, e1a0->a0e0, e1a1->a1e2; Start a1 e0 a0 -> e2 a1 a1 (7 Schritte)\n# Band = <B> S* G <Datenwort> nach Gleichung (3)/(4) und Tabellen 1-3; Kopf auf dem rechten Symbol von G.\n# Erwartet: 190193 UTM-Schritte, Halt in u10.\n(1,507)\n(ttffftftftftffftffftffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffftffftffffffffffffffffffffffftftftftftftffffffffffffffffffffffffffffffffffftffftffffffftftftftffftffftffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffftffftffffffffffffffffffffffftftftftftftffffffffffffffffffffffffffffffffffftffftffffffffffffffffffffffftftftftftftffftffftffffffffffffffffffffffftftftftftftffftffftffffffftftfttfftftftftftftftftftftftttftftftftftftftftftftftftftftftftftftftttfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)\n(1,f,2,f,R) (1,t,1,t,R) (2,f,3,t,R) (2,t,1,t,R)\n(3,f,7,f,L) (3,t,5,f,L) (4,f,6,f,L) (4,t,5,t,L)\n(5,f,1,t,R) (5,t,4,t,L) (6,f,4,t,L) (6,t,4,t,L)\n(7,f,8,f,L) (7,t,7,t,L) (8,f,9,t,L) (8,t,7,t,L)\n(9,f,1,f,R) (9,t,10,t,L) (10,f,11,t,L) (11,f,12,f,R)\n(11,t,14,t,R) (12,f,13,f,R) (12,t,12,t,R) (13,f,2,f,L)\n(13,t,12,t,R) (14,f,3,f,L) (14,t,15,f,R) (15,f,14,f,R)\n(15,t,14,t,R)"},
+];
+// Ergebnis der UTM ablesen: Beim Halt steht rechts (<a>bb)* cb – jedes <a_i> ist (cb)^(8i−5).
+// Ausgegeben in der Zählweise des Papers (a0, a1, … und Haltebuchstabe vorn).
+function utmDekodieren(band){
+  const s=band.map(v=>v===1?'b':'c').join('').replace(/c+$/,'');
+  const p=[];for(let i=0;i<s.length;i+=2)p.push(s.slice(i,i+2).padEnd(2,'c'));
+  let i=p.length-1;if(p[i]==='cb')i--;
+  const as=[];
+  while(i>=0&&p[i]==='bb'){
+    let j=i-1,k=0;while(j>=0&&p[j]==='cb'){k++;j--;}
+    if(!k)break;as.unshift('a'+((k+5)/8-1));i=j;
+  }
+  return`<span class="beschr">Bi-Tag-Ergebnis laut Band: <b>e<sub>h</sub> ${as.join(' ')}</b> (Haltebuchstabe vorn, danach das restliche Datenwort)</span>`;
+}
+(function(){
+  const sel=document.getElementById('bsp-sel');
+  sel.innerHTML='<option value="">– eigene / eingebettete –</option>'+
+    BEISPIELE.map((b,i)=>`<option value="${i}">${b.titel}</option>`).join('');
+})();
+function beispielLaden(){
+  const sel=document.getElementById('bsp-sel');
+  const b=BEISPIELE[+sel.value];if(sel.value===''||!b)return;
+  loadTM(b.text,b.name,b.beschr);
+}
+// Auswahl zur geladenen TM passend halten
+function beispielAuswahlSetzen(text){
+  const norm=t=>(t||'').replace(/\s+/g,' ').trim();
+  const i=BEISPIELE.findIndex(b=>norm(b.text)===norm(text));
+  document.getElementById('bsp-sel').value=i>=0?String(i):'';
+  return i>=0?BEISPIELE[i].beschr:null;
+}
+
+// Eingebettete TM beim Öffnen automatisch laden
+(function(){
+  const emb=document.getElementById('tm-embedded');
+  const txt=emb?emb.textContent.trim():'';
+  if(emb&&emb.getAttribute('data-bruecken')==='1')document.getElementById('chk-bruecke').checked=true;
+  if(txt)loadTM(txt,emb.getAttribute('data-name')||'eingebettet.tm');
+})();
+
+document.getElementById('fi').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=ev=>loadTM(ev.target.result,f.name);r.readAsText(f);
+  e.target.value='';
+});
+
+// Kachel unter dem Mauszeiger (Bildschirm → Gitter)
+function kachelBei(e){
+  const rect=canvas.getBoundingClientRect(),cell=zellPx();
+  const ox=st.aus?st.vx:0,oy=st.aus?st.vy:0;
+  return[Math.floor((e.clientY-rect.top+oy)/cell),Math.floor((e.clientX-rect.left+ox)/cell)];
+}
+canvas.addEventListener('mousemove',e=>{
+  if(!st.grid||ziehen)return;
+  const[cy,cx]=kachelBei(e);
+  if(cy>=0&&cy<st.grid.H&&cx>=0&&cx<st.grid.B)canvas.title=`(${cy},${cx}): ${st.grid.tok(cy,cx)}`;
+});
+// Ausschnitt-Modus: mit der Maus verschieben, Mausrad scrollt, Strg+Rad zoomt
+let ziehen=null;
+function folgenAus(){document.getElementById('chk-folgen').checked=false;}
+canvas.addEventListener('mousedown',e=>{
+  if(!st.aus||!st.grid||e.button!==0)return;
+  ziehen={x:e.clientX,y:e.clientY,vx:st.vx,vy:st.vy,bewegt:false};
+  canvas.classList.add('zieht');e.preventDefault();
+});
+window.addEventListener('mousemove',e=>{
+  if(!ziehen)return;
+  const dx=e.clientX-ziehen.x,dy=e.clientY-ziehen.y;
+  if(!ziehen.bewegt&&Math.abs(dx)+Math.abs(dy)>3){ziehen.bewegt=true;folgenAus();}
+  if(ziehen.bewegt){st.vx=ziehen.vx-dx;st.vy=ziehen.vy-dy;renderFrame();}
+});
+window.addEventListener('mouseup',()=>{if(ziehen){ziehen=null;canvas.classList.remove('zieht');}});
+canvas.addEventListener('wheel',e=>{
+  if(!st.aus||!st.grid)return;
+  e.preventDefault();
+  if(e.ctrlKey){
+    const opts=[...document.getElementById('zoom-sel').options].map(o=>zoomWert(o.value));
+    const i=opts.findIndex(v=>Math.abs(v-SCALE)<1e-9),j=Math.max(0,Math.min(opts.length-1,i+(e.deltaY<0?1:-1)));
+    if(j!==i)zoomSetzen(opts[j]);
+    return;
+  }
+  folgenAus();
+  if(e.shiftKey){st.vx+=e.deltaY+e.deltaX;}else{st.vx+=e.deltaX;st.vy+=e.deltaY;}
+  renderFrame();
+},{passive:false});
+// Übersichtskarte: klicken/ziehen springt an die Stelle
+let miniZieht=false;
+function miniSpringen(e){
+  if(!MINI)return;
+  const r=mini.getBoundingClientRect(),cell=zellPx(),w=document.getElementById('canvas-wrap');
+  const mx=(e.clientX-r.left)*mini.width/r.width,my=(e.clientY-r.top)*mini.height/r.height;
+  st.vx=mx/MINI.sx*cell-w.clientWidth/2;st.vy=my/MINI.sy*cell-w.clientHeight/2;
+  folgenAus();renderFrame();
+}
+mini.addEventListener('mousedown',e=>{miniZieht=true;miniSpringen(e);e.preventDefault();});
+window.addEventListener('mousemove',e=>{if(miniZieht)miniSpringen(e);});
+window.addEventListener('mouseup',()=>{miniZieht=false;});
+let groesseTimer=null;
+window.addEventListener('resize',()=>{
+  clearTimeout(groesseTimer);
+  groesseTimer=setTimeout(()=>{if(st.grid){if(st.aus)miniBauen();renderFrame();}},120);
+});
+</script>
+</body>
+</html>
