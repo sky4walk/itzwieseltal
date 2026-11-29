@@ -12,6 +12,9 @@ glatt        = 40;    // Kugel-Auflösung ($fn), 24 = schnell, 60 = fein
 bodenplatte  = false; // runde Standplatte darunter
 platte_h     = 3;
 platte_r     = 55;
+sitz_einsinken = 4;   // so tief wird der Elch in die Bodenebene abgesenkt und plan
+                      // abgeschnitten -> waagrechte Sitzfläche + flach liegendes Bein
+                      // (größer = mehr Auflagefläche, 0 = kaum Auflage)
 
 /* [Geweih] */
 geweih_laenge = 32;   // Länge der Hauptstange
@@ -111,11 +114,12 @@ module beine() {
 
     // Rechtes Hinterbein: Knie hochgezogen
     glied([[4, -9, 18], [38, -15, 60], [57, -15, 10]], [12, 9, 7]);
-    huf([62, -15, 8], 8.5);
+    huf([62, -15, 8.5 * 0.9], 8.5);     // Huf steht auf z = 0
 
-    // Linkes Hinterbein: lang ausgestreckt
-    glied([[6, 9, 14], [35, 12, 10], [60, 13, 8]], [12, 8.5, 7.5]);
-    huf([65, 13, 8], 8.5);
+    // Linkes Hinterbein: lang ausgestreckt, liegt waagrecht auf dem Boden
+    // (Mittelpunkthöhe = Radius -> Unterseite überall genau auf z = 0)
+    glied([[6, 9, 12], [35, 12, 8.5], [60, 13, 7.5]], [12, 8.5, 7.5]);
+    huf([65, 13, 8.5 * 0.9], 8.5);
 }
 
 module elch_roh() {
@@ -128,11 +132,12 @@ module elch_roh() {
 }
 
 // ---------------------------------------------------------------------
-// Zusammenbau – unten plan abgeschnitten, damit er sicher steht
+// Zusammenbau – abgesenkt und unten plan abgeschnitten, damit Po,
+// ausgestrecktes Bein und Hufe eine waagrechte Auflagefläche bilden
 // ---------------------------------------------------------------------
 module elch() {
     intersection() {
-        elch_roh();
+        translate([0, 0, -sitz_einsinken]) elch_roh();
         translate([-200, -200, 0]) cube([400, 400, 400]);
     }
 }
