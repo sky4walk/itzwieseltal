@@ -172,8 +172,8 @@
   <div id="diskbox">
     <h2>Diskettenbox &amp; Programme</h2>
     <div id="filedrop">Dateien hierher ziehen oder klicken<br>
-      <b>.prg</b> lädt sofort und kommt in die Box · <b>.d64/.t64</b> in die Box (erste startet automatisch) · <b>.crt</b> steckt das Modul · <b>.sid</b> spielt den Tune · <b>.c64snap.json</b> lädt Snapshot · dos1541.bin als Laufwerks-ROM</div>
-    <input type="file" id="fileInput" multiple accept=".prg,.d64,.t64,.crt,.sid,.p00">
+      <b>.prg</b> lädt sofort und kommt in die Box · <b>.d64/.g64/.d81/.t64</b> in die Box (erste startet automatisch) · <b>.crt</b> steckt das Modul · <b>.sid</b> spielt den Tune · <b>.c64snap.json</b> lädt Snapshot · dos1541.bin als Laufwerks-ROM</div>
+    <input type="file" id="fileInput" multiple accept=".prg,.d64,.g64,.d81,.t64,.crt,.sid,.p00">
     <div id="disklist"></div>
     <button id="btnBundle" title="Erzeugt eine Kopie dieser Seite mit allen Disketten/Modulen/Tunes aus der Box eingebettet — eine Datei, die beim Öffnen sofort spielbereit ist">📦 Alles in einer HTML-Datei speichern</button>
     <label class="chk" title="Zusätzlich den aktuellen Maschinenzustand einbetten: die Datei öffnet dann genau an dieser Stelle im Spiel (statt neu zu laden)">
@@ -889,7 +889,11 @@ class Vic {
 
   tick(cycles) {
     this.lineCycles += cycles;
-    if (this._rasterIrqPending && this.lineCycles >= 2) {
+    // Raster-IRQ eine Taktstufe nach dem Zeilenwechsel: Zusammen mit der
+    // IRQ-Abtastung der CPU landet der Einsprung so, dass Double-IRQ-
+    // Stabilisierungen mit "LDA $D012 / CMP / BEQ *+2" genau auf der
+    // Zeilengrenze messen (Creatures: VSP-Write sonst ±1 Zyklus = ±8 Pixel).
+    if (this._rasterIrqPending && this.lineCycles >= 1) {
       this._rasterIrqPending = false;
       this.irqStatus |= 0x01;
     }
@@ -1442,15 +1446,26 @@ class Sid {
   drainQueue() {
     // Kein Abnehmer (Audio aus / Warp): Zustand korrekt halten — die
     // Hüllkurven laufen dabei zyklusgenau zwischen den Schreibzugriffen mit
+    // Auch die Oszillatorphasen mitzählen — sonst stünde OSC3 ($D41B) ohne
+    // Audio still (Scarabaeus nutzt ihn als Zufallsquelle und hing dann).
     const now = this._cpu !== null ? this._cpu.cycles : null;
+    const advTo = (t) => {
+      if (t === null) return;
+      if (this._genT !== null && t > this._genT) {
+        const d = t - this._genT;
+        for (const v of this.voices)
+          if (!(v.control & 0x08)) v.phase = (v.phase + v.freq * d) % 0x1000000;
+      }
+      if (this._genT === null || t > this._genT) this._genT = t;
+    };
     for (const [t, o, v] of this._queue) {
-      if (t !== null) this._clockEnvTo(t);
+      if (t !== null) { this._clockEnvTo(t); advTo(t); }
       this._applyWrite(o, v);
     }
     this._queue.length = 0;
     if (now !== null) {
       this._clockEnvTo(now);
-      this._genT = now;
+      advTo(now);
     }
   }
 
@@ -2882,6 +2897,33 @@ class Drive {
   }
 
   insertDisk(d64) {
+    this._gcrZones = null;
+    this._gcrHalf = null;
+    if (d64.isD81) {
+      // 3,5"-Diskette passt nicht in die 1541: Laufwerk bleibt leer
+      this._d64 = d64; this.tracks = []; this._dirty.clear(); this._motorPrev = false;
+      return;
+    }
+    if (typeof G64Image !== "undefined" && d64 instanceof G64Image) {
+      // G64: die Originalspuren drehen sich unter dem Kopf (Spur 1–42,
+      // Halbspuren, eigene Geschwindigkeitszonen) — Arrays geteilt mit dem
+      // Abbild, damit Schreibzugriffe im Export landen.
+      this._d64 = d64;
+      this._dirty.clear();
+      this._motorPrev = false;
+      let last = 35;
+      for (let t = 36; t <= 42; t++) if (d64.half[t * 2]) last = t;
+      this.tracks = [];
+      this._gcrZones = [];
+      for (let t = 1; t <= last; t++) {
+        const e = d64.half[t * 2];
+        this.tracks.push(e ? [e.data, e.sync] : null);
+        this._gcrZones.push(e ? e.zone : Drive._zone(Math.min(t, 35)));
+      }
+      this._gcrHalf = d64.half.map((e, ht) => (ht & 1) ? e : null);
+      this._insertTail();
+      return;
+    }
     // Rotierendes GCR-Abbild aus der D64 bauen: pro Spur SYNC-Marken,
     // GCR-Header, Gaps und GCR-Datenblöcke — exakt der Bytestrom, den das
     // DOS unter dem Lesekopf erwartet.
@@ -2916,6 +2958,9 @@ class Drive {
       if (pad > 0) emit(new Array(pad).fill(0x55), false);
       this.tracks.push([Uint8Array.from(buf), Uint8Array.from(sync)]);
     }
+    this._insertTail();
+  }
+  _insertTail() {
     // Diskwechsel-Erkennung: WP-Sensor dunkel, solange die Diskette "draußen"
     // ist — Loader pollen VIA2 PB4 genau auf dieses Flackern (~0,6 s).
     this._wpFlickerUntil = this.cpu.cycles + 600000;
@@ -2955,8 +3000,15 @@ class Drive {
     if (!motor) return;
     const track = this.halftrack >> 1;
     if (!this.tracks.length) return;
-    if (track < 1 || track > 35) {
-      // Spur hinter dem D64-Abbild (36–42): unformatiert. Der Lesekopf
+    let cur = null, zone = Drive._zone(track);
+    const hx = (this.halftrack & 1) && this._gcrHalf ? this._gcrHalf[this.halftrack] : null;
+    if (hx) { cur = [hx.data, hx.sync]; zone = hx.zone; }
+    else if (track >= 1 && track <= this.tracks.length && this.tracks[track - 1]) {
+      cur = this.tracks[track - 1];
+      if (this._gcrZones) zone = this._gcrZones[track - 1];
+    }
+    if (cur === null) {
+      // Spur hinter dem Abbild (D64: 36–42) bzw. leere G64-Spur: unformatiert. Der Lesekopf
       // liefert dort Rauschen — keine Sync-Marken, aber weiterhin
       // BYTE READY mit Zufallsbytes. Schutzabfragen (Heart of Africa
       // sucht auf Spur 37 eine Signatur) warten mit BVC * auf genau diese
@@ -2977,8 +3029,7 @@ class Drive {
       }
       return;
     }
-    const [data, sync] = this.tracks[track - 1];
-    const zone = Drive._zone(track);
+    const [data, sync] = cur;
     this._byteFrac += cycles / Drive.ZONE_CYC_PER_BYTE[zone];
     let n = Math.floor(this._byteFrac);
     if (n <= 0) return;
@@ -3147,9 +3198,10 @@ class Drive {
   flushWrites() {
     // Geschriebene (dirty) GCR-Spuren zurück in die D64 dekodieren —
     // Spielstände werden echt. Bei Motorstopp und Diskettenwechsel.
-    if (!this._dirty.size || this._d64 === null) return 0;
+    if (!this._dirty.size || this._d64 === null || this._d64.isD81) return 0;
     let written = 0;
     for (const tno of [...this._dirty].sort((a, b) => a - b)) {
+      if (!this.tracks[tno - 1]) continue;
       const [data, sync] = this.tracks[tno - 1];
       const tl = data.length;
       let lastHdr = null;
@@ -3307,10 +3359,12 @@ class D64Image {
     for (let t = 1; t <= 35; t++) if (t !== 18) n += bam[4 * t];
     return n;
   }
+  _dirGeom() { return [18, 19, 3]; }
+  _dirStart() { return [18, 1]; }
   _dirSlots() {
     // [Spur, Sektor, Offset] aller Verzeichnisplätze
     const slots = [];
-    let track = 18, sector = 1;
+    let [track, sector] = this._dirStart();
     const visited = new Set();
     while (track !== 0 && !visited.has(track * 256 + sector)) {
       visited.add(track * 256 + sector);
@@ -3331,7 +3385,7 @@ class D64Image {
       if (!matchC64Name(Array.from(e.slice(5, ne)), Array.from(name))) continue;
       let ft = e[3], fs = e[4];
       const seen = new Set();
-      while (ft !== 0 && ft <= 35 && !seen.has(ft * 256 + fs)) {
+      while (ft !== 0 && ft <= (this.maxTrack || 35) && !seen.has(ft * 256 + fs)) {
         seen.add(ft * 256 + fs);
         const blk = this.readSector(ft, fs);
         const nt = blk[0], ns = blk[1];
@@ -3354,19 +3408,20 @@ class D64Image {
     if (!slot) {
       const slots = this._dirSlots();
       const [lt, ls] = slots[slots.length - 1];
+      const [DT, DN, DS] = this._dirGeom();    // Spur, Sektoren, Schritt
       let ns = -1;
-      for (let i = 0; i < 19; i++) {
-        const c = (ls + 3 + i) % 19;
-        if (c > 0 && this._bamFree(18, c)) { ns = c; break; }
+      for (let i = 0; i < DN; i++) {
+        const c = (ls + DS + i) % DN;
+        if (c > 0 && this._bamFree(DT, c)) { ns = c; break; }
       }
       if (ns < 0) return "72,DISK FULL,00,00";
-      this._bamSet(18, ns, false);
+      this._bamSet(DT, ns, false);
       const lo = this.sectorOffset(lt, ls);
-      this.data[lo] = 18; this.data[lo + 1] = ns;
-      const no = this.sectorOffset(18, ns);
+      this.data[lo] = DT; this.data[lo + 1] = ns;
+      const no = this.sectorOffset(DT, ns);
       this.data.fill(0, no, no + 256);
       this.data[no + 1] = 0xFF;
-      slot = [18, ns, 0];
+      slot = [DT, ns, 0];
     }
     // Datenblöcke schreiben
     const blocks = [];
@@ -3414,6 +3469,279 @@ class D64Image {
     }
     return new Uint8Array(out);
   }
+}
+
+// ---- D81: 3,5"-Diskette der 1581 (80 Spuren × 40 Sektoren, Verzeichnis ab 40/3) ----
+// c64emu hat keine 1581 — D81 läuft über den Trap-Loader (KERNAL-Abkürzungen
+// und IEC-Traps), samt SAVE/Scratch mit 1581-BAM auf 40/1 und 40/2.
+class D81Image extends D64Image {
+  static isD81(data) { return !!data && (data.length === 819200 || data.length === 822400); }
+  constructor(name, data) {
+    if (!D81Image.isD81(data)) throw new Error(`Kein D81-Abbild: ${data.length} Bytes`);
+    super(name, new Uint8Array(174848));          // nur Basisfelder anlegen
+    this.data = new Uint8Array(data.subarray(0, 819200));
+    this.maxTrack = 80;
+    this.isD81 = true;
+  }
+  sectorOffset(track, sector) {
+    if (track < 1 || track > 80 || sector < 0 || sector > 39)
+      throw new Error(`Spur ${track}/Sektor ${sector} ungültig`);
+    return ((track - 1) * 40 + sector) * 256;
+  }
+  diskName() {
+    const h = this.readSector(40, 0);
+    let end = 0x14;
+    while (end > 0x04 && h[end - 1] === 0xA0) end--;
+    return h.slice(0x04, end);
+  }
+  dirHeader() {
+    const h = this.readSector(40, 0);
+    return { name: h.slice(0x04, 0x14), id: [h[0x16], h[0x17]], dos: [h[0x19], h[0x1A]] };
+  }
+  *listDirectory() {
+    let track = 40, sector = 3;
+    const visited = new Set();
+    while (track !== 0) {
+      const key = track * 256 + sector;
+      if (visited.has(key)) break;
+      visited.add(key);
+      let sec;
+      try { sec = this.readSector(track, sector); } catch (e) { break; }
+      for (let slot = 0; slot < 8; slot++) {
+        const base = slot * 32, ftype = sec[base + 2];
+        if (ftype === 0) continue;
+        let ne = base + 21;
+        while (ne > base + 5 && sec[ne - 1] === 0xA0) ne--;
+        yield [sec.slice(base + 5, ne), ftype, sec[base + 3], sec[base + 4],
+               sec[base + 30] | (sec[base + 31] << 8)];
+      }
+      track = sec[0]; sector = sec[1];
+    }
+  }
+  _dirGeom() { return [40, 40, 1]; }
+  _dirStart() { return [40, 3]; }
+  _bamPos(track) {
+    // BAM-Eintrag: 6 Bytes (Anzahl + 40-Bit-Maske), Spur 1–40 in 40/1, 41–80 in 40/2
+    return this.sectorOffset(40, track <= 40 ? 1 : 2) + 0x10 + ((track - 1) % 40) * 6;
+  }
+  _bamFree(track, sector) {
+    const o = this._bamPos(track);
+    return !!(this.data[o + 1 + (sector >> 3)] & (1 << (sector & 7)));
+  }
+  _bamSet(track, sector, free) {
+    const o = this._bamPos(track);
+    const b = o + 1 + (sector >> 3), bit = 1 << (sector & 7);
+    const was = !!(this.data[b] & bit);
+    if (was === free) return;
+    if (free) { this.data[b] |= bit; this.data[o] += 1; }
+    else { this.data[b] &= ~bit; this.data[o] -= 1; }
+  }
+  _allocBlock(prevTrack, prevSector) {
+    // Wie das 1581-DOS: von Spur 39 nach innen, dann ab 41 nach außen; Interleave 1
+    const order = [];
+    for (let t = 39; t >= 1; t--) order.push(t);
+    for (let t = 41; t <= 80; t++) order.push(t);
+    let start = prevTrack ? order.indexOf(prevTrack) : 0;
+    if (start < 0) start = 0;
+    for (let k = start; k < order.length; k++) {
+      const t = order[k];
+      const first = (t === prevTrack) ? (prevSector + 1) % 40 : 0;
+      for (let i = 0; i < 40; i++) {
+        const sc = (first + i) % 40;
+        if (this._bamFree(t, sc)) { this._bamSet(t, sc, false); return [t, sc]; }
+      }
+    }
+    return null;
+  }
+  freeBlocks() {
+    let n = 0;
+    for (let t = 1; t <= 80; t++) if (t !== 40) n += this.data[this._bamPos(t)];
+    return n;
+  }
+}
+
+// ---- G64: Original-GCR-Bitströme (Kopierschutz, Spur 36–42, Halbspuren) ----
+// Für Trap-Modus, Verzeichnis und Auto-Load liefert die Klasse eine
+// dekodierte D64-Sicht (this.data); das Laufwerk bekommt die echten Spuren.
+class G64Image extends D64Image {
+  static isG64(data) {
+    if (!data || data.length < 12) return false;
+    const sig = "GCR-1541";
+    for (let i = 0; i < 8; i++) if (data[i] !== sig.charCodeAt(i)) return false;
+    return true;
+  }
+  static _defaultZone(track) { return Drive._zone(Math.min(Math.max(track, 1), 35)); }
+  // Bitstrom -> bytegerahmter Strom mit Sync-Markierung. Wie der Lesekopf:
+  // >= 10 Einsen sind Sync, die erste Null danach beginnt ein neues Byte.
+  static _align(bytes, bitlen) {
+    const bit = (i) => (bytes[i >> 3] >> (7 - (i & 7))) & 1;
+    let start = 0, ones = 0;
+    for (let i = 0; i < bitlen * 2; i++) {
+      if (bit(i % bitlen)) ones++;
+      else { if (ones >= 10) { start = (i - ones + bitlen * 2) % bitlen; break; } ones = 0; }
+    }
+    const out = [], sy = [];
+    let acc = 0, nb = 0, syncBits = 0;
+    ones = 0;
+    const flushSync = () => {
+      const n = Math.max(1, Math.round(syncBits / 8));
+      for (let k = 0; k < n; k++) { out.push(0xFF); sy.push(1); }
+      syncBits = 0;
+    };
+    for (let k = 0; k < bitlen; k++) {
+      const b = bit((start + k) % bitlen);
+      ones = b ? ones + 1 : 0;
+      if (ones >= 10) {
+        if (ones === 10) { acc = 0; nb = 0; syncBits = 10; } else syncBits++;
+        continue;
+      }
+      if (syncBits) { flushSync(); acc = 0; nb = 0; }
+      acc = (acc << 1) | b;
+      if (++nb === 8) { out.push(acc); sy.push(0); acc = 0; nb = 0; }
+    }
+    if (syncBits) flushSync();
+    if (!out.length) { out.push(0x00); sy.push(0); }
+    return [Uint8Array.from(out), Uint8Array.from(sy)];
+  }
+  static _parse(data) {
+    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const nt = Math.min(data[9], 84);
+    const half = new Array(86).fill(null);        // Index = Halbspur (2 = Spur 1)
+    for (let i = 0; i < nt; i++) {
+      const off = dv.getUint32(12 + i * 4, true);
+      if (!off || off + 2 > data.length) continue;
+      const len = dv.getUint16(off, true);
+      if (!len || off + 2 + len > data.length) continue;
+      const spd = dv.getUint32(12 + data[9] * 4 + i * 4, true);
+      const ht = i + 2;
+      const zone = spd <= 3 ? 3 - spd : G64Image._defaultZone(ht >> 1);
+      const [d, sy] = G64Image._align(data.subarray(off + 2, off + 2 + len), len * 8);
+      half[ht] = { data: d, sync: sy, zone };
+    }
+    return half;
+  }
+  static _scanSectors(data, sync, fn) {
+    // Ruft fn(trk, sec, dataPos, payload, ok) für jeden Datenblock nach Header
+    const tl = data.length;
+    let hdr = null;
+    for (let p = 0; p < tl; p++) {
+      if (!(sync[p] && !sync[(p + 1) % tl])) continue;
+      const q = (p + 1) % tl;
+      const head = G64Image._dec(data, q, 4);
+      if (head === null) continue;
+      if (head[0] === 0x08) {
+        const h = G64Image._dec(data, q, 8);
+        hdr = h ? [h[3], h[2]] : null;
+      } else if (head[0] === 0x07 && hdr) {
+        const full = G64Image._dec(data, q, 260);
+        if (full) {
+          const payload = full.slice(1, 257);
+          let cks = 0;
+          for (const b of payload) cks ^= b;
+          fn(hdr[0], hdr[1], q, payload, cks === full[257]);
+        }
+        hdr = null;
+      }
+    }
+  }
+  static _dec(data, pos, count) {
+    const tl = data.length, out = [];
+    for (let i = 0; out.length < count; i += 5) {
+      const g = Drive._gcrDecodeGroup(data[(pos + i) % tl], data[(pos + i + 1) % tl],
+        data[(pos + i + 2) % tl], data[(pos + i + 3) % tl], data[(pos + i + 4) % tl]);
+      if (g === null) return null;
+      out.push(...g);
+    }
+    return out.slice(0, count);
+  }
+  static _toD64(half) {
+    const img = new Uint8Array(174848);
+    let off = 0;
+    for (let t = 1; t <= 35; t++) {
+      const spt = D64Image.SECTORS_PER_TRACK[t - 1];
+      const e = half[t * 2];
+      if (e) {
+        const seen = new Set();
+        G64Image._scanSectors(e.data, e.sync, (trk, sec, pos, payload, ok) => {
+          if (trk !== t || sec >= spt) return;
+          if (seen.has(sec) && !ok) return;      // gültige Kopie bevorzugen
+          seen.add(sec);
+          img.set(payload, off + sec * 256);
+        });
+      }
+      off += spt * 256;
+    }
+    return img;
+  }
+  constructor(name, data) {
+    const half = G64Image._parse(data);
+    super(name, G64Image._toD64(half));
+    this.half = half;
+  }
+  // Spuren an das Laufwerk binden: Schreibzugriffe der 1541 landen direkt hier
+  adoptTracks(tracks) {
+    for (let t = 1; t <= tracks.length; t++) {
+      const tr = tracks[t - 1], e = this.half[t * 2];
+      if (tr && e) { e.data = tr[0]; e.sync = tr[1]; }
+      else if (tr && !e) this.half[t * 2] = { data: tr[0], sync: tr[1], zone: G64Image._defaultZone(t) };
+    }
+  }
+  writeSector(track, sector, payload) {
+    super.writeSector(track, sector, payload);
+    // Trap-SAVE / flushWrites: Datenblock im GCR-Strom an Ort und Stelle ersetzen
+    const e = this.half[track * 2];
+    if (!e) return;
+    const p = payload.subarray(0, 256);
+    let cks = 0;
+    for (const b of p) cks ^= b;
+    const gcr = Drive.prototype._gcrEncode.call(null, [0x07, ...p, cks, 0, 0]);
+    let target = -1;
+    G64Image._scanSectors(e.data, e.sync, (trk, sec, pos) => {
+      if (trk === track && sec === sector && target < 0) target = pos;
+    });
+    if (target < 0) return;
+    const tl = e.data.length;
+    for (let i = 0; i < gcr.length; i++) {
+      e.data[(target + i) % tl] = gcr[i];
+      e.sync[(target + i) % tl] = 0;
+    }
+  }
+  fileBytes() {
+    // Zurück ins G64-Format (bytegerahmt — für jeden G64-Leser gültig)
+    const nt = 84;
+    let maxLen = 7928;
+    for (const e of this.half) if (e && e.data.length > maxLen) maxLen = e.data.length;
+    const present = [];
+    for (let i = 0; i < nt; i++) if (this.half[i + 2]) present.push(i);
+    const size = 12 + nt * 8 + present.length * (2 + maxLen);
+    const out = new Uint8Array(size);
+    const dv = new DataView(out.buffer);
+    "GCR-1541".split("").forEach((c, i) => { out[i] = c.charCodeAt(0); });
+    out[8] = 0; out[9] = nt;
+    dv.setUint16(10, maxLen, true);
+    let pos = 12 + nt * 8;
+    for (const i of present) {
+      const e = this.half[i + 2];
+      dv.setUint32(12 + i * 4, pos, true);
+      dv.setUint32(12 + nt * 4 + i * 4, 3 - e.zone, true);
+      dv.setUint16(pos, e.data.length, true);
+      out.set(e.data, pos + 2);
+      pos += 2 + maxLen;
+    }
+    for (let i = 0; i < nt; i++)
+      if (!this.half[i + 2]) dv.setUint32(12 + nt * 4 + i * 4, 3 - G64Image._defaultZone((i + 2) >> 1), true);
+    return out;
+  }
+}
+// D64/G64 nach Signatur wählen
+function makeDiskImage(name, data) {
+  if (G64Image.isG64(data)) return new G64Image(name, data);
+  if (D81Image.isD81(data)) return new D81Image(name, data);
+  return new D64Image(name, data);
+}
+function diskKind(img) {
+  return img instanceof T64Image ? "t64" : img instanceof G64Image ? "g64" :
+         img instanceof D81Image ? "d81" : "d64";
 }
 
 class T64Image {
@@ -3549,7 +3877,7 @@ Object.assign(System.prototype, {
       for (const addr of Object.keys(KERNAL_TRAPS)) this.cpu.traps.delete(+addr);
       return null;
     }
-    this._d64 = new D64Image(name, data);
+    this._d64 = makeDiskImage(name, data);
     this._openFiles.clear();
     this._currentInputLa = this._currentOutputLa = null;
     this._daBuffers.clear();
@@ -4092,7 +4420,7 @@ Object.assign(System.prototype, {
   _buildDirListing(loadAddr = 0x0801) {
     // Directory als Fake-BASIC-Programm — LOAD"$",8 + LIST wie an der 1541
     const bam = this._d64.readSector ? this._d64.readSector(18, 0) : new Uint8Array(256);
-    const isD64 = this._d64 instanceof D64Image;
+    const isD64 = this._d64 instanceof D64Image && !this._d64.isD81;
     const out = [];
     let addr = loadAddr;
     const emitLine = (lineNum, content) => {
@@ -4107,6 +4435,10 @@ Object.assign(System.prototype, {
     if (isD64) {
       for (let i = 0x90; i < 0xA0; i++) header.push(bam[i]);
       header.push(0x22, 0x20, bam[0xA2], bam[0xA3], 0x20, bam[0xA5], bam[0xA6]);
+    } else if (this._d64.isD81) {
+      const h = this._d64.dirHeader();
+      for (const b of h.name) header.push(b);
+      header.push(0x22, 0x20, h.id[0], h.id[1], 0x20, h.dos[0], h.dos[1]);
     } else {
       const nm = this._d64.diskName();
       for (const b of nm) header.push(b);
@@ -5748,8 +6080,8 @@ Object.assign(System.prototype, {
     if (this._d64 !== null) {
       snap.disk = {
         name: this._d64.name,
-        kind: this._d64 instanceof T64Image ? "t64" : "d64",
-        data: this._d64.data.slice(),
+        kind: diskKind(this._d64),
+        data: this._d64 instanceof G64Image ? this._d64.fileBytes() : this._d64.data.slice(),
         dirty: !!this._d64.dirty,
       };
     }
@@ -5776,12 +6108,12 @@ Object.assign(System.prototype, {
     if (this.drive !== null) {
       const d = this.drive;
       snap.drive = {
-        state: captureState(d, new Set(["via1", "via2", "mem", "cpu", "tracks", "_dirty"])),
+        state: captureState(d, new Set(["via1", "via2", "mem", "cpu", "tracks", "_dirty", "_gcrZones", "_gcrHalf"])),
         cpu: captureState(d.cpu, new Set(["mem", "traps", "_dispatch", "_micro", "_pending"])),
         ram: d.mem.ram.slice(),
         via1: captureState(d.via1, new Set(["portAIn", "portBIn"])),
         via2: captureState(d.via2, new Set(["portAIn", "portBIn"])),
-        tracks: d.tracks.map(([data, sync]) => [data.slice(), sync.slice()]),
+        tracks: d.tracks.map((t) => t ? [t[0].slice(), t[1].slice()] : null),
         dirty: [...d._dirty],
       };
     }
@@ -5863,7 +6195,8 @@ Object.assign(System.prototype, {
       d.mem.ram.set(snap.drive.ram);
       restoreState(d.via1, snap.drive.via1);
       restoreState(d.via2, snap.drive.via2);
-      d.tracks = snap.drive.tracks.map(([data, sync]) => [data.slice(), sync.slice()]);
+      d.tracks = snap.drive.tracks.map((t) => t ? [t[0].slice(), t[1].slice()] : null);
+      if (this._d64 instanceof G64Image) this._d64.adoptTracks(d.tracks);
       d._dirty = new Set(snap.drive.dirty);
       d._d64 = this._d64;
       d._clockBase = null;             // Taktkopplung neu verankern
@@ -6422,6 +6755,25 @@ function mountEntry(idx, mode) {
     // beschriebene Diskette mit ihrem geänderten Stand wieder einlegen.
     const cur = diskBox.find((e) => e.mounted);
     if (cur) entryBytes(cur);
+    if (d.kind === "d81" && sys.drive) {
+      // Keine 1581 im c64emu: D81 läuft über den Trap-Loader
+      $("chkDrive").checked = false;
+      setDrive(false);
+    }
+    if (d.kind === "g64" && !sys.drive) {
+      // Kopiergeschützte Originale brauchen den echten Lesekopf
+      $("chkDrive").checked = true;
+      setDrive(true);
+      if (sys.drive) {
+        // Frisch eingeschaltete 1541 erst booten lassen (~1 s Laufwerkszeit),
+        // sonst verpasst sie das ATN des gleich getippten LOAD
+        const dr = sys.drive;
+        dr._clockBase = 0;
+        dr.syncTo(dr.cpu.cycles + 1500000);
+        dr._clockBase = null;
+        dr.idleUntil = 0;
+      }
+    }
     const src = entryBytes(d);
     const wasDirty = !!(d.img && d.img.dirty);
     const img = d.kind === "t64" ? sys.mountT64(d.name, src)
@@ -6463,7 +6815,7 @@ function serviceAutoload() {
   if (sys.needsRealDrive) {
     const me = sys.needsRealDrive;
     sys.needsRealDrive = null;
-    if (!sys.drive && sys._d64 instanceof D64Image) {
+    if (!sys.drive && sys._d64 instanceof D64Image && !sys._d64.isD81) {
       $("chkDrive").checked = true;
       setDrive(true);
       if (sys.drive) {
@@ -6551,7 +6903,7 @@ function runPrg(idx, mode) {
 }
 let pendingPrg = null;              // PRG aus einem Bundle: erst nach dem Boot einspielen
 function diskEntries() {
-  return diskBox.map((d, i) => [d, i]).filter(([d]) => d.kind === "d64" || d.kind === "t64");
+  return diskBox.map((d, i) => [d, i]).filter(([d]) => d.kind === "d64" || d.kind === "g64" || d.kind === "d81" || d.kind === "t64");
 }
 function nextDisk() {
   const entries = diskEntries();
@@ -6582,7 +6934,7 @@ function ingestFile(fname, data) {
                        kind: "prg", mounted: false });
         renderDiskBox();
         runPrg(diskBox.length - 1, "drop");
-      } else if (ext === "d64" || ext === "t64") {
+      } else if (ext === "d64" || ext === "g64" || ext === "d81" || ext === "t64") {
         const hadMounted = diskBox.some((d) => d.mounted);
         diskBox.push({ name: f.name, data, kind: ext, mounted: false });
         renderDiskBox();
@@ -6614,6 +6966,7 @@ function ingestFile(fname, data) {
 // inzwischen auf die Diskette geschrieben hat (SAVE, Spielstände, 1541-Schreibzugriffe).
 function entryBytes(d) {
   if (d.mounted && sys.drive) sys.drive.flushWrites();   // GCR-Spuren -> D64
+  if (d.img && d.img.fileBytes) return d.img.fileBytes();  // G64: Spuren samt Schreibzugriffen
   return d.img && d.img.data ? d.img.data : d.data;
 }
 function downloadEntry(idx) {
@@ -6635,7 +6988,7 @@ function renderDiskBox() {
   const list = $("disklist");
   list.innerHTML = "";
   diskBox.forEach((d, i) => {
-    const active = d.kind === "d64" || d.kind === "t64";
+    const active = d.kind === "d64" || d.kind === "g64" || d.kind === "d81" || d.kind === "t64";
     const isCart = d.kind === "crt", isSid = d.kind === "sid", isPrg = d.kind === "prg";
     const div = document.createElement("div");
     div.className = "diskentry" + (d.mounted ? " mounted" : "");
@@ -6941,7 +7294,7 @@ function takeSnapshot() {
   snap.box = diskBox.map((d) => ({
     name: d.name, kind: d.kind, mounted: !!d.mounted,
     dirty: !!(d.img && d.img.dirty),
-    data: d.mounted && (d.kind === "d64" || d.kind === "t64") && sys._d64 ? null : entryBytes(d).slice(),
+    data: d.mounted && (d.kind === "d64" || d.kind === "g64" || d.kind === "d81" || d.kind === "t64") && sys._d64 ? null : entryBytes(d).slice(),
   }));
   return snap;
 }
@@ -6957,7 +7310,7 @@ function restoreBoxFromSnapshot(box) {
     e.img = null;
     if (b.dirty) {
       try {
-        e.img = b.kind === "t64" ? new T64Image(b.name, e.data) : new D64Image(b.name, e.data);
+        e.img = b.kind === "t64" ? new T64Image(b.name, e.data) : makeDiskImage(b.name, e.data);
         e.img.dirty = true;
       } catch (err) { e.img = null; }
     }
@@ -7000,10 +7353,11 @@ function applySnapshot(snap) {
   if (sys._d64) {
     let e = diskBox.find((x) => x.name === sys._d64.name);
     if (!e) {
-      e = { name: sys._d64.name, data: sys._d64.data, kind: sys._d64 instanceof T64Image ? "t64" : "d64" };
+      e = { name: sys._d64.name, data: sys._d64.data, kind: diskKind(sys._d64) };
       diskBox.push(e);
     }
-    e.mounted = true; e.img = sys._d64; e.data = sys._d64.data;
+    e.mounted = true; e.img = sys._d64;
+    e.data = sys._d64 instanceof G64Image ? sys._d64.fileBytes() : sys._d64.data;
   }
   if (Array.isArray(snap.box)) {
     // Reihenfolge wie beim Speichern; Fremdeinträge hinten anstellen
@@ -7588,10 +7942,10 @@ function applyBundle(bundle) {
     return;
   }
   const idx = bundle.entries.findIndex((e) => e.mounted);
-  const pick = idx >= 0 ? idx : bundle.entries.findIndex((e) => e.kind === "d64" || e.kind === "t64" || e.kind === "crt" || e.kind === "sid" || e.kind === "prg");
+  const pick = idx >= 0 ? idx : bundle.entries.findIndex((e) => e.kind === "d64" || e.kind === "g64" || e.kind === "d81" || e.kind === "t64" || e.kind === "crt" || e.kind === "sid" || e.kind === "prg");
   if (pick >= 0) {
     const e = bundle.entries[pick];
-    if (e.kind === "d64" || e.kind === "t64") mountEntry(pick, "drop");
+    if (e.kind === "d64" || e.kind === "g64" || e.kind === "d81" || e.kind === "t64") mountEntry(pick, "drop");
     else if (e.kind === "crt") insertCart(pick);
     else if (e.kind === "sid") playSidFile(diskBox[pick].data, e.name);
     else if (e.kind === "prg") pendingPrg = pick;   // erst nach dem BASIC-Boot einspielen
