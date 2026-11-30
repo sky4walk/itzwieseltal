@@ -231,6 +231,10 @@ const BUILTIN = {
     units:{main:{shapes:[['r',-50,-40,100,80],['r',-18,-32,62,56],['d','M-14,-4 Q-7,-24 0,-4 T14,-4 T28,-4 T42,-4'],['l',-70,-20,-50,-20],['l',-70,0,-50,0],['l',-70,20,-50,20],
       ['t',-46,-17,'CH1',9,'start'],['t',-46,3,'CH2',9,'start'],['t',-46,23,'COM',9,'start'],['c',2,33,3],['c',14,33,3],['t',40,36,'OSZI',8,'end']],
       pins:[{id:'CH1',x:-70,y:-20},{id:'CH2',x:-70,y:0},{id:'COM',x:-70,y:20}],refOff:[0,-48],valOff:[0,54]}}},
+  monitor:{name:'Monitor (Fernseher)',prefix:'MON',group:'Messgeräte',value:'5V',upright:true,icon:[['r',-26,-20,52,40],['r',-20,-15,36,28],['c',21,-8,2],['c',21,2,2],['l',-8,20,-14,26],['l',8,20,14,26]],
+    units:{main:{shapes:[['r',-60,-62,176,124],['r',-36,-52,138,104],['l',-80,-30,-60,-30],['l',-80,-10,-60,-10],['l',-80,10,-60,10],['l',-80,30,-60,30],
+      ['t',-57,-27,'VID',8,'start'],['t',-57,-7,'HS',8,'start'],['t',-57,13,'VS',8,'start'],['t',-57,33,'COM',8,'start'],['c',109,30,4],['c',109,44,4],['t',112,58,'TV',8,'end']],
+      pins:[{id:'VID',x:-80,y:-30},{id:'HS',x:-80,y:-10},{id:'VS',x:-80,y:10},{id:'COM',x:-80,y:30}],refOff:[28,-70],valOff:[28,76]}}},
   speaker:{name:'Lautsprecher',prefix:'LS',group:'Sonstiges',value:'8',units:{main:{shapes:[['l',-30,-10,-8,-10],['l',-30,10,-8,10],['r',-8,-12,10,24],['p',[2,-12,16,-24,16,24,2,12]]],pins:[{id:'1',x:-30,y:-10},{id:'2',x:-30,y:10}],refOff:[24,-28],valOff:[24,40],labelAnchor:'start'}}},
   ic:{name:'IC / Block',prefix:'U',group:'Sonstiges',value:'NE555',dynamic:true,icon:[['r',-20,-24,40,48],['l',-30,-14,-20,-14],['l',-30,0,-20,0],['l',-30,14,-20,14],['l',20,-14,30,-14],['l',20,0,30,0],['l',20,14,30,14]],units:{main:{}},
     defaultIc:{left:['1 GND','2 TRIG','3 OUT','4 RESET'],right:['8 VCC','7 DIS','6 THR','5 CV'],top:[],bottom:[]}},
@@ -1311,7 +1315,7 @@ window.addEventListener('beforeunload', e => { if(S.components.length || S.wires
    der 74er-Reihe (Verhaltensmodelle); andere ICs und eigene Symbole nicht.
    ============================================================ */
 const VT = 0.025852, GMIN = 1e-12, GNODE = 1e-10, RON = 0.01, GOFF = 1e-9;
-const SIM_TYPES = new Set(['battery','vsource','resistor','pot','capacitor','capacitor_pol','inductor','fuse','diode','zener','schottky','led','npn','pnp','nmos','pmos','switch','button_no','button_nc','switch_spdt','relay_spdt','relay_dpdt','lamp','speaker','voltmeter','ammeter','scope','seg7_cc','seg7_ca']);
+const SIM_TYPES = new Set(['battery','vsource','resistor','pot','capacitor','capacitor_pol','inductor','fuse','diode','zener','schottky','led','npn','pnp','nmos','pmos','switch','button_no','button_nc','switch_spdt','relay_spdt','relay_dpdt','lamp','speaker','voltmeter','ammeter','scope','monitor','seg7_cc','seg7_ca']);
 const SPEEDS = [10, 1, 0.1, 0.01, 1e-3, 1e-4, 1e-5];
 const SPEED_LABELS = ['10 s/s (Zeitraffer)', '1 s/s (Echtzeit)', '100 ms/s', '10 ms/s', '1 ms/s', '100 µs/s', '10 µs/s'];
 const CH_COLORS = ['#ffd400', '#3ad1ff', '#ff5ad1', '#7dff5a'];
@@ -1550,7 +1554,7 @@ function buildCircuit(){
   const node = (c, id, u) => nodeOf.get(rootOf(c, id, u));
   const newNode = () => { nodeNames[nn] = ''; return nn++; };
   let v5 = null; const vcc5 = () => { if(v5 === null){ v5 = newNode(); nodeNames[v5] = 'VCC (intern 5 V)'; els.push(elV(null, v5, -1, () => 5, 0)); vScale = Math.max(vScale, 5); } return v5; };
-  const els = [], views = {}, glows = [], relayOn = {}, speakers = [], scopes = [];
+  const els = [], views = {}, glows = [], relayOn = {}, speakers = [], scopes = [], monitors = [];
   let vScale = 0, fmax = 0, fmin = Infinity;
   const UI = e => `U = ${fmtEng(e.v,'V')}\nI = ${fmtEng(e.i,'A')}\nP = ${fmtEng(e.v*e.i,'W')}`;
 
@@ -1633,6 +1637,14 @@ function buildCircuit(){
         els.push(e);
         views[c.id] = {I:() => e.i, info:() => `${ac ? 'Effektivwert (AC)' : 'Gleichwert (DC)'}: ${fmtEng(shown(), un)}\nMomentanwert ${fmtEng(val(), un)}\nInnenwiderstand ${vm ? '10 MΩ – parallel anschließen' : '10 mΩ – in Reihe anschließen'}`};
         glows.push({kind:'meter', c, unit:'main', txt:() => (ac ? '~ ' : '') + fmtEng(shown(), un), b:() => 1}); break; }
+      case 'monitor': {
+        // wie das Oszilloskop: Eingänge mit 1 MΩ gegen COM (offen: Masse)
+        const free = id => { const g = groups.get(rootOf(c, id)); return !g || (g.pins.length <= 1 && !g.labels.length); };
+        const ref = free('COM') ? -1 : n('COM'), nodes = {};
+        for(const k of ['VID', 'HS', 'VS']){ if(free(k)) continue; els.push(elG(c, n(k), ref, () => 1e-6, P(k), ref < 0 ? null : P('COM'))); nodes[k] = n(k); }
+        const mon = monNew(c, ref, nodes, Math.abs(parseValue(c.value)) || 5); monitors.push(mon);
+        views[c.id] = {info:() => ['VID', 'HS', 'VS'].map(k => `${k}: ${nodes[k] === undefined ? 'offen' : fmtEng(vx(sim.x, nodes[k]) - vx(sim.x, ref), 'V')}`).join('\n') + `\nVollaussteuerung ${fmtEng(mon.full, 'V')}, Synchronschwelle ${fmtEng(mon.full/2, 'V')}\nEingangswiderstand 1 MΩ`};
+        glows.push({kind:'monitor', c, unit:'main', mon}); break; }
       case 'scope': {
         // Eingänge mit 1 MΩ gegen COM. Ist COM nicht angeschlossen, gilt Masse als Bezug.
         const free = id => { const g = groups.get(rootOf(c, id)); return !g || (g.pins.length <= 1 && !g.labels.length); };
@@ -1710,7 +1722,7 @@ function buildCircuit(){
   let nb = nn; for(const e of els) if(e.branch) e.br = nb++;
   const pinNode = {}; for(const k in ng.pinKeyOf) pinNode[k] = nodeOf.get(find(ng.pinKeyOf[k]));
   const wireNode = {}; for(const w of S.wires) wireNode[w.id] = nodeOf.get(find(key(w.points[0])));
-  return {evEls:els.filter(e => e.event), nlEls:els.filter(e => e.nl), nn, NM:nb, els, views, glows, relayOn, speakers, scopes, err, warn, nodeNames, nodeOf, find, pinKeyOf:ng.pinKeyOf, pinNode, wireNode,
+  return {evEls:els.filter(e => e.event), nlEls:els.filter(e => e.nl), nn, NM:nb, els, views, glows, relayOn, speakers, scopes, monitors, err, warn, nodeNames, nodeOf, find, pinKeyOf:ng.pinKeyOf, pinNode, wireNode,
     graph:buildWireGraph(ng.labelKeys), vScale:Math.max(vScale, 1), fmax, fmin, linear:!els.some(e => e.nl)};
 }
 
@@ -1845,7 +1857,7 @@ function simStep(h, depth){
   }
   sim.x = c.x; sim.t = c.t;
   for(const e of ck.els){ e.accept(c); if(e.after) e.after(c); }
-  recordScope();
+  recordScope(); recordMonitors();
   return true;
 }
 /* Arbeitspunkt zu Beginn: Kondensatoren offen, Spulen als Leitung; danach starten die Zeitschritte von dort */
@@ -1903,6 +1915,7 @@ function startSim(keepChannels){
   sim.x = new Float64Array(ck.NM); NMS = ck.NM; M = new Float64Array(NMS*NMS); RHS = new Float64Array(NMS);
   if(!keepChannels) sim.speed = autoSpeed(ck);
   sim.dt = calcDt();
+  if(!keepChannels) sim.dcStart = S.sheet.simDc !== 'aus';   // Beispiele mit Kippstufen starten wie beim Einschalten
   sim.dcOk = sim.dcStart && !ck.err.length ? dcOperatingPoint() : null;
   for(const c of S.components) if(c.sim) c.sim.pressed = false;
   document.body.classList.add('sim'); document.getElementById('bSim').classList.add('on'); document.getElementById('bSim').textContent = 'Simulation beenden';
@@ -1978,6 +1991,9 @@ function setupSimLayer(){
       for(let i = 1; i < 4; i++) el('line', {x1:-18, y1:-32 + 56*i/4, x2:44, y2:-32 + 56*i/4, stroke:'#24303a', 'stroke-width':0.6}, gg);
       g.zero = el('line', {x1:-18, x2:44, y1:-4, y2:-4, stroke:'#5a6672', 'stroke-width':0.8, 'stroke-dasharray':'2 2'}, gg);
       g.elm = el('g', {}, gg); g.lines = new Map(); }
+    else if(g.kind === 'monitor'){
+      el('rect', {x:-36, y:-52, width:138, height:104, fill:'#0c100e', stroke:'#2b3540', 'stroke-width':1}, gg);
+      g.img = el('image', {x:-36, y:-52, width:138, height:104, preserveAspectRatio:'none'}, gg); g.elm = g.img; g.mon.dirty = true; }
     else if(g.kind === 'fuse'){ g.elm = el('g', {opacity:0}, gg); el('line', {x1:-10, y1:-10, x2:10, y2:10, stroke:'#d00000', 'stroke-width':3}, g.elm); el('line', {x1:-10, y1:10, x2:10, y2:-10, stroke:'#d00000', 'stroke-width':3}, g.elm); }
   });
   for(const e of ck.graph.edges) e.elm = el('line', {x1:e.a[0], y1:e.a[1], x2:e.b[0], y2:e.b[1], stroke:'#f2b600', 'stroke-width':4.5, 'stroke-linecap':'round', 'stroke-dasharray':'0 16', opacity:0, 'pointer-events':'none'}, L);
@@ -2001,8 +2017,80 @@ function updateSimVisuals(real){
     const v = 70*Math.min(1, Math.max(0.12, (Math.log10(a) + 6)/5));
     e.ph += Math.sign(e.I)*v*real; e.elm.setAttribute('opacity', 0.95); e.elm.setAttribute('stroke-dashoffset', (-(e.ph % 16)).toFixed(2));
   }
-  for(const g of ck.glows) if(g.elm){ if(g.kind === 'scope'){ drawMiniScope(g); continue; } if(g.txt){ const t = g.txt(); if(g.elm.textContent !== t) g.elm.textContent = t; } else g.elm.setAttribute('opacity', Math.max(0, Math.min(1, g.b())).toFixed(3)); }
+  for(const g of ck.glows) if(g.elm){ if(g.kind === 'scope'){ drawMiniScope(g); continue; } if(g.kind === 'monitor'){ drawMiniMonitor(g); continue; } if(g.txt){ const t = g.txt(); if(g.elm.textContent !== t) g.elm.textContent = t; } else g.elm.setAttribute('opacity', Math.max(0, Math.min(1, g.b())).toFixed(3)); }
 }
+/* ============================================================
+   Monitor (Fernseher): baut aus VIDEO, HSYNC und VSYNC ein Rasterbild auf.
+   Jeder Zeitschritt wird abgetastet: steigende HSYNC-Flanke = neue Zeile,
+   steigende VSYNC-Flanke = neues Bild. Die waagrechte Lage ist die Zeit seit
+   dem Zeilenimpuls, bezogen auf die gemessene Zeilendauer – wie beim echten
+   Fernseher, der sich auf den Takt der Schaltung einrastet.
+   ============================================================ */
+const MON_W = 256, MON_L = 320;
+function monNew(c, ref, nodes, full){
+  const cv = document.createElement('canvas'); cv.width = MON_W; cv.height = 240;
+  return {c, ref, nodes, full, buf:new Float32Array(MON_W*MON_L), y:0, lines:0, frames:0, lastH:-1, lineT:0, hsPrev:false, vsPrev:false, col:-1,
+    cv, dirty:true, lastDraw:0};
+}
+function recordMonitors(){
+  const ck = sim.ckt; if(!ck.monitors || !ck.monitors.length) return;
+  for(const m of ck.monitors){
+    const r = vx(sim.x, m.ref), V = k => m.nodes[k] === undefined ? 0 : vx(sim.x, m.nodes[k]) - r, thr = m.full*0.5, t = sim.t;
+    const hs = V('HS') > thr, vs = V('VS') > thr;
+    if(vs && !m.vsPrev){                       // neues Bild: altes nachleuchten lassen
+      if(m.y > 4) m.lines = m.y; m.y = 0; m.frames++;
+      for(let i = 0; i < m.buf.length; i++) m.buf[i] *= 0.45;
+      m.dirty = true;
+    }
+    if(hs && !m.hsPrev){                       // neue Zeile
+      if(m.lastH >= 0){ const lt = t - m.lastH; m.lineT = m.lineT ? 0.8*m.lineT + 0.2*lt : lt; }
+      m.lastH = t; m.y++; m.col = -1;
+    }
+    m.hsPrev = hs; m.vsPrev = vs;
+    if(m.lineT > 0 && m.y < MON_L){
+      const f = (t - m.lastH)/m.lineT; if(f < 0 || f >= 1) continue;
+      const col = Math.floor(f*MON_W), br = Math.max(0, Math.min(1, (V('VID')/m.full - 0.12)/0.88)), row = m.y*MON_W;
+      for(let x = Math.max(0, m.col + 1); x <= col; x++) if(br > m.buf[row + x]) m.buf[row + x] = br;
+      m.col = col; m.dirty = true;
+    }
+  }
+}
+// Rasterbild in das kleine Canvas des Monitors rechnen (Zeilen auf 240 Bildzeilen strecken)
+function monRender(m){
+  const L = Math.max(16, Math.min(MON_L, m.lines || m.y || 16)), x = m.cv.getContext('2d'), img = x.createImageData(MON_W, 240), d = img.data;
+  for(let yy = 0; yy < 240; yy++){
+    const src = Math.min(L - 1, Math.floor(yy*L/240)), scan = (yy & 1) ? 0.8 : 1;
+    for(let xx = 0; xx < MON_W; xx++){
+      const v = m.buf[src*MON_W + xx]*scan, o = (yy*MON_W + xx)*4;
+      d[o] = 12 + 230*v; d[o + 1] = 16 + 236*v; d[o + 2] = 14 + 222*v; d[o + 3] = 255;
+    }
+  }
+  x.putImageData(img, 0, 0);
+  if(m.lastH >= 0 && m.lineT > 0 && sim.paused){   // bei Pause: wo der Strahl gerade steht
+    const yy = Math.min(239, m.y*240/L), xb = Math.min(1, (sim.t - m.lastH)/m.lineT)*MON_W;
+    x.fillStyle = 'rgba(255,60,40,.9)'; x.fillRect(xb - 2, yy - 2, 4, 4);
+  }
+  m.dirty = false;
+}
+function drawMiniMonitor(g){
+  const m = g.mon, now = performance.now(); if(!m || (!m.dirty && !sim.paused) || now - m.lastDraw < 90) return;
+  m.lastDraw = now; monRender(m);
+  g.img.setAttribute('href', m.cv.toDataURL());
+  const big = document.getElementById('monCv'); if(big && big.dataset.mon === m.c.id){ const bx = big.getContext('2d'); bx.imageSmoothingEnabled = true; bx.drawImage(m.cv, 0, 0, big.width, big.height); }
+  const info = document.getElementById('monInfo');
+  if(info && info.dataset.mon === m.c.id) info.textContent = m.lineT ? `Zeile ${fmtEng(m.lineT, 's')} (${fmtEng(1/m.lineT, 'Hz')}), ${m.lines || m.y} Zeilen je Bild, Bild ${m.frames}` : 'wartet auf HSYNC …';
+}
+
+// Seitenleiste: großes Monitorbild über dem Oszilloskop
+const _showSimPanelMon = showSimPanel;
+showSimPanel = function(){
+  _showSimPanelMon();
+  const ck = sim.ckt; if(!ck || !ck.monitors || !ck.monitors.length) return;
+  const h = document.getElementById('sCh'); if(!h) return; const m = ck.monitors[0];
+  const div = document.createElement('div');
+  div.innerHTML = `<h3>Monitor ${esc(m.c.id)}</h3><canvas id="monCv" data-mon="${esc(m.c.id)}" width="320" height="240" style="width:100%;background:#000;border-radius:12px"></canvas><div id="monInfo" data-mon="${esc(m.c.id)}" class="muted"></div>`;
+  h.parentNode.insertBefore(div, h.previousElementSibling); m.dirty = true; m.lastDraw = 0;
+};
 function drawScope(){
   const box = document.getElementById('scope'), show = sim.on && sim.channels.length > 0;
   box.style.display = show ? 'block' : 'none'; if(!show) return;
@@ -2202,6 +2290,7 @@ function simPropsHTML(c){
   if(c.type === 'led') return '<p class="muted">Wert = Farbe: rot, gelb, grün, blau, weiß, orange, IR, UV.</p>';
   if(c.type === 'voltmeter') return '<p class="muted">Wert „DC“ = Gleichspannung, „AC“ = Effektivwert. Spannungsmesser immer <b>parallel</b> zum Bauteil anschließen (Innenwiderstand 10 MΩ). Die Anzeige erscheint in der Simulation.</p>';
   if(c.type === 'ammeter') return '<p class="muted">Wert „DC“ = Gleichstrom, „AC“ = Effektivwert. Strommesser immer <b>in Reihe</b> in die Leitung einfügen (Innenwiderstand 10 mΩ) – parallel wäre ein Kurzschluss.</p>';
+  if(c.type === 'monitor') return '<p class="muted">Fernseher für Videosignale: VID (Helligkeit), HS (Zeilensynchronisation) und VS (Bildsynchronisation), jeweils gegen COM. Der Wert ist die Spannung für volles Weiß; Synchronimpulse zählen ab der halben Spannung. Der Monitor rastet auf die gemessene Zeilendauer ein und zeichnet in der Simulation ein Rasterbild mit Nachleuchten – im Symbol und groß in der Seitenleiste.</p>';
   if(c.type === 'scope') return '<p class="muted">Zwei Kanäle: CH1 und CH2 messen die Spannung gegen COM (ist COM offen: gegen Masse). In der Simulation erscheinen die Kurven im Symbol und groß unten. Die Zeitachse folgt dem Simulationstempo.</p>';
   return '';
 }
@@ -2246,6 +2335,7 @@ function spiceNetlist(){
       case 'speaker': out.push(`${ref('R', c.id)} ${n('1')} ${n('2')} ${F(v > 0 ? v : 8)}   ; Lautsprecher`); break;
       case 'voltmeter': out.push(`${ref('R', c.id)} ${n('+')} ${n('-')} 10Meg   ; Spannungsmesser – Messwert V(${n('+')},${n('-')})`); break;
       case 'ammeter': out.push(`${ref('V', c.id)} ${n('+')} ${n('-')} DC 0   ; Strommesser – Messwert I(${ref('V', c.id)})`); break;
+      case 'monitor': { out.push(`* ${c.id}: Monitor (nur im Schaltplan-Editor), Eingänge mit 1 MΩ nachgebildet`); for(const k of ['VID', 'HS', 'VS']) out.push(`R${c.id}_${k} ${n(k)} 0 1Meg`); break; }
       case 'scope': { const free = id => { const g = groups.get(rootOf(c, id)); return !g || (g.pins.length <= 1 && !g.labels.length); }, r0 = free('COM') ? '0' : n('COM');
         for(const ch of ['CH1', 'CH2']) if(!free(ch)) out.push(`${ref('R', c.id)}_${ch} ${n(ch)} ${r0} 1Meg   ; Oszilloskop ${ch} – Kurve V(${n(ch)}${r0 === '0' ? '' : ',' + r0})`); break; }
       case 'fuse': out.push(`${ref('R', c.id)} ${n('1')} ${n('2')} 50m   ; Sicherung ${c.value}`); break;
@@ -2290,6 +2380,14 @@ function spiceNetlist(){
 /* ============================================================
    Beispielschaltungen zum Ausprobieren (Grundschaltungen ohne ICs)
    ============================================================ */
+/* Hilfsfunktion der Odyssey-Beispiele: kurzer Stich vom Anschluss nach außen, dort ein Netzname */
+function odyStub(b){
+  return (c, pin, name) => {
+    const p = b.p(c, pin), m = c.units.main, dx = p[0] - m.x, dy = p[1] - m.y;
+    const q = Math.abs(dx) >= Math.abs(dy) ? [p[0] + (dx >= 0 ? 20 : -20), p[1]] : [p[0], p[1] + (dy >= 0 ? 20 : -20)];
+    b.w(p, q); b.lbl(q, name);
+  };
+}
 const EXAMPLES = [
   {title:'Stromkreis mit Sicherung', text:[
     'Batterie, Sicherung, Schalter und Lampe bilden einen geschlossenen Stromkreis.',
@@ -3030,6 +3128,177 @@ const EXAMPLES = [
     led(2800, 500, 'T0', 'rot');
     b.w([2970, 300], [2970, 540]); b.gnd([2970, 540]);
    }},
+  /* --- Magnavox Odyssey (1972): Baugruppen der ersten Videospielkonsole, analog simuliert ---
+     Schaltungsprinzip nach Baers Patent und dem Blockschaltbild des Servicehandbuchs 1TL200;
+     Bauteilwerte so gewählt, dass die Zeiten der Odyssey stimmen (nachempfunden). */
+  {group:'Magnavox Odyssey (1972)', id:'odyssey-oszillator', title:'Odyssey 1: Zeilenoszillator (15,7 kHz)', text:[
+    'Eine astabile Kippstufe erzeugt den Zeilentakt des Fernsehbilds: alle 63,5 µs ein Impuls.',
+    'Q1 sperrt nur kurz (0,69 · 10 kΩ · 680 pF ≈ 4,7 µs) – das ist der Synchronimpuls HSYNC. Q2 sperrt lang (0,69 · 56 kΩ · 1,5 nF ≈ 58 µs). Der große Basiswiderstand hält den Kondensator klein, damit sich Q1s Kollektor schnell genug erholt.',
+    'Der Bildoszillator (60 Hz) ist dieselbe Schaltung mit größeren Kondensatoren (33 nF und 470 nF bei 47 kΩ).',
+    'Die Odyssey hat keinen Quarz: Beide Oszillatoren laufen frei, der Fernseher rastet auf sie ein. Die Simulation startet wie beim Einschalten mit leeren Kondensatoren.'],
+   speed:1e-4, dc:false,
+   build(b){
+    const S = odyStub(b);
+    const q1 = b.add('npn', 200, 320, {mirror:true, value:'BC547'}), q2 = b.add('npn', 560, 320, {value:'BC547'});
+    const rc1 = b.add('resistor', 190, 140, {rot:90, value:'1k'}), rc2 = b.add('resistor', 570, 140, {rot:90, value:'1k'});
+    const rb1 = b.add('resistor', 310, 140, {rot:90, value:'10k'}), rb2 = b.add('resistor', 450, 140, {rot:90, value:'56k'});
+    const ca = b.add('capacitor', 310, 460, {rot:90, value:'680p'}), cb = b.add('capacitor', 450, 540, {rot:90, value:'1.5n'});
+    for(const r of [rc1, rc2, rb1, rb2]) b.pwr(b.p(r, '1'), '+9V');
+    b.gnd(b.p(q1, 'E')); b.gnd(b.p(q2, 'E'));
+    S(rc1, '2', 'HSYNC'); S(q1, 'C', 'HSYNC'); S(rc2, '2', 'Q2C'); S(q2, 'C', 'Q2C');
+    S(rb1, '2', 'B1'); S(q1, 'B', 'B1'); S(rb2, '2', 'B2'); S(q2, 'B', 'B2');
+    S(ca, '1', 'Q2C'); S(ca, '2', 'B1'); S(cb, '1', 'HSYNC'); S(cb, '2', 'B2');
+    const sc = b.add('scope', 820, 320); S(sc, 'CH1', 'HSYNC'); S(sc, 'CH2', 'B2'); b.gnd(b.p(sc, 'COM'));
+   }},
+  {group:'Magnavox Odyssey (1972)', id:'odyssey-punkt', title:'Odyssey 2: Punktgenerator – die Spannung bestimmt den Ort', text:[
+    'So entsteht jeder der vier Punkte (Spieler 1, Spieler 2, Ball, Wand): waagrecht wie hier, senkrecht genauso, nur langsamer.',
+    'Das Ende des Zeilenimpulses stößt das erste Monoflop Q1/Q2 an (über C1 und D1). Dessen Zeitkondensator C2 lädt über R6 zur Spannung des Reglers „Waagrecht“ hin:',
+    'niedrige Spannung = längere Verzögerung = Punkt weiter rechts (hier etwa 30 bis 53 µs nach Zeilenbeginn; Q5 puffert die Reglerspannung). Die Zeit nach dem Zeilenimpuls ist der Ort auf dem Bildschirm.',
+    'Am Ende kippt Q2 zurück; seine fallende Flanke stößt über C3 und D2 das zweite Monoflop Q3/Q4 an. Es liefert den Punkt selbst, etwa 3 µs breit (C4 mit R12). Im Simulationsmodus am Poti ziehen!'],
+   speed:1e-4,
+   build(b){
+    const S = odyStub(b);
+    const v = b.add('vsource', 80, 340, {value:'9V', sim:{wave:'square', freq:'15734Hz', off:'0V', duty:'7%'}}); b.gnd(b.p(v, '-')); S(v, '+', 'HSYNC');
+    const mono = (x, trig, out, rt, ct, ctrl, n, neg) => {    // Monoflop aus zwei Transistoren, Anstoß über C und Diode
+      const cs = b.add('capacitor', x, 180, {rot:90, value:'100p'}), d = b.add('diode', x + 100, 260, {value:'1N4148'}), rd = b.add('resistor', x, 300, {rot:90, value:'10k'});
+      S(cs, '1', trig); S(cs, '2', 'T' + n); S(rd, '1', 'T' + n); b.gnd(b.p(rd, '2'));
+      if(neg){ S(d, 'K', 'T' + n); S(d, 'A', 'B' + n); }   // fallende Flanke zieht die Basis des leitenden Transistors herunter
+      else { S(d, 'A', 'T' + n); S(d, 'K', 'A' + n); }     // steigende Flanke schaltet den gesperrten Transistor ein
+      const qa = b.add('npn', x + 220, 420, {mirror:true, value:'BC547'}), qb = b.add('npn', x + 520, 420, {value:'BC547'});
+      const ra = b.add('resistor', x + 210, 200, {rot:90, value:'1k'}), rb = b.add('resistor', x + 530, 200, {rot:90, value:'1k'});
+      const rx = b.add('resistor', x + 360, 560, {value:'22k'}), rp = b.add('resistor', x + 150, 560, {rot:90, value:'47k'});
+      const rtim = b.add('resistor', x + 430, 200, {rot:90, value:rt}), c = b.add('capacitor', x + 360, 320, {rot:90, value:ct});
+      b.pwr(b.p(ra, '1'), '+9V'); b.pwr(b.p(rb, '1'), '+9V'); b.gnd(b.p(qa, 'E')); b.gnd(b.p(qb, 'E'));
+      S(ra, '2', 'C' + n); S(qa, 'C', 'C' + n); S(rb, '2', out); S(qb, 'C', out);
+      S(qa, 'B', 'A' + n); S(qb, 'B', 'B' + n); S(rx, '1', 'A' + n); S(rx, '2', out); S(rp, '1', 'A' + n); b.gnd(b.p(rp, '2'));
+      S(c, '1', 'C' + n); S(c, '2', 'B' + n); S(rtim, '2', 'B' + n);
+      if(ctrl) S(rtim, '1', ctrl); else b.pwr(b.p(rtim, '1'), '+9V');
+      return qa; };
+    mono(200, 'HSYNC', 'VERZ', '10k', '3.3n', 'ORT', 1, true);
+    mono(900, 'VERZ', 'PUNKT', '10k', '470p', null, 2, true);
+    // Regler „Waagrecht“: etwa 3,4 … 8,4 V hinter dem Puffer (darunter bekäme Q2 zu wenig Basisstrom)
+    const pot = b.add('pot', 640, 60, {value:'10k'}), rq = b.add('resistor', 520, 60, {value:'8.2k'});
+    b.pwr(b.p(pot, '3'), '+9V'); S(rq, '2', 'PU'); S(pot, '1', 'PU'); b.gnd(b.p(rq, '1')); S(pot, '2', 'REGLER');
+    // Emitterfolger als Puffer: die Steuerspannung bleibt fest, auch wenn C2 an der Basis von Q2 zieht
+    const qbuf = b.add('npn', 820, 60, {value:'BC547'}), re = b.add('resistor', 940, 60, {rot:90, value:'2.2k'});
+    b.pwr(b.p(qbuf, 'C'), '+9V'); S(qbuf, 'B', 'REGLER'); S(qbuf, 'E', 'ORT'); S(re, '1', 'ORT'); b.gnd(b.p(re, '2'));
+    const sc = b.add('scope', 1700, 420); S(sc, 'CH1', 'HSYNC'); S(sc, 'CH2', 'PUNKT'); b.gnd(b.p(sc, 'COM'));
+   }},
+  {group:'Magnavox Odyssey (1972)', id:'odyssey-ball', title:'Odyssey 3: Ball – Flipflop, Integrator und English', text:[
+    'Das Ball-Flipflop Q1/Q2 merkt sich die Flugrichtung: „Treffer Spieler 1“ schickt den Ball nach rechts, „Treffer Spieler 2“ nach links.',
+    'C1 ist der waagrechte Ort des Balls. Er lädt über SPEED zur Spannung des Flipflops hin – eine e-Funktion, deshalb wird der Ball zum Rand hin langsamer.',
+    'C2 ist der senkrechte Ort. Er lädt zur English-Spannung des Spielers, der zuletzt getroffen hat; Q7/Q8 schalten den Regler des anderen ab.',
+    'Oszilloskop: gelb Ball waagrecht, blau Ball senkrecht. Taster drücken und an den English-Reglern drehen!'],
+   speed:1, dc:false,
+   build(b){
+    const S = odyStub(b);
+    const q1 = b.add('npn', 200, 320, {mirror:true, value:'BC547'}), q2 = b.add('npn', 480, 320, {value:'BC547'});
+    const rc1 = b.add('resistor', 190, 140, {rot:90, value:'1k'}), rc2 = b.add('resistor', 490, 140, {rot:90, value:'1k'});
+    const r3 = b.add('resistor', 340, 200, {value:'47k'}), r4 = b.add('resistor', 340, 440, {value:'47k'});
+    const s1 = b.add('button_no', 80, 460, {rot:90, value:'Treffer Spieler 1'}), s2 = b.add('button_no', 600, 460, {rot:90, value:'Treffer Spieler 2'});
+    b.pwr(b.p(rc1, '1'), '+9V'); b.pwr(b.p(rc2, '1'), '+9V'); b.gnd(b.p(q1, 'E')); b.gnd(b.p(q2, 'E'));
+    S(rc1, '2', 'RECHTS'); S(q1, 'C', 'RECHTS'); S(rc2, '2', 'LINKS'); S(q2, 'C', 'LINKS');
+    S(r3, '1', 'RECHTS'); S(r3, '2', 'FB2'); S(q2, 'B', 'FB2'); S(r4, '1', 'FB1'); S(r4, '2', 'LINKS'); S(q1, 'B', 'FB1');
+    S(s1, '1', 'FB1'); b.gnd(b.p(s1, '2')); S(s2, '1', 'FB2'); b.gnd(b.p(s2, '2'));
+    const cst = b.add('capacitor', 80, 220, {value:'100n'}); S(cst, '1', 'FB1'); b.gnd(b.p(cst, '2'));   // Einschaltzustand: Ball fliegt nach rechts
+    // waagrechter Integrator, SPEED als veränderlicher Widerstand
+    const rs = b.add('resistor', 760, 120, {value:'10k'}), ps = b.add('pot', 900, 200, {value:'100k'}), c1 = b.add('capacitor_pol', 1040, 300, {value:'10u'});
+    S(rs, '1', 'RECHTS'); S(rs, '2', 'SP1'); S(ps, '1', 'SP1'); S(ps, '2', 'BALL_H'); S(ps, '3', 'BALL_H'); S(c1, '+', 'BALL_H'); b.gnd(b.p(c1, '-'));
+    // English: Regler, Emitterfolger Q5/Q6, Sperrtransistoren Q7/Q8
+    const parts = [[1, 'B5', 'LINKS', 480], [2, 'B6', 'RECHTS', 700]];
+    for(const [k, bn, lock, y] of parts){
+      const e = b.add('pot', 760, y, {value:'10k'}), rb = b.add('resistor', 880, y - 60, {value:'10k'});
+      b.pwr(b.p(e, '3'), '+9V'); b.gnd(b.p(e, '1')); S(e, '2', 'EN' + k); S(rb, '1', 'EN' + k); S(rb, '2', bn);
+      const qf = b.add('npn', 1040, y, {value:'BC547'}); b.pwr(b.p(qf, 'C'), '+9V'); S(qf, 'B', bn); S(qf, 'E', 'ENG');
+      const ql = b.add('npn', 1240, y, {value:'BC547'}), rl = b.add('resistor', 1140, y + 80, {value:'22k'});
+      S(ql, 'C', bn); b.gnd(b.p(ql, 'E')); S(ql, 'B', 'L' + k); S(rl, '2', 'L' + k); S(rl, '1', lock);
+    }
+    // senkrechter Integrator
+    const re = b.add('resistor', 1380, 620, {rot:90, value:'10k'}), rv = b.add('resistor', 1480, 520, {value:'100k'}), c2 = b.add('capacitor_pol', 1600, 600, {value:'10u'});
+    S(re, '1', 'ENG'); b.gnd(b.p(re, '2')); S(rv, '1', 'ENG'); S(rv, '2', 'BALL_V'); S(c2, '+', 'BALL_V'); b.gnd(b.p(c2, '-'));
+    const sc = b.add('scope', 1820, 320); S(sc, 'CH1', 'BALL_H'); S(sc, 'CH2', 'BALL_V'); b.gnd(b.p(sc, 'COM'));
+   }},
+  {group:'Magnavox Odyssey (1972)', id:'odyssey-koinzidenz', title:'Odyssey 4: Koinzidenz – die Diodenmatrix erkennt Treffer', text:[
+    'Zwei Punktsignale einer Bildzeile: Ball und Spieler. Ein Treffer liegt vor, wenn beide im selben Augenblick leuchten.',
+    'Dioden-UND: Solange ein Eingang auf 0 V liegt, zieht seine Diode den Ausgang herunter. Nur wenn beide hoch sind, zieht R1 ihn hoch.',
+    'Ball und Spieler haben hier leicht verschiedene Takte, die Impulse wandern gegeneinander. Das Oszilloskop zeigt, wann sie sich überdecken.',
+    'In der Odyssey verbinden die Spielkarten solche Gatter mit Flipflops und Thyristor – so entsteht Abprallen oder Verschwinden.'],
+   speed:1e-3,
+   build(b){
+    const S = odyStub(b);
+    const va = b.add('vsource', 100, 260, {value:'9V', sim:{wave:'square', freq:'1000Hz', off:'0V', duty:'20%'}});
+    const vb = b.add('vsource', 100, 460, {value:'9V', sim:{wave:'square', freq:'1100Hz', off:'0V', duty:'25%'}});
+    b.gnd(b.p(va, '-')); b.gnd(b.p(vb, '-')); S(va, '+', 'BALL'); S(vb, '+', 'SPIELER');
+    const d1 = b.add('diode', 320, 260, {value:'1N4148'}), d2 = b.add('diode', 320, 420, {value:'1N4148'});
+    const r1 = b.add('resistor', 480, 140, {rot:90, value:'10k'}), r2 = b.add('resistor', 600, 400, {rot:90, value:'100k'});
+    S(d1, 'K', 'BALL'); S(d2, 'K', 'SPIELER'); S(d1, 'A', 'TREFFER'); S(d2, 'A', 'TREFFER');
+    b.pwr(b.p(r1, '1'), '+9V'); S(r1, '2', 'TREFFER'); S(r2, '1', 'TREFFER'); b.gnd(b.p(r2, '2'));
+    const sc = b.add('scope', 820, 320); S(sc, 'CH1', 'BALL'); S(sc, 'CH2', 'TREFFER'); b.gnd(b.p(sc, 'COM'));
+   }},
+  {group:'Magnavox Odyssey (1972)', id:'odyssey-crowbar', title:'Odyssey 5: Crowbar – ein Thyristor aus zwei Transistoren', text:[
+    'Q1 (PNP) und Q2 (NPN) halten sich gegenseitig leitend – zusammen sind sie ein Thyristor.',
+    '„Treffer“ zündet ihn: Er schließt die Versorgung des Punktgenerators kurz („Crowbar“), die LED „Punkt“ geht aus.',
+    'Der Punkt bleibt dunkel, auch nach dem Loslassen. Erst RESET (ein Öffner) unterbricht den Haltestrom.',
+    'So verschwinden in der Odyssey die gefangene Maus, das getroffene Schiff oder die Tontaube.'],
+   speed:1,
+   build(b){
+    const S = odyStub(b);
+    const rs = b.add('resistor', 200, 100, {rot:90, value:'220'}); b.pwr(b.p(rs, '1'), '+9V'); S(rs, '2', 'VERSORGUNG');
+    const led = b.add('led', 200, 260, {rot:90, value:'grün'}), rl = b.add('resistor', 200, 400, {rot:90, value:'1k'});
+    S(led, 'A', 'VERSORGUNG'); S(led, 'K', 'LK'); S(rl, '1', 'LK'); b.gnd(b.p(rl, '2'));
+    const q1 = b.add('pnp', 480, 200, {value:'BC557'}), q2 = b.add('npn', 480, 400, {value:'BC547'});
+    S(q1, 'E', 'VERSORGUNG'); S(q1, 'C', 'GATE'); S(q1, 'B', 'Q1B'); S(q2, 'C', 'Q1B'); S(q2, 'B', 'GATE'); S(q2, 'E', 'KATODE');
+    const sr = b.add('button_nc', 500, 560, {value:'RESET'}); S(sr, '1', 'KATODE'); b.gnd(b.p(sr, '2'));
+    const r1 = b.add('resistor', 680, 160, {rot:90, value:'10k'}), r2 = b.add('resistor', 680, 440, {rot:90, value:'10k'});
+    S(r1, '1', 'VERSORGUNG'); S(r1, '2', 'Q1B'); S(r2, '1', 'GATE'); b.gnd(b.p(r2, '2'));
+    const st = b.add('button_no', 820, 300, {value:'Treffer'}), rt = b.add('resistor', 960, 300, {value:'10k'});
+    b.pwr(b.p(st, '1'), '+9V'); S(st, '2', 'TR'); S(rt, '1', 'TR'); S(rt, '2', 'GATE');
+    const sc = b.add('scope', 1160, 300); S(sc, 'CH1', 'VERSORGUNG'); S(sc, 'CH2', 'GATE'); b.gnd(b.p(sc, 'COM'));
+   }},
+  {group:'Magnavox Odyssey (1972)', id:'odyssey-monitor', title:'Odyssey 6: Ein Punkt auf dem Monitor', text:[
+    'Zwei Punktgeneratoren wie in Beispiel 2: der obere zählt die Zeit nach dem Zeilenimpuls (µs), der untere die Zeit nach dem Bildimpuls (ms).',
+    'Das Dioden-UND D5/D6 lässt das Videosignal nur dann hoch, wenn beide gleichzeitig „an“ sind – so entsteht ein Rechteck auf dem Schirm. Kleine Kondensatoren (22 pF waagrecht, 220 pF senkrecht) an den Basen fangen die Störnadeln ab, die beim Umschalten der Dioden entstehen – sonst kippen die Monoflops falsch.',
+    'Der Monitor rastet auf HSYNC und VSYNC ein und baut das Bild Zeile für Zeile auf (eine Bildsekunde dauert in der Simulation einige Sekunden).',
+    'Im Simulationsmodus an RV1 („Waagrecht“) und RV2 („Senkrecht“) ziehen: Der Punkt wandert – genau so steuern die Regler der Odyssey ihre Spieler.'],
+   speed:1e-2,
+   build(b){
+    const S = odyStub(b);
+    // Taktgeber: Zeilen- und Bildsynchronisation
+    const vh = b.add('vsource', 80, 160, {value:'9V', sim:{wave:'square', freq:'15734Hz', off:'0V', duty:'7%'}}); b.gnd(b.p(vh, '-')); S(vh, '+', 'HSYNC');
+    const vv = b.add('vsource', 80, 900, {value:'9V', sim:{wave:'square', freq:'59.94Hz', off:'0V', duty:'6%'}}); b.gnd(b.p(vv, '-')); S(vv, '+', 'VSYNC');
+    const mono = (x, y, trig, out, ct, ctrl, n, cf, ctrig) => {    // Monoflop, angestoßen von der fallenden Flanke an der Basis des leitenden Transistors
+      const cs = b.add('capacitor', x, y + 80, {rot:90, value:ctrig || '100p'}), d = b.add('diode', x + 100, y + 160, {value:'1N4148'}), rd = b.add('resistor', x, y + 200, {rot:90, value:'10k'});
+      S(cs, '1', trig); S(cs, '2', 'T' + n); S(rd, '1', 'T' + n); b.gnd(b.p(rd, '2')); S(d, 'K', 'T' + n); S(d, 'A', 'B' + n);
+      const qa = b.add('npn', x + 220, y + 320, {mirror:true, value:'BC547'}), qb = b.add('npn', x + 520, y + 320, {value:'BC547'});
+      const ra = b.add('resistor', x + 210, y + 100, {rot:90, value:'1k'}), rb = b.add('resistor', x + 530, y + 100, {rot:90, value:'1k'});
+      const rx = b.add('resistor', x + 360, y + 460, {value:'22k'}), rp = b.add('resistor', x + 150, y + 460, {rot:90, value:'47k'});
+      const rt = b.add('resistor', x + 430, y + 100, {rot:90, value:'10k'}), c = b.add('capacitor', x + 360, y + 220, {rot:90, value:ct});
+      b.pwr(b.p(ra, '1'), '+9V'); b.pwr(b.p(rb, '1'), '+9V'); b.gnd(b.p(qa, 'E')); b.gnd(b.p(qb, 'E'));
+      S(ra, '2', 'C' + n); S(qa, 'C', 'C' + n); S(rb, '2', out); S(qb, 'C', out);
+      S(qa, 'B', 'A' + n); S(qb, 'B', 'B' + n); S(rx, '1', 'A' + n); S(rx, '2', out); S(rp, '1', 'A' + n); b.gnd(b.p(rp, '2'));
+      S(c, '1', 'C' + n); S(c, '2', 'B' + n); S(rt, '2', 'B' + n);
+      if(ctrl) S(rt, '1', ctrl); else b.pwr(b.p(rt, '1'), '+9V');
+      const cfi = b.add('capacitor', x + 60, y + 400, {value:cf}); S(cfi, '1', 'A' + n); b.gnd(b.p(cfi, '2'));   // glättet Störnadeln an der Basis (wie die Sperrschichtkapazität) 
+    };
+    const regler = (x, y, name, out) => {               // Regler mit Emitterfolger als Puffer
+      const pot = b.add('pot', x, y, {value:'10k'}), rq = b.add('resistor', x - 120, y, {value:'8.2k'});
+      const q = b.add('npn', x + 180, y, {value:'BC547'}), re = b.add('resistor', x + 300, y + 20, {rot:90, value:'2.2k'});
+      b.pwr(b.p(pot, '3'), '+9V'); b.gnd(b.p(rq, '1')); S(rq, '2', 'U' + out); S(pot, '1', 'U' + out); S(pot, '2', name);
+      b.pwr(b.p(q, 'C'), '+9V'); S(q, 'B', name); S(q, 'E', out); S(re, '1', out); b.gnd(b.p(re, '2')); };
+    // waagrecht: Verzögerung in µs, Breite 3,4 µs
+    regler(480, 30, 'Waagrecht', 'ORT_H');
+    mono(200, 60, 'HSYNC', 'VERZ_H', '3.3n', 'ORT_H', 1, '22p');
+    mono(900, 60, 'VERZ_H', 'PUNKT_H', '470p', null, 2, '22p');
+    // senkrecht: Verzögerung in ms, Höhe etwa 1 ms (gut 15 Zeilen)
+    regler(480, 680, 'Senkrecht', 'ORT_V');
+    mono(200, 800, 'VSYNC', 'VERZ_V', '680n', 'ORT_V', 3, '220p', '2.2n');
+    mono(900, 800, 'VERZ_V', 'PUNKT_V', '150n', null, 4, '220p', '2.2n');
+    // Dioden-UND: Video nur, wenn beide Generatoren gleichzeitig an sind
+    const d5 = b.add('diode', 1640, 360, {value:'1N4148'}), d6 = b.add('diode', 1640, 520, {value:'1N4148'}), rv = b.add('resistor', 1780, 300, {rot:90, value:'22k'});
+    S(d5, 'K', 'PUNKT_H'); S(d6, 'K', 'PUNKT_V'); S(d5, 'A', 'VIDEO'); S(d6, 'A', 'VIDEO'); b.pwr(b.p(rv, '1'), '+9V'); S(rv, '2', 'VIDEO');
+    const mon = b.add('monitor', 2060, 440, {value:'9V'});
+    S(mon, 'VID', 'VIDEO'); S(mon, 'HS', 'HSYNC'); S(mon, 'VS', 'VSYNC'); b.gnd(b.p(mon, 'COM'));
+   }},
   /* --- Schaltungen der Artikelreihe „Elektronik für ITler“ (itzwieseltal.wordpress.com), Teil 11 bis 19 --- */
   {group:'Elektronik für ITler', id:'cmos-inverter', title:"CMOS-Inverter (Teil 11)", doc:{"version":1,"library":{},"sheet":{"title":"CMOS-Inverter (Teil 11)","author":"itzwieseltal","rev":"","date":"","frame":true},"components":[{"id":"#PWR1","type":"power","value":"+3V3","units":{"main":{"x":210,"y":40,"rot":0,"mirror":false}}},{"id":"Q1","type":"pmos","value":"BS250","units":{"main":{"x":200,"y":100,"rot":180,"mirror":true}}},{"id":"Q2","type":"nmos","value":"BS170","units":{"main":{"x":200,"y":220,"rot":0,"mirror":false}}},{"id":"#GND1","type":"gnd","value":"GND","units":{"main":{"x":210,"y":280,"rot":0,"mirror":false}}},{"id":"#NET1","type":"netlabel","value":"A","units":{"main":{"x":60,"y":160,"rot":0,"mirror":false}}},{"id":"#NET2","type":"netlabel","value":"Y","units":{"main":{"x":300,"y":160,"rot":0,"mirror":false}}}],"wires":[{"id":"w1","points":[[210,40],[210,70]]},{"id":"w2","points":[[210,130],[210,160],[210,190]]},{"id":"w3","points":[[210,160],[300,160]]},{"id":"w4","points":[[210,250],[210,280]]},{"id":"w5","points":[[60,160],[140,160],[140,100],[170,100]]},{"id":"w6","points":[[140,160],[140,220],[170,220]]}],"junctions":[[210,160],[140,160]],"texts":[{"id":"t7","x":60,"y":340,"text":"A LOW: der p-Kanal leitet, Y wird nach oben gezogen.","size":13},{"id":"t8","x":60,"y":360,"text":"A HIGH: der n-Kanal leitet, Y wird nach unten gezogen.","size":13},{"id":"t9","x":60,"y":380,"text":"Im Ruhezustand sperrt immer einer von beiden - kein Querstrom.","size":13}],"view":{"x":60,"y":40,"z":1}}},
   {group:'Elektronik für ITler', id:'dioden-oder', title:"Dioden-ODER (Teil 11)", doc:{"version":1,"library":{},"sheet":{"title":"Dioden-ODER (Teil 11)","author":"itzwieseltal","rev":"","date":"","frame":true},"components":[{"id":"D1","type":"diode","value":"1N4148","units":{"main":{"x":200,"y":220,"rot":0,"mirror":false}}},{"id":"D2","type":"diode","value":"1N4148","units":{"main":{"x":200,"y":300,"rot":0,"mirror":false}}},{"id":"R1","type":"resistor","value":"10k","units":{"main":{"x":300,"y":380,"rot":90,"mirror":false}}},{"id":"#GND1","type":"gnd","value":"GND","units":{"main":{"x":300,"y":440,"rot":0,"mirror":false}}},{"id":"#NET1","type":"netlabel","value":"A","units":{"main":{"x":100,"y":220,"rot":0,"mirror":false}}},{"id":"#NET2","type":"netlabel","value":"B","units":{"main":{"x":100,"y":300,"rot":0,"mirror":false}}},{"id":"#NET3","type":"netlabel","value":"Y","units":{"main":{"x":380,"y":220,"rot":0,"mirror":false}}}],"wires":[{"id":"w1","points":[[100,220],[170,220]]},{"id":"w2","points":[[100,300],[170,300]]},{"id":"w3","points":[[230,220],[300,220],[380,220]]},{"id":"w4","points":[[230,300],[300,300],[300,220]]},{"id":"w5","points":[[300,300],[300,350]]},{"id":"w6","points":[[300,410],[300,440]]}],"junctions":[[300,220],[300,300]],"texts":[{"id":"t7","x":100,"y":480,"text":"Ein Eingang HIGH: seine Diode leitet, Y folgt bis auf 0,7 V.","size":13},{"id":"t8","x":100,"y":500,"text":"Beide LOW: R1 haelt Y sauber auf Masse.","size":13}],"view":{"x":60,"y":40,"z":1}}},
@@ -3071,7 +3340,7 @@ function exampleDoc(ex){
   ex.build(b);
   ex.text.forEach((t, i) => texts.push({id:'t' + (i + 1), x:40, y:-70 + i*18, text:t, size:13}));
   texts.push({id:'t9', x:40, y:-100, text:ex.title, size:17});
-  return {version:1, library:{}, sheet:{title:ex.title, author:'', rev:'', date:'', frame:false, simSpeed:ex.speed ? String(ex.speed) : ''}, components:comps, wires, junctions:[], texts};
+  return {version:1, library:{}, sheet:{title:ex.title, author:'', rev:'', date:'', frame:false, simSpeed:ex.speed ? String(ex.speed) : '', simDc:ex.dc === false ? 'aus' : ''}, components:comps, wires, junctions:[], texts};
 }
 (function(){
   const sel = document.getElementById('exSel');
@@ -3081,10 +3350,11 @@ function exampleDoc(ex){
     if(!groups[ex.group]){ groups[ex.group] = document.createElement('optgroup'); groups[ex.group].label = ex.group; }
     groups[ex.group].appendChild(o); });
   Object.values(groups).forEach(g => sel.appendChild(g));
-  /* Beispiel direkt per Link öffnen: schaltplan-editor.html#29 (Nummer aus dem Menü) oder #colpitts (Name) */
+  /* Beispiel direkt per Link öffnen: schaltplan-editor.html#29 (Nummer aus dem Menü), #colpitts (Name) oder #odyssey (erstes Beispiel der Reihe) */
   const findEx = key => { key = decodeURIComponent(String(key || '')).replace(/^#/, '').trim().toLowerCase(); if(!key) return -1;
     if(/^\d+$/.test(key)){ const n = +key - 1; return n >= 0 && n < EXAMPLES.length ? n : -1; }
-    return EXAMPLES.findIndex(ex => (ex.id || '') === key); };
+    const i = EXAMPLES.findIndex(ex => (ex.id || '') === key); if(i >= 0) return i;
+    return EXAMPLES.findIndex(ex => (ex.id || '').startsWith(key + '-')); };
   const openEx = (i, ask) => {
     const ex = EXAMPLES[i]; if(!ex) return false;
     if(ask && (S.components.length || S.wires.length) && !confirm('Aktuelle Schaltung durch das Beispiel „' + ex.title + '“ ersetzen? Nicht gespeicherte Änderungen gehen verloren.')) return false;
