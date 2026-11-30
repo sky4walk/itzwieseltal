@@ -44,6 +44,9 @@
   #fuss { position:fixed; bottom:6px; right:10px; font-size:11px; color:var(--mu); }
   #fuss a { color:var(--ak); }
   #hilfe { position:fixed; bottom:6px; left:10px; font-size:11px; color:var(--mu); }
+  #pad { position:fixed; right:24px; bottom:40px; display:none; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(2,56px); gap:6px; user-select:none; touch-action:none; }
+  #pad button { background:#1d2026cc; color:var(--tx); border:1px solid #3a3f49; border-radius:10px; font-size:22px; touch-action:none; }
+  #pad button:active { border-color:var(--ak); background:#4a3a14cc; }
   @media (max-width: 760px) {
     #panel { width: calc(100% - 20px); max-height: 42%; top:auto; bottom:24px; }
     #info { width: calc(100% - 20px); max-height: 45%; }
@@ -73,6 +76,7 @@
   <div class="inhalt">
     <h2>Ansicht</h2>
     <div class="reihe">
+      <button class="knopf" id="lauf" style="width:100%;font-weight:600">🚶 Begehen – selbst durch den Raum laufen</button>
       <button class="knopf" data-ansicht="raum">Raum</button>
       <button class="knopf" data-ansicht="vorn">Vorn</button>
       <button class="knopf" data-ansicht="schraeg">Schräg</button>
@@ -159,6 +163,7 @@
 </div>
 
 <div id="info"><span class="x" id="info_x">✕</span><div id="info_inhalt"></div></div>
+<div id="pad"><button id="lauf_aus" title="Begehen beenden (Esc)" style="font-size:16px">✕</button><button data-r="vor">▲</button><span></span><button data-r="li">◀</button><button data-r="zur">▼</button><button data-r="re">▶</button></div>
 <div id="hilfe">Ziehen = drehen · rechts/zwei Finger = schieben · Rad = zoomen · Klick auf ein Gerät = Daten</div>
 <div id="fuss"><a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a> · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></div>
 
@@ -2495,6 +2500,18 @@ const raum = G(welt), WAENDE = [];
   zyl(raum, 280, 320, 330, MAT.oran, [xf + 260, R.t - 170, 0], [0, 0, 0], 20);
   quader(wT, [xf + 120, 1050, 0], [80, 160, 30], MAT.weiss); quader(wT, [xf + 120, 300, 0], [80, 80, 30], MAT.weiss);
 }
+// Rasterdecke 625er-Platten mit Leuchten (nur beim Begehen sichtbar)
+const decke = G(raum, [0, 0, R.h]);
+{
+  const dt = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#eeeeec'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2000; i++) { c.fillStyle = `rgba(120,120,120,${Math.random() * .25})`; c.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+    c.fillStyle = '#b9bbbe'; c.fillRect(0, 0, w, 6); c.fillRect(0, 0, 6, h); });
+  dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.repeat.set(R.b / 625, R.t / 625);
+  mesh(decke, new THREE.PlaneGeometry(R.b, R.t), new THREE.MeshBasicMaterial({ map: dt, color: 0xd6d6d4, side: THREE.DoubleSide }), [R.b / 2, R.t / 2, 0]).castShadow = false;
+  const lm = new THREE.MeshBasicMaterial({ color: 0xfffdf6 });
+  for (const [x, y] of [[1250, 1250], [3750, 1250], [1250, 3125], [3125, 2500]]) mesh(decke, new THREE.PlaneGeometry(600, 600), lm, [x, y, -2], [180, 0, 0]).castShadow = false;
+  decke.visible = false;
+}
 // Wände, die zwischen Kamera und Raum stehen, ausblenden
 const camLokal = new THREE.Vector3();
 function waendeAusblenden() {
@@ -2611,7 +2628,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   let t = hit.object; while (t && !t.userData.tuer) t = t.parent;
   if (t) { t.userData.tuer.offen = !t.userData.tuer.offen; tuerKnoepfe(); }
   let o = hit.object; while (o && !o.userData.info) o = o.parent;
-  if (o) { zeigeInfo(o.userData.info); if (!t) fahre(o.userData.info); }
+  if (o) { zeigeInfo(o.userData.info); if (!t && !LAUF.an) fahre(o.userData.info); }
 });
 
 // =====================================================================
@@ -2642,6 +2659,7 @@ const ANSICHT = {
 };
 let flug = null;
 function fahre(name) {
+  if (LAUF.an) laufen(false);
   const a = ANSICHT[name]; if (!a) return;
   flug = { t0: performance.now(), p0: camera.position.clone(), z0: controls.target.clone(), p1: a[0], z1: a[1] };
 }
@@ -2681,6 +2699,97 @@ const fuell = () => {
 fuell(); sichtbar();
 
 $('klapp').onclick = () => { $('panel').classList.toggle('zu'); $('klapp').textContent = $('panel').classList.contains('zu') ? '+' : '–'; };
+
+// =====================================================================
+//  Begehen: selbst durch den Raum laufen (Augenhöhe 1,65 m)
+//  WASD/Pfeiltasten laufen, Maus ziehen = umsehen, Shift = schneller,
+//  Handy: Steuerkreuz unten, mit dem Finger ziehen = umsehen
+// =====================================================================
+const LAUF = { an: false, x: 2000, y: 3300, z: 1650, yaw: -90, pitch: -8, tasten: {}, knopf: {}, r: 220 };
+// Hindernisse im Grundriss [xmin, ymin, xmax, ymax] (mm)
+const HINDERNIS = [
+  [0, 0, 2950, 800], [940, 430, 1540, 1040],          // Brauanlage
+  [2960, 0, 4550, 790],                                // Gärkühlschränke
+  [4550, 850, 5000, 2980],                             // CO₂-Flaschen, Regal
+  [3840, 2270, 4540, 2970],                            // Gärdrucktank
+  [3200, 2560, 3690, 3000],                            // Chiller
+  [3200, 3000, 5000, 4200],                            // Kühlraum
+  [2490, 3880, 3010, 4200],                            // Feuerlöscher, Eimer
+  [0, 3600, 1400, 4200],                               // Spültisch
+  [0, 1100, 700, 3050],                                // Klimagerät, Edelstahltisch
+];
+const frei = (x, y) => {
+  const r = LAUF.r;
+  if (x < r || y < r || x > R.b - r || y > R.t - r) return false;
+  return !HINDERNIS.some(h => x > h[0] - r && x < h[2] + r && y > h[1] - r && y < h[3] + r);
+};
+const laufBlick = () => {
+  const cy = Math.cos(LAUF.yaw * D), sy = Math.sin(LAUF.yaw * D), cp = Math.cos(LAUF.pitch * D), sp = Math.sin(LAUF.pitch * D);
+  camera.position.copy(W(LAUF.x, LAUF.y, LAUF.z));
+  camera.lookAt(W(LAUF.x + cy * cp * 1000, LAUF.y + sy * cp * 1000, LAUF.z + sp * 1000));
+};
+function laufen(an) {
+  LAUF.an = an; flug = null;
+  $('lauf').classList.toggle('an', an); $('pad').style.display = an ? 'grid' : 'none';
+  $('hilfe').textContent = an ? 'WASD/Pfeile = laufen · Shift = schneller · Maus/Finger ziehen = umsehen · Klick = Daten/Tür · Esc = zurück'
+                              : 'Ziehen = drehen · rechts/zwei Finger = schieben · Rad = zoomen · Klick auf ein Gerät = Daten';
+  controls.enabled = !an; decke.visible = an;
+  // Steuerung beim Laufen einklappen, danach wieder aufklappen
+  $('panel').classList.toggle('zu', an); $('klapp').textContent = an ? '+' : '–';
+  camera.fov = an ? 68 : 40; camera.updateProjectionMatrix();
+  if (an) {
+    // vom aktuellen Standort aus starten, wenn er frei im Raum liegt
+    const p = welt.worldToLocal(camera.position.clone());
+    if (frei(p.x, p.y)) { LAUF.x = p.x; LAUF.y = p.y; }
+    laufBlick();
+  } else {
+    const cy = Math.cos(LAUF.yaw * D), sy = Math.sin(LAUF.yaw * D);
+    controls.target.copy(W(LAUF.x + cy * 1500, LAUF.y + sy * 1500, 1000));
+  }
+}
+$('lauf').onclick = () => laufen(!LAUF.an);
+$('lauf_aus').onclick = () => laufen(false);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'Escape' && LAUF.an) { laufen(false); return; }
+  if (!LAUF.an) return;
+  LAUF.tasten[e.code] = true;
+  if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+});
+addEventListener('keyup', e => { LAUF.tasten[e.code] = false; });
+addEventListener('blur', () => { LAUF.tasten = {}; LAUF.knopf = {}; });
+// Umsehen durch Ziehen (Maus und Finger)
+let zug = null;
+renderer.domElement.addEventListener('pointerdown', e => { if (LAUF.an) { zug = [e.clientX, e.clientY]; renderer.domElement.setPointerCapture(e.pointerId); } });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!LAUF.an || !zug) return;
+  const k = e.pointerType === 'touch' ? .25 : .18;
+  LAUF.yaw -= (e.clientX - zug[0]) * k; LAUF.pitch = Math.max(-80, Math.min(80, LAUF.pitch - (e.clientY - zug[1]) * k));
+  zug = [e.clientX, e.clientY];
+});
+renderer.domElement.addEventListener('pointerup', () => { zug = null; });
+renderer.domElement.addEventListener('pointercancel', () => { zug = null; });
+renderer.domElement.addEventListener('wheel', e => { if (LAUF.an) { e.preventDefault(); LAUF.z = Math.max(900, Math.min(2300, LAUF.z - e.deltaY * .5)); } }, { passive: false });
+// Steuerkreuz
+document.querySelectorAll('#pad [data-r]').forEach(b => {
+  const r = b.dataset.r, an = v => e => { e.preventDefault(); LAUF.knopf[r] = v; };
+  b.addEventListener('pointerdown', an(true)); b.addEventListener('pointerup', an(false));
+  b.addEventListener('pointerleave', an(false)); b.addEventListener('pointercancel', an(false));
+});
+function laufSchritt(dt) {
+  const t = LAUF.tasten, k = LAUF.knopf;
+  const vor = (t.KeyW || t.ArrowUp || k.vor ? 1 : 0) - (t.KeyS || t.ArrowDown || k.zur ? 1 : 0);
+  const seit = (t.KeyD || k.re ? 1 : 0) - (t.KeyA || k.li ? 1 : 0);
+  const dreh = (t.ArrowLeft || t.KeyQ ? 1 : 0) - (t.ArrowRight || t.KeyE ? 1 : 0);
+  LAUF.yaw += dreh * 90 * dt;
+  const v = (t.ShiftLeft || t.ShiftRight ? 2800 : 1300) * dt;
+  const cy = Math.cos(LAUF.yaw * D), sy = Math.sin(LAUF.yaw * D);
+  let dx = (cy * vor + sy * seit) * v, dy = (sy * vor - cy * seit) * v;
+  if (vor && seit) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+  if (frei(LAUF.x + dx, LAUF.y)) LAUF.x += dx;     // getrennt prüfen → an Kanten entlanggleiten
+  if (frei(LAUF.x, LAUF.y + dy)) LAUF.y += dy;
+  laufBlick();
+}
 
 // ---------- Export ----------
 function lade(name, inhalt, typ) {
@@ -2724,7 +2833,7 @@ function schleife() {
   if ($('z_dreh').checked && ruehrDreh) ruehrDreh.rotation.z += dt * 50 / 60 * Math.PI * 2;
   for (const t of TUEREN) { const u = t.userData.tuer, z = u.offen ? u.auf : 0; u.w += (z - u.w) * Math.min(1, dt * 5); t.rotation.z = u.w * D; }
   if (raum.visible) waendeAusblenden();
-  controls.update();
+  if (LAUF.an) laufSchritt(Math.min(dt, .1)); else controls.update();
   renderer.render(scene, camera);
   if ($('z_mass').checked) lblRenderer.render(scene, camera);
   requestAnimationFrame(schleife);
