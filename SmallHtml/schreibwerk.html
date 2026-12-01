@@ -123,9 +123,18 @@ img[data-wrap=l]{float:left;margin:0 3mm 1mm 0}img[data-wrap=r]{float:right;marg
 .tablist{width:100%;height:120px}
 .hint{color:#666;font-size:12px;margin-top:6px}
 #hfLayer{position:absolute;left:0;top:0;z-index:3}
+#marks{position:absolute;left:0;top:0;z-index:4;pointer-events:none;display:none}
+body.marks #marks{display:block}
+#marks span{position:absolute;color:#3d78c4;white-space:pre;font-family:'DejaVu Sans','Segoe UI Symbol',Arial,sans-serif;font-weight:normal;font-style:normal;user-select:none;transform:translateX(-50%)}
+#marks span.l{transform:none}
+#marks div.pbm{position:absolute;border-top:1.5px dashed #3d78c4;height:0}
+#marks div.pbm b{position:absolute;right:0;top:-1.25em;font:10px Arial,sans-serif;color:#3d78c4}
+#dropHint{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;background:rgba(61,120,196,.12);border:3px dashed #3d78c4;pointer-events:none;font:600 18px Arial,sans-serif;color:#24548f}
+#dropHint.on{display:flex}
+#dropHint span{background:#fff;padding:14px 22px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.2);text-align:center;line-height:1.5}
 @media print{
  html,body{height:auto;overflow:visible;display:block;background:#fff}
- header,#rulerbox,#status,.ov,.menu,#imgHandle,#imgBar{display:none!important}
+ header,#rulerbox,#status,.ov,.menu,#imgHandle,#imgBar,#marks,#dropHint{display:none!important}
  #scroller{overflow:visible}
  #sizer{margin:0!important}
  #pages{transform:none!important}
@@ -195,6 +204,7 @@ img[data-wrap=l]{float:left;margin:0 3mm 1mm 0}img[data-wrap=r]{float:right;marg
   <button class="tb" id="bFind" title="Suchen und Ersetzen (Strg+F / Strg+H)">🔍</button>
   <button class="tb" id="bLink" title="Hyperlink einfügen oder bearbeiten (Strg+K)">🔗</button>
   <button class="tb" id="bChars" title="Sonderzeichen einfügen">Ω</button>
+  <button class="tb" id="bMarks" title="Formatierungszeichen ein/aus (Strg+F10): ¶ Absatzende, ↵ Zeilenumbruch, · Leerzeichen, ° geschütztes Leerzeichen, → Tabulator" style="font-weight:bold">¶</button>
  </div>
 </header>
 <div id="rulerbox"><button id="tabType" title="Tabulatortyp für Klick ins Lineal: links / rechts / zentriert / dezimal">└</button><div id="ruler"><canvas id="rulerCv"></canvas></div></div>
@@ -203,9 +213,11 @@ img[data-wrap=l]{float:left;margin:0 3mm 1mm 0}img[data-wrap=r]{float:right;marg
  <div id="doc" contenteditable="true" spellcheck="true" lang="de"></div>
  <div id="frames"></div>
  <div id="hfLayer"><div id="hdr" class="hf" contenteditable="true" spellcheck="true" lang="de" title="Kopfzeile"><p><br></p></div><div id="ftr" class="hf" contenteditable="true" spellcheck="true" lang="de" title="Fußzeile"><p><br></p></div></div>
+ <div id="marks"></div>
  <div id="imgHandle" title="Ziehen zum Skalieren"></div>
  <div id="imgBar"><button data-w="" title="Bild steht im Text wie ein Zeichen">Im Text</button><button data-w="l" title="Bild links, Text fließt rechts herum">◧ Links umflossen</button><button data-w="r" title="Bild rechts, Text fließt links herum">◨ Rechts umflossen</button></div>
 </div></div></div>
+<div id="dropHint"><span>Loslassen zum Öffnen<br><small>ODT · DOCX · TXT – Bilder werden an der Stelle eingefügt</small></span></div>
 <div id="status"><span id="stPage">Seite 1 von 1</span><span id="stWords"></span><span id="stFile">Unbenannt</span><label title="Typografische Anführungszeichen, Gedankenstriche, … © → und Links beim Tippen"><input type="checkbox" id="optAC" checked>AutoKorrektur</label><label title="Speichert alle 2 Minuten in die geöffnete bzw. zuletzt gespeicherte Datei (Chrome/Edge)"><input type="checkbox" id="optAS" checked>Autospeichern</label><span id="stSaved"></span><select id="fZoom" title="Zoom" style="height:20px;font-size:12px"><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1" selected>100 %</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option><option value="fit">Seitenbreite</option></select><a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></div>
 <div class="menu" id="newMenu">
  <div data-new="blank">Leeres Dokument</div>
@@ -642,6 +654,7 @@ function footnoteDialog(el){
  const del=ov.querySelector('#fnDel');if(del)del.onclick=()=>{pushUndo();el.remove();ov.remove();setDirty();layoutNow()}}
 function fnAtPoint(x,y){for(const a of sheetsEl.querySelectorAll('.fnarea [data-fn]')){const q=a.getBoundingClientRect();if(x>=q.left&&x<=q.right&&y>=q.top&&y<=q.bottom)return FNLIST.find(f=>String(f.n)===a.dataset.fn)}return null}
 function layoutNow(){
+ {const tf=Z===1?'':`scale(${Z})`;if(pagesEl.style.transform!==tf)pagesEl.style.transform=tf} // Messungen teilen durch Z – Skalierung muss schon gelten
  const ae=document.activeElement,inEd=ae&&isHost(ae);
  const sv=inEd?saveSel():null;let changed=false;
  docEl.querySelectorAll('.pgsp').forEach(s=>{const p=s.parentNode;s.remove();if(p!==docEl)p.normalize();changed=true});
@@ -657,7 +670,7 @@ function layoutNow(){
    FNRES=res;clearPagination();paginate();changed=true}}
  placeHF();renderSheets();renderFootnotes();sizePages();positionFrames();updateBodyFields();
  if(changed&&sv)restoreSel(sv);
- placeHandle();renderRuler();updateStatus();
+ placeHandle();renderRuler();updateStatus();scheduleMarks();
 }
 
 /* ===================================================================
@@ -2439,6 +2452,7 @@ document.addEventListener('keydown',e=>{
  if(mod&&(k==='f'||k==='h')){e.preventDefault();openFind();return}
  if(mod&&k==='k'&&isHost(document.activeElement)){e.preventDefault();lastRange=getSelection().rangeCount?getSelection().getRangeAt(0).cloneRange():lastRange;linkDialog();return}
  if(mod&&(e.key==='-'||e.code==='Minus')&&isHost(document.activeElement)){e.preventDefault();pushUndo();inProg++;document.execCommand('insertText',false,'\u00AD');inProg--;afterEdit();return}
+ if(mod&&e.key==='F10'){e.preventDefault();toggleMarks();return}
  if(document.querySelector('.ov'))return;
  if(mod&&!e.shiftKey&&k==='z'){e.preventDefault();undo();return}
  if(mod&&(k==='y'||(e.shiftKey&&k==='z'))){e.preventDefault();redo();return}
@@ -2482,11 +2496,58 @@ addEventListener('afterprint',()=>setTimeout(leavePrint,100));
 addEventListener('resize',()=>scheduleLayout());
 scrollerEl.addEventListener('scroll',()=>renderRuler());
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
-addEventListener('drop',async e=>{const f=e.dataTransfer.files[0];if(!f)return;e.preventDefault();
+let dropT=0;const dropHint=$('#dropHint');
+addEventListener('dragover',e=>{if(![...e.dataTransfer.types].includes('Files'))return;e.preventDefault();e.dataTransfer.dropEffect='copy';dropHint.classList.add('on');clearTimeout(dropT);dropT=setTimeout(()=>dropHint.classList.remove('on'),250)},true);
+addEventListener('drop',async e=>{dropHint.classList.remove('on');const f=e.dataTransfer&&e.dataTransfer.files[0];if(!f)return;e.preventDefault();e.stopPropagation();
  if(/\.(odt|docx|txt)$/i.test(f.name)){if(dirty&&!confirm('Ungespeicherte Änderungen gehen verloren. Trotzdem öffnen?'))return;try{await openBuffer(await f.arrayBuffer(),f.name);fileHandle=null}catch(err){alert('Öffnen fehlgeschlagen: '+err.message)}}
- else if(f.type.startsWith('image/')){const pos=document.caretRangeFromPoint?document.caretRangeFromPoint(e.clientX,e.clientY):null;if(pos&&hostOf(pos.startContainer)){lastRange=pos}insertImage(f)}});
+ else if(f.type.startsWith('image/')){let pos=document.caretRangeFromPoint?document.caretRangeFromPoint(e.clientX,e.clientY):null;if(!pos&&document.caretPositionFromPoint){const cp=document.caretPositionFromPoint(e.clientX,e.clientY);if(cp){pos=document.createRange();pos.setStart(cp.offsetNode,cp.offset)}}if(pos&&hostOf(pos.startContainer)){lastRange=pos}insertImage(f)}},true);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>scheduleLayout());
+
+/* ===================================================================
+   Formatierungszeichen (¶ ↵ · ° →) – eigene Ebene über dem Text,
+   ändert weder Umbruch noch Dokument, wird nicht gedruckt/gespeichert
+   =================================================================== */
+let showMarks=false,marksQ=false;const marksEl=$('#marks');
+function toggleMarks(on){showMarks=on===undefined?!showMarks:!!on;document.body.classList.toggle('marks',showMarks);$('#bMarks').classList.toggle('on',showMarks);marksEl.textContent='';if(showMarks)scheduleMarks()}
+function scheduleMarks(){if(!showMarks||marksQ)return;marksQ=true;requestAnimationFrame(()=>{marksQ=false;renderMarks()})}
+function renderMarks(){
+ if(!showMarks||printing){marksEl.textContent='';return}
+ const pr=pagesEl.getBoundingClientRect(),s=(pr.width/(pagesEl.offsetWidth||1))||1,vr=scrollerEl.getBoundingClientRect();
+ const frag=document.createDocumentFragment(),rng=document.createRange();
+ const put=(ch,x,top,h,fs,cls)=>{const m=document.createElement('span');m.textContent=ch;if(cls)m.className=cls;
+  m.style.left=(x-pr.left)/s+'px';m.style.top=(top-pr.top)/s+'px';m.style.fontSize=fs+'px';m.style.lineHeight=h/s+'px';frag.appendChild(m)};
+ const fsOf=el=>parseFloat(getComputedStyle(el).fontSize)||16;
+ const lastRect=rs=>{for(let i=rs.length-1;i>=0;i--)if(rs[i].height>0)return rs[i];return null};
+ const isAtom=n=>n.nodeType===1&&(n.tagName==='IMG'||n.classList.contains('tab')||n.classList.contains('fld')||n.classList.contains('mf')||n.classList.contains('fn'));
+ for(const h of hosts())for(const p of allParas(h)){
+  const R=p.getBoundingClientRect();if(!R.height||R.bottom<vr.top-40||R.top>vr.bottom+40)continue;
+  const pfs=fsOf(p);let last=null,first=null;const brs=[];
+  const walk=n=>{for(const c of n.childNodes){
+   if(c.nodeType===3){const d=c.data;let fs=0;
+    for(let i=0;i<d.length;i++){const ch=d[i];if(ch==='\u200B')continue;last={t:c,i};if(!first)first=last;
+     if(ch==='\n'){brs.push({t:c,i});continue}
+     if(ch===' '||ch==='\u00A0'||ch==='\u202F'){rng.setStart(c,i);rng.setEnd(c,i+1);const r=lastRect(rng.getClientRects());
+      if(r&&r.width>0.3){if(!fs)fs=fsOf(c.parentElement);put(ch===' '?'·':'°',r.left+r.width/2,r.top,r.height,fs)}}}}
+   else if(c.nodeType===1){if(c.classList.contains('pgsp')||c.tagName==='TABLE')continue;
+    if(c.tagName==='BR'){brs.push(c);last={br:c};if(!first)first=last}
+    else if(isAtom(c)){last={el:c};if(!first)first=last;
+     if(c.classList.contains('tab')){const r=c.getBoundingClientRect(),fs=fsOf(c.parentElement),lh=fs*1.25*s;put('→',r.left+Math.max(r.width,6*s)/2,r.bottom-lh*0.82,lh,fs*0.9)}}
+    else walk(c)}}};
+  walk(p);
+  const brRect=b=>{if(b.t){rng.setStart(b.t,b.i);rng.setEnd(b.t,b.i+1);return lastRect(rng.getClientRects())}rng.selectNode(b);return lastRect(rng.getClientRects())||b.getBoundingClientRect()};
+  for(const b of brs){if(last&&(last.br===b||(b.t&&last.t===b.t&&last.i===b.i)))continue;const r=brRect(b);if(r)put('↵',r.left+1,r.top,r.height||pfs*1.2*s,fsOf((b.t||b).parentElement),'l')}
+  let x,top,hh,fs=pfs;
+  if(!last){const cs=getComputedStyle(p);x=R.left+(parseFloat(cs.paddingLeft)+parseFloat(cs.textIndent||0))*s;top=R.bottom-pfs*1.2*s;hh=pfs*1.2*s}
+  else if(last.t){rng.setStart(last.t,last.i);rng.setEnd(last.t,last.i+1);const r=lastRect(rng.getClientRects());if(!r)continue;x=last.t.data[last.i]==='\n'?r.left:r.right;top=r.top;hh=r.height;fs=fsOf(last.t.parentElement)}
+  else if(last.br){const r=brRect(last.br);if(!r)continue;x=r.left;top=r.top;hh=r.height||pfs*1.2*s;fs=fsOf(last.br.parentElement)}
+  else{const r=last.el.getBoundingClientRect();fs=fsOf(last.el.parentElement);hh=fs*1.25*s;x=r.right+1;top=r.bottom-hh*0.82}
+  put('¶',x+1,top,hh,fs,'l');
+  if(p.dataset.pb){const cs=getComputedStyle(p),y=R.top+(parseFloat(cs.paddingTop)||0)*s-2*s;const d=document.createElement('div');d.className='pbm';
+   d.style.left=(R.left-pr.left)/s+'px';d.style.width=R.width/s+'px';d.style.top=(y-pr.top)/s+'px';d.innerHTML='<b>Seitenumbruch</b>';frag.appendChild(d)}}
+ marksEl.textContent='';marksEl.appendChild(frag)}
+scrollerEl.addEventListener('scroll',scheduleMarks,{passive:true});
+$('#bMarks').addEventListener('mousedown',e=>e.preventDefault());
+$('#bMarks').addEventListener('click',()=>toggleMarks());
 
 /* ---------- Start ---------- */
 document.execCommand('defaultParagraphSeparator',false,'p');
