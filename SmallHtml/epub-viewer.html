@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EPUB Viewer</title>
+<style>
+  /* ---- Chrome (Instrument-Panel-Look: Ink-Slate + Messing-Akzent) ---- */
+  :root{
+    --ink:#22282e; --ink-2:#2b333b; --line:#3a444d;
+    --fg:#e8e6e1; --fg-dim:#9aa4ad;
+    --brass:#c99a4b; --brass-dim:#8a6d38;
+    --ui: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --rail:3px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{
+    font-family:var(--ui); background:var(--ink); color:var(--fg);
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+
+  /* progress rail */
+  #rail{ height:var(--rail); background:var(--line); flex:0 0 auto; }
+  #rail>span{ display:block; height:100%; width:0%;
+    background:linear-gradient(90deg,var(--brass-dim),var(--brass));
+    transition:width .25s ease; }
+
+  /* toolbar */
+  #bar{
+    flex:0 0 auto; display:flex; align-items:center; gap:.75rem;
+    padding:.55rem .8rem; background:var(--ink); border-bottom:1px solid var(--line);
+    font-size:12px; user-select:none;
+  }
+  #bar .grow{ flex:1 1 auto; min-width:0; }
+  #title{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    color:var(--fg); font-size:12px; letter-spacing:.02em; }
+  #author{ color:var(--fg-dim); }
+  .btn{
+    font-family:var(--ui); font-size:12px; color:var(--fg);
+    background:var(--ink-2); border:1px solid var(--line); border-radius:4px;
+    padding:.35rem .6rem; cursor:pointer; white-space:nowrap; line-height:1;
+  }
+  .btn:hover{ border-color:var(--brass-dim); color:#fff; }
+  .btn:disabled{ opacity:.35; cursor:default; border-color:var(--line); }
+  .btn.icon{ padding:.35rem .5rem; }
+  .seg{ display:inline-flex; border:1px solid var(--line); border-radius:4px; overflow:hidden; }
+  .seg .btn{ border:0; border-radius:0; }
+  .seg .btn+.btn{ border-left:1px solid var(--line); }
+  .seg .btn.active{ background:var(--brass-dim); color:#fff; }
+  #pos{ color:var(--fg-dim); min-width:5.5ch; text-align:right; }
+  label.file{ cursor:pointer; }
+  label.file input{ display:none; }
+
+  /* layout below toolbar */
+  #stage{ flex:1 1 auto; display:flex; min-height:0; position:relative; }
+
+  /* TOC drawer */
+  #toc{
+    flex:0 0 auto; width:280px; max-width:80vw; background:var(--ink);
+    border-right:1px solid var(--line); overflow:auto; padding:.4rem 0;
+    transition:margin-left .2s ease;
+  }
+  #toc.hidden{ margin-left:-282px; }
+  #toc h2{ font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--fg-dim); margin:.6rem .9rem .3rem; }
+  #toc a{ display:block; padding:.32rem .9rem; color:var(--fg); text-decoration:none;
+    font-size:12.5px; line-height:1.35; border-left:2px solid transparent; }
+  #toc a:hover{ background:var(--ink-2); }
+  #toc a.active{ border-left-color:var(--brass); color:var(--brass); background:var(--ink-2); }
+  #toc .empty{ color:var(--fg-dim); font-size:12px; padding:.5rem .9rem; }
+
+  /* reading area */
+  #reader{ flex:1 1 auto; min-width:0; position:relative; background:#faf9f6; }
+  #frame{ position:absolute; inset:0; width:100%; height:100%; border:0;
+    background:transparent; opacity:1; transition:opacity .15s ease; }
+  #frame.fade{ opacity:0; }
+
+  /* edge tap zones for prev/next on large screens */
+  .edge{ position:absolute; top:0; bottom:0; width:64px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; opacity:0;
+    transition:opacity .15s ease; z-index:2; color:#333; font-size:26px; user-select:none;
+    background:linear-gradient(var(--dir), rgba(0,0,0,.06), transparent); }
+  #reader:hover .edge{ opacity:.5; }
+  .edge:hover{ opacity:1 !important; }
+  .edge.prev{ left:0; --dir:to right; }
+  .edge.next{ right:0; --dir:to left; }
+
+  /* empty / drop state */
+  #drop{ position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:1.1rem; text-align:center;
+    color:var(--ink); padding:2rem; z-index:5; }
+  #drop.gone{ display:none; }
+  #drop .mark{ font-size:44px; letter-spacing:.3em; color:var(--brass-dim); }
+  #drop h1{ font-family:Georgia, serif; font-weight:600; font-size:1.5rem; margin:0; color:#2a2f34; }
+  #drop p{ margin:0; color:#5b636a; font-size:13px; max-width:34ch; line-height:1.6; }
+  #drop .open{ background:var(--ink); color:var(--fg); border:0; padding:.7rem 1.2rem;
+    border-radius:5px; font-size:13px; }
+  #drop .open:hover{ background:var(--ink-2); }
+  #drop code{ background:#eae7df; padding:.05rem .35rem; border-radius:3px; font-size:12px; }
+  #drop .home a{ color:var(--brass-dim); font-size:12px; text-decoration:none; }
+  #drop .home a:hover{ text-decoration:underline; }
+  a.btn.home{ text-decoration:none; color:var(--brass); }
+
+  body.dragging #drop{ display:flex; }
+  body.dragging #reader{ outline:2px dashed var(--brass); outline-offset:-8px; }
+
+  /* Fehler oben, Hinweise unten – so überdecken sie sich nicht */
+  #err{ position:absolute; left:50%; top:4.2rem; transform:translateX(-50%);
+    background:#7a2b2b; color:#fff; padding:.5rem .8rem; border-radius:5px;
+    font-size:12px; max-width:80%; z-index:10; display:none; }
+
+  #note{ position:absolute; left:50%; bottom:1rem; transform:translateX(-50%);
+    background:var(--ink-2); color:var(--fg); border:1px solid var(--brass-dim);
+    padding:.5rem .8rem; border-radius:5px; font-size:12px; max-width:80%;
+    z-index:9; display:none; }
+
+  /* PDF-Dialog */
+  #pdfDlg{ position:absolute; top:3.1rem; right:.8rem; z-index:20; width:300px; max-width:calc(100vw - 1.6rem);
+    background:var(--ink-2); border:1px solid var(--brass-dim); border-radius:6px;
+    padding:.8rem .9rem; font-size:12px; box-shadow:0 10px 40px rgba(0,0,0,.45); display:none; }
+  #pdfDlg.open{ display:block; }
+  #pdfDlg h3{ margin:0 0 .6rem; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--brass); }
+  #pdfDlg label.row{ display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin:.4rem 0; color:var(--fg-dim); }
+  #pdfDlg select{ font-family:var(--ui); font-size:12px; color:var(--fg); background:var(--ink);
+    border:1px solid var(--line); border-radius:4px; padding:.25rem .35rem; min-width:9.5rem; }
+  #pdfDlg label.chk{ display:flex; align-items:center; gap:.45rem; margin:.5rem 0; color:var(--fg-dim); cursor:pointer; }
+  #pdfDlg .acts{ display:flex; justify-content:flex-end; gap:.5rem; margin-top:.7rem; }
+  #pdfDlg .btn.primary{ background:var(--brass-dim); color:#fff; border-color:var(--brass-dim); }
+  #pdfDlg .hint{ color:var(--fg-dim); font-size:11px; line-height:1.5; margin:.7rem 0 0; }
+  #pdfDlg .hint a{ color:var(--brass); }
+
+  @media (max-width:640px){
+    #toc{ position:absolute; z-index:6; top:0; bottom:0; left:0; box-shadow:0 0 30px rgba(0,0,0,.4); }
+    #author{ display:none; }
+    .edge{ display:none; }
+    a.btn.home{ display:none; }
+  }
+</style>
+</head>
+<body>
+  <div id="rail"><span id="railfill"></span></div>
+
+  <div id="bar">
+    <button class="btn icon" id="btnToc" title="Inhalt (t)">☰</button>
+    <label class="btn file" title="EPUB öffnen">
+      Öffnen<input type="file" id="file" accept=".epub,application/epub+zip">
+    </label>
+    <span class="grow" style="display:flex; flex-direction:column; overflow:hidden;">
+      <span id="title">Kein Buch geladen</span>
+      <span id="author"></span>
+    </span>
+    <div class="seg" title="Schriftgröße">
+      <button class="btn" id="fsMinus">A−</button>
+      <button class="btn" id="fsPlus">A+</button>
+    </div>
+    <div class="seg" title="Lesethema">
+      <button class="btn theme active" data-theme="paper">Papier</button>
+      <button class="btn theme" data-theme="sepia">Sepia</button>
+      <button class="btn theme" data-theme="night">Nacht</button>
+    </div>
+    <button class="btn" id="btnSave" disabled title="Buch als eigenständige HTML-Datei speichern (s)">Speichern</button>
+    <button class="btn" id="btnPdf" disabled title="Buch als PDF exportieren (p)">PDF</button>
+    <span class="seg">
+      <button class="btn" id="prev" title="Zurück (←)">‹</button>
+      <button class="btn" id="next" title="Weiter (→)">›</button>
+    </span>
+    <span id="pos">–/–</span>
+    <a class="btn home" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener"
+       title="IT Zwieseltal – itzwieseltal.wordpress.com">IT·ZT</a>
+  </div>
+
+  <div id="stage">
+    <nav id="toc" class="hidden"><div class="empty">Kein Inhaltsverzeichnis.</div></nav>
+    <div id="reader">
+      <div class="edge prev" id="edgePrev">‹</div>
+      <div class="edge next" id="edgeNext">›</div>
+      <iframe id="frame" sandbox="allow-same-origin" title="Buchinhalt"></iframe>
+      <div id="drop">
+        <div class="mark">◫</div>
+        <h1>EPUB Viewer</h1>
+        <p>Eine <code>.epub</code>-Datei hierher ziehen oder öffnen.
+           Läuft komplett offline &amp; ohne externe Bibliotheken.</p>
+        <label class="file"><button class="open" type="button"
+          onclick="this.parentNode.querySelector('input').click()">Datei wählen</button>
+          <input type="file" accept=".epub,application/epub+zip" onchange="const f=this.files[0]; this.value=''; if(f) window.__openFile(f)"></label>
+        <p class="home"><a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></p>
+      </div>
+    </div>
+  </div>
+  <div id="pdfDlg" role="dialog" aria-label="PDF-Export">
+    <h3>Als PDF exportieren</h3>
+    <label class="row">Format
+      <select id="pdfFmt">
+        <option value="a5" selected>A5 (Buch)</option>
+        <option value="b6">B6 (Taschenbuch)</option>
+        <option value="6x9">6 × 9 Zoll</option>
+        <option value="a4">A4</option>
+        <option value="letter">US Letter</option>
+      </select></label>
+    <label class="row">Schriftgröße
+      <select id="pdfSize">
+        <option value="9">9 pt</option><option value="10">10 pt</option>
+        <option value="10.5">10,5 pt</option><option value="11" selected>11 pt</option>
+        <option value="12">12 pt</option><option value="13">13 pt</option>
+        <option value="14">14 pt</option><option value="16">16 pt</option>
+      </select></label>
+    <label class="row">Umfang
+      <select id="pdfScope">
+        <option value="all" selected>ganzes Buch</option>
+        <option value="cur">aktuelles Kapitel</option>
+      </select></label>
+    <label class="row">Bildauflösung
+      <select id="pdfDpi">
+        <option value="120">120 dpi (klein)</option>
+        <option value="200" selected>200 dpi</option>
+        <option value="300">300 dpi (Druck)</option>
+      </select></label>
+    <label class="chk"><input type="checkbox" id="pdfHead" checked> Kolumnentitel &amp; Seitenzahlen</label>
+    <label class="chk"><input type="checkbox" id="pdfLinks" checked> Links &amp; Lesezeichen</label>
+    <div class="acts">
+      <button class="btn" id="pdfClose" type="button">Abbrechen</button>
+      <button class="btn primary" id="pdfGo" type="button">PDF erzeugen</button>
+    </div>
+    <p class="hint">Text bleibt echter, durchsuchbarer Text (Times/Helvetica/Courier),
+      das Inhaltsverzeichnis wird zu PDF-Lesezeichen. Zeichen außerhalb des westeuropäischen
+      Zeichensatzes (z. B. Griechisch) werden als feines Bild gesetzt.
+      · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal</a></p>
+  </div>
+  <div id="err"></div>
+  <div id="note"></div>
+
+<script>
+"use strict";
+
+/* ========================================================================
+   Hilfsfunktionen
+   ==================================================================== */
+const $ = (s) => document.querySelector(s);
+const utf8 = (b) => new TextDecoder("utf-8").decode(b);
+const dirname = (p) => { const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i); };
+/* Pfadanteil ohne #Fragment/?Query, URL-dekodiert. Ein einzelnes „%“
+   (z. B. „100%.html“) lässt decodeURIComponent werfen – dann roh weiter. */
+const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
+const normHref = (h) => safeDecode(String(h).split("#")[0].split("?")[0]);
+
+function resolvePath(base, rel){
+  if (rel.startsWith("/")) rel = rel.slice(1);
+  const stack = base ? base.split("/") : [];
+  for (const part of rel.split("/")){
+    if (part === "" || part === ".") continue;
+    if (part === "..") stack.pop();
+    else stack.push(part);
+  }
+  return stack.join("/");
+}
+
+function guessMime(path){
+  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return ({
+    png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", gif:"image/gif",
+    svg:"image/svg+xml", webp:"image/webp", bmp:"image/bmp",
+    css:"text/css", xhtml:"application/xhtml+xml", html:"text/html",
+    ttf:"font/ttf", otf:"font/otf", woff:"font/woff", woff2:"font/woff2",
+    mp3:"audio/mpeg", m4a:"audio/mp4", ogg:"audio/ogg", oga:"audio/ogg",
+    wav:"audio/wav", mp4:"video/mp4", m4v:"video/mp4", webm:"video/webm",
+    js:"text/javascript", json:"application/json",
+    ncx:"application/x-dtbncx+xml", opf:"application/oebps-package+xml"
+  })[ext] || "application/octet-stream";
+}
+
+function showError(msg){
+  const el = $("#err"); el.textContent = msg; el.style.display = "block";
+  clearTimeout(showError._t);
+  showError._t = setTimeout(() => (el.style.display = "none"), 6000);
+  console.error(msg);
+}
+
+function showNote(msg, ms){
+  const el = $("#note");
+  clearTimeout(showNote._t);
+  if (msg === null){ el.style.display = "none"; return; }
+  el.textContent = msg; el.style.display = "block";
+  if (ms !== 0) showNote._t = setTimeout(() => (el.style.display = "none"), ms || 5000);
+}
+
+/* Unveränderte, buchlose Kopie dieser Seite – Vorlage für den Export.
+   Wird ganz früh gezogen, bevor irgendetwas am DOM verändert wurde. */
+const SELF_TEMPLATE = (() => {
+  // In einer bereits gesicherten Datei: Rohtext der Buchdaten vorher freigeben.
+  // window.__BAKED ist zu diesem Zeitpunkt schon geparst, das <script> hat
+  // bereits gelaufen und wird durch die Änderung nicht erneut ausgeführt.
+  const live = document.getElementById("__baked");
+  if (live) live.textContent = "";
+  const clone = document.documentElement.cloneNode(true);
+  clone.querySelectorAll("script#__baked").forEach(s => s.remove());
+  return clone;
+})();
+
+/* ========================================================================
+   ZIP: EOCD -> Central Directory -> Local Header -> deflate-raw
+   ==================================================================== */
+async function inflateRaw(bytes){
+  const ds = new DecompressionStream("deflate-raw");
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function parseZip(buf){
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  const EOCD = 0x06054b50, CDH = 0x02014b50, LFH = 0x04034b50;
+
+  // End-of-Central-Directory rückwärts suchen (Kommentar bis 65535 Byte möglich)
+  let eocd = -1;
+  const back = Math.min(buf.byteLength, 22 + 65535);
+  for (let i = buf.byteLength - 22; i >= buf.byteLength - back && i >= 0; i--){
+    if (dv.getUint32(i, true) === EOCD){ eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("Kein ZIP-Ende gefunden – ist das eine gültige EPUB?");
+
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);          // Offset Central Directory
+  if (p === 0xffffffff) throw new Error("ZIP64 wird (noch) nicht unterstützt.");
+
+  const entries = new Map();
+  for (let n = 0; n < count; n++){
+    if (dv.getUint32(p, true) !== CDH) throw new Error("Beschädigtes Central-Directory.");
+    const method   = dv.getUint16(p + 10, true);
+    const compSize = dv.getUint32(p + 20, true);
+    const nameLen  = dv.getUint16(p + 28, true);
+    const extraLen = dv.getUint16(p + 30, true);
+    const cmntLen  = dv.getUint16(p + 32, true);
+    const localOff = dv.getUint32(p + 42, true);
+    const name = utf8(u8.subarray(p + 46, p + 46 + nameLen));
+    entries.set(name, { method, compSize, localOff });
+    p += 46 + nameLen + extraLen + cmntLen;
+  }
+
+  const cache = new Map();
+  async function getBytes(name){
+    if (cache.has(name)) return cache.get(name);
+    const e = entries.get(name);
+    if (!e) throw new Error("Datei fehlt im EPUB: " + name);
+    if (dv.getUint32(e.localOff, true) !== LFH) throw new Error("Beschädigter Local-Header: " + name);
+    // Namens-/Extra-Länge aus dem LOKALEN Header lesen (kann von der CD abweichen)
+    const lNameLen  = dv.getUint16(e.localOff + 26, true);
+    const lExtraLen = dv.getUint16(e.localOff + 28, true);
+    const start = e.localOff + 30 + lNameLen + lExtraLen;
+    const comp = u8.subarray(start, start + e.compSize);
+    let out;
+    if (e.method === 0) out = comp.slice();        // stored
+    else if (e.method === 8) out = await inflateRaw(comp);   // deflate
+    else throw new Error("Unbekannte Kompression " + e.method + " bei " + name);
+    cache.set(name, out);
+    return out;
+  }
+  return { entries, getBytes };
+}
+
+/* ========================================================================
+   Buchmodell + Ressourcen-Inlining
+   ==================================================================== */
+let book = null;   // { zip, opfDir, spine[], toc[], title, author }
+let cur = 0;
+let dataCache, cssCache;
+let baked = null;  // im gesicherten Einzel-HTML: { title, author, toc, chapters:[{path,html}], … }
+
+function xml(text, type){
+  const doc = new DOMParser().parseFromString(text, type || "application/xml");
+  return doc.querySelector("parsererror") ? null : doc;
+}
+function firstTag(doc, local){
+  const els = doc.getElementsByTagNameNS("*", local);
+  return els.length ? els[0].textContent.trim() : "";
+}
+
+async function dataURLFor(path){
+  if (dataCache.has(path)) return dataCache.get(path);
+  const bytes = await book.zip.getBytes(path);
+  let bin = ""; const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  const url = `data:${guessMime(path)};base64,${btoa(bin)}`;
+  dataCache.set(path, url);
+  return url;
+}
+
+/* ------------------------------------------------------------------
+   Asset-Referenzen
+
+   Beim normalen Lesen liefern assetRef/cssRef genau das, was sie früher
+   auch geliefert haben: eine data:-URL bzw. den fertigen CSS-Text.
+
+   Während des Exports (bk ≠ null) wandern Bilder, Schriften und
+   Stylesheets stattdessen EINMAL in gemeinsame Tabellen; das Kapitel
+   bekommt nur eine kurze Marke. Sonst läge ein 4-MB-Schriftpaket in
+   jedem einzelnen Kapitel erneut in der Datei.
+
+   bk = { assets[], assetIdx, styles[], styleIdx } wird als Parameter
+   durchgereicht (nicht global), damit gleichzeitiges Blättern während
+   des Exports normale Kapitel mit echten data:-URLs bekommt.
+   ------------------------------------------------------------------ */
+
+/* Marken aus dem Private-Use-Bereich: gültige XML-Zeichen (Steuerzeichen
+   wären es nicht) und in echtem Buchtext praktisch ausgeschlossen. */
+const MARK_A = (i) => "\uE000A" + i + "\uE001";   // Asset (data:-URL)
+const MARK_S = (i) => "\uE000S" + i + "\uE001";   // Stylesheet (CSS-Text)
+
+async function assetRef(path, bk){
+  const url = await dataURLFor(path);
+  if (!bk) return url;
+  let i = bk.assetIdx.get(path);
+  if (i === undefined){ i = bk.assets.push(url) - 1; bk.assetIdx.set(path, i); }
+  return MARK_A(i);
+}
+
+async function cssRef(path, bk){
+  if (!bk){
+    if (cssCache.has(path)) return cssCache.get(path);
+    const css = await inlineCss(path, null);
+    cssCache.set(path, css);
+    return css;
+  }
+  let i = bk.styleIdx.get(path);
+  if (i === undefined){
+    i = bk.styles.push(await inlineCss(path, bk)) - 1;
+    bk.styleIdx.set(path, i);
+  }
+  return MARK_S(i);
+}
+
+/* Marken im gesicherten Kapitel wieder zu echten Inhalten machen.
+   Erst die Stylesheets, denn die enthalten ihrerseits Asset-Marken. */
+function expandBaked(html){
+  const S = (baked && baked.styles) || [], A = (baked && baked.assets) || [];
+  return html
+    .replace(/\uE000S(\d+)\uE001/g, (m, i) => S[+i] !== undefined ? S[+i] : "")
+    .replace(/\uE000A(\d+)\uE001/g, (m, i) => A[+i] !== undefined ? A[+i] : m);
+}
+
+async function inlineCss(path, bk, seen){
+  seen = seen || new Set();
+  if (seen.has(path)) return "";
+  seen.add(path);
+  return rewriteCss(utf8(await book.zip.getBytes(path)), dirname(path), bk, seen);
+}
+
+/* CSS-Text umschreiben: @import einbetten, url() -> data:/Marke.
+   base = Verzeichnis, gegen das relative Pfade aufgelöst werden
+   (Stylesheet-Datei oder – bei <style>/style="" – das Kapitel). */
+async function rewriteCss(css, base, bk, seen){
+  seen = seen || new Set();
+
+  // @import (url() oder "…") rekursiv einbetten
+  for (const m of [...css.matchAll(/@import\s+(?:url\(\s*)?(['"]?)([^'")]+)\1\s*\)?\s*;/g)]){
+    const raw = m[2].trim();
+    if (/^(data:|https?:)/i.test(raw)) continue;
+    const t = resolvePath(base, normHref(raw));
+    const sub = book.zip.entries.has(t) ? await inlineCss(t, bk, seen) : "";
+    // Ersatz als Funktion: sonst würden $&, $` und $' im CSS interpretiert
+    css = css.replace(m[0], () => sub);
+  }
+  // url(...) -> data:
+  const reps = [];
+  for (const m of [...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)]){
+    const raw = m[2].trim();
+    if (/^(data:|https?:)/i.test(raw)) continue;
+    const t = resolvePath(base, normHref(raw));
+    if (book.zip.entries.has(t)) reps.push([m[0], `url("${await assetRef(t, bk)}")`]);
+  }
+  for (const [f, to] of reps) css = css.split(f).join(to);
+  return css;
+}
+
+const READER_BASE = `
+  html{ -webkit-text-size-adjust:100%; }
+  body{ margin:0 auto !important; max-width:40rem;
+        padding:2.2rem 1.5rem 30vh !important;
+        line-height:1.65;
+        font-family:Georgia,"Iowan Old Style",serif; }
+  img,svg,image{ max-width:100% !important; height:auto; }
+  pre,code{ white-space:pre-wrap; word-break:break-word; }
+`;
+const THEMES = {
+  paper: `html,body{ background:#faf9f6; color:#1c1c1c; } a{ color:#5a3e8f; }`,
+  sepia: `html,body{ background:#f4ecd8 !important; color:#463f31 !important; } a{ color:#7a5a2a !important; }`,
+  night: `html,body{ background:#000 !important; color:#fff !important; }
+          body *{ color:#fff !important; background-color:transparent !important; border-color:#444 !important; }
+          body a, body a *{ color:#8ab4f8 !important; }
+          img,svg,image{ filter:brightness(.85) contrast(1.02); }`
+};
+const READER_BG = { paper:"#faf9f6", sepia:"#f4ecd8", night:"#000" };
+
+/* Schriftgröße: steht als letzter Block im Kapitel und mit !important,
+   sonst gewinnt das Buch-CSS (z. B. body{font-size:11pt}) und A+/A−
+   bewirkt nichts. Absätze in em/rem/% skalieren damit mit. */
+const FONT_CSS = `html{ font-size:var(--rfs,18px) !important; }
+                  body{ font-size:1rem !important; }`;
+
+/* Inhaltsrichtlinie fürs Kapitel: nur eingebettete Inhalte (data:) und
+   Inline-Stile. Externe Bilder, Schriften, @imports oder Tracking-Pixel
+   aus dem Buch werden so nicht geladen – der Viewer bleibt offline. */
+const CHAPTER_CSP = "default-src 'none'; img-src data:; media-src data:; " +
+                    "font-src data:; style-src 'unsafe-inline' data:";
+
+async function buildChapterHTML(path, bk){
+  bk = bk || null;
+  const raw = utf8(await book.zip.getBytes(path));
+  let d = xml(raw, "application/xhtml+xml") || xml(raw, "text/html")
+        || new DOMParser().parseFromString(raw, "text/html");
+  const base = dirname(path);
+
+  // <img src>
+  for (const img of d.querySelectorAll("img[src]")){
+    const t = resolvePath(base, normHref(img.getAttribute("src")));
+    if (book.zip.entries.has(t)) img.setAttribute("src", await assetRef(t, bk));
+  }
+  // srcset hat Vorrang vor src und zeigt mit relativen Pfaden in
+  // about:srcdoc ins Leere -> entfernen, das eingebettete src genügt.
+  for (const img of d.querySelectorAll("img[srcset]")){
+    if (img.hasAttribute("src")){ img.removeAttribute("srcset"); img.removeAttribute("sizes"); }
+  }
+  // <picture><source srcset> ebenso: dann greift das <img> darin
+  for (const src of [...d.querySelectorAll("picture > source")]){
+    if (src.parentNode.querySelector("img[src]")) src.remove();
+  }
+  // SVG <image href / xlink:href>
+  for (const im of d.querySelectorAll("image")){
+    const href = im.getAttribute("href") || im.getAttribute("xlink:href");
+    if (!href) continue;
+    const t = resolvePath(base, normHref(href));
+    if (book.zip.entries.has(t)){
+      const u = await assetRef(t, bk);
+      im.setAttribute("href", u); im.setAttribute("xlink:href", u);
+    }
+  }
+  // <audio>/<video>/<source> src und <video poster>
+  for (const el of d.querySelectorAll("audio[src], video[src], source[src], track[src]")){
+    const t = resolvePath(base, normHref(el.getAttribute("src")));
+    if (book.zip.entries.has(t)) el.setAttribute("src", await assetRef(t, bk));
+  }
+  for (const v of d.querySelectorAll("video[poster]")){
+    const t = resolvePath(base, normHref(v.getAttribute("poster")));
+    if (book.zip.entries.has(t)) v.setAttribute("poster", await assetRef(t, bk));
+  }
+  // Vorhandene <style>-Blöcke und style="" im Kapitel: url() relativ zum Kapitel
+  for (const st of d.querySelectorAll("style")){
+    if (/url\(|@import/i.test(st.textContent))
+      st.textContent = await rewriteCss(st.textContent, base, bk);
+  }
+  for (const el of d.querySelectorAll("[style]")){
+    const s = el.getAttribute("style");
+    if (/url\(/i.test(s)) el.setAttribute("style", await rewriteCss(s, base, bk));
+  }
+  // Umleitungen (<meta http-equiv="refresh">) und <base> haben im Viewer nichts verloren
+  for (const m of [...d.querySelectorAll("meta[http-equiv], base")]){
+    if (m.localName === "base" || /refresh/i.test(m.getAttribute("http-equiv"))) m.remove();
+  }
+
+  // <link stylesheet> -> inline <style>
+  for (const link of [...d.querySelectorAll('link[rel~="stylesheet"], link[href$=".css"]')]){
+    const href = link.getAttribute("href"); if (!href){ link.remove(); continue; }
+    const t = resolvePath(base, normHref(href));
+    if (!book.zip.entries.has(t)){ link.remove(); continue; }
+    const style = d.createElement("style");
+    style.textContent = await cssRef(t, bk);
+    link.replaceWith(style);
+  }
+
+  // Reader-Basis-Stil ganz vorne (damit Buch-CSS gewinnt), Thema ganz hinten
+  let head = d.querySelector("head");
+  if (!head){ head = d.createElement("head"); d.documentElement.prepend(head); }
+  const base0 = d.createElement("style"); base0.textContent = READER_BASE;
+  head.prepend(base0);
+  // CSP ganz an den Anfang, vor jede Ressource
+  const csp = d.createElement("meta");
+  csp.setAttribute("http-equiv", "Content-Security-Policy");
+  csp.setAttribute("content", CHAPTER_CSP);
+  head.prepend(csp);
+  const themeEl = d.createElement("style"); themeEl.id = "__theme";
+  themeEl.textContent = THEMES[state.theme]; head.appendChild(themeEl);
+  const fontEl = d.createElement("style"); fontEl.id = "__font";
+  fontEl.textContent = FONT_CSS; head.appendChild(fontEl);
+
+  // Als HTML serialisieren, nicht als XML: Im XML-Modus würden Textknoten
+  // escaped („p > em“ -> „p &gt; em“). Das srcdoc wird aber als HTML
+  // geparst, wo <style> Rohtext ist – das &gt; bliebe stehen und der
+  // Selektor wäre kaputt. Darum ins HTML-Dokument importieren.
+  const h = document.implementation.createHTMLDocument("");
+  h.replaceChild(h.importNode(d.documentElement, true), h.documentElement);
+  return "<!DOCTYPE html>" + h.documentElement.outerHTML;
+}
+
+/* ========================================================================
+   OPF / Container / TOC
+   ==================================================================== */
+async function loadBook(zip){
+  const container = xml(utf8(await zip.getBytes("META-INF/container.xml")), "application/xml");
+  if (!container) throw new Error("META-INF/container.xml unlesbar.");
+  const rootfile = container.getElementsByTagNameNS("*", "rootfile")[0];
+  if (!rootfile || !rootfile.getAttribute("full-path"))
+    throw new Error("container.xml nennt keine OPF-Paketdatei (rootfile fehlt).");
+  const opfPath = normHref(rootfile.getAttribute("full-path"));
+  const opfDir = dirname(opfPath);
+
+  const opf = xml(utf8(await zip.getBytes(opfPath)), "application/xml");
+  if (!opf) throw new Error("OPF-Paketdatei unlesbar.");
+
+  const manifest = new Map();
+  for (const it of opf.getElementsByTagNameNS("*", "item")){
+    const id = it.getAttribute("id");
+    const full = resolvePath(opfDir, normHref(it.getAttribute("href")));
+    manifest.set(id, { path:full, mime:it.getAttribute("media-type"),
+                       props:(it.getAttribute("properties") || "") });
+  }
+  const spine = [];
+  const spineEl = opf.getElementsByTagNameNS("*", "spine")[0];
+  if (!spineEl) throw new Error("OPF ohne <spine> – keine Lesereihenfolge vorhanden.");
+  // Bewusst ALLE itemrefs, auch linear="no" (Fußnoten, Anhänge): sonst
+  // wären Links und TOC-Einträge dorthin tot, weil sie nicht im Spine liegen.
+  for (const ir of spineEl.getElementsByTagNameNS("*", "itemref")){
+    const m = manifest.get(ir.getAttribute("idref"));
+    if (m) spine.push(m);
+  }
+  if (!spine.length) throw new Error("Leerer Spine – nichts zum Anzeigen.");
+
+  const title = firstTag(opf, "title") || "EPUB";
+  const author = firstTag(opf, "creator") || "";
+
+  book = { zip, opfDir, spine, toc:[], title, author };
+
+  // TOC: EPUB3 nav bevorzugt, sonst NCX
+  const nav = [...manifest.values()].find(m => m.props.split(/\s+/).includes("nav"));
+  if (nav)      book.toc = await parseNav(nav.path);
+  else {
+    let ncxPath = null;
+    const tocAttr = spineEl.getAttribute("toc");
+    if (tocAttr && manifest.get(tocAttr)) ncxPath = manifest.get(tocAttr).path;
+    else { const n = [...manifest.values()].find(m => m.mime === "application/x-dtbncx+xml"); if (n) ncxPath = n.path; }
+    if (ncxPath) book.toc = await parseNcx(ncxPath);
+  }
+}
+
+async function parseNav(path){
+  const x = xml(utf8(await book.zip.getBytes(path)), "application/xhtml+xml");
+  if (!x) return [];
+  const base = dirname(path), navs = [...x.getElementsByTagName("nav")];
+  // epub:type kann mehrere Tokens enthalten („toc landmarks“)
+  const nav = navs.find(n => (n.getAttributeNS("http://www.idpf.org/2007/ops","type")
+                            || n.getAttribute("epub:type") || "").split(/\s+/).includes("toc")) || navs[0];
+  if (!nav) return [];
+  const out = [];
+  for (const a of nav.querySelectorAll("a[href]")){
+    const href = a.getAttribute("href");
+    let depth = 0, q = a.parentNode;
+    while (q && q !== nav){ if (q.localName === "ol") depth++; q = q.parentNode; }
+    out.push({ label:a.textContent.replace(/\s+/g," ").trim(),
+               path:resolvePath(base, normHref(href)),
+               frag:href.includes("#") ? href.split("#")[1] : null,
+               depth:Math.max(0, depth - 1) });
+  }
+  return out;
+}
+
+async function parseNcx(path){
+  const x = xml(utf8(await book.zip.getBytes(path)), "application/xml");
+  if (!x) return [];
+  const base = dirname(path), out = [];
+  for (const p of x.getElementsByTagName("navPoint")){
+    let label = "";
+    const nl = [...p.children].find(c => c.localName === "navLabel");
+    if (nl){ const t = [...nl.getElementsByTagName("*")].find(e => e.localName === "text"); label = t ? t.textContent.trim() : ""; }
+    const content = [...p.children].find(c => c.localName === "content");
+    const src = content ? content.getAttribute("src") : "";
+    if (!src) continue;
+    let depth = 0, q = p.parentNode;
+    while (q){ if (q.localName === "navPoint") depth++; q = q.parentNode; }
+    out.push({ label, path:resolvePath(base, normHref(src)),
+               frag:src.includes("#") ? src.split("#")[1] : null, depth });
+  }
+  return out;
+}
+
+/* ========================================================================
+   Rendering & Navigation
+   ==================================================================== */
+const state = { theme:"paper", fontPx:18 };
+const frame = $("#frame");
+
+function spineIndexForPath(path){
+  return book ? book.spine.findIndex(s => s.path === path) : -1;
+}
+
+/* Kapitel entweder frisch aus dem ZIP bauen oder aus den eingebackenen Daten nehmen */
+async function chapterHTML(index){
+  if (baked) return expandBaked(baked.chapters[index].html);
+  return await buildChapterHTML(book.spine[index].path);
+}
+
+let navToken = 0;   // nur der jüngste goTo-Aufruf darf das Kapitel anzeigen
+
+async function goTo(index, frag){
+  if (!book) return;
+  index = Math.max(0, Math.min(book.spine.length - 1, index));
+  cur = index;
+  const token = ++navToken;
+  frame.classList.add("fade");
+  updateChrome();
+  let html;
+  try { html = await chapterHTML(index); }
+  catch (e){
+    if (token !== navToken) return;
+    showError("Kapitel konnte nicht geladen werden: " + e.message); frame.classList.remove("fade"); return;
+  }
+  // Inzwischen wurde weitergeblättert – dieses Ergebnis ist veraltet
+  if (token !== navToken) return;
+
+  frame.onload = () => {
+    frame.classList.remove("fade");
+    const idoc = frame.contentDocument;
+    if (!idoc) return;
+    idoc.documentElement.style.setProperty("--rfs", state.fontPx + "px");
+    // Thema angleichen (wichtig für eingebackene Kapitel)
+    const th = idoc.getElementById("__theme");
+    if (th) th.textContent = THEMES[state.theme];
+    // Sprungmarke
+    if (frag) scrollToFrag(idoc, frag);
+    else { try { idoc.documentElement.scrollTop = 0; idoc.body && (idoc.body.scrollTop = 0); } catch(_){} }
+    wireIframe(idoc);
+  };
+  frame.srcdoc = html;
+
+  $("#reader").style.background = READER_BG[state.theme];
+}
+
+/* Anker finden: id (roh und URL-dekodiert) oder alte <a name="…"> */
+function scrollToFrag(idoc, frag){
+  try {
+    const cand = [frag, safeDecode(frag)];
+    let el = null;
+    for (const f of cand){
+      el = idoc.getElementById(f) || idoc.getElementsByName(f)[0];
+      if (el) break;
+    }
+    if (el) el.scrollIntoView();
+  } catch(_){}
+}
+
+function wireIframe(idoc){
+  // Datei direkt über das Buch gezogen: Die Ereignisse landen im iframe,
+  // nicht in der Elternseite. Overlay einblenden, dann übernimmt es.
+  ["dragenter","dragover"].forEach(ev => idoc.addEventListener(ev, (e) => {
+    e.preventDefault(); document.body.classList.add("dragging");
+  }));
+  idoc.addEventListener("drop", (e) => {
+    e.preventDefault(); document.body.classList.remove("dragging");
+    const f = e.dataTransfer?.files?.[0]; if (f) openFile(f);
+  });
+
+  // interne Links abfangen
+  idoc.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    const href = a.getAttribute("href");
+    if (/^(https?:|mailto:|tel:)/i.test(href)){ e.preventDefault(); window.open(href, "_blank", "noopener"); return; }
+    e.preventDefault();
+    const frag = href.includes("#") ? href.split("#")[1] : null;
+    const target = resolvePath(dirname(book.spine[cur].path), normHref(href));
+    const idx = spineIndexForPath(target);
+    // Sprung innerhalb des aktuellen Kapitels: nur scrollen, nicht neu laden
+    if (frag && (idx < 0 || idx === cur)) scrollToFrag(idoc, frag);
+    else if (idx >= 0) goTo(idx, frag);
+  });
+  // Pfeiltasten auch bei Fokus im iframe
+  idoc.addEventListener("keydown", onKey);
+}
+
+function updateChrome(){
+  $("#title").textContent = book.title;
+  $("#author").textContent = book.author;
+  $("#pos").textContent = (cur + 1) + "/" + book.spine.length;
+  $("#prev").disabled = cur <= 0;
+  $("#next").disabled = cur >= book.spine.length - 1;
+  $("#railfill").style.width = ((cur + 1) / book.spine.length * 100) + "%";
+  // aktives TOC-Element markieren (nächstliegendes zur aktuellen Spine-Seite)
+  const path = book.spine[cur].path;
+  document.querySelectorAll("#toc a").forEach(a => {
+    a.classList.toggle("active", a.dataset.path === path);
+  });
+}
+
+function renderToc(){
+  const el = $("#toc");
+  el.innerHTML = "<h2>Inhalt</h2>";
+  if (!book.toc.length){ el.innerHTML += '<div class="empty">Kein Inhaltsverzeichnis vorhanden.</div>'; return; }
+  for (const t of book.toc){
+    const a = document.createElement("a");
+    a.textContent = t.label || "(ohne Titel)";
+    a.style.paddingLeft = (0.9 + t.depth * 0.85) + "rem";
+    a.dataset.path = t.path;
+    a.href = "#";
+    a.onclick = (e) => {
+      e.preventDefault();
+      const idx = spineIndexForPath(t.path);
+      if (idx >= 0 && idx === cur && t.frag && frame.contentDocument)
+        scrollToFrag(frame.contentDocument, t.frag);      // gleiches Kapitel: nur scrollen
+      else if (idx >= 0) goTo(idx, t.frag);
+      if (window.matchMedia("(max-width:640px)").matches) el.classList.add("hidden");
+    };
+    el.appendChild(a);
+  }
+}
+
+/* ========================================================================
+   Datei laden
+   ==================================================================== */
+async function openFile(fileOrBuffer){
+  try {
+    if (!("DecompressionStream" in window))
+      throw new Error("Browser ohne DecompressionStream – bitte aktuellen Chrome/Firefox/Safari verwenden.");
+    const buf = fileOrBuffer instanceof ArrayBuffer ? fileOrBuffer : await fileOrBuffer.arrayBuffer();
+    baked = null;
+    dataCache = new Map(); cssCache = new Map();
+    const zip = parseZip(buf);
+    // mimetype-Sanitycheck (optional, nicht fatal)
+    if (zip.entries.has("mimetype")){
+      const mt = utf8(await zip.getBytes("mimetype")).trim();
+      if (mt && mt !== "application/epub+zip")
+        console.warn("Unerwarteter mimetype:", mt);
+    }
+    await loadBook(zip);
+    renderToc();
+    $("#drop").classList.add("gone");
+    $("#btnSave").disabled = false;
+    $("#btnPdf").disabled = false;
+    document.title = book.title + " · EPUB Viewer";
+    await goTo(0);
+  } catch (e){
+    showError(e.message || String(e));
+  }
+}
+window.__openFile = openFile;
+
+/* ========================================================================
+   Export: Buch + Viewer in EINE eigenständige HTML-Datei backen
+   ==================================================================== */
+
+/* Kurz an den Browser abgeben, damit Fortschritt sichtbar wird
+   (setTimeout statt requestAnimationFrame: läuft auch im Hintergrund-Tab weiter) */
+const breathe = () => new Promise(r => setTimeout(r, 0));
+
+/* JSON so escapen, dass es gefahrlos in einem <script>-Block stehen kann */
+function jsLiteral(obj){
+  return JSON.stringify(obj)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+/* Liefert die fertige Datei als Teilstücke (Blob mag ein Array) – so muss
+   der Buchinhalt nicht zusätzlich in einen Riesen-String kopiert werden. */
+function buildStandaloneParts(data){
+  const MARK = "__EPUB_BAKED_PLACEHOLDER__";
+  const root = SELF_TEMPLATE.cloneNode(true);
+  // eventuell schon vorhandene Buchdaten (Re-Export) entfernen
+  root.querySelectorAll("script#__baked").forEach(s => s.remove());
+
+  const s = document.createElement("script");
+  s.id = "__baked";
+  s.textContent = MARK;
+  (root.querySelector("head") || root).appendChild(s);
+
+  const t = root.querySelector("title");
+  if (t) t.textContent = data.title + (data.author ? " – " + data.author : "");
+
+  const shell = "<!DOCTYPE html>\n" + root.outerHTML + "\n";
+  const payload = "window.__BAKED=" + jsLiteral(data) + ";";
+  const i = shell.indexOf(MARK);
+  if (i < 0) return [shell.replace(MARK, () => payload)];  // Notnagel ($ im Buchtext!)
+  return [shell.slice(0, i), payload, shell.slice(i + MARK.length)];
+}
+
+function safeFileName(name){
+  return (name || "buch")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_")
+    .replace(/\s+/g, " ").trim().slice(0, 90) || "buch";
+}
+
+async function exportHTML(){
+  if (!book || exportHTML._busy) return;
+  exportHTML._busy = true;
+  const btn = $("#btnSave");
+  const label = btn.textContent;
+  btn.disabled = true;
+
+  try {
+    let chapters, assets, styles;
+    if (baked){
+      // Re-Export: alles liegt bereits in Marken-Form vor
+      chapters = baked.chapters;
+      assets   = baked.assets || [];
+      styles   = baked.styles || [];
+    } else {
+      const bk = { assets:[], assetIdx:new Map(), styles:[], styleIdx:new Map() };
+      chapters = [];
+      const n = book.spine.length;
+      for (let i = 0; i < n; i++){
+        btn.textContent = (i + 1) + "/" + n;
+        showNote("Kapitel werden eingebettet … " + (i + 1) + " / " + n, 0);
+        await breathe();                              // UI atmen lassen
+        chapters.push({ path: book.spine[i].path,
+                        html: await buildChapterHTML(book.spine[i].path, bk) });
+      }
+      assets = bk.assets; styles = bk.styles;
+    }
+
+    showNote("HTML wird zusammengesetzt …", 0);
+    await breathe();
+
+    const parts = buildStandaloneParts({
+      v: 2,
+      title: book.title, author: book.author,
+      toc: book.toc, chapters, assets, styles,
+      theme: state.theme, fontPx: state.fontPx
+    });
+
+    const blob = new Blob(parts, { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = safeFileName(book.title) + ".html";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+
+    const mb = blob.size / 1048576;
+    showNote("Gespeichert: " + a.download + " (" +
+             (mb >= 1 ? mb.toFixed(1) + " MB" : (blob.size / 1024).toFixed(0) + " kB") + ")", 8000);
+  } catch (e){
+    showNote(null);
+    showError("Speichern fehlgeschlagen: " + (e.message || e));
+  } finally {
+    btn.textContent = label;
+    btn.disabled = false;
+    exportHTML._busy = false;
+  }
+}
+
+/* ========================================================================
+   PDF-Export – eigener PDF-Schreiber, ganz ohne Bibliothek
+
+   Ablauf je Kapitel:
+     1. Kapitel in einem unsichtbaren iframe auf Seitenbreite setzen lassen
+        (der Browser übernimmt Umbruch, Silbentrennung, Tabellen …)
+     2. Wörter, Bilder, Flächen, Rahmen, Links mit Position auslesen
+     3. an Zeilengrenzen auf Seiten verteilen (Überschriften nicht allein
+        unten stehen lassen, CSS-Seitenumbrüche beachten)
+     4. als PDF ausgeben: Text als echter Text in den 12 Standardschriften
+        (Times/Helvetica/Courier, WinAnsi), je Wort per Tz auf die vom
+        Browser gemessene Breite gezogen – so sitzt jede Zeile wie im Viewer.
+        Zeichen außerhalb von WinAnsi werden als Bild mit Alphamaske gesetzt.
+   ==================================================================== */
+const PDF_PAGE = {                 // Breite, Höhe in pt
+  a5:[419.53, 595.28], b6:[354.33, 498.90], "6x9":[432, 648],
+  a4:[595.28, 841.89], letter:[612, 792]
+};
+const STD_FONTS = ["Times-Roman","Times-Bold","Times-Italic","Times-BoldItalic",
+  "Helvetica","Helvetica-Bold","Helvetica-Oblique","Helvetica-BoldOblique",
+  "Courier","Courier-Bold","Courier-Oblique","Courier-BoldOblique"];
+/* AFM-Breiten (1/1000 em) der WinAnsi-Codes 32…255, je 3 Hex-Ziffern */
+const STD_W_HEX = {
+  "Times-Roman":"0fa14d1981f41f434130a0b414d14d1f42340fa14d0fa1161f41f41f41f41f41f41f41f41f41f41161162342342341bc3992d229b29b2d226322c2d22d214d1852d22633792d22d222c2d229b22c2632d22d23b02d22d226314d11614d1d51f414d1bc1f41bc1f41bc14d1f41f41161161f411630a1f41f41f41f414d1851161f41f42d21f41f41bc1e00c81e021d0001f400014d1f41bc3e81f41f414d3e822c14d37900026300000014d14d1bc1bc15e1f43e814d3d418514d2d20001bc2d20fa14d1f41f41f41f40c81f414d2f81141f423414d2f814d19023412c12c14d1f41c50fa14d12c1361f42ee2ee2ee1bc2d22d22d22d22d22d237929b26326326326314d14d14d14d2d22d22d22d22d22d22d22342d22d22d22d22d22d222c1f41bc1bc1bc1bc1bc1bc29b1bc1bc1bc1bc1bc1161161161161f41f41f41f41f41f41f42341f41f41f41f41f41f41f41f4",
+  "Times-Bold":"0fa14d22b1f41f43e834111614d14d1f423a0fa14d0fa1161f41f41f41f41f41f41f41f41f41f414d14d23a23a23a1f43a22d229b2d22d229b26330a30a1851f430a29b3b02d230a26330a2d222c29b2d22d23e82d22d229b14d11614d2451f414d1f422c1bc22c1bc14d1f422c11614d22c11634122c1f422c22c1bc18514d22c1f42d21f41f41bc18a0dc18a2080001f400014d1f41f43e81f41f414d3e822c14d3e800029b00000014d14d1f41f415e1f43e814d3e818514d2d20001bc2d20fa14d1f41f41f41f40dc1f414d2eb12c1f423a14d2eb14d19023a12c12c14d22c21c0fa14d12c14a1f42ee2ee2ee1f42d22d22d22d22d22d23e82d229b29b29b29b1851851851852d22d230a30a30a30a30a23a30a2d22d22d22d22d226322c1f41f41f41f41f41f42d21bc1bc1bc1bc1bc1161161161161f422c1f41f41f41f41f423a1f422c22c22c22c1f422c1f4",
+  "Times-Italic":"0fa14d1a41f41f434130a0d614d14d1f42a30fa14d0fa1161f41f41f41f41f41f41f41f41f41f414d14d2a32a32a31f439826326329b2d22632632d22d214d1bc29b22c34129b2d22632d22631f422c2d226334126322c22c1851161851a61f414d1f41f41bc1f41bc1161f41f41161161bc1162d21f41f41f41f41851851161f41bc29b1bc1bc18519011319021d0001f400014d1f422c3791f41f414d3e81f414d3b000022c00000014d14d22c22c15e1f437914d3d418514d29b00018522c0fa1851f41f41f41f41131f414d2f81141f42a314d2f814d1902a312c12c14d1f420b0fa14d12c1361f42ee2ee2ee1f426326326326326326337929b26326326326314d14d14d14d2d229b2d22d22d22d22d22a32d22d22d22d22d222c2631f41f41f41f41f41f41f429b1bc1bc1bc1bc1bc1161161161161f41f41f41f41f41f41f42a31f41f41f41f41f41bc1f41bc",
+  "Times-BoldItalic":"0fa18522b1f41f434130a11614d14d1f423a0fa14d0fa1161f41f41f41f41f41f41f41f41f41f414d14d23a23a23a1f434029b29b29b2d229b29b2d230a1851f429b2633792d22d22632d229b22c2632d229b37929b26326314d11614d23a1f414d1f41f41bc1f41bc14d1f422c1161161f411630a22c1f41f41f418518511622c1bc29b1f41bc18515c0dc15c23a0001f400014d1f41f43e81f41f414d3e822c14d3b000026300000014d14d1f41f415e1f43e814d3e818514d2d20001852630fa1851f41f41f41f40dc1f414d2eb10a1f425e14d2eb14d19023a12c12c14d2401f40fa14d12c12c1f42ee2ee2ee1f429b29b29b29b29b29b3b029b29b29b29b29b1851851851852d22d22d22d22d22d22d223a2d22d22d22d22d22632631f41f41f41f41f41f41f42d21bc1bc1bc1bc1bc1161161161161f422c1f41f41f41f41f423a1f422c22c22c22c1bc1f41bc",
+  "Helvetica":"11611616322c22c37929b0bf14d14d18524811614d11611622c22c22c22c22c22c22c22c22c22c11611624824824822c3f729b29b2d22d229b26330a2d21161f429b22c3412d230a29b30a2d229b2632d229b3b029b29b2631161161161d522c14d22c22c1f422c22c11622c22c0de0de1f40de34122c22c22c22c14d1f411622c1f42d21f41f41f414e10414e24800022c0000de22c14d3e822c22c14d3e829b14d3e80002630000000de0de14d14d15e22c3e814d3e81f414d3b00001f429b11614d22c22c22c22c10422c14d2e117222c24814d2e114d19024814d14d14d22c21911614d14d16d22c34234234226329b29b29b29b29b29b3e82d229b29b29b29b1161161161162d22d230a30a30a30a30a24830a2d22d22d22d229b29b26322c22c22c22c22c22c3791f422c22c22c22c11611611611622c22c22c22c22c22c22c24826322c22c22c22c1f422c1f4",
+  "Helvetica-Bold":"11614d1da22c22c3792d20ee14d14d18524811614d11611622c22c22c22c22c22c22c22c22c22c14d14d2482482482633cf2d22d22d22d229b26330a2d211622c2d22633412d230a29b30a2d229b2632d229b3b029b29b26314d11614d24822c14d22c26322c26322c14d26326311611622c11637926326326326318522c14d26322c30a22c22c1f418511818524800022c00011622c1f43e822c22c14d3e829b14d3e80002630000001161161f41f415e22c3e814d3e822c14d3b00001f429b11614d22c22c22c22c11822c14d2e117222c24814d2e114d19024814d14d14d26322c11614d14d16d22c3423423422632d22d22d22d22d22d23e82d229b29b29b29b1161161161162d22d230a30a30a30a30a24830a2d22d22d22d229b29b26322c22c22c22c22c22c37922c22c22c22c22c11611611611626326326326326326326324826326326326326322c26322c",
+  "Helvetica-Oblique":"11611616322c22c37929b0bf14d14d18524811614d11611622c22c22c22c22c22c22c22c22c22c11611624824824822c3f729b29b2d22d229b26330a2d21161f429b22c3412d230a29b30a2d229b2632d229b3b029b29b2631161161161d522c14d22c22c1f422c22c11622c22c0de0de1f40de34122c22c22c22c14d1f411622c1f42d21f41f41f414e10414e24800022c0000de22c14d3e822c22c14d3e829b14d3e80002630000000de0de14d14d15e22c3e814d3e81f414d3b00001f429b11614d22c22c22c22c10422c14d2e117222c24814d2e114d19024814d14d14d22c21911614d14d16d22c34234234226329b29b29b29b29b29b3e82d229b29b29b29b1161161161162d22d230a30a30a30a30a24830a2d22d22d22d229b29b26322c22c22c22c22c22c3791f422c22c22c22c11611611611622c22c22c22c22c22c22c24826322c22c22c22c1f422c1f4",
+  "Helvetica-BoldOblique":"11614d1da22c22c3792d20ee14d14d18524811614d11611622c22c22c22c22c22c22c22c22c22c14d14d2482482482633cf2d22d22d22d229b26330a2d211622c2d22633412d230a29b30a2d229b2632d229b3b029b29b26314d11614d24822c14d22c26322c26322c14d26326311611622c11637926326326326318522c14d26322c30a22c22c1f418511818524800022c00011622c1f43e822c22c14d3e829b14d3e80002630000001161161f41f415e22c3e814d3e822c14d3b00001f429b11614d22c22c22c22c11822c14d2e117222c24814d2e114d19024814d14d14d26322c11614d14d16d22c3423423422632d22d22d22d22d22d23e82d229b29b29b29b1161161161162d22d230a30a30a30a30a24830a2d22d22d22d229b29b26322c22c22c22c22c22c37922c22c22c22c22c11611611611626326326326326326326324826326326326326322c26322c"
+
+};
+const STD_W = [];
+function stdWidths(fi){
+  if (fi >= 8) return null;                         // Courier: alles 600
+  if (!STD_W[fi]){
+    const h = STD_W_HEX[STD_FONTS[fi]], a = new Uint16Array(224);
+    for (let k = 0; k < 224; k++) a[k] = parseInt(h.substr(k * 3, 3), 16);
+    STD_W[fi] = a;
+  }
+  return STD_W[fi];
+}
+/* Breite eines WinAnsi-Strings in pt */
+function stdTextWidth(win, fi, size){
+  const w = stdWidths(fi); let s = 0;
+  for (let i = 0; i < win.length; i++) s += w ? (w[win.charCodeAt(i) - 32] || 0) : 600;
+  return s * size / 1000;
+}
+
+const WIN_EXTRA = new Map([[0x20AC,0x80],[0x201A,0x82],[0x0192,0x83],[0x201E,0x84],
+  [0x2026,0x85],[0x2020,0x86],[0x2021,0x87],[0x02C6,0x88],[0x2030,0x89],[0x0160,0x8A],
+  [0x2039,0x8B],[0x0152,0x8C],[0x017D,0x8E],[0x2018,0x91],[0x2019,0x92],[0x201C,0x93],
+  [0x201D,0x94],[0x2022,0x95],[0x2013,0x96],[0x2014,0x97],[0x02DC,0x98],[0x2122,0x99],
+  [0x0161,0x9A],[0x203A,0x9B],[0x0153,0x9C],[0x017E,0x9E],[0x0178,0x9F]]);
+const WIN_SUBST = { "‐":"-", "‑":"-", "‒":"–", "−":"-",
+  "―":"—", "ﬀ":"ff", "ﬁ":"fi", "ﬂ":"fl", "ﬃ":"ffi",
+  "ﬄ":"ffl", "′":"'", "″":"\"", " ":" ", "ʼ":"’" };
+
+/* Unicode -> WinAnsi-Bytes (als String). null, wenn ein Zeichen fehlt. */
+function toWinAnsi(s){
+  let out = "";
+  for (const ch of s){
+    const sub = WIN_SUBST[ch];
+    if (sub){ out += toWinAnsi(sub) || ""; continue; }
+    const u = ch.codePointAt(0);
+    if ((u >= 0x20 && u < 0x7F) || (u >= 0xA0 && u <= 0xFF)){
+      if (u === 0xAD) continue;                     // weiches Trennzeichen
+      out += String.fromCharCode(u);
+    }
+    else if (WIN_EXTRA.has(u)) out += String.fromCharCode(WIN_EXTRA.get(u));
+    else if (u === 0x200B || u === 0x200C || u === 0x200D || u === 0xFEFF || u === 0x2060) continue;
+    else return null;
+  }
+  return out;
+}
+
+const pdfLatin1 = (s) => { const a = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 0xFF; return a; };
+const pn = (n) => { if (!isFinite(n)) n = 0;
+  const s = n.toFixed(2).replace(/\.?0+$/, ""); return s === "-0" ? "0" : (s || "0"); };
+const pstr = (win) => "(" + win.replace(/[\\()]/g, "\\$&").replace(/\r/g, "\\r").replace(/\n/g, "\\n") + ")";
+/* PDF-Textstring (Lesezeichen, Info) in UTF-16BE */
+function pdfText(s){
+  let h = "<FEFF";
+  for (let i = 0; i < s.length; i++) h += s.charCodeAt(i).toString(16).padStart(4, "0");
+  return h + ">";
+}
+function pdfDateNow(){
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const off = -d.getTimezoneOffset(), sg = off >= 0 ? "+" : "-";
+  return `D:${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}` +
+         `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` +
+         `${sg}${p(Math.floor(Math.abs(off)/60))}'${p(Math.abs(off)%60)}'`;
+}
+async function pdfDeflate(u8){
+  const s = new Blob([u8]).stream().pipeThrough(new CompressionStream("deflate"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+const pdfWait = (ms) => new Promise(r => setTimeout(r, ms));
+
+function parseCssColor(str){
+  if (!str || str === "transparent") return [0, 0, 0, 0];
+  const n = (str.match(/-?[\d.]+(e-?\d+)?%?/gi) || []).map(v => v.endsWith("%") ? parseFloat(v) / 100 : parseFloat(v));
+  if (/^color\(/i.test(str)) return [n[0]*255, n[1]*255, n[2]*255, n.length > 3 ? n[3] : 1];
+  if (n.length < 3) return [0, 0, 0, 1];
+  return [n[0], n[1], n[2], n.length > 3 ? n[3] : 1];
+}
+/* Farbe gegen weißes Papier verrechnen -> "r g b" in 0…1 */
+function pdfRGB(c){
+  const a = Math.max(0, Math.min(1, c[3]));
+  const f = (v) => pn((v * a + 255 * (1 - a)) / 255);
+  return f(c[0]) + " " + f(c[1]) + " " + f(c[2]);
+}
+
+/* Schriftfamilie -> Standardschrift (0 Times, 4 Helvetica, 8 Courier) */
+function pdfFontBase(family){
+  const toks = family.toLowerCase().split(",").map(t => t.replace(/["']/g, "").trim());
+  const test = (t) => {
+    if (/mono|courier|consol|menlo|typewriter|\bcode\b/.test(t)) return 8;
+    if (/sans|helvet|arial|verdana|tahoma|trebuchet|segoe|roboto|lato|calibri|gill|futura|avenir|frutiger|myriad|system-ui|inter\b/.test(t)) return 4;
+    if (/serif|georgia|times|garamond|palatino|baskerville|minion|charter|cambria|caslon|bodoni|book|iowan|libertin/.test(t)) return 0;
+    return -1;
+  };
+  let b = test(toks[0]);
+  if (b < 0) b = test(toks[toks.length - 1]);
+  return b < 0 ? 0 : b;
+}
+
+/* Listenzeichen */
+function pdfRoman(n){
+  const t = [[1000,"m"],[900,"cm"],[500,"d"],[400,"cd"],[100,"c"],[90,"xc"],[50,"l"],[40,"xl"],[10,"x"],[9,"ix"],[5,"v"],[4,"iv"],[1,"i"]];
+  let s = ""; for (const [v, r] of t) while (n >= v){ s += r; n -= v; } return s;
+}
+function pdfAlpha(n){ let s = ""; while (n > 0){ n--; s = String.fromCharCode(97 + n % 26) + s; n = Math.floor(n / 26); } return s; }
+function pdfMarker(type, n){
+  if (/^["']/.test(type)) return type.slice(1, -1);
+  switch (type){
+    case "disc": return "•";
+    case "circle": return "◦";
+    case "square": return "▪";
+    case "decimal": return n + ".";
+    case "decimal-leading-zero": return String(n).padStart(2, "0") + ".";
+    case "lower-alpha": case "lower-latin": return pdfAlpha(n) + ".";
+    case "upper-alpha": case "upper-latin": return pdfAlpha(n).toUpperCase() + ".";
+    case "lower-roman": return pdfRoman(n) + ".";
+    case "upper-roman": return pdfRoman(n).toUpperCase() + ".";
+    default: return "•";
+  }
+}
+
+/* ------------------------------------------------------------------
+   PDF-Schreiber (Objekte, Bilder, Zusammensetzen) – Aufbau wie in
+   bild2pdf.html: Objekte 1-basiert, am Ende byte-genaue xref.
+   ------------------------------------------------------------------ */
+function pdfWriter(){
+  const W = { bodies:[null], pages:[], imgCache:new Map(), ids:new Map(), chapStart:new Map() };
+  W.alloc = () => { W.bodies.push(null); return W.bodies.length - 1; };
+  W.put = (id, parts) => { W.bodies[id] = parts; };
+  W.stream = (id, dict, data) => W.put(id, [pdfLatin1(`<< ${dict} /Length ${data.length} >>\nstream\n`),
+                                            data, pdfLatin1("\nendstream")]);
+  W.CATALOG = W.alloc(); W.PAGES = W.alloc(); W.INFO = W.alloc(); W.FONTS = W.alloc();
+  const fontIds = STD_FONTS.map(name => {
+    const id = W.alloc();
+    W.put(id, [pdfLatin1(`<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`)]);
+    return id;
+  });
+  W.put(W.FONTS, [pdfLatin1("<< " + fontIds.map((id, i) => `/F${i} ${id} 0 R`).join(" ") + " >>")]);
+
+  /* Bild-XObject; smask optional (darf andere Abmessungen haben) */
+  W.image = (img) => {
+    let sm = 0;
+    if (img.smask){
+      sm = W.alloc();
+      W.stream(sm, `/Type /XObject /Subtype /Image /Width ${img.smask.w} /Height ${img.smask.h}` +
+                   ` /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, img.smask.data);
+    }
+    const id = W.alloc();
+    W.stream(id, `/Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h}` +
+                 ` /ColorSpace ${img.cs} /BitsPerComponent 8 /Filter ${img.filter}` +
+                 (sm ? ` /SMask ${sm} 0 R` : ""), img.data);
+    return id;
+  };
+  return W;
+}
+
+function pdfAssemble(W){
+  const out = []; let len = 0;
+  const push = (u) => { out.push(u); len += u.length; };
+  push(pdfLatin1("%PDF-1.4\n"));
+  push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+  const offs = new Array(W.bodies.length).fill(0);
+  for (let id = 1; id < W.bodies.length; id++){
+    offs[id] = len;
+    push(pdfLatin1(`${id} 0 obj\n`));
+    for (const part of W.bodies[id]) push(part);
+    push(pdfLatin1("\nendobj\n"));
+  }
+  const xref = len;
+  let x = `xref\n0 ${W.bodies.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < W.bodies.length; id++) x += String(offs[id]).padStart(10, "0") + " 00000 n \n";
+  x += `trailer\n<< /Size ${W.bodies.length} /Root ${W.CATALOG} 0 R /Info ${W.INFO} 0 R >>\n` +
+       `startxref\n${xref}\n%%EOF\n`;
+  push(pdfLatin1(x));
+  return new Blob(out, { type:"application/pdf" });
+}
+
+/* ------------------------------------------------------------------
+   Bilder kodieren (img, inline-SVG) und Nicht-WinAnsi-Wörter rastern
+   ------------------------------------------------------------------ */
+async function pdfCanvasJPEG(draw, w, h){
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d", { alpha:false });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingQuality = "high";
+  draw(ctx);
+  const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.88));   // wirft bei „tainted“
+  if (!blob) throw new Error("Bild leer");
+  return { w, h, cs:"/DeviceRGB", filter:"/DCTDecode",
+           data:new Uint8Array(await blob.arrayBuffer()), smask:null };
+}
+
+async function pdfEncodeImage(W, it, P){
+  const dpiPx = (px) => Math.max(1, Math.round(px * 0.75 * P.dpi / 72));
+  if (it.kind === "img"){
+    const el = it.el, src = el.currentSrc || el.src;
+    const key = "i:" + src;
+    if (W.imgCache.has(key)) return W.imgCache.get(key);
+    const nw = el.naturalWidth || it.w, nh = el.naturalHeight || it.h;
+    const s = Math.min(1, dpiPx(it.w) / nw, dpiPx(it.h) / nh) || 1;
+    const w = Math.max(1, Math.round(nw * s)), h = Math.max(1, Math.round(nh * s));
+    let id = 0;
+    try { id = W.image(await pdfCanvasJPEG(ctx => ctx.drawImage(el, 0, 0, w, h), w, h)); }
+    catch (e){ console.warn("PDF: Bild übersprungen", src.slice(0, 60), e); }
+    W.imgCache.set(key, id);
+    return id;
+  }
+  // inline <svg>: als Bild serialisieren und rastern
+  try {
+    const clone = it.el.cloneNode(true);
+    clone.setAttribute("width", it.w); clone.setAttribute("height", it.h);
+    if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const str = new XMLSerializer().serializeToString(clone);
+    const im = new Image();
+    im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(str);
+    await im.decode();
+    const w = dpiPx(it.w), h = dpiPx(it.h);
+    return W.image(await pdfCanvasJPEG(ctx => ctx.drawImage(im, 0, 0, w, h), w, h));
+  } catch (e){ console.warn("PDF: SVG übersprungen", e); return 0; }
+}
+
+/* Wort mit Zeichen außerhalb WinAnsi: in der Buchschrift auf eine Leinwand
+   schreiben, Deckkraft als SMask, Farbe als 1×1-Grundbild */
+async function pdfRasterWord(W, t, rc){
+  const key = "w:" + t.info.font + "|" + t.info.rgb + "|" + t.s;
+  if (W.imgCache.has(key)) return W.imgCache.get(key);
+  const S = 4;
+  const w = Math.max(1, Math.ceil(t.w * S)), h = Math.max(1, Math.ceil(t.h * S));
+  const { cv, ctx } = rc;
+  cv.width = w; cv.height = h;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = t.info.font;
+  const mw = ctx.measureText(t.s).width;
+  const sx = mw > 0 ? Math.max(.5, Math.min(2, t.w / mw)) : 1;
+  ctx.setTransform(S * sx, 0, 0, S, 0, 0);
+  ctx.fillStyle = "#000"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(t.s, 0, t.base - t.y);
+  let id = 0;
+  try {
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const a = new Uint8Array(w * h);
+    for (let i = 0, j = 3; i < a.length; i++, j += 4) a[i] = px[j];
+    const c = t.info.color;
+    id = W.image({ w:1, h:1, cs:"/DeviceRGB", filter:"/FlateDecode",
+                   data:await pdfDeflate(new Uint8Array([c[0], c[1], c[2]].map(v => Math.round(v)))),
+                   smask:{ w, h, data:await pdfDeflate(a) } });
+  } catch (e){ console.warn("PDF: Wort nicht gerastert", t.s, e); }
+  W.imgCache.set(key, id);
+  return id;
+}
+
+/* ------------------------------------------------------------------
+   Kapitel setzen lassen und vermessen
+   ------------------------------------------------------------------ */
+async function pdfMeasureChapter(ifr, index, P){
+  const html = await chapterHTML(index);
+  await new Promise(res => { ifr.onload = res; ifr.srcdoc = html; });
+  const idoc = ifr.contentDocument, win = ifr.contentWindow;
+  if (!idoc || !idoc.body) return null;
+  const root = idoc.documentElement, body = idoc.body;
+  root.style.setProperty("--rfs", P.basePx + "px");
+  const th = idoc.getElementById("__theme"); if (th) th.textContent = THEMES.paper;
+  const st = idoc.createElement("style"); st.textContent = P.css;
+  (idoc.head || root).appendChild(st);
+  for (const im of idoc.images) im.loading = "eager";
+  await Promise.race([Promise.all([...idoc.images].map(im => im.complete ? 0 : im.decode().catch(() => 0))), pdfWait(5000)]);
+  try { await Promise.race([idoc.fonts.ready, pdfWait(5000)]); } catch (_){}
+
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const csCache = new Map();
+  const CS = (el) => { let c = csCache.get(el); if (!c){ c = win.getComputedStyle(el); csCache.set(el, c); } return c; };
+
+  /* Leinwand aus dem Kapitel-Dokument: kennt dessen @font-face-Schriften */
+  let rc;
+  try { const cv = idoc.createElement("canvas"); rc = { cv, ctx:cv.getContext("2d", { willReadFrequently:true }) }; } catch (_){}
+  if (!rc || !rc.ctx){ const cv = document.createElement("canvas"); rc = { cv, ctx:cv.getContext("2d", { willReadFrequently:true }) }; }
+
+  const infoCache = new Map(), ascCache = new Map();
+  function info(el){
+    let f = infoCache.get(el); if (f) return f;
+    const cs = CS(el);
+    const size = parseFloat(cs.fontSize) || P.basePx;
+    const bold = (parseInt(cs.fontWeight, 10) || (cs.fontWeight === "bold" ? 700 : 400)) >= 600;
+    const ital = /italic|oblique/.test(cs.fontStyle);
+    const font = `${ital ? "italic " : ""}${bold ? "bold " : ""}${size}px ${cs.fontFamily}`;
+    let asc = ascCache.get(font);
+    if (asc === undefined){
+      asc = 0.8;
+      try {
+        rc.ctx.font = font;
+        const m = rc.ctx.measureText("Hg");
+        if (m.fontBoundingBoxAscent > 0) asc = m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+      } catch (_){}
+      ascCache.set(font, asc);
+    }
+    // Unter-/Durchstreichung erbt sich nicht über die berechneten Stile – Vorfahren fragen
+    let deco = "";
+    for (let e = el, k = 0; e && e !== body && k < 6; e = e.parentElement, k++){
+      const d = CS(e).textDecorationLine || "";
+      if (d && d !== "none") deco += " " + d;
+    }
+    const color = parseCssColor(cs.color);
+    f = { fi: pdfFontBase(cs.fontFamily) + (bold ? 1 : 0) + (ital ? 2 : 0),
+          size, font, asc, color, rgb:pdfRGB(color), deco,
+          tt: cs.textTransform, caps: cs.fontVariantCaps === "small-caps" || cs.fontVariant === "small-caps" };
+    infoCache.set(el, f);
+    return f;
+  }
+
+  const texts = [], rects = [], images = [], links = [], ids = [], forced = [], heads = [];
+  const lis = new Map();
+
+  /* --- Elemente: Flächen, Rahmen, Bilder, Links, Anker --- */
+  for (const el of body.querySelectorAll("*")){
+    if (el.namespaceURI === SVGNS && el.localName !== "svg") continue;
+    if (el.localName === "svg" && el.ownerSVGElement) continue;
+    const ln = el.localName;
+    if (ln === "script" || ln === "style" || ln === "template" || ln === "noscript") continue;
+    const cs = CS(el);
+    if (cs.display === "none") continue;
+    const bcr = el.getBoundingClientRect();
+    if (el.id) ids.push([el.id, bcr.top]);
+    if (ln === "a" && el.getAttribute("name")) ids.push([el.getAttribute("name"), bcr.top]);
+    if (/^(page|left|right|always|recto|verso)$/.test(cs.breakBefore) || cs.pageBreakBefore === "always") forced.push(bcr.top);
+    if (/^(page|left|right|always|recto|verso)$/.test(cs.breakAfter)  || cs.pageBreakAfter === "always")  forced.push(bcr.bottom);
+    if (/^h[1-6]$/.test(ln)) heads.push({ y:bcr.top, b:bcr.bottom });
+    if (cs.visibility !== "visible") continue;
+    const rl = [...el.getClientRects()].filter(r => r.width > 0 || r.height > 0);
+    if (!rl.length) continue;
+
+    const bg = parseCssColor(cs.backgroundColor);
+    if (bg[3] > 0.04 && !(bg[0] > 249 && bg[1] > 249 && bg[2] > 249))
+      for (const r of rl) rects.push({ x:r.left, y:r.top, w:r.width, h:r.height, rgb:pdfRGB(bg) });
+
+    for (const side of ["Top","Right","Bottom","Left"]){
+      const bw = parseFloat(cs["border" + side + "Width"]) || 0;
+      const bs = cs["border" + side + "Style"];
+      if (bw <= 0 || bs === "none" || bs === "hidden") continue;
+      const bc = parseCssColor(cs["border" + side + "Color"]);
+      if (bc[3] <= 0.04) continue;
+      const rgb = pdfRGB(bc);
+      for (const r of rl){
+        if (side === "Top")    rects.push({ x:r.left, y:r.top, w:r.width, h:bw, rgb });
+        if (side === "Bottom") rects.push({ x:r.left, y:r.bottom - bw, w:r.width, h:bw, rgb });
+        if (side === "Left")   rects.push({ x:r.left, y:r.top, w:bw, h:r.height, rgb });
+        if (side === "Right")  rects.push({ x:r.right - bw, y:r.top, w:bw, h:r.height, rgb });
+      }
+    }
+
+    if (ln === "img" && el.complete && el.naturalWidth > 0 && bcr.width > 0 && bcr.height > 0){
+      let x = bcr.left, y = bcr.top, w = bcr.width, h = bcr.height;
+      if (cs.objectFit === "contain" || cs.objectFit === "scale-down"){
+        const s = Math.min(w / el.naturalWidth, h / el.naturalHeight, cs.objectFit === "scale-down" ? 1 : Infinity);
+        const dw = el.naturalWidth * s, dh = el.naturalHeight * s;
+        x += (w - dw) / 2; y += (h - dh) / 2; w = dw; h = dh;
+      }
+      images.push({ kind:"img", el, x, y, w, h });
+    }
+    if (ln === "svg" && bcr.width > 0 && bcr.height > 0)
+      images.push({ kind:"svg", el, x:bcr.left, y:bcr.top, w:bcr.width, h:bcr.height });
+
+    if (ln === "a" && el.hasAttribute("href"))
+      for (const r of rl) if (r.width > 0 && r.height > 0)
+        links.push({ x:r.left, y:r.top, w:r.width, h:r.height, href:el.getAttribute("href") });
+
+    if (cs.display === "list-item" && cs.listStyleType && cs.listStyleType !== "none"){
+      let n = 1;
+      const par = el.parentElement;
+      if (par && par.localName === "ol"){
+        n = parseInt(par.getAttribute("start") || "1", 10) || 1;
+        for (let s = el.previousElementSibling; s; s = s.previousElementSibling) if (s.localName === "li") n++;
+      }
+      if (el.hasAttribute("value")) n = parseInt(el.getAttribute("value"), 10) || n;
+      lis.set(el, { type:cs.listStyleType, n, first:null });
+    }
+  }
+
+  /* --- Text: Wort für Wort mit Position --- */
+  const range = idoc.createRange();
+  function pushRun(s, r, f, free){
+    if (f.tt === "uppercase") s = s.toUpperCase();
+    else if (f.tt === "lowercase") s = s.toLowerCase();
+    else if (f.tt === "capitalize") s = s.charAt(0).toUpperCase() + s.slice(1);
+    let size = f.size;
+    if (f.caps && s !== s.toUpperCase()){ s = s.toUpperCase(); size *= 0.82; }
+    s = s.normalize("NFC");
+    const base = r.top + r.height * f.asc;
+    const t = { s, win:toWinAnsi(s), x:r.left, y:r.top, w:r.width, h:r.height, base, size, info:f, free:!!free };
+    if (t.win === "") return null;
+    texts.push(t);
+    if (/underline/.test(f.deco))
+      rects.push({ x:r.left, y:base + f.size * 0.1, w:r.width, h:Math.max(0.7, f.size * 0.055), rgb:f.rgb });
+    if (/line-through/.test(f.deco))
+      rects.push({ x:r.left, y:base - f.size * 0.3, w:r.width, h:Math.max(0.7, f.size * 0.055), rgb:f.rgb });
+    return t;
+  }
+
+  const tw = idoc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = tw.nextNode())){
+    const par = node.parentElement; if (!par) continue;
+    if (par.namespaceURI === SVGNS) continue;
+    const pl = par.localName;
+    if (pl === "script" || pl === "style" || pl === "title" || pl === "noscript" || pl === "textarea") continue;
+    const txt = node.data; if (!/\S/.test(txt)) continue;
+    const cs = CS(par);
+    if (cs.visibility !== "visible" || cs.display === "none") continue;
+    const f = info(par);
+    const li = lis.size ? par.closest("li") : null;
+    const liRec = li && lis.get(li);
+    const re = /\S+/g; let m;
+    while ((m = re.exec(txt))){
+      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+      const rs = [...range.getClientRects()].filter(r => r.width > 0.01 && r.height > 0.01);
+      if (!rs.length) continue;
+      let first = null;
+      if (rs.length === 1) first = pushRun(m[0], rs[0], f);
+      else {
+        // Wort über Zeilenende getrennt: Zeichenweise vermessen, je Zeile ein Lauf
+        const word = m[0];
+        let run = "", rr = null, prev = null, prevCh = "";
+        const flush = () => { if (run && rr){ const t = pushRun(run, rr, f, true); if (!first) first = t; } run = ""; rr = null; };
+        for (let k = 0; k < word.length; ){
+          const cp = word.codePointAt(k), len = cp > 0xFFFF ? 2 : 1, ch = word.substr(k, len);
+          k += len;
+          if (ch === "­") continue;
+          range.setStart(node, m.index + k - len); range.setEnd(node, m.index + k);
+          // Am Trennpunkt liefert Chrome für ein Zeichen zusätzlich das Rechteck
+          // des erzeugten Trennstrichs; das letzte Rechteck ist das des Zeichens.
+          const cr = [...range.getClientRects()].filter(q => q.width > 0.01);
+          const r = cr[cr.length - 1];
+          if (!r) continue;
+          if (prev && r.top > prev.top + prev.height * 0.5){
+            // neue Zeile: Trennstrich ergänzen, wenn der Browser einen gesetzt hat
+            if (/\p{L}/u.test(prevCh) && /\p{L}/u.test(ch)){
+              run += "-";
+              rr = { left:rr.left, top:rr.top, height:rr.height, width:rr.width + f.size * 0.33 };
+            }
+            flush();
+          }
+          if (!rr) rr = { left:r.left, top:r.top, width:r.width, height:r.height };
+          else rr = { left:rr.left, top:Math.min(rr.top, r.top), width:r.right - rr.left,
+                      height:Math.max(rr.top + rr.height, r.bottom) - Math.min(rr.top, r.top) };
+          run += ch; prev = r; prevCh = ch;
+        }
+        flush();
+      }
+      if (liRec && !liRec.first && first) liRec.first = first;
+    }
+  }
+
+  /* --- Listenzeichen (::marker steht nicht im DOM) --- */
+  for (const [li, rec] of lis){
+    if (!rec.first) continue;
+    const f = info(li), s = pdfMarker(rec.type, rec.n);
+    if (!s) continue;
+    let w = f.size * 0.5;
+    try { rc.ctx.font = f.font; w = rc.ctx.measureText(s).width || w; } catch (_){}
+    const t0 = rec.first, gap = f.size * 0.45;
+    texts.push({ s, win:toWinAnsi(s), x:t0.x - gap - w, y:t0.base - f.size * f.asc * 1.0,
+                 w, h:f.size, base:t0.base, size:f.size, info:f });
+  }
+
+  /* Bilder und Sonderzeichen-Wörter kodiert der Aufrufer sofort danach –
+     beim nächsten Kapitel ist dieses Dokument weg. */
+  let total = 0;
+  for (const a of texts)  total = Math.max(total, a.y + a.h);
+  for (const a of images) total = Math.max(total, a.y + a.h);
+  for (const a of rects)  total = Math.max(total, a.y + a.h);
+  return { texts, rects, images, links, ids, forced, heads, rc, total };
+}
+
+/* Seitenumbrüche: nur zwischen Zeilen, nie durch ein Bild,
+   Überschriften nicht als letzte Zeile einer Seite */
+function pdfPaginate(L, ph, lineGuess){
+  const atoms = L.texts.concat(L.images).map(a => [a.y, a.y + a.h]);
+  const forced = [...new Set(L.forced.filter(y => y > 1 && y < L.total - 1).map(y => Math.round(y)))].sort((a, b) => a - b);
+  const breaks = [0];
+  let top = 0;
+  while (top < L.total - 0.5){
+    let lim = top + ph;
+    const f = forced.find(y => y > top + 1 && y < lim);
+    if (f !== undefined) lim = f;
+    else if (lim < L.total){
+      for (let g = 0; g < 40; g++){
+        let nl = lim;
+        for (const [a, b] of atoms) if (a > top + 0.5 && a < nl - 0.5 && b > nl + 0.5) nl = a;
+        if (nl === lim) break;
+        lim = nl;
+      }
+      if (lim <= top + ph * 0.25) lim = top + ph;          // kein sauberer Umbruch: hart schneiden
+      for (const h of L.heads)
+        if (h.y > top + ph * 0.3 && h.y < lim && lim - h.b < lineGuess * 2.2) lim = Math.min(lim, h.y);
+    } else lim = L.total + 1;
+    breaks.push(lim);
+    top = lim;
+  }
+  return breaks;
+}
+
+/* ------------------------------------------------------------------
+   Ablauf
+   ------------------------------------------------------------------ */
+let pdfJob = null;
+
+function pdfDialog(open){
+  const d = $("#pdfDlg");
+  if (open && !book) return;
+  d.classList.toggle("open", !!open);
+  if (open) $("#pdfGo").focus();
+}
+
+async function exportPDF(){
+  if (!book || pdfJob) return;
+  const [PW, PH] = PDF_PAGE[$("#pdfFmt").value] || PDF_PAGE.a5;
+  const P = {
+    basePx: parseFloat($("#pdfSize").value) * 4 / 3,
+    dpi: parseInt($("#pdfDpi").value, 10) || 200,
+    head: $("#pdfHead").checked,
+    links: $("#pdfLinks").checked
+  };
+  const MX = Math.round(PW * 0.11), MT = Math.round(PH * 0.085), MB = Math.round(PH * 0.09);
+  const cwPt = PW - 2 * MX, chPt = PH - MT - MB;
+  const cwPx = cwPt / 0.75, chPx = chPt / 0.75;
+  P.css = `
+    html{ overflow:hidden !important; background:#fff !important; -webkit-hyphens:auto; hyphens:auto; }
+    body{ margin:0 !important; padding:0 !important; max-width:none !important; background:#fff !important; }
+    img, svg, video{ max-width:100% !important; max-height:${Math.floor(chPx * 0.97)}px !important; object-fit:contain; }
+    pre{ white-space:pre-wrap !important; overflow-wrap:anywhere; }`;
+
+  const indices = $("#pdfScope").value === "cur" ? [cur] : book.spine.map((_, i) => i);
+  const job = pdfJob = { cancel:false };
+  const btn = $("#btnPdf");
+  btn.textContent = "Stopp"; btn.title = "PDF-Export abbrechen";
+  $("#btnSave").disabled = true;
+
+  const ifr = document.createElement("iframe");
+  ifr.setAttribute("sandbox", "allow-same-origin");
+  ifr.setAttribute("aria-hidden", "true");
+  ifr.style.cssText = `position:fixed; left:-40000px; top:0; width:${cwPx}px; height:${chPx}px;` +
+                      `border:0; opacity:0; pointer-events:none;`;
+  document.body.appendChild(ifr);
+
+  const t0 = performance.now();
+  try {
+    const W = pdfWriter();
+    const headOf = new Map();               // Kapitelpfad -> Kolumnentitel
+    for (const t of book.toc) if (!headOf.has(t.path) && t.label) headOf.set(t.path, t.label);
+    let lastHead = book.title;
+
+    for (let n = 0; n < indices.length; n++){
+      if (job.cancel) throw new Error("abgebrochen");
+      const idx = indices[n];
+      showNote(`PDF: Kapitel ${n + 1} / ${indices.length} wird gesetzt … (${W.pages.length} Seiten)`, 0);
+      await breathe();
+
+      const L = await pdfMeasureChapter(ifr, idx, P);
+      if (!L || L.total <= 0) continue;
+
+      // Bilder und Sonderzeichen-Wörter kodieren, solange das Kapitel noch lebt
+      for (const im of L.images) im.xo = await pdfEncodeImage(W, im, P);
+      for (const t of L.texts) if (t.win === null) t.xo = await pdfRasterWord(W, t, L.rc);
+
+      const breaks = pdfPaginate(L, chPx, P.basePx * 1.5);
+      const firstPage = W.pages.length;
+      W.chapStart.set(idx, { page:firstPage, y:PH - MT });
+      const pageOfY = (y) => {
+        for (let j = 1; j < breaks.length; j++) if (y < breaks[j]) return j - 1;
+        return breaks.length - 2;
+      };
+      for (const [id, y] of L.ids){
+        const j = pageOfY(y);
+        W.ids.set(idx + "#" + id, { page:firstPage + j, y:PH - MT - (y - breaks[j]) * 0.75 + 2 });
+      }
+      const label = headOf.get(book.spine[idx].path);
+      if (label) lastHead = label;
+      const runHead = lastHead;
+
+      for (let j = 0; j + 1 < breaks.length; j++){
+        const top = breaks[j], bot = breaks[j + 1];
+        const X = (px) => MX + px * 0.75, Y = (py) => PH - MT - (py - top) * 0.75;
+        const ops = ["q", `${pn(MX * 0.4)} ${pn(PH - MT - chPt - 1)} ${pn(PW - MX * 0.8)} ${pn(chPt + 2)} re W n`];
+        const xo = new Map();
+        const inV = (y, h) => y < bot && y + h > top;
+
+        // Flächen und Linien
+        let curFill = "";
+        for (const r of L.rects){
+          if (!inV(r.y, r.h)) continue;
+          if (r.rgb !== curFill){ ops.push(r.rgb + " rg"); curFill = r.rgb; }
+          ops.push(`${pn(X(r.x))} ${pn(Y(r.y + r.h))} ${pn(r.w * 0.75)} ${pn(r.h * 0.75)} re f`);
+        }
+        // Bilder
+        for (const im of L.images){
+          if (!im.xo || !inV(im.y, im.h)) continue;
+          xo.set(im.xo, 1);
+          ops.push(`q ${pn(im.w * 0.75)} 0 0 ${pn(im.h * 0.75)} ${pn(X(im.x))} ${pn(Y(im.y + im.h))} cm /Im${im.xo} Do Q`);
+        }
+        // Text
+        let fnt = "", col = "", tz = 100, bt = false;
+        for (const t of L.texts){
+          const cy = t.y + t.h / 2;
+          if (cy < top || cy >= bot) continue;
+          if (t.win === null){
+            if (!t.xo) continue;
+            if (bt){ ops.push("ET"); bt = false; }
+            xo.set(t.xo, 1);
+            ops.push(`q ${pn(t.w * 0.75)} 0 0 ${pn(t.h * 0.75)} ${pn(X(t.x))} ${pn(Y(t.y + t.h))} cm /Im${t.xo} Do Q`);
+            continue;
+          }
+          if (!bt){ ops.push("BT"); bt = true; fnt = ""; col = ""; tz = 100; }
+          const fi = t.info.fi, size = t.size * 0.75;
+          const fk = fi + "/" + pn(size);
+          if (fk !== fnt){ ops.push(`/F${fi} ${pn(size)} Tf`); fnt = fk; }
+          if (t.info.rgb !== col){ ops.push(t.info.rgb + " rg"); col = t.info.rgb; }
+          const pw = stdTextWidth(t.win, fi, size);
+          let z = (pw > 0 && !t.free) ? Math.max(50, Math.min(200, t.w * 0.75 / pw * 100)) : 100;
+          if (Math.abs(z - 100) < 0.5) z = 100;
+          if (Math.abs(z - tz) > 0.05){ ops.push(`${pn(z)} Tz`); tz = z; }
+          ops.push(`1 0 0 1 ${pn(X(t.x))} ${pn(Y(t.base))} Tm ${pstr(t.win)} Tj`);
+        }
+        if (bt) ops.push("ET");
+        ops.push("Q");
+
+        // Kolumnentitel und Seitenzahl
+        const pageNo = W.pages.length + 1;
+        if (P.head){
+          const num = String(pageNo), ns = 8.5;
+          ops.push(`BT 0.35 0.35 0.35 rg /F0 ${ns} Tf 1 0 0 1 ${pn(PW / 2 - stdTextWidth(num, 0, ns) / 2)} ${pn(MB * 0.45)} Tm ${pstr(num)} Tj ET`);
+          if (j > 0){
+            let hw = toWinAnsi(runHead) || toWinAnsi(book.title) || "";
+            const hs = 8;
+            while (hw && stdTextWidth(hw, 2, hs) > cwPt) hw = hw.slice(0, -2).trimEnd() + "\u0085";
+            if (hw) ops.push(`BT 0.35 0.35 0.35 rg /F2 ${hs} Tf 1 0 0 1 ${pn(PW / 2 - stdTextWidth(hw, 2, hs) / 2)} ${pn(PH - MT * 0.55)} Tm ${pstr(hw)} Tj ET`);
+          }
+        }
+
+        const data = await pdfDeflate(pdfLatin1(ops.join("\n")));
+        const contId = W.alloc();
+        W.stream(contId, "/Filter /FlateDecode", data);
+
+        // Links dieser Seite
+        const annots = [];
+        if (P.links) for (const l of L.links){
+          const cy = l.y + l.h / 2;
+          if (cy < top || cy >= bot) continue;
+          const rect = [X(l.x), Y(l.y + l.h), X(l.x + l.w), Y(l.y)];
+          if (/^(https?:|mailto:)/i.test(l.href)) annots.push({ rect, uri:l.href });
+          else {
+            const frag = l.href.includes("#") ? l.href.split("#")[1] : null;
+            const p0 = l.href.split("#")[0];
+            const target = p0 ? resolvePath(dirname(book.spine[idx].path), normHref(p0)) : book.spine[idx].path;
+            const ti = spineIndexForPath(target);
+            if (ti >= 0) annots.push({ rect, chap:ti, frag });
+          }
+        }
+        W.pages.push({ id:W.alloc(), contId, xo:[...xo.keys()], annots });
+      }
+      if (n % 3 === 2) await breathe();
+    }
+    if (!W.pages.length) throw new Error("Keine Seiten – das Buch scheint leer zu sein.");
+    showNote(`PDF wird zusammengesetzt … (${W.pages.length} Seiten)`, 0);
+    await breathe();
+
+    const destOf = (chap, frag) => {
+      const d = (frag && (W.ids.get(chap + "#" + frag) || W.ids.get(chap + "#" + safeDecode(frag)))) || W.chapStart.get(chap);
+      return d ? `[${W.pages[d.page].id} 0 R /XYZ 0 ${pn(Math.min(PH, d.y))} null]` : null;
+    };
+
+    // Seitenobjekte
+    for (const pg of W.pages){
+      const aIds = [];
+      for (const a of pg.annots){
+        let act;
+        if (a.uri) act = `/A << /S /URI /URI ${pstr(toWinAnsi(a.uri) || encodeURI(a.uri))} >>`;
+        else { const d = destOf(a.chap, a.frag); if (!d) continue; act = `/Dest ${d}`; }
+        const id = W.alloc();
+        W.put(id, [pdfLatin1(`<< /Type /Annot /Subtype /Link /Rect [${a.rect.map(pn).join(" ")}] /Border [0 0 0] ${act} >>`)]);
+        aIds.push(id);
+      }
+      W.put(pg.id, [pdfLatin1(
+        `<< /Type /Page /Parent ${W.PAGES} 0 R /MediaBox [0 0 ${pn(PW)} ${pn(PH)}]` +
+        ` /Resources << /ProcSet [/PDF /Text /ImageB /ImageC] /Font ${W.FONTS} 0 R` +
+        (pg.xo.length ? ` /XObject << ${pg.xo.map(id => `/Im${id} ${id} 0 R`).join(" ")} >>` : "") + ` >>` +
+        ` /Contents ${pg.contId} 0 R` +
+        (aIds.length ? ` /Annots [${aIds.map(id => id + " 0 R").join(" ")}]` : "") + ` >>`)]);
+    }
+    W.put(W.PAGES, [pdfLatin1(`<< /Type /Pages /Count ${W.pages.length} /Kids [` +
+                              W.pages.map(p => p.id + " 0 R").join(" ") + `] >>`)]);
+
+    // Lesezeichen aus dem Inhaltsverzeichnis
+    let outlines = 0;
+    if (P.links){
+      const inSet = new Set(indices);
+      const rootNode = { kids:[], depth:-1 }, stack = [rootNode];
+      for (const t of book.toc){
+        const ci = spineIndexForPath(t.path);
+        if (ci < 0 || !inSet.has(ci)) continue;
+        const dest = destOf(ci, t.frag);
+        if (!dest) continue;
+        const node = { title:t.label || "(ohne Titel)", dest, kids:[], depth:t.depth };
+        while (stack.length > 1 && stack[stack.length - 1].depth >= t.depth) stack.pop();
+        stack[stack.length - 1].kids.push(node);
+        stack.push(node);
+      }
+      if (rootNode.kids.length){
+        outlines = W.alloc();
+        const count = (nd) => nd.kids.reduce((s, k) => s + 1 + count(k), 0);
+        const write = (nd, parentId) => {
+          nd.kids.forEach(k => { k.id = W.alloc(); });
+          nd.kids.forEach((k, i) => {
+            write(k, k.id);
+            const c = count(k);
+            W.put(k.id, [pdfLatin1(`<< /Title ${pdfText(k.title)} /Parent ${parentId} 0 R /Dest ${k.dest}` +
+              (i > 0 ? ` /Prev ${nd.kids[i - 1].id} 0 R` : "") +
+              (i < nd.kids.length - 1 ? ` /Next ${nd.kids[i + 1].id} 0 R` : "") +
+              (k.kids.length ? ` /First ${k.kids[0].id} 0 R /Last ${k.kids[k.kids.length - 1].id} 0 R /Count ${c}` : "") +
+              ` >>`)]);
+          });
+        };
+        write(rootNode, outlines);
+        W.put(outlines, [pdfLatin1(`<< /Type /Outlines /First ${rootNode.kids[0].id} 0 R` +
+          ` /Last ${rootNode.kids[rootNode.kids.length - 1].id} 0 R /Count ${count(rootNode)} >>`)]);
+      }
+    }
+
+    W.put(W.CATALOG, [pdfLatin1(`<< /Type /Catalog /Pages ${W.PAGES} 0 R` +
+      (outlines ? ` /Outlines ${outlines} 0 R /PageMode /UseOutlines` : "") +
+      ` /ViewerPreferences << /DisplayDocTitle true >> >>`)]);
+    W.put(W.INFO, [pdfLatin1(`<< /Title ${pdfText(book.title)}` +
+      (book.author ? ` /Author ${pdfText(book.author)}` : "") +
+      ` /Creator ${pdfText("EPUB Viewer – itzwieseltal.wordpress.com")}` +
+      ` /Producer ${pdfText("EPUB Viewer PDF-Schreiber")} /CreationDate (${pdfDateNow()}) >>`)]);
+
+    const blob = pdfAssemble(W);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = safeFileName(book.title) + (indices.length === 1 && book.spine.length > 1 ? " – Kapitel " + (indices[0] + 1) : "") + ".pdf";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const mb = blob.size / 1048576;
+    showNote(`PDF gespeichert: ${a.download} – ${W.pages.length} Seiten, ` +
+             (mb >= 1 ? mb.toFixed(1) + " MB" : (blob.size / 1024).toFixed(0) + " kB") +
+             `, ${((performance.now() - t0) / 1000).toFixed(1)} s`, 9000);
+  } catch (e){
+    showNote(null);
+    if (job.cancel) showNote("PDF-Export abgebrochen.", 4000);
+    else { console.error(e); showError("PDF-Export fehlgeschlagen: " + (e.message || e)); }
+  } finally {
+    ifr.remove();
+    pdfJob = null;
+    btn.textContent = "PDF"; btn.title = "Buch als PDF exportieren (p)";
+    $("#btnSave").disabled = false;
+  }
+}
+
+/* ========================================================================
+   Start im gesicherten Einzel-HTML
+   ==================================================================== */
+function startBaked(b){
+  baked = b;
+  state.theme  = b.theme  || state.theme;
+  state.fontPx = b.fontPx || state.fontPx;
+
+  book = {
+    zip: null, opfDir: "",
+    spine: b.chapters.map(c => ({ path: c.path, mime: "application/xhtml+xml", props: "" })),
+    toc: b.toc || [], title: b.title || "EPUB", author: b.author || ""
+  };
+
+  document.querySelectorAll(".btn.theme").forEach(x =>
+    x.classList.toggle("active", x.dataset.theme === state.theme));
+  $("#reader").style.background = READER_BG[state.theme];
+
+  renderToc();
+  $("#drop").classList.add("gone");
+  $("#btnSave").disabled = false;
+  $("#btnPdf").disabled = false;
+  document.title = book.title + (book.author ? " – " + book.author : "");
+  goTo(0);
+}
+
+/* ========================================================================
+   Steuerung / Events
+   ==================================================================== */
+function onKey(e){
+  if (e.target && e.target.closest && e.target.closest("#pdfDlg, select, input")){
+    if (e.key === "Escape") pdfDialog(false);
+    return;
+  }
+  if (e.key === "Escape"){ pdfDialog(false); return; }
+  if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey){
+    e.preventDefault(); if (book) pdfDialog(!$("#pdfDlg").classList.contains("open")); return;
+  }
+  if (e.key === "ArrowLeft"){ if (cur > 0) goTo(cur - 1); }
+  else if (e.key === "ArrowRight"){ if (book && cur < book.spine.length - 1) goTo(cur + 1); }
+  else if (e.key.toLowerCase() === "t"){ $("#toc").classList.toggle("hidden"); }
+  else if (e.key.toLowerCase() === "s" && !e.ctrlKey && !e.metaKey && !e.altKey){
+    e.preventDefault(); exportHTML();
+  }
+}
+document.addEventListener("keydown", onKey);
+
+$("#prev").onclick = () => cur > 0 && goTo(cur - 1);
+$("#next").onclick = () => book && cur < book.spine.length - 1 && goTo(cur + 1);
+$("#edgePrev").onclick = () => cur > 0 && goTo(cur - 1);
+$("#edgeNext").onclick = () => book && cur < book.spine.length - 1 && goTo(cur + 1);
+$("#btnToc").onclick = () => $("#toc").classList.toggle("hidden");
+
+$("#fsPlus").onclick = () => setFont(state.fontPx + 1);
+$("#fsMinus").onclick = () => setFont(state.fontPx - 1);
+function setFont(px){
+  state.fontPx = Math.max(12, Math.min(30, px));
+  const idoc = frame.contentDocument;
+  if (idoc) idoc.documentElement.style.setProperty("--rfs", state.fontPx + "px");
+}
+
+document.querySelectorAll(".btn.theme").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".btn.theme").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.theme = b.dataset.theme;
+    $("#reader").style.background = READER_BG[state.theme];
+    const idoc = frame.contentDocument;
+    if (idoc){ const s = idoc.getElementById("__theme"); if (s) s.textContent = THEMES[state.theme]; }
+  };
+});
+
+$("#file").onchange = (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";          // sonst feuert onchange bei derselben Datei nicht erneut
+  if (f) openFile(f);
+};
+
+// Drag & Drop
+["dragenter","dragover"].forEach(ev => document.addEventListener(ev, (e) => {
+  e.preventDefault(); document.body.classList.add("dragging");
+}));
+["dragleave","drop"].forEach(ev => document.addEventListener(ev, (e) => {
+  e.preventDefault();
+  if (ev === "dragleave" && e.relatedTarget) return;
+  document.body.classList.remove("dragging");
+}));
+document.addEventListener("drop", (e) => {
+  const f = e.dataTransfer?.files?.[0];
+  if (f) openFile(f);
+});
+
+$("#btnSave").onclick = exportHTML;
+$("#btnPdf").onclick = () => {
+  if (pdfJob){ pdfJob.cancel = true; return; }          // läuft: Klick = abbrechen
+  pdfDialog(!$("#pdfDlg").classList.contains("open"));
+};
+$("#pdfClose").onclick = () => pdfDialog(false);
+$("#pdfGo").onclick = () => { pdfDialog(false); exportPDF(); };
+
+// Enthält die Seite bereits ein eingebackenes Buch? Dann direkt anzeigen.
+if (window.__BAKED) startBaked(window.__BAKED);
+</script>
+</body>
+</html>
