@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TI-30-Werkbank (intern)</title>
+<style>
+:root{--bg:#1c2025;--fg:#e6e2d8;--dim:#98a1aa;--card:#262b32;--line:#39414b;--acc:#f0b54a;--led:#ff2a1a}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.4rem}
+header p{margin:2px 0 0;color:var(--dim);font-size:.9rem}
+header a,footer a,.info a{color:var(--acc)}
+main{max-width:1280px;margin:0 auto;padding:16px}
+h2{font-size:1rem;margin:0 0 8px;color:var(--acc)}
+h3{font-size:.92rem;margin:12px 0 6px;color:#d9c9a3}
+.mono,code,kbd{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+.intern{display:none}
+body.isintern .intern{display:initial}
+body.isintern .pubonly{display:none}
+
+/* ---------- Bedienleiste ---------- */
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:14px}
+.bar .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+button.b,select,input[type=number],input[type=text].t{background:#323943;color:var(--fg);border:1px solid #4a535e;border-radius:5px;padding:5px 10px;font:inherit;font-size:.88rem}
+button.b{cursor:pointer;white-space:nowrap}
+button.b:hover{border-color:var(--acc)}
+button.b:disabled{opacity:.4;cursor:not-allowed}
+button.b.on{background:#5a4416;border-color:var(--acc)}
+label.l{font-size:.86rem;color:var(--dim);display:inline-flex;align-items:center;gap:5px}
+.status{font-size:.86rem;color:var(--dim);margin-left:auto}
+.status b{color:var(--acc)}
+
+/* ---------- Gehäuse ---------- */
+.layout{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.layout>div{min-width:0}
+.calc{position:relative;margin:0 auto;width:100%;max-width:380px;border-radius:16px 16px 22px 22px;padding:16px 16px 22px;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(165deg,#3a3936,#1e1d1b 50%,#2a2926);box-shadow:0 10px 28px #000a,inset 0 1px 0 #ffffff1c,inset 0 -2px 0 #0008}
+.calc.ba{background:linear-gradient(165deg,#5b4a35,#33291e 55%,#46392a)}
+.calc.prog{background:linear-gradient(165deg,#3c4652,#1f262e 55%,#2c3540)}
+.win{background:#160404;border-radius:6px;padding:10px 8px;box-shadow:inset 0 3px 8px #000,0 0 0 2px #121212;margin-bottom:10px}
+#lcd{display:block;width:100%;height:auto;aspect-ratio:9/2.3}
+.brandrow{display:flex;justify-content:space-between;align-items:baseline;color:#e9e5dc;margin:2px 4px 12px}
+.brandrow .bn{font-weight:800;letter-spacing:.06em;font-size:1.25rem;font-style:italic}
+.brandrow .md{font-size:.66rem;letter-spacing:.14em;color:#b9b2a3;text-align:right}
+.keys{display:grid;grid-template-columns:repeat(5,1fr);gap:9px 10px;padding:0 2px}
+.kc{display:flex;flex-direction:column;align-items:center;gap:1px}
+.fl sup{font-size:.6em}
+.fl{font-size:.6rem;line-height:1;height:.66rem;letter-spacing:.02em;white-space:nowrap;color:#e7b25a}
+.key{width:100%;max-width:62px;height:34px;border-radius:5px;border:1px solid #000;cursor:pointer;padding:0;touch-action:manipulation;
+  background:linear-gradient(#4a4a4c,#262628);color:#f2f2f2;font:700 .9rem system-ui;box-shadow:0 3px 0 #000,0 4px 8px #0008,inset 0 1px 0 #ffffff26}
+.key.num{background:linear-gradient(#e9e4d8,#bdb6a6);color:#1d1d1d;font-size:1.05rem}
+.key.op{background:linear-gradient(#8a8a8e,#5d5d62);font-size:1.05rem}
+.key.pw{background:linear-gradient(#c7553b,#8c2c1b)}
+.key.small{font-size:.74rem}
+.key:active,.key.down{transform:translateY(2px);box-shadow:0 1px 0 #000,0 2px 3px #0008}
+.key.cur{outline:3px solid #57b8ff;outline-offset:2px}
+.face .ftitle{display:none}
+/* Original-Optik TI-30: schwarze Tasten, Beschriftung auf goldbeiger Frontplatte */
+.calc.look30{background:linear-gradient(165deg,#1c1c1c,#050505 60%,#151515);padding:14px 12px 18px}
+.calc.look30 .brandrow{justify-content:center;margin:4px 0 12px}
+.calc.look30 .brandrow .bn{font:600 .95rem Georgia,"Times New Roman",serif;font-style:normal;letter-spacing:.1em;color:#e8e2d2}
+.calc.look30 .brandrow .md{display:none}
+.calc.look30 .face{background:linear-gradient(#e0d6ba,#cdbf98);border-radius:4px;padding:6px 6px 10px;box-shadow:inset 0 1px 0 #fff8,0 0 0 2px #0a0a0a}
+.calc.look30 .face .ftitle{display:block;text-align:right;font:700 1.15rem system-ui;color:#1d1d1d;margin:0 8px 2px;letter-spacing:.02em}
+.calc.look30 .keys{gap:0;padding:0}
+.calc.look30 .kc{padding:2px 6px 6px;gap:2px}
+.calc.look30 .kc.dk{background:#b49a70}
+.calc.look30 .fl{height:1.05rem;font:600 .82rem system-ui;color:#1d1d1d;line-height:1.05rem}
+.calc.look30 .fl.bl{color:#1f5fbf}
+.calc.look30 .key,.calc.look30 .key.num,.calc.look30 .key.op,.calc.look30 .key.pw{height:24px;max-width:46px;color:transparent;background:linear-gradient(#3a3a3a,#0c0c0c);border:1px solid #000;box-shadow:0 2px 0 #000,0 3px 5px #0007,inset 0 1px 0 #ffffff1f}
+.help{color:var(--dim);font-size:.8rem;margin:10px 4px 0}
+.help kbd{background:#333a43;border:1px solid #4a525c;border-radius:3px;padding:0 4px;font-size:.76rem;color:var(--fg)}
+
+/* ---------- Tabs ---------- */
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--dim);padding:7px 12px;border-radius:6px 6px 0 0;cursor:pointer;font:inherit;font-size:.9rem}
+.tabs button.act{color:var(--fg);background:var(--card);border-color:var(--line)}
+.pane{display:none}
+.pane.act{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card+.card{margin-top:14px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1100px){.two{grid-template-columns:1fr}}
+.two>div{min-width:0}
+.hint{font-size:.8rem;color:var(--dim);margin-top:6px}
+table.t{border-collapse:collapse;font-size:.85rem;width:100%}
+table.t td,table.t th{padding:2px 6px;border-bottom:1px solid #313840;white-space:nowrap;text-align:left}
+table.t th{color:var(--dim);font-weight:400}
+.regs{display:flex;flex-wrap:wrap;gap:6px 10px;margin:6px 0}
+.regs label{display:inline-flex;align-items:center;gap:4px;font-size:.8rem;color:var(--dim)}
+.regs .x{font:.75rem ui-monospace,Consolas,monospace;color:#8f9aa4}
+.reg input{width:4.2em;background:#11161b;color:#fff;border:1px solid #3b444e;border-radius:3px;padding:1px 5px;font:.9rem ui-monospace,Consolas,monospace}
+.reg input:focus,.ram input:focus{border-color:var(--acc);outline:none}
+.reg td.n{color:var(--dim)}
+.ram input{width:100%;min-width:15em;background:#11161b;color:#fff;border:1px solid #3b444e;border-radius:3px;padding:1px 5px;font:.9rem ui-monospace,Consolas,monospace;letter-spacing:.22em}
+.ram td.n{color:var(--dim);width:3em}
+.chg{background:#5a2f12 !important}
+.dis{max-height:460px;overflow:auto;border:1px solid #333b44;border-radius:5px}
+.dis table{border-collapse:collapse;width:100%;font:.8rem/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace}
+.dis td{padding:1px 6px;white-space:nowrap}
+.dis td.g{width:1.3em;text-align:center;cursor:pointer;color:#555d66}
+.dis td.g:hover{color:#e05050}
+.dis tr.bp td.g{color:#e05050}
+.dis tr.cur{background:#6b4a12;color:#fff}
+.dis td.w{color:#9fc6e0}
+.dis td.cm{color:#8f9aa4}
+.dis td.ad{color:#c5b28a}
+pre.box{font:.8rem/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;white-space:pre;overflow:auto;max-height:340px;background:#1f242a;border:1px solid #333b44;border-radius:5px;padding:6px 8px;color:#cfd6dc;margin:0}
+.matrix td{text-align:center;min-width:2.6em}
+.matrix td.k{border:1px solid #3a434e;border-radius:3px}
+.matrix td.hot{background:#7a2b1a;color:#fff}
+.matrix tr.act td.rl{color:var(--acc)}
+.bits span{display:inline-block;width:1.6em;text-align:center;border:1px solid #3a434e;border-radius:3px;margin:1px;font:.78rem ui-monospace,Consolas,monospace}
+.bits span.on{background:#7a2b1a;color:#fff}
+textarea.src{width:100%;min-height:520px;resize:vertical;background:#161b20;color:#e6e2d8;border:1px solid #3a434e;border-radius:5px;padding:8px;font:.82rem/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;tab-size:8}
+.seq{font:.78rem ui-monospace,Consolas,monospace;color:#cfd6dc}
+.kk{display:inline-block;min-width:1.5em;padding:0 3px;margin:1px;border:1px solid #555;border-radius:3px;background:#2d2f33;color:#fff;text-align:center;font-size:.78rem}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.lib .it{background:#1f242a;border:1px solid #333b44;border-radius:6px;padding:8px 10px;font-size:.85rem}
+.lib .it b{color:var(--fg)}
+.lib .it p{margin:4px 0 6px;color:var(--dim)}
+.ok{color:#8fd18f}.bad{color:#ff8a7a}
+.info{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px}
+@media (max-width:1000px){.info{grid-template-columns:1fr}}
+.info p{margin:0 0 8px}
+.info dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:.88rem}
+.info dt{color:var(--dim)}
+.info dd{margin:0}
+.info ul{margin:4px 0 8px;padding-left:18px;font-size:.88rem}
+.drop{outline:3px dashed var(--acc);outline-offset:-6px}
+.msg{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#33302a;border:1px solid var(--acc);border-radius:6px;padding:8px 14px;font-size:.9rem;display:none;z-index:9;max-width:90vw}
+footer{max-width:1280px;margin:10px auto 30px;padding:0 16px;color:var(--dim);font-size:.85rem}
+#calcWrap:fullscreen{background:#111;display:flex;align-items:center;justify-content:center}
+#calcWrap:fullscreen .calc{max-width:min(92vw,52vh)}
+</style>
+</head>
+<body>
+<header>
+  <h1>TI-30-Werkbank<span class="intern"> (intern)</span></h1>
+  <p>Emulator des Texas Instruments TI-30 (1976) auf Chip-Ebene: Ein-Chip-Rechner TMS0980 (TMC0981) mit 2048 × 9 Bit ROM, Befehls- und Mikrobefehls-PLA, LED-Multiplex, Tastenmatrix, Debugger ·
+     ein Projekt von <a href="https://itzwieseltal.wordpress.com/" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+     <a href="https://itzwieseltal.wordpress.com/?s=TI-30" target="_blank" rel="noopener">Artikel zum TI-30</a></p>
+</header>
+
+<main>
+  <div class="bar">
+    <button class="b" id="bRun" title="Starten / Pause (F8)">⏸ Pause</button>
+    <button class="b" id="bReset" title="Chip-Reset (wie Aus/Ein, Speicher bleibt)">↺ Reset</button>
+    <button class="b" id="bCold" title="Speicher löschen und neu einschalten">⏻ Kaltstart</button>
+    <button class="b" id="bFull" title="Vollbild">⛶ Vollbild</button>
+    <span class="sep"></span>
+    <label class="l">Modell <select id="model"></select></label>
+    <label class="l">Tempo <select id="speed">
+      <option value="0.05">Zeitlupe (1/20)</option>
+      <option value="1" selected>Original (400 kHz)</option>
+      <option value="2">2×</option>
+      <option value="5">5×</option>
+      <option value="0">Turbo</option>
+    </select></label>
+    <button class="b" id="bFrame" title="ein Bild (1/60 s Rechenzeit) weiterlaufen">+1 Bild</button>
+    <span class="sep"></span>
+    <button class="b" id="bShot" title="Bildschirmfoto der Anzeige (PNG)">📷</button>
+    <span class="status" id="status"></span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div id="calcWrap">
+        <div class="calc" id="calc">
+          <div class="win"><canvas id="lcd" width="560" height="144"></canvas></div>
+          <div class="brandrow"><span class="bn" id="brand">TI-30</span><span class="md" id="brandModel">TEXAS INSTRUMENTS<br>SLIDE-RULE CALCULATOR</span></div>
+          <div class="face" id="face"><div class="ftitle" id="ftitle"></div><div class="keys" id="keys"></div></div>
+        </div>
+      </div>
+      <p class="help" id="keyHelp"></p>
+    </div>
+
+    <div>
+      <div class="tabs" id="tabs">
+        <button data-p="pBed" class="act">Bedienung</button>
+        <button data-p="pDbg">Debugger</button>
+        <button data-p="pChip">Chip-Ansicht</button>
+        <button data-p="pAsm">Assembler</button>
+        <button data-p="pSw">Programme &amp; ROMs</button>
+        <button data-p="pInfo">Info &amp; Tasten</button>
+      </div>
+
+      <!-- ===== Bedienung ===== -->
+      <section class="pane act" id="pBed">
+        <div class="card">
+          <h2>ROM &amp; PLAs</h2>
+          <div class="ctrls">
+            <button class="b" id="bRomFile">ROM / ZIP laden …</button>
+            <input type="file" id="romFile" hidden multiple accept=".zip,.gz,.bin,.rom,.pla,.json,*">
+            <button class="b" id="bRomBin">ROM speichern (.bin)</button>
+          </div>
+          <div class="hint" id="romInfo"></div>
+          <div class="hint">Am einfachsten den MAME-Satz <code>ti30.zip</code> (bzw. <code>tibusan.zip</code>, <code>tiprog.zip</code>) auf die Seite ziehen. Einzeldateien gehen auch: das ROM (<code>tmc0981nl</code>, 4096 Byte) und – nur für den TI Programmer – dessen eigene PLA-Dateien. Die Chip-PLAs des TMS0980 (Befehls-, Mikrobefehls-, Ausgabe- und Segment-PLA) sind eingebaut.</div>
+        </div>
+        <div class="card">
+          <h2>Zustand</h2>
+          <div class="ctrls">
+            <button class="b" id="bSave">Zustand sichern …</button>
+            <button class="b" id="bLoad">Zustand laden …</button>
+            <input type="file" id="stFile" hidden accept=".json,.zip,.gz">
+            <label class="l">Slot <select id="slot"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+            <button class="b" id="bQs" title="Bild↓">Schnell sichern</button>
+            <button class="b" id="bQl" title="Ende">Schnell laden</button>
+          </div>
+          <div class="ctrls">
+            <button class="b" id="bBundle">📦 Alles in einer HTML-Datei speichern</button>
+            <label class="l"><input type="checkbox" id="bundleState" checked> mit Rechenstand</label>
+          </div>
+          <div class="hint">Gesichert wird der komplette Chip: Register, alle 144 Speicherstellen, Seiten- und Rücksprungregister, Latches, Ausgänge – also auch eine halb eingetippte Klammerrechnung oder der Speicherinhalt (STO). Die HTML-Datei enthält zusätzlich Modell und ROM.</div>
+        </div>
+        <div class="card">
+          <h2>Optionen</h2>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optKbd" checked> PC-Tastatur bedient den Rechner</label>
+            <label class="l"><input type="checkbox" id="optPad" checked> Joypad</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optGhost" checked> Nachleuchten und Geisterbilder des Multiplex zeigen</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optFlip"> Rechner auf den Kopf stellen (0.7734 → hELLO)</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optAuto" checked> Selbstabschaltung (Befehl OFF) zulassen</label></div>
+          <div class="hint" id="padInfo">Kein Joypad erkannt.</div>
+        </div>
+      </section>
+
+      <!-- ===== Debugger ===== -->
+      <section class="pane" id="pDbg">
+        <div class="two">
+          <div>
+            <div class="card">
+              <h2>Ablauf</h2>
+              <div class="ctrls">
+                <button class="b" id="dStep" title="F7">Einzelschritt</button>
+                <button class="b" id="dOver" title="F10 – CALL in einem Zug">Schritt über</button>
+                <button class="b" id="dOut" title="läuft bis RETN aus dem Unterprogramm">Bis Rücksprung</button>
+                <button class="b" id="dKey" title="läuft bis der Chip die Tasten abfragt (TKA/KNEZ/TKM)">Bis Tastenabfrage</button>
+                <button class="b" id="dRun" title="F8">Lauf bis Haltepunkt</button>
+              </div>
+              <div class="ctrls">
+                <label class="l">Haltepunkt bei <input type="text" class="t mono" id="dBpAdr" size="5" placeholder="7:3F"></label>
+                <button class="b" id="dBpSet">setzen</button>
+                <button class="b" id="dBpClr">alle löschen</button>
+                <span class="hint mono" id="bpList"></span>
+              </div>
+              <div class="regs reg" id="regs"></div>
+              <table class="t"><tr><td class="hint">Befehl</td><td class="mono" id="curIns" style="white-space:normal"></td></tr><tr><td class="hint">Takte</td><td class="mono" id="cycles"></td></tr></table>
+              <div class="hint">Werte hexadezimal; Enter übernimmt. PC ist ein 7-Bit-Schieberegister (LFSR) – „lin.“ zeigt die laufende Nummer in der Seite.</div>
+            </div>
+            <div class="card">
+              <h2>Speicher (RAM 128 × 4 Bit + DAM 16 × 4 Bit)</h2>
+              <table class="t ram" id="ram"></table>
+              <div class="hint">Zeile = X-Register (Speicherfeld), Spalte = Y (Stelle 0 … F links nach rechts). Der TI-30 hält hier seine Zahlenregister als BCD-Ziffern. Rot markiert: seit dem letzten Halt geändert.</div>
+            </div>
+            <div class="card">
+              <h2>Wächter</h2>
+              <div class="ctrls"><label class="l"><input type="checkbox" class="wt" data-w="ram"> Schreiben auf RAM</label>
+                <input type="text" class="t mono" id="wRam" size="5" value="0:0" title="X:Y"></div>
+              <div class="ctrls"><label class="l"><input type="checkbox" class="wt" data-w="key"> Tastenabfrage mit gedrückter Taste</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="tdo"> TDO (neue Ziffer an Anzeige)</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="off"> OFF</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="call"> CALL ausgeführt</label></div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h2>Programm (Disassembler)</h2>
+              <div class="ctrls">
+                <label class="l">Seite <select id="disPage"></select></label>
+                <label class="l">gehe zu <input type="text" class="t mono" id="disGo" size="5" placeholder="7:3F"></label>
+                <label class="l"><input type="checkbox" id="disFollow" checked> folgt PC</label>
+              </div>
+              <div class="dis" id="dis"></div>
+              <div class="hint">Die Befehle einer Seite stehen in Ausführungsreihenfolge (so wie der PC-Schieberegister sie durchläuft), Adresse als Seite:PC. Klick auf ● setzt/löscht einen Haltepunkt. Sprungziele mit vorausgehendem LDP zeigen die Zielseite.</div>
+            </div>
+            <div class="card">
+              <h2>Ablaufprotokoll</h2>
+              <div class="ctrls">
+                <label class="l"><input type="checkbox" id="trOn"> mitschreiben</label>
+                <label class="l">letzte <input type="number" id="trN" value="500" min="10" max="200000"></label>
+                <button class="b" id="trShow">anzeigen</button>
+                <button class="b" id="trDl">herunterladen</button>
+                <button class="b" id="trClr">leeren</button>
+              </div>
+              <pre class="box" id="trace"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Chip-Ansicht ===== -->
+      <section class="pane" id="pChip">
+        <div class="two">
+          <div>
+            <div class="card">
+              <h2>Tastenmatrix</h2>
+              <table class="t matrix" id="matrix"></table>
+              <div class="hint">Der Chip legt über die O-Ausgänge Spannung an die Tastenzeilen (gleichzeitig sind das die Segmentleitungen der Anzeige!) und liest über K1, K2, K4, K8 zurück. Die Zeile „Vss“ (Ein/Aus, x², √x, 1/x) liegt immer an. Die fünfte Eingangsleitung gibt es im Chip nicht als eigenes Bit: Sie ist auf K1 und K2 gleichzeitig geführt (MAME: „K3 = K1|K2“), der Code erkennt diese Tasten am Muster 0011.</div>
+            </div>
+            <div class="card">
+              <h2>Ausgänge &amp; Anzeige</h2>
+              <div id="outs"></div>
+              <pre class="box" id="duty" style="margin-top:8px"></pre>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h2>Ausgabe-PLA (A → Segmente)</h2>
+              <table class="t" id="opla"></table>
+              <div class="hint">Der Code im Akku (0–9 Ziffern, A = −, B = E, C = r, D = o, E = ‖, F = dunkel) wird bei SETR mit der Segmentleitung verglichen, die das letzte TDO gewählt hat; passt er, wird R(Y) gesetzt. Ausgegeben werden die R-Leitungen aber erst beim <i>nächsten</i> TDO – zusammen mit der nächsten Leitung. Das TI-30-ROM wählt die Leitungen deshalb in der Folge 6, 5, 4, 3, 2, 1, 0, 7, und die PLA ist um eine Leitung versetzt programmiert. Der Durchgang für Leitung 7 erzeugt den Dezimalpunkt (jeder Code außer F).</div>
+            </div>
+            <div class="card">
+              <h2>Befehlssatz aus den PLAs</h2>
+              <pre class="box" id="isa" style="max-height:420px"></pre>
+              <div class="hint">Erzeugt aus der eingebauten Befehls-PLA (9 Eingänge, 24 Terme) und der Mikrobefehls-PLA (64 Terme, 20 Steuerleitungen). Jede Zeile zeigt, welche Steuerleitungen ein Befehl im Rechenwerk schaltet.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Assembler ===== -->
+      <section class="pane" id="pAsm">
+        <div class="card">
+          <h2>Assembler &amp; Monitor für den TMS0980</h2>
+          <div class="ctrls">
+            <label class="l">Demo <select id="aDemo"></select></label>
+            <button class="b" id="aLoad">Quelltext laden</button>
+            <button class="b" id="aAsm">Assemblieren</button>
+            <button class="b" id="aRun">In ROM schreiben &amp; starten</button>
+            <button class="b" id="aBin">als .bin speichern</button>
+            <button class="b" id="aSrc">Quelltext speichern</button>
+            <button class="b" id="aOpen">Quelltext öffnen …</button>
+            <input type="file" id="aFile" hidden accept=".asm,.txt,.s">
+          </div>
+          <div class="two">
+            <div><textarea class="src" id="asmSrc" spellcheck="false"></textarea></div>
+            <div><pre class="box" id="asmOut" style="max-height:520px"></pre></div>
+          </div>
+          <div class="hint">Syntax: <code>[marke:] BEFEHL [operand] ; Kommentar</code>. <code>PAGE n</code> legt fest, auf welche der 16 ROM-Seiten der folgende Code kommt (nach dem Einschalten startet der Chip auf Seite F bei PC 00). Der Assembler verteilt die Befehle selbst in die Reihenfolge des Schieberegister-PCs. <code>BR</code>/<code>CALL</code> springen innerhalb der Seite und nur, wenn der Status 1 ist (fast jeder Befehl setzt ihn auf 1, Vergleiche wie <code>ALEC</code>, <code>YNEC</code>, <code>MNEZ</code>, <code>KNEZ</code>, <code>TBIT</code> und Überträge setzen ihn bedingt). <code>LBR</code>/<code>LCALL</code> = <code>LDP</code> + Sprung auf eine andere Seite. Nur eine Unterprogrammebene! <code>INCLUDE disp.inc</code> bindet die fertige Anzeigeroutine <code>DISP</code> ein (Zeichencodes in RAM-Zeile X0: 0–9, A = −, B = E, C = r, D = o, E = ‖, F = dunkel; Dezimalpunkte in Zeile X1: 0 = Punkt). Zahlen: dezimal, <code>$hex</code>.</div>
+        </div>
+        <div class="card">
+          <h2>Befehle (Kurzreferenz)</h2>
+          <pre class="box" id="asmRef" style="max-height:300px"></pre>
+        </div>
+      </section>
+
+      <!-- ===== Rechnen & ROMs ===== -->
+      <section class="pane" id="pSw">
+        <div class="card">
+          <h2>ROMs</h2>
+          <div class="lib" id="lib"></div>
+        </div>
+        <div class="card">
+          <h2>Eigene Chip-Programme (laufen ohne TI-ROM)</h2>
+          <div class="lib" id="demoLib"></div>
+        </div>
+        <div class="card">
+          <h2>Tastenfolgen-Programme</h2>
+          <div class="hint" style="margin:0 0 8px">Der TI-30 ist nicht programmierbar – aber mit Speicher, Klammern und Konstante lassen sich richtige Rechenrezepte abarbeiten. „Vortippen“ drückt die ganze Folge; die erwartete Anzeige stammt aus dem Original-ROM.</div>
+          <div class="lib" id="progLib"></div>
+        </div>
+        <div class="card">
+          <h2>Rechenbeispiele zum Mitmachen</h2>
+          <div class="hint" style="margin:0 0 8px">„Vortippen“ drückt die Tasten der Reihe nach (in Emulationszeit) und wartet, bis der Chip fertig ist. Die Anzeige-Spalte zeigt, was der echte TI-30 ausgibt.</div>
+          <table class="t" id="examples"></table>
+        </div>
+      </section>
+
+      <!-- ===== Info ===== -->
+      <section class="pane" id="pInfo">
+        <div class="card info">
+          <div>
+            <h2>Der TI-30</h2>
+            <p>Im Juni 1976 brachte Texas Instruments den TI-30 für 24,95 Dollar heraus – ein wissenschaftlicher Rechner mit Winkelfunktionen, Logarithmen, Potenzen, Klammern und Speicher, billiger als ein ordentlicher Rechenschieber. Der Rechenschieber-Museumsverein nennt diesen Tag deshalb scherzhaft das Todesdatum des Rechenschiebers. Bis 1983 wurden geschätzt 15 Millionen Stück verkauft; in den USA war er lange <i>der</i> Schulrechner.</p>
+            <p>Möglich machte den Preis ein einziger Chip: der <b>TMS0980</b> aus der TMS1000-Familie, in der Variante <b>TMC0981</b> mit dem TI-30-Programm im Masken-ROM. Fast die ganze Elektronik sitzt auf der Anzeigeplatine; eine 9-V-Batterie, die LED-Anzeige und die Tastenmatrix sind alles, was dazukommt.</p>
+            <h3>Was im Chip steckt</h3>
+            <ul>
+              <li><b>2048 Wörter × 9 Bit ROM</b>, aufgeteilt in 16 Seiten zu 128 Befehlen. Der Programmzähler ist kein Zähler, sondern ein 7-Bit-Schieberegister mit Rückkopplung (LFSR) – billiger als ein Addierer. Die Befehle einer Seite liegen deshalb in „verwürfelter“ Reihenfolge im ROM.</li>
+              <li><b>144 × 4 Bit RAM</b>: 8 Felder zu 16 Ziffern plus 16 Ziffern „DAM“, adressiert über X (Feld) und Y (Ziffer).</li>
+              <li>4-Bit-Akku A, 4-Bit-Y, 4-Bit-X, ein Rücksprungregister (nur eine Unterprogrammebene!), Statusbit, dazu die TMS0980-Spezialitäten Add-Latch, Branch-Latch und „End Around Carry“ für schnelles BCD-Rechnen über ganze Ziffernketten.</li>
+              <li>Der Befehlssatz ist nicht fest verdrahtet: Eine <b>Befehls-PLA</b> zerlegt jedes 9-Bit-Wort in Steuersignale, eine <b>Mikrobefehls-PLA</b> liefert 20 Steuerleitungen für das Rechenwerk (z. B. „Speicher auf +ALU“, „Akku nach Speicher“). Diese Werkbank liest genau diese PLAs ein.</li>
+              <li>Eine <b>Ausgabe-PLA</b> und eine <b>Segment-PLA</b> erzeugen das Siebensegmentbild. Die 8 O-Leitungen treiben gleichzeitig die Segmente und die Tastenzeilen.</li>
+            </ul>
+            <h3>Bedienung</h3>
+            <ul>
+              <li>Algebraische Eingabe mit Punkt-vor-Strich (AOS) und Klammern: <span class="kk">2</span><span class="kk">+</span><span class="kk">3</span><span class="kk">×</span><span class="kk">4</span><span class="kk">=</span> ergibt 14.</li>
+              <li>Funktionen wirken sofort auf die Anzeige: <span class="kk">3</span><span class="kk">0</span><span class="kk">sin</span>. <span class="kk">INV</span> davor kehrt um (arcsin, eˣ, 10ˣ, ˣ√y …). <span class="kk">DRG</span> schaltet Grad → Bogenmaß → Neugrad.</li>
+              <li>Speicher: <span class="kk">STO</span>, <span class="kk">RCL</span>, <span class="kk">SUM</span> (addiert in den Speicher), <span class="kk">EXC</span> (tauscht).</li>
+              <li><span class="kk">EE↓</span> leitet den Exponenten ein, <span class="kk">K</span> ist die Konstantenrechnung, <span class="kk">ON/C</span> löscht, <span class="kk">OFF</span> schaltet aus. Nach einigen Minuten ohne Taste schaltet sich der Chip selbst ab (Befehl OFF).</li>
+              <li>Während der Rechnung ist die Anzeige dunkel – ein Sinus dauert knapp eine Sekunde.</li>
+            </ul>
+            <h3>Gleiche Hardware, andere ROMs</h3>
+            <p>Mit anderem Masken-ROM wurde derselbe Chip zum <b>TI Business Analyst</b> (TMC0982, Zinsrechnung) und zum <b>TI Programmer</b> (1977, Hex/Okt/Dez mit AND/OR/XOR). Beide lassen sich hier über das Auswahlfeld „Modell“ betreiben, wenn ihre ROM-Dateien geladen werden.</p>
+          </div>
+          <div>
+            <h2>Technische Daten</h2>
+            <dl>
+              <dt>Hersteller</dt><dd>Texas Instruments, Lubbock/Dallas</dd>
+              <dt>Erschienen</dt><dd>Juni 1976, 24,95 $</dd>
+              <dt>Chip</dt><dd>TMS0980, Variante TMC0981NL (Die 0980B-81F), PMOS, 28 Pins</dd>
+              <dt>ROM</dt><dd>2048 × 9 Bit (16 Seiten à 128)</dd>
+              <dt>RAM</dt><dd>144 × 4 Bit</dd>
+              <dt>Takt</dt><dd>≈ 400 kHz (Annahme wie in MAME), 6 Takte je Befehl → ≈ 67 000 Befehle/s</dd>
+              <dt>Anzeige</dt><dd>9 Stellen rote LED (8 Ziffern + Vorzeichenstelle), gemultiplext über R0 … R8</dd>
+              <dt>Tasten</dt><dd>40 Tasten, Matrix 8 × 5</dd>
+              <dt>Strom</dt><dd>9-V-Block oder Netzteil</dd>
+            </dl>
+            <h2 style="margin-top:14px">Tasten (PC)</h2>
+            <table class="t" id="keyTable"></table>
+            <h3>Joypad</h3>
+            <p style="font-size:.88rem">Steuerkreuz bzw. linker Stick bewegt den blauen Rahmen über das Tastenfeld, <b>A</b> drückt die markierte Taste, <b>B</b> = „=“, <b>X</b> = INV, <b>Y</b> = ON/C, <b>Start</b> = ON/C, <b>Select</b> = Pause.</p>
+            <h3>Quellen</h3>
+            <ul>
+              <li>MAME, <code>hh_tms1k.cpp</code> und <code>tms0980.cpp</code> (BSD-3, hap): Verdrahtung, PLA-Auswertung, Tastenmatrix. Der JS-Kern ist danach neu geschrieben.</li>
+              <li>Sean Riddle: Die-Fotos und Auslesen von ROM und PLAs.</li>
+            </ul>
+            <p class="pubonly" style="font-size:.85rem;color:var(--dim)">Das TI-30-ROM ist in dieser öffentlichen Fassung nicht eingebaut. Ohne ROM läuft der Chip nicht – bitte die ROM-Datei bzw. den MAME-Satz <code>ti30.zip</code> auf die Seite ziehen.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>
+  TI-30-Werkbank · ein Projekt von <a href="https://itzwieseltal.wordpress.com/" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+  Verwandte Werkbänke: <a href="sinclair-scientific.html">Sinclair Scientific</a>, <a href="gnw.html">Game &amp; Watch</a>, <a href="kenbak1.html">Kenbak</a>, <a href="taschenrechnerspiele.html">Taschenrechnerspiele</a> ·
+  Chip-Emulation nach MAME (BSD-3)
+</footer>
+<div class="msg" id="msg"></div>
+
+<script>
+'use strict';
+const PAGE_SRC = document.documentElement.outerHTML;
+const INTERN_B64 = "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";
+const INTERN = INTERN_B64.length > 100;
+const PLA_BUILTIN = {"tms0980_common1_instr.pla": "# TMS0980 opcode decoder, shared with the microinstruction pointer table.\n# The OR-matrix is only 6x8, the others each go to their own separate lines.\n.i 9\n.o 22\n.p 24\n101011010 ~~~~~~~~~~~~~~~~~~~~~1 # -> SEAC\n----10010 ~~~~~~~~~~~~~~~~~~~~1~ # -> LDX\n000000000 ~~~~~~~~~~~~~~~~~~~1~~ # -> COMX\n010011010 ~~~~~~~~~~~~~~~~~~1~~~ # -> COMX8\n\n000011010 ~~~~~~~~~~~~~~~~~1~~~~ # -> TDO\n--0001010 ~~~~~~~~~~~~~~~~1~~~~~ # -> SBIT\n111111010 ~~~~~~~~~~~~~~~1~~~~~~ # -> RETN\n101100000 ~~~~~~~~~~~~~~1~~~~~~~ # -> SETR\n001011010 ~~~~~~~~~~~~~1~~~~~~~~ # -> REAC\n100110000 ~~~~~~~~~~~~1~~~~~~~~~ # -> XDA\n100011010 ~~~~~~~~~~~1~~~~~~~~~~ # -> SAL\n--1001010 ~~~~~~~~~~1~~~~~~~~~~~ # -> RBIT\n----00100 000111~~~~~~~~~~~~~~~~ # (goes around the back)\n----10100 100111~~~~~~~~~~~~~~~~ # (goes around the back)\n----11110 111111~~~~~~~~~~~~~~~~\n----01110 011111~~~~~~~~~~~~~~~~\n----10110 101111~~~~~~~~~~~~~~~~\n----00110 001111~~~~~~~~~~~~~~~~\n----11100 110111~~~~~~~~~~~~~~~~\n----01100 010111~~~~~~~~~~~~~~~~\n011011010 ~~~~~~~~~1~~~~~~~~~~~~ # -> OFF\n110011010 ~~~~~~~~1~~~~~~~~~~~~~ # -> SBL\n----00010 ~~~~~~~1~~~~~~~~~~~~~~ # -> LDP\n------00- ~~~~~~1~~~~~~~~~~~~~~~ # -> microinstruction redirect lane (R0^BL is hardwired)\n.e\n", "tms0980_common1_micro.pla": "# TMS0980 microinstructions PLA\n# The AND-matrix is a 1-of-64 selector shared with the ROM array.\n.i 6\n.o 20\n.p 64\n000000 00000000000000000000\n000001 11000011010111010000\n000010 11000010101111100010\n000011 11010011011111000011\n000100 11100010111101010010\n000101 11100010111111010000\n000110 11010011111111000010\n000111 11010011011101010010\n001000 11010001111111000010\n001001 11000011001111100010\n001010 11001011111111000010\n001011 00000000000000000000\n001100 00000000000000000000\n001101 11100010111101010010\n001110 11000001111111100010\n001111 00000000000000000000\n010000 10010011111011001010\n010001 10010011110111001010\n010010 11010011111111001010\n010011 01010011111011001010\n010100 00000000000000000000\n010101 11010011001111010010\n010110 00000000000000000000\n010111 00000000000000000000\n011000 11100010111101010110\n011001 10010011111111000011\n011010 00000000000000000000\n011011 00000000000000000000\n011100 00000000000000000000\n011101 00000000000000000000\n011110 00000000000000000000\n011111 00000000000000000000\n\n100000 11000001011110100010\n100001 11000001011110100010\n100010 11000001011110100010\n100011 11000001011110100010\n100100 00000000000000000000\n100101 00000000000000000000\n100110 00000000000000000000\n100111 00000000000000000000\n101000 11100011101111000010\n101001 11010011011111000010\n101010 11100011011111000010\n101011 11010010111111000010\n101100 11100010111101010011\n101101 11100010111111010001\n101110 11010011111111000011\n101111 11000011111111000011\n110000 11010011010111010000\n110001 11010011110111010000\n110010 11010011011111010000\n110011 11000011011111100010\n110100 00000000000000000000\n110101 00000000000000000000\n110110 00000000000000000000\n110111 00000000000000000000\n111000 11100001111111000010\n111001 11000010111110100010\n111010 11101010111111000000\n111011 11010001101111010010\n111100 11010001110111000010\n111101 11010101101111000011\n111110 11000001110111010000\n111111 11100010111110000000\n.e\n", "tms0980_common1_segment.pla": "# TMS0980 segment PLA\n.i 3\n.o 8\n.p 8\n100 1~~~~~~~\n110 ~1~~~~~~\n001 ~~1~~~~~\n111 ~~~1~~~~\n010 ~~~~1~~~\n101 ~~~~~1~~\n000 ~~~~~~1~\n011 ~~~~~~~1\n.e\n", "tms0980_ti30_output.pla": "# TMS0980 output PLA\n# The AND-matrix is a 1-of-16 selector shared with the RAM array.\n.i 4\n.o 8\n.p 16\n0000 11111110\n1000 10011000\n0101 00010001\n0100 11110011\n1101 01110111\n1100 11011011\n0011 00110001\n0010 10011101\n1011 01111001\n1010 01011111\n0111 10010100\n0110 01111111\n1111 00000000\n1110 10011010\n0001 11111111\n1001 11011111\n.e\n"};
+// ===================== PLA (Berkeley-Format wie in MAME) =====================
+class PLA {
+  constructor(text){
+    this.terms = []; this.inputs = 0; this.outputs = 0;
+    for (let line of text.split(/\r?\n/)){
+      const h = line.indexOf('#'); if (h >= 0) line = line.slice(0, h);
+      line = line.trim(); if (!line) continue;
+      if (line[0] === '.'){
+        const [k, v] = line.slice(1).split(/\s+/);
+        if (k === 'i') this.inputs = +v; else if (k === 'o') this.outputs = +v;
+        continue;
+      }
+      const [inp, out] = line.split(/\s+/);
+      if (!out) continue;
+      let one = 0, zero = 0, dead = false, or = 0;
+      for (let i = 0; i < inp.length; i++){
+        const c = inp[i];
+        if (c === '1') one |= 1 << i; else if (c === '0') zero |= 1 << i; else if (c === '~') dead = true;
+      }
+      for (let f = 0; f < out.length; f++) if (out[f] === '1') or |= 1 << f;
+      if (!dead) this.terms.push([one, zero, or >>> 0]);
+    }
+    if (!this.inputs || !this.terms.length) throw new Error('keine gültige PLA-Datei');
+    this.cache = new Uint32Array(1 << this.inputs);
+    for (let i = 0; i < this.cache.length; i++) this.cache[i] = this.eval(i);
+  }
+  eval(x){ let s = 0; for (const [one, zero, or] of this.terms) if ((x & one) === one && (x & zero) === 0) s |= or; return s >>> 0; }
+  read(x){ return this.cache[x]; }
+}
+
+// ===================== TMS0980 =====================
+// Nach MAME tms1k_base/tms0970/tms0980 (BSD-3, hap), neu geschrieben in JS.
+// Mikrobefehle
+const M_15TN=1<<0, M_ATN=1<<1, M_AUTA=1<<2, M_AUTY=1<<3, M_C8=1<<4, M_CIN=1<<5, M_CKM=1<<6, M_CKN=1<<7, M_CKP=1<<8,
+      M_MTN=1<<9, M_MTP=1<<10, M_NATN=1<<11, M_NE=1<<12, M_STO=1<<13, M_STSL=1<<14, M_YTP=1<<15,
+      M_CME=1<<16, M_DMTP=1<<17, M_NDMTP=1<<18, M_SSE=1<<19, M_SSS=1<<20, M_RSTR=1<<22;
+const MICRO_NAMES = ['15TN','ATN','AUTA','AUTY','C8','CIN','CKM','CKN','CKP','MTN','MTP','NATN','NE','STO','STSL','YTP','CME','DMTP','NDMTP','SSE','SSS','SETR','RSTR'];
+// feste Befehle
+const F_BR=1<<0, F_CALL=1<<1, F_COMX=1<<4, F_COMX8=1<<5, F_LDP=1<<6, F_LDX=1<<7, F_RBIT=1<<8, F_RETN=1<<9, F_RSTR=1<<10,
+      F_SBIT=1<<11, F_SETR=1<<12, F_TDO=1<<13, F_OFF=1<<22, F_REAC=1<<23, F_SAL=1<<24, F_SBL=1<<25, F_SEAC=1<<26, F_XDA=1<<27;
+const FIXED_NAMES = {[F_BR]:'BR',[F_CALL]:'CALL',[F_COMX]:'COMX',[F_COMX8]:'COMX8',[F_LDP]:'LDP',[F_LDX]:'LDX',[F_RBIT]:'RBIT',[F_RETN]:'RETN',
+  [F_RSTR]:'RSTR',[F_SBIT]:'SBIT',[F_SETR]:'SETR',[F_TDO]:'TDO',[F_OFF]:'OFF',[F_REAC]:'REAC',[F_SAL]:'SAL',[F_SBL]:'SBL',[F_SEAC]:'SEAC',[F_XDA]:'XDA'};
+const rev4 = v => ((v&1)<<3)|((v&2)<<1)|((v&4)>>1)|((v&8)>>3);
+const rev6 = v => { let r = 0; for (let i=0;i<6;i++) if (v & (1<<i)) r |= 1 << (5-i); return r; };
+
+class TMS0980 {
+  constructor(){
+    this.rom = new Uint16Array(2048);
+    this.ram = new Uint8Array(144);       // 128 Speicherstellen + 16 DAM
+    this.pla = null;
+    this.bus = { readK: () => 0, writeO: () => {}, writeR: () => {}, powerOff: () => {} };
+    this.cycles = 0;                      // Taktzyklen (6 je Befehl)
+    this.zero();
+  }
+  setPLA(ipla, mpla, opla, spla){
+    this.ipla = ipla; this.mpla = mpla; this.opla = opla; this.spla = spla;
+    const fixedId = [F_LDP, F_SBL, F_OFF, F_RBIT, F_SAL, F_XDA, F_REAC, F_SETR, F_RETN, F_SBIT, F_TDO, F_COMX8, F_COMX, F_LDX, F_SEAC];
+    const md = [M_NDMTP, M_DMTP, M_AUTY, M_AUTA, M_CKM, M_SSE, M_CKP, M_YTP, M_MTP, M_ATN, M_NATN, M_MTN, M_15TN, M_CKN, M_NE, M_C8, M_SSS, M_CME, M_CIN, M_STO, M_RSTR, 0];
+    const decodeMicro = i => {
+      let mask = mpla.read(rev6(i)) ^ 0x43fc3, d = 0;
+      for (let b = 0; b < 22 && b < mpla.outputs; b++) if (mask & (1 << b)) d |= md[b];
+      return d >>> 0;
+    };
+    this.fixedDec = new Uint32Array(512); this.microDec = new Uint32Array(512); this.microDirect = new Uint32Array(64);
+    this.iplaOut = new Uint32Array(512);
+    for (let op = 0; op < 512; op++){
+      const m = ipla.read(op); this.iplaOut[op] = m;
+      let f = 0;
+      if (op & 0x100) f = (op & 0x80) ? F_CALL : F_BR;
+      for (let b = 0; b < 15; b++) if (m & (0x80 << b)) f |= fixedId[b];
+      this.fixedDec[op] = f >>> 0;
+      this.microDec[op] = decodeMicro(m & 0x3f);
+    }
+    for (let i = 0; i < 64; i++) this.microDirect[i] = decodeMicro(i);
+  }
+  zero(){
+    this.pc = 0; this.sr = 0; this.pa = 0; this.pb = 0; this.a = 0; this.x = 0; this.y = 0;
+    this.r = 0; this.o = 0; this.oIndex = 0; this.cki = 0; this.c4 = 0; this.p = 0; this.n = 0;
+    this.adder = 0; this.cin = 0; this.cout = 0; this.status = 0; this.eac = 0; this.clatch = 0; this.add = 0; this.bl = 0;
+    this.ramIn = 0; this.damIn = 0; this.ramAddr = 0; this.romAddr = 0; this.opAddr = 0;
+    this.opcode = 0; this.fixed = 0; this.micro = 0;
+  }
+  // Power-on-Reset wie MAME device_reset (RAM und A/X/Y bleiben)
+  reset(){
+    this.pa = 0xf; this.pb = 0xf; this.pc = 0; this.eac = 0; this.bl = 0; this.add = 0; this.status = 0; this.clatch = 0;
+    this.opcode = 0; this.micro = 0; this.fixed = 0;
+    this.r = 0; this.bus.writeR(0); this.writeOreg(0); this.bus.writeR(0);
+  }
+  ramRead(a){ return a < 0x80 ? this.ram[a] : this.ram[0x80 | (a & 0xf)]; }
+  ramWrite(a, v){ if (a < 0x80) this.ram[a] = v & 0xf; else this.ram[0x80 | (a & 0xf)] = v & 0xf; }
+  nextPC(){
+    const high = 0x40;
+    let fb = ((this.pc << 1) & high) === (this.pc & high) ? 1 : 0;
+    if (this.pc === 0x3f) fb = 1; else if (this.pc === 0x7f) fb = 0;
+    this.pc = ((this.pc << 1) | fb) & 0x7f;
+  }
+  writeOreg(index){ this.oIndex = index; this.o = this.spla.read(index); this.bus.writeO(this.o); }
+  microFor(op, bl){
+    const r0 = (op >> 8) & 1;
+    if ((this.iplaOut[op] & 0x40) && !((r0 & bl) ^ r0)) return this.microDirect[op & 0x3f];
+    return this.microDec[op];
+  }
+  readMicro(){ return this.microFor(this.opcode, this.bl); }
+  readOpcode(){
+    this.opAddr = this.romAddr;
+    this.opcode = this.rom[this.romAddr] & 0x1ff;
+    this.c4 = rev4(this.opcode & 0xf);
+    this.fixed = this.fixedDec[this.opcode];
+    this.micro = this.readMicro();
+    if (this.micro & M_RSTR) this.fixed |= F_RSTR;
+    this.nextPC();
+  }
+  setCki(){
+    const op = this.opcode & 0x1f8;
+    if (op === 0x008){ const k = this.bus.readK() & 0x1f; this.cki = (k & 0xf) | ((k & 0x10) ? 3 : 0); }
+    else if (op === 0x020 || op === 0x0a0) this.cki = (1 << (this.c4 >> 2)) ^ 0xf;
+    else if ((op & 0x140) === 0x040) this.cki = this.c4;       // 0X1XXXXXX
+    else this.cki = 0;
+  }
+  // ein Befehl = 6 Takte (Teilzyklen 0..5); der Befehl in this.opcode wird ausgeführt, danach der nächste geholt
+  step(){
+    // --- Teilzyklus 0: Sprung/Aufruf/Rücksprung, Eingänge, RAM lesen
+    const f = this.fixed, m = this.micro;
+    if (f & F_BR){ if (this.status){ if (this.clatch === 0) this.pa = this.pb; this.pc = this.opcode & 0x7f; } }
+    if (f & F_CALL){ if (this.status){ const prev = this.pa; if (!this.clatch){ this.clatch = 1; this.sr = this.pc; this.pa = this.pb; } this.pb = prev; this.pc = this.opcode & 0x7f; } }
+    if (f & F_RETN){ if (this.clatch){ this.clatch = 0; this.pc = this.sr; } this.add = 0; this.bl = 0; this.pa = this.pb; }
+    this.setCki();
+    this.ramIn = this.ramRead(this.ramAddr);
+    this.damIn = this.ramRead(this.ramAddr | 0x80);
+    let p = 0, n = 0, cin = 0;
+    // --- Teilzyklus 1: ROM-Adresse, ALU-Eingänge
+    this.romAddr = (this.pa << 7) | this.pc;
+    if (m & M_15TN) n |= 0xf;
+    if (m & M_ATN) n |= this.a;
+    if (m & M_NATN) n |= (~this.a & 0xf);
+    if (m & M_CKN) n |= this.cki;
+    if (m & M_MTN) n |= this.ramIn;
+    if (m & M_CKP) p |= this.cki;
+    if (m & M_MTP) p |= this.ramIn;
+    if (m & M_YTP) p |= this.y;
+    if (m & M_DMTP) p |= this.damIn;
+    if (m & M_NDMTP) p |= (~this.damIn & 0xf);
+    if (m & M_CIN) cin |= 1;
+    if (m & M_SSS) cin |= this.eac;
+    this.p = p; this.n = n; this.cin = cin;
+    // --- Teilzyklus 2: ALU, Status, RAM schreiben, feste Befehle
+    this.adder = p + n + cin;
+    const cout = (this.adder >> 4) & 1;
+    let status = 1, ramOut = -1;
+    if (m & M_C8) status &= cout;
+    if (m & M_NE) status &= (n !== p) ? 1 : 0;
+    if (m & M_CKM) ramOut = this.cki;
+    if (m & M_SSE){ this.eac = this.cout; if (this.add) this.eac |= cout; }
+    this.cout = cout;
+    if ((m & M_STO) || ((m & M_CME) && this.eac === this.add)) ramOut = this.a;
+    if (f & F_SBIT){ if (ramOut === -1) ramOut = this.ramIn; ramOut |= (this.cki ^ 0xf); }
+    if (f & F_RBIT){ if (ramOut === -1) ramOut = this.ramIn; ramOut &= this.cki; }
+    if (f & F_SETR){ // DDIG: Übereinstimmung Ausgabe-PLA (Ziffer) und Segment-PLA
+      const ddig = (~this.opla.read(this.a) & this.o) ? 0 : 1;
+      this.r = (this.r & ~(1 << this.y)) | (ddig << this.y);
+    }
+    if (f & F_RSTR){ this.r &= ~(1 << this.y); this.bus.writeR(this.r & 0x1ff); }
+    if (f & F_TDO){ this.writeOreg(this.a & 7); this.bus.writeR(this.r & 0x1ff); }
+    if (f & F_LDX) this.x = this.c4;
+    if (f & F_COMX) this.x ^= 7;
+    if (f & F_COMX8) this.x ^= 8;
+    if (f & F_LDP) this.pb = this.c4;
+    if (f & F_OFF) this.bus.powerOff();
+    if (f & F_SEAC) this.eac = 1;
+    if (f & F_REAC) this.eac = 0;
+    if (f & F_SAL) this.add = 1;
+    if (f & F_SBL) this.bl = 1;
+    if (f & F_XDA) this.ramAddr |= 0x80;
+    this.status = status;
+    if (ramOut !== -1) this.ramWrite(this.ramAddr, ramOut);
+    // --- Teilzyklus 4: Register schreiben, nächsten Befehl holen
+    if (m & M_AUTA) this.a = this.adder & 0xf;
+    if (m & M_AUTY) this.y = this.adder & 0xf;
+    this.readOpcode();
+    this.ramAddr = (this.x << 4) | this.y;
+    this.cycles += 6;
+  }
+}
+
+// PC-Folge (LFSR) für die lineare Darstellung
+const PC_ORDER = (() => { const o = []; let pc = 0; for (let i = 0; i < 128; i++){ o.push(pc);
+  let fb = ((pc << 1) & 0x40) === (pc & 0x40) ? 1 : 0; if (pc === 0x3f) fb = 1; else if (pc === 0x7f) fb = 0; pc = ((pc << 1) | fb) & 0x7f; } return o; })();
+const PC_LIN = (() => { const l = new Uint8Array(128); PC_ORDER.forEach((pc, i) => l[pc] = i); return l; })();
+
+// ===================== Disassembler (Mnemonics wie MAME tms1k_dasm) =====================
+const DIS_TAB = (() => {
+  const t = new Array(512).fill(null);
+  const set = (a, s) => { t[a] = s; };
+  const row0 = ['COMX','ALEM','YNEA','XMA','DYN','IYC','CLA','DMAN','TKA','MNEA','TKM',null,null,'SETR','KNEZ',null,
+                'DMEA','DNAA','CCLA','NDMEA',null,'AMAAC',null,null,'CTMDYN','XDA',null,null,null,null,null,null,
+                'TBIT','TBIT','TBIT','TBIT',null,null,null,null,'TAY','TMA','TMY','TYA','TAMDYN','TAMIYC','TAMZA','TAM',
+                'SAMAN','CPAIZ','IMAC','MNEZ',null,null,null,null,'TCY','YNEC','TCMIY','ACACC','ACNAA','TAMACS','ALEC','YMCY'];
+  row0.forEach((s, i) => set(i, s));
+  for (let i = 0; i < 16; i++){ set(0x40+i,'TCY'); set(0x50+i,'YNEC'); set(0x60+i,'TCMIY'); set(0x70+i,'ACACC');
+    set(0x80+i,'LDP'); set(0x90+i,'LDX'); set(0xc0+i,'ACNAA'); set(0xd0+i,'TAMACS'); set(0xe0+i,'ALEC'); set(0xf0+i,'YMCY'); }
+  for (let i = 0; i < 4; i++){ set(0xa0+i,'SBIT'); set(0xa4+i,'RBIT'); }
+  ['TDO','SAL','COMX8','SBL','REAC','SEAC','OFF'].forEach((s,i) => set(0xb0+i, s)); set(0xbf,'RETN');
+  for (let i = 0x100; i < 0x180; i++) set(i, 'BR'); for (let i = 0x180; i < 0x200; i++) set(i, 'CALL');
+  return t;
+})();
+const DIS_BITS = { TBIT:2, SBIT:2, RBIT:2, TCY:4, YNEC:4, TCMIY:4, ACACC:4, ACNAA:4, TAMACS:4, ALEC:4, YMCY:4, LDP:4, LDX:4 };
+const I2 = [0,2,1,3];
+function disasm0980(op){
+  op &= 0x1ff;
+  const mn = DIS_TAB[op];
+  if (!mn) return { mn:'?', arg:'', txt:'? ' + op.toString(16).padStart(3,'0') };
+  let arg = '';
+  if (mn === 'BR' || mn === 'CALL') arg = '$' + (op & 0x7f).toString(16).toUpperCase().padStart(2,'0');
+  else if (DIS_BITS[mn] === 2) arg = String(I2[op & 3]);
+  else if (DIS_BITS[mn] === 4) arg = String(rev4(op & 0xf));
+  return { mn, arg, txt: (mn + ' ' + arg).trim() };
+}
+
+// ===================== Assembler =====================
+// Syntax:  [marke:] BEFEHL [operand] ; Kommentar
+// Direktiven: PAGE n (folgender Code auf Seite n, Start nach Reset: Seite F), DW n (Rohwort)
+// Makros: LBR marke / LCALL marke (= LDP Seite + BR/CALL), Zahlen dezimal, $hex oder 0xhex
+const ASM_BASE4 = { TCY:0x40, YNEC:0x50, TCMIY:0x60, ACACC:0x70, LDP:0x80, LDX:0x90, ACNAA:0xc0, TAMACS:0xd0, ALEC:0xe0, YMCY:0xf0 };
+const ASM_BASE2 = { TBIT:0x20, SBIT:0xa0, RBIT:0xa4 };
+const ASM_PLAIN = (() => { const m = {}; DIS_TAB.forEach((mn, op) => { if (mn && !(mn in m) && !ASM_BASE4[mn] && !ASM_BASE2[mn] && mn !== 'BR' && mn !== 'CALL') m[mn] = op; }); return m; })();
+function assemble0980(src){
+  const lines = src.split(/\r?\n/), items = [], labels = {}, errors = [];
+  let page = 15, idx = 0;
+  const num = s => { s = s.trim(); if (/^\$[0-9a-f]+$/i.test(s)) return parseInt(s.slice(1), 16); if (/^0x[0-9a-f]+$/i.test(s)) return parseInt(s, 16); if (/^-?\d+$/.test(s)) return parseInt(s, 10); return NaN; };
+  lines.forEach((raw, ln) => {
+    let line = raw.replace(/;.*$/, '').trim(); if (!line) return;
+    const lm = line.match(/^([A-Za-z_][\w.]*):\s*(.*)$/);
+    if (lm){ if (labels[lm[1]] !== undefined) errors.push(`Zeile ${ln+1}: Marke ${lm[1]} doppelt`); labels[lm[1]] = (page << 7) | PC_ORDER[idx]; line = lm[2].trim(); if (!line) return; }
+    const [mnRaw, ...rest] = line.split(/\s+/); const mn = mnRaw.toUpperCase(), arg = rest.join(' ');
+    if (mn === 'PAGE'){ const p = num(arg); if (isNaN(p) || p < 0 || p > 15) errors.push(`Zeile ${ln+1}: PAGE 0…15`); else { page = p; idx = 0; } return; }
+    const n = (mn === 'LBR' || mn === 'LCALL') ? 2 : 1;
+    for (let k = 0; k < n; k++){
+      if (idx >= 128){ errors.push(`Zeile ${ln+1}: Seite ${page.toString(16).toUpperCase()} ist voll (128 Befehle)`); return; }
+      items.push({ ln, mn, arg, part:k, addr:(page << 7) | PC_ORDER[idx], page, idx }); idx++;
+    }
+  });
+  const words = new Map();
+  for (const it of items){
+    const { mn, arg, ln } = it; let op = -1;
+    const err = t => errors.push(`Zeile ${ln+1}: ${t}`);
+    const target = () => { if (labels[arg] !== undefined) return labels[arg]; const v = num(arg); if (isNaN(v)) { err('unbekannte Marke ' + arg); return 0; } return v; };
+    if (mn === 'DW'){ op = num(arg) & 0x1ff; }
+    else if (mn === 'BR' || mn === 'CALL'){ const t = target(); op = (mn === 'BR' ? 0x100 : 0x180) | (t & 0x7f);
+      if (labels[arg] !== undefined && (t >> 7) !== it.page) err(`${arg} liegt auf Seite ${(t>>7).toString(16).toUpperCase()} – LBR/LCALL verwenden`); }
+    else if (mn === 'LBR' || mn === 'LCALL'){ const t = target(); op = it.part === 0 ? (0x80 | rev4((t >> 7) & 15)) : ((mn === 'LBR' ? 0x100 : 0x180) | (t & 0x7f)); }
+    else if (ASM_BASE4[mn] !== undefined){ const v = num(arg); if (isNaN(v) || v < 0 || v > 15) err(`${mn} braucht 0…15`); op = ASM_BASE4[mn] | rev4(v & 15); }
+    else if (ASM_BASE2[mn] !== undefined){ const v = num(arg); if (isNaN(v) || v < 0 || v > 3) err(`${mn} braucht Bit 0…3`); op = ASM_BASE2[mn] | I2[v & 3]; }
+    else if (ASM_PLAIN[mn] !== undefined){ if (arg) err(`${mn} hat keinen Operanden`); op = ASM_PLAIN[mn]; }
+    else err('unbekannter Befehl ' + mn);
+    if (op >= 0) words.set(it.addr, op);
+  }
+  const rom = new Uint16Array(2048);
+  for (const [a, w] of words) rom[a] = w;
+  return { rom, labels, errors, items, used: words.size };
+}
+
+const DEMOS = {"lauflicht": {"title": "Lauflicht", "desc": "Ein Strich wandert über alle neun Stellen – das kleinste Programm mit eigener Multiplex-Anzeige.", "src": "; Lauflicht – ein Strich wandert über alle neun Stellen.\n        PAGE 15\nSTART:  LDX 0\n        TCY 0\nCL:     TCMIY 15\n        YNEC 9\n        BR CL\n        LDX 1\n        TCY 0\nCP:     TCMIY 15\n        YNEC 9\n        BR CP\n        TCY 10\n        TCMIY 0          ; Bildzähler\n        TCMIY 0          ; Position\n        LDX 0\n        TCY 0\n        TCMIY 10         ; Strich auf Stelle 0\nMAIN:   LCALL DISP\n        LDX 1\n        TCY 10\n        IMAC             ; Bildzähler + 1\n        TAM\n        ALEC 9\n        BR MAIN          ; erst nach 10 Bildern weiter\n        CLA\n        TAM\n        TCY 11\n        TMY              ; Y = Position\n        LDX 0\n        TCMIY 15         ; alte Stelle aus, Y+1\n        YNEC 9\n        BR OK\n        TCY 0            ; nach Stelle 8 wieder links\nOK:     TCMIY 10         ; Strich setzen\n        DYN\n        TYA\n        LDX 1\n        TCY 11\n        TAM              ; Position merken\n        BR MAIN\n        PAGE 0\n        INCLUDE disp.inc\n"}, "zaehler": {"title": "Zähler", "desc": "Zählt bei jedem Bildaufbau (10 ms) eins hoch – BCD-Arithmetik mit IMAC/ALEC, Übertrag über TAMDYN.", "src": "; Zähler – zählt bei jedem Bildaufbau um eins hoch und zeigt so,\n; wie schnell der TMS0980 arbeitet (etwa 100 Bilder pro Sekunde).\n        PAGE 15\nSTART:  LDX 0\n        TCY 0\n        TCMIY 15         ; linke Stelle (nur Vorzeichen) dunkel\nCL:     TCMIY 0          ; acht Nullen\n        YNEC 9\n        BR CL\n        LDX 1\n        TCY 0\nCP:     TCMIY 15         ; keine Dezimalpunkte\n        YNEC 9\n        BR CP\nMAIN:   LCALL DISP\n        LDX 0\n        TCY 8            ; Einerstelle\nINC:    IMAC             ; A = Ziffer + 1\n        ALEC 9\n        BR STORE         ; kein Übertrag\n        CLA\n        TAMDYN           ; Ziffer = 0, eine Stelle nach links\n        BR INC\n        TCY 0            ; Überlauf nach 99999999\n        BR MAIN\nSTORE:  TAM\n        BR MAIN\n        PAGE 0\n        INCLUDE disp.inc\n"}, "tasten": {"title": "Tastencode", "desc": "Zeigt für jede Taste die O-Leitung (Zeile) und den Wert an den K-Eingängen – so sieht der Chip die Tastenmatrix.", "src": "; Tastencode – zeigt für die zuletzt gedrückte Taste die O-Leitung (0..7),\n; über die der Chip sie gefunden hat, und den Wert an den K-Eingängen.\n; Tasten der Vss-Zeile (1/x, √x, x²) liegen immer an und erscheinen deshalb\n; bei der ersten abgefragten Leitung 6. Beispiel: Taste 5 → \"4. - 4\".\n        PAGE 15\nSTART:  LDX 0\n        TCY 0\nCL:     TCMIY 15\n        YNEC 9\n        BR CL\n        TCY 5\n        TCMIY 10         ; \"- - -\"\n        TCMIY 10\n        TCMIY 10\n        LDX 1\n        TCY 0\nCP:     TCMIY 15\n        YNEC 9\n        BR CP\n        TCY 5\n        TCMIY 0          ; Punkt hinter der Leitungsnummer\nMAIN:   LCALL DISP\n        LDX 1\n        TCY 14\n        MNEZ             ; Taste gesehen?\n        BR SHOW\n        TCY 0\n        BR MAIN\nSHOW:   TCY 12\n        TMA              ; Leitung (Leitung 7 steht als 15 im Zähler)\n        ALEC 7\n        BR L07\n        ACACC 8          ; 15 → 7\nL07:    LDX 0\n        TCY 5\n        TAM\n        TCY 6\n        TCMIY 15         ; Stelle 6 dunkel\n        LDX 1\n        TCY 13\n        TMA              ; K-Wert (1, 2, 4, 8 oder 3)\n        LDX 0\n        TCY 8\n        TAM\n        TCY 7\n        TCMIY 10         ; '-'\n        BR MAIN\n        PAGE 0\n        INCLUDE disp.inc\n"}, "reaktion": {"title": "Reaktionstest", "desc": "Taste drücken, Anzeige wird dunkel, nach zufälliger Zeit läuft die Uhr – so schnell wie möglich drücken! Zu früh gibt „Error“.", "src": "; Reaktionstest – bei \"- - - -\" eine Taste drücken, die Anzeige wird dunkel.\n; Nach einer zufälligen Wartezeit beginnt die Uhr zu laufen: so schnell wie\n; möglich eine Taste drücken! Angezeigt wird die Zeit in Sekunden (ca. 10 ms je Schritt).\n; Wer zu früh drückt, sieht \"Error\". Nächster Tastendruck: neue Runde.\n; RAM X2: Y0 Zustand (0 bereit, 1 warten, 2 messen, 3 Ergebnis), Y1 Taste im\n; vorigen Bild, Y2/Y3 Wartezeit grob/fein, Y4 Zufall, Y5 neue Taste (Flanke)\n        PAGE 15\nSTART:  LBR INIT\nMAIN:   LCALL DISP\n        LDX 1\n        TCY 14\n        TMA              ; Taste in diesem Bild\n        LDX 2\n        TCY 1\n        XMA              ; merken, A = Taste im vorigen Bild\n        TCY 5\n        TCMIY 0          ; Flanke = 0\n        ALEC 0\n        BR EDGE          ; vorher keine Taste\n        LDX 2\n        BR DSP\nEDGE:   TCY 1\n        TMA\n        TCY 5\n        TAM              ; Flanke = Taste jetzt\nDSP:    TCY 0\n        TMA              ; Zustand\n        ALEC 0\n        BR S0\n        ALEC 1\n        BR S1\n        ALEC 2\n        BR S2\n        LDX 2\n        BR S3\nS0:     TCY 4\n        IMAC             ; Zufall weiterzählen\n        TAM\n        TCY 5\n        MNEZ\n        BR GO1\n        LDX 2\n        BR MAIN\nGO1:    TCY 0\n        TCMIY 1          ; Zustand 1: warten\n        TCY 4\n        TMA\n        ACACC 3          ; Wartezeit 3..18 × 16 Bilder\n        TCY 2\n        TAM\n        TCMIY 0\n        LDX 0\n        TCY 0\nBL:     TCMIY 15         ; Anzeige dunkel\n        YNEC 9\n        BR BL\n        LDX 2\n        BR MAIN\nS1:     TCY 5\n        MNEZ\n        BR EARLY         ; zu früh!\n        TCY 3\n        IMAC\n        BR CARRY\n        TAM\n        BR MAIN\nCARRY:  TAM\n        TCY 2\n        DMAN\n        BR DEC\n        LDX 2\n        BR GO2\nDEC:    TAM\n        BR MAIN\nGO2:    TCY 0\n        TCMIY 2          ; Zustand 2: messen\n        LDX 0\n        TCY 5\n        TCMIY 0\n        TCMIY 0\n        TCMIY 0\n        TCMIY 0\n        LDX 1\n        TCY 6\n        TCMIY 0          ; Punkt: 00.00\n        BR MAIN\nS2:     TCY 5\n        MNEZ\n        BR STOP\n        LDX 0\n        TCY 8\nINC:    IMAC\n        ALEC 9\n        BR ST2\n        CLA\n        TAMDYN\n        YNEC 4\n        BR INC\n        LDX 2\n        BR STOP\nST2:    TAM\n        BR MAIN\nEARLY:  LDX 0\n        TCY 4\n        TCMIY 11         ; E\n        TCMIY 12         ; r\n        TCMIY 12         ; r\n        TCMIY 13         ; o\n        TCMIY 12         ; r\nSTOP:   LDX 2\n        TCY 0\n        TCMIY 3          ; Zustand 3: Ergebnis\n        BR MAIN\nS3:     TCY 5\n        MNEZ\n        BR GO0\n        LDX 2\n        BR MAIN\nGO0:    TCY 0\n        TCMIY 0\n        LBR READY\n\n        PAGE 14\nINIT:   LDX 2\n        TCY 0\nCV:     TCMIY 0\n        YNEC 6\n        BR CV\nREADY:  LDX 0\n        TCY 0\nR1:     TCMIY 15\n        YNEC 5\n        BR R1\nR2:     TCMIY 10         ; - - - -\n        YNEC 9\n        BR R2\n        LDX 1\n        TCY 0\nR3:     TCMIY 15\n        YNEC 9\n        BR R3\n        LDX 2\n        LBR MAIN\n        PAGE 0\n        INCLUDE disp.inc\n"}};
+const DISP_INC = "; ---- DISP: ein Bildaufbau über alle 8 Segmentleitungen + Tastenabfrage\n; Wie im TI-30-ROM: Leitungen in der Folge 6,5,4,3,2,1,0,7. SETR vergleicht den\n; Code mit der gerade gewählten Leitung, das Ergebnis leuchtet erst beim nächsten\n; TDO (also auf der folgenden Leitung). Beim Durchgang für Leitung 7 entsteht\n; der Dezimalpunkt – dafür wird RAM-Zeile X1 benutzt.\n; RAM: X0 Y0..8 = Zeichencodes (0-9, A=-, B=E, C=r, D=o, E=‖, F=dunkel), Y0 = linke Stelle\n;      X1 Y0..8 = Dezimalpunkt (0 = Punkt, F = kein Punkt)\n;      X1 Y15 = Leitung, X1 Y14 = Taste gesehen (0/1), X1 Y13 = K-Wert, X1 Y12 = Leitung der Taste\nDISP:   LDX 1\n        TCY 14\n        TCMIY 0          ; noch keine Taste\n        TCMIY 6          ; mit Leitung 6 beginnen\nSEGL:   LDX 1\n        TCY 15\n        TMA              ; A = Leitung\n        TDO              ; Leitung wählen, R ausgeben\n        KNEZ             ; Taste in dieser Zeile?\n        BR KEYH\nKBACK:  LDX 1\n        TCY 15\n        TMA\n        ALEC 6           ; Leitung 0..6: Ziffernzeile X0\n        BR ROW0\n        TCY 8            ; Leitung 7: Punktzeile X1\n        BR DIG\nROW0:   LDX 0\n        TCY 8\nDIG:    TMA              ; Code der Stelle Y\n        SETR             ; R(Y) setzen, Y-1\n        BR DIG\n        TCY 14           ; Leuchtdauer: so dauert ein Bild genau 10 ms (668 Befehle)\nHOLD:   DYN\n        BR HOLD\n        LDX 1\n        TCY 15\n        TMA\n        ALEC 6\n        BR NEXT\n        RETN             ; Leitung 7 war die letzte\nNEXT:   DMAN             ; nächste Leitung (0 → 15, TDO nimmt nur 3 Bit = 7)\n        TAM\n        BR SEGL\nKEYH:   LDX 1\n        TCY 14\n        MNEZ             ; schon eine Taste in diesem Bild?\n        BR KBACK         ; dann nur die erste Leitung merken\n        TKA              ; K-Wert\n        TCY 13\n        TAM\n        TCY 15\n        TMA\n        TCY 12\n        TAM              ; Leitung der Taste\n        TCY 14\n        TCMIY 1\n        BR KBACK\n";
+
+// ===================== Modelle & Tasten =====================
+// Tastenmatrix nach MAME: Zeile IN.0..IN.6 = O0,O1,O2,O4,O5,O6,O7, IN.7 = Vss (immer aktiv); Bit 0..4 = K-Eingänge.
+// Spaltenreihenfolge auf dem Gerät: Bit 1, 3, 2, 4, 0. Zeilenreihenfolge von oben: IN.7, IN.5, IN.0, IN.3, IN.1, IN.2, IN.4, IN.6.
+const COLS = [1,3,2,4,0], ROW_ORDER = [7,5,0,3,1,2,4,6];
+// [Name auf der Taste, Zweitfunktion, Stil]
+const KEYS_TI30 = {
+  0:[['yˣ','','fn'],['K','','fn'],['log','','fn'],['EE↓','','fn'],['lnx','','fn']],
+  1:[['×','','op'],['STO','','fn'],['8','','num'],['7','','num'],['9','','num']],
+  2:[['−','','op'],['RCL','','fn'],['5','','num'],['4','','num'],['6','','num']],
+  3:[['÷','','op'],['π','','fn'],['(','','fn'],['%','','fn'],[')','','fn']],
+  4:[['+','','op'],['SUM','','fn'],['2','','num'],['1','','num'],['3','','num']],
+  5:[['DRG','','fn'],['INV','','fn'],['cos','','fn'],['sin','','fn'],['tan','','fn']],
+  6:[['=','','op'],['EXC','','fn'],['.','','num'],['0','','num'],['+/−','','num']],
+  7:[['ON/C','','pw'],['1/x','','fn'],['√x','','fn'],['x²','','fn'],['OFF','','pw']] };
+const KEYS_BA = {
+  0:[['yˣ','ˣ√y','fn'],['%','Δ%','fn'],['SEL','','fn'],['CST','','fn'],['MAR','','fn']],
+  1:[['×','','op'],['STO','m','fn'],['8','','num'],['7','','num'],['9','','num']],
+  2:[['−','','op'],['RCL','b','fn'],['5','','num'],['4','','num'],['6','','num']],
+  3:[['÷','','op'],['Σ+','Σ−','fn'],['(','AN-CI','fn'],['x↔y','L.R.','fn'],[')','1/x','fn']],
+  4:[['+','','op'],['SUM','x̄','fn'],['2','','num'],['1','','num'],['3','','num']],
+  5:[['FV','','fn'],['N','','fn'],['PMT','','fn'],['%i','','fn'],['PV','','fn']],
+  6:[['=','','op'],['EXC','xʹ','fn'],['.','','num'],['0','','num'],['+/−','','num']],
+  7:[['ON/C','','pw'],['2nd','','fn'],['x²','√x','fn'],['lnx','eˣ','fn'],['OFF','','pw']] };
+const KEYS_PROG = {
+  0:[['K','','fn'],['SHF','','fn'],['E','','num'],['d','','num'],['F','','num']],
+  1:[['×','','op'],['OR','','fn'],['8','','num'],['7','','num'],['9','','num']],
+  2:[['−','','op'],['AND','','fn'],['5','','num'],['4','','num'],['6','','num']],
+  3:[['÷','','op'],['1\'sC','','fn'],['b','','num'],['A','','num'],['C','','num']],
+  4:[['+','','op'],['XOR','','fn'],['2','','num'],['1','','num'],['3','','num']],
+  5:[[')','','fn'],['STO','','fn'],['SUM','','fn'],['RCL','','fn'],['(','','fn']],
+  6:[['=','','op'],['CE','','fn'],['.','','num'],['0','','num'],['+/−','','num']],
+  7:[['C/ON','','pw'],['DEC','','fn'],['OCT','','fn'],['HEX','','fn'],['OFF','','pw']] };
+// PC-Tastatur: Taste → Name auf dem Rechner
+const PCKEYS_TI30 = { '0':'0','1':'1','2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9','.':'.',',':'.',
+  '+':'+','-':'−','*':'×','/':'÷','Enter':'=','=':'=','(':'(',')':')','%':'%',
+  'Escape':'ON/C','Delete':'ON/C','Backspace':'ON/C','F2':'OFF','s':'sin','c':'cos','t':'tan','i':'INV','d':'DRG','l':'lnx','g':'log',
+  'y':'yˣ','q':'x²','r':'√x','x':'1/x','p':'π','e':'EE↓','k':'K','m':'STO','n':'RCL','u':'SUM','v':'EXC','a':'+/−','F9':'+/−' };
+const PCKEYS_BA = { '0':'0','1':'1','2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9','.':'.',',':'.',
+  '+':'+','-':'−','*':'×','/':'÷','Enter':'=','=':'=','(':'(',')':')','%':'%','Escape':'ON/C','Delete':'ON/C','Backspace':'ON/C','F2':'OFF',
+  'Shift':'2nd','f':'FV','n':'N','m':'PMT','i':'%i','v':'PV','y':'yˣ','q':'x²','l':'lnx','x':'x↔y','u':'SUM','e':'EXC','s':'SEL','c':'CST','r':'RCL','o':'STO','a':'+/−','F9':'+/−' };
+const PCKEYS_PROG = { '0':'0','1':'1','2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9','.':'.',
+  'a':'A','b':'b','c':'C','d':'d','e':'E','f':'F','+':'+','-':'−','*':'×','/':'÷','Enter':'=','=':'=','(':'(',')':')',
+  'Escape':'C/ON','Delete':'C/ON','Backspace':'CE','F2':'OFF','Shift':'SHF','k':'K','o':'OR','n':'AND','x':'XOR','t':'1\'sC',
+  'h':'HEX','j':'OCT','g':'DEC','m':'STO','r':'RCL','u':'SUM','F9':'+/−' };
+const PLA_COMMON = { ipla:'tms0980_common1_instr.pla', mpla:'tms0980_common1_micro.pla', spla:'tms0980_common1_segment.pla' };
+const MODELS = {
+  ti30:   { name:'TI-30 (1976)', rom:'tmc0981nl', crc:0x41298a14, keys:KEYS_TI30, pc:PCKEYS_TI30, brand:'TEXAS INSTRUMENTS', face:'TI-30', sub:'', cls:'look30',
+            pla:{ ...PLA_COMMON, opla:'tms0980_ti30_output.pla' }, chip:'TMC0981NL' },
+  tibusan:{ name:'TI Business Analyst (1976)', rom:'tmc0982nl', crc:0x6954560a, keys:KEYS_BA, pc:PCKEYS_BA, brand:'Business Analyst', sub:'TEXAS INSTRUMENTS', cls:'ba',
+            pla:{ ...PLA_COMMON, opla:'tms0980_ti30_output.pla' }, chip:'TMC0982NL' },
+  tiprog: { name:'TI Programmer (1977)', rom:'za0675nl', crc:0x82355854, keys:KEYS_PROG, pc:PCKEYS_PROG, brand:'Programmer', sub:'TEXAS INSTRUMENTS', cls:'prog',
+            pla:{ ...PLA_COMMON, mpla:'tms0980_tiprog_micro.pla', opla:'tms0980_tiprog_output.pla' }, chip:'ZA0675NL' },
+  eigen:  { name:'Eigenes Programm (TMS0980)', rom:'eigen.bin', crc:-1, keys:KEYS_TI30, pc:PCKEYS_TI30, brand:'TEXAS INSTRUMENTS', face:'TMS0980 · eigenes Programm', sub:'', cls:'look30',
+            pla:{ ...PLA_COMMON, opla:'tms0980_ti30_output.pla' }, chip:'TMS0980 (TI-30-PLAs)' } };
+const CLK = 400000;               // Takt in Hz (Annahme wie MAME)
+const EXAMPLES = {
+  ti30: [
+    ['Punkt vor Strich', '2 + 3 × 4 =', '14.'],
+    ['Klammern', '( 2 + 3 ) × 4 =', '20.'],
+    ['Potenz', '2 yˣ 1 0 =', '1024.'],
+    ['Wurzel', '2 √x', '1.4142136'],
+    ['Sinus (Grad)', '3 0 sin', '0.5'],
+    ['Arkuskosinus', '. 5 INV cos', '60.'],
+    ['Natürlicher Logarithmus', '1 0 lnx', '2.3025851'],
+    ['Kreiszahl', 'π', '3.1415927'],
+    ['Kehrwert', '7 1/x', '.14285714'],
+    ['Exponentialschreibweise', '1 . 5 EE↓ 1 2 × 2 EE↓ 5 =', '3. 17'],
+    ['Prozent', '2 0 0 × 1 5 % =', '30.'],
+    ['Speicher', '5 STO 3 SUM RCL', '8.'],
+    ['Konstante', '2 × K 3 = 4 =', '8.'],
+    ['Division durch 0', '1 ÷ 0 =', 'Error.'],
+    ['Kopfstand (Option „auf den Kopf“)', '. 7 7 3 4', '0.7734 → hELLO'] ],
+  tibusan: [
+    ['Kettenrechnung (kein Punkt vor Strich!)', '2 + 3 × 4 =', '20.'],
+    ['Prozent', '2 0 0 × 1 5 % =', '30.'],
+    ['Δ% (Veränderung 100 → 120)', '1 0 0 2nd % 1 2 0 =', '20.'],
+    ['Wurzel (2nd x²)', '2 2nd x²', '1.4142136'],
+    ['eˣ (2nd lnx)', '1 2nd lnx', '2.7182818'],
+    ['Kehrwert (2nd ))', '4 2nd )', '0.25'],
+    ['Kreditrate: 1000 bei 1 % je Monat, 12 Monate', '1 2 N 1 %i 1 0 0 0 PV 2nd PMT', '88.848791'],
+    ['Sparplan: 10 Raten à 100 bei 5 %', '1 0 N 5 %i 1 0 0 PMT 2nd FV', '1257.7892'],
+    ['Barwert dieser Raten', '1 0 N 5 %i 1 0 0 PMT 2nd PV', '772.17349'],
+    ['Verkaufspreis: Kosten 100, Marge 25 %', '1 0 0 CST 2 5 MAR 2nd SEL', '133.33333'] ],
+  tiprog: [
+    ['Dezimal (Kettenrechnung)', 'DEC 2 + 3 × 4 =', '20.'],
+    ['Hex addieren', 'HEX A + 5 =', 'F.'],
+    ['Hex multiplizieren', 'HEX 2 × 8 =', '10.'],
+    ['Hex dividieren (ganzzahlig)', 'HEX 6 4 ÷ 4 =', '19.'],
+    ['AND', 'HEX F F AND 0 F =', 'F.'],
+    ['OR', 'HEX F 0 OR 0 F =', 'FF.'],
+    ['XOR', 'HEX F F XOR 0 F =', 'F0.'],
+    ['Einerkomplement', 'HEX 1 1\'sC', 'FFFFFFFE.'],
+    ['Hex → Dezimal', 'HEX F F DEC', '255.'],
+    ['Dezimal → Oktal', 'DEC 2 5 5 OCT', '377.'],
+    ['Oktal rechnen', 'OCT 7 + 1 =', '10.'],
+    ['Negative Zahl als Hex (Zweierkomplement)', 'DEC 5 +/− HEX', 'FFFFFFFb.'] ] };
+
+// Tastenfolgen-Programme: [Titel, Erklärung, Tasten, Anzeige, Kopfstand]
+const PROGRAMS = {
+  ti30: [
+    ['Zinseszins', '1000 € zu 5 % Zinsen, 10 Jahre angelegt: K·(1+p)ⁿ.', '1 0 0 0 × 1 . 0 5 yˣ 1 0 =', '1628.8946'],
+    ['Satz des Pythagoras', 'Hypotenuse zu den Katheten 3 und 4: √(3² + 4²).', '3 x² + 4 x² = √x', '5.'],
+    ['Kreisfläche', 'Fläche eines Kreises mit r = 2,5: π·r².', 'π × 2 . 5 x² =', '19.634954'],
+    ['Kugelvolumen', 'Volumen einer Kugel mit r = 3: 4/3·π·r³ – Punkt vor Strich und yˣ in einer Kette.', '4 ÷ 3 × π × 3 yˣ 3 =', '113.09733'],
+    ['Goldener Schnitt', '(√5 + 1) / 2 mit Klammern.', '( 5 √x + 1 ) ÷ 2 =', '1.618034'],
+    ['Newton-Verfahren für √2', 'Drei Schritte von xₙ₊₁ = (xₙ + 2/xₙ)/2, Startwert 1. Der Speicher hält xₙ – nach drei Runden stimmen schon 5 Nachkommastellen.', '1 STO ( RCL + 2 ÷ RCL ) ÷ 2 = STO ( RCL + 2 ÷ RCL ) ÷ 2 = STO ( RCL + 2 ÷ RCL ) ÷ 2 =', '1.4142157'],
+    ['Fakultät 10!', 'Einfach durchmultipliziert – der TI-30 hat noch keine x!-Taste.', '1 × 2 × 3 × 4 × 5 × 6 × 7 × 8 × 9 × 1 0 =', '3628800.'],
+    ['Mittelwert mit SUM', 'Drei Messwerte 12, 15 und 9 im Speicher aufsummieren und durch 3 teilen.', '0 STO 1 2 SUM 1 5 SUM 9 SUM RCL ÷ 3 =', '12.'],
+    ['Bogenmaß → Grad', 'Wie viel Grad ist 1 rad? 1·180/π.', '1 × 1 8 0 ÷ π =', '57.29578'],
+    ['Eulersche Zahl', 'e = e¹ über INV lnx.', '1 INV lnx', '2.7182818'],
+    ['Rechner-Forensik', 'Der klassische Genauigkeitstest: 9 → sin → cos → tan → arctan → arccos → arcsin (Grad). Ein perfekter Rechner zeigt wieder 9 – der TI-30 landet bei 9,177. Die Abweichung ist ein Fingerabdruck seines Algorithmus.', '9 sin cos tan INV tan INV cos INV sin', '9.1770871'],
+    ['Der 1089-Trick', 'Dreistellige Zahl, umgedreht abziehen, Ergebnis umgedreht addieren: Es kommt immer 1089 heraus (hier mit 532).', '5 3 2 − 2 3 5 = + 7 9 2 =', '1089.'],
+    ['Zweierpotenzen mit K', 'Konstantenrechnung: Mit K bleibt „× 2“ gespeichert, jedes = verdoppelt.', '2 × K = = = = = = =', '256.'],
+    ['Kopfstand: hOLE', 'Rechner umdrehen (wird automatisch eingeschaltet) und lesen.', '3 7 0 4', '3704 → hOLE', 1],
+    ['Der arctan-Fehler', 'Frühe TI-30 (1976) blieben bei „0 INV tan“ in einer Endlosschleife hängen, nur OFF half. Im hier verwendeten ROM-Stand (TMC0981NL aus MAME) tritt der Fehler nicht mehr auf.', '0 INV tan', '0.'] ],
+  tibusan: [
+    ['Autokredit', '20 000 € Kredit, 0,5 % Zins pro Monat, 60 Monate: Monatsrate.', '6 0 N . 5 %i 2 0 0 0 0 PV 2nd PMT', '386.65605'],
+    ['Verdopplungszeit', 'Nach wie vielen Jahren verdoppelt sich Geld bei 7 %? ln 2 / ln 1,07.', '2 lnx ÷ 1 . 0 7 lnx =', '10.244768'],
+    ['Sparziel', 'Monatliche Sparrate, um in 120 Monaten bei 0,4 % Zins 10 000 € anzusparen.', '1 2 0 N . 4 %i 1 0 0 0 0 FV 2nd PMT', '65.090638'],
+    ['Preis ohne Mehrwertsteuer', 'Bruttopreis 119 € geteilt durch 1,19.', '1 1 9 ÷ 1 . 1 9 =', '100.'] ],
+  tiprog: [
+    ['Bitmaske', 'Unteres Nibble von A5 hex herausfiltern.', 'HEX A 5 AND F =', '5.'],
+    ['ASCII-Code', 'Der Buchstabe „A“ ist 41 hex – wie viel dezimal?', 'HEX 4 1 DEC', '65.'],
+    ['−1 im Zweierkomplement', 'Negative Zahlen zeigt der Programmer als Zweierkomplement mit 8 Hex-Stellen.', 'DEC 1 +/− HEX', 'FFFFFFFF.'],
+    ['Unix-Rechte', 'Oktal 755 als Hex und Dezimal.', 'OCT 7 5 5 HEX', '1Ed.'],
+    ['Bits umschalten mit XOR', '0F zweimal mit 55 per XOR verknüpfen ergibt wieder 0F.', 'HEX 0 F XOR 5 5 = XOR 5 5 =', 'F.'] ] };
+
+// ===================== Zustand der Seite =====================
+const cpu = new TMS0980();
+const roms = {};                  // Modell → Uint8Array(4096)
+const plaText = Object.assign({}, PLA_BUILTIN);
+const romSource = {};
+let modelId = 'ti30', M = MODELS.ti30;
+let running = true, power = true, speed = 1, lastT = 0;
+const bps = new Set(); let skipBp = false;
+const pressed = new Set();        // gedrückte Matrix-Tasten "zeile:bit"
+let mux = 0, seg = 0, R = 0;      // Ausgänge
+const lit = Array.from({length:9}, () => new Float64Array(8));
+const bright = Array.from({length:9}, () => new Float32Array(8));
+let litCyc = 0, frameCyc0 = 0;
+let traceBuf = [], traceOn = false, traceN = 500;
+let watch = {}, kReadHit = false, tdoHit = false, offHit = false;
+let keyEls = {}, keyOrder = [], padCursor = 0, nameToKey = {};
+
+const $ = id => document.getElementById(id);
+function msg(t, ms){ const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.tm); msg.tm = setTimeout(()=>m.style.display='none', ms||3500); }
+const hex = (v, n) => v.toString(16).toUpperCase().padStart(n||1, '0');
+function b64ToBytes(s){ const b = atob(s); const u = new Uint8Array(b.length); for (let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+function bytesToB64(u){ let s=''; for (let i=0;i<u.length;i+=0x8000) s += String.fromCharCode.apply(null, u.subarray(i,i+0x8000)); return btoa(s); }
+async function gunzip(u){ const ds = new DecompressionStream('gzip'); return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(ds)).arrayBuffer()); }
+function download(name, data, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data],{type:type||'application/octet-stream'})); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); }
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xedb88320 ^ (c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u){ let c = 0xffffffff; for (let i=0;i<u.length;i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+const addrStr = a => hex(a >> 7) + ':' + hex(a & 0x7f, 2);
+function parseAddr(s){ s = String(s).trim(); const m = s.match(/^([0-9a-f]):([0-9a-f]{1,2})$/i); if (m) return (parseInt(m[1],16) << 7) | parseInt(m[2],16); const v = parseInt(s, 16); return isNaN(v) ? -1 : v & 0x7ff; }
+
+// ===================== Verdrahtung TI-30 =====================
+const bitswapSeg = d => (d & 0x80) | ((d >> 5 & 1) << 6) | ((d >> 2 & 1) << 5) | ((d >> 1 & 1) << 4) | ((d >> 4 & 1) << 3) | ((d & 1) << 2) | ((d >> 6 & 1) << 1) | ((d >> 3) & 1);
+function accLit(){
+  const dt = cpu.cycles - litCyc; litCyc = cpu.cycles;
+  if (dt <= 0 || !R || !seg) return;
+  for (let d = 0; d < 9; d++) if (R & (1 << d)){ const L = lit[d]; for (let s = 0; s < 8; s++) if (seg & (1 << s)) L[s] += dt; }
+}
+cpu.bus.writeO = d => { accLit(); mux = (d & 7) | ((d >> 1) & 0x78); seg = bitswapSeg(d); };
+cpu.bus.writeR = d => { accLit(); R = d & 0x1ff; };
+cpu.bus.readK = () => {
+  let k = 0;
+  for (const id of pressed){ const [r, b] = id.split(':').map(Number); if (r === 7 || (mux & (1 << r))) k |= 1 << b; }
+  if (k) kReadHit = true;
+  const op = cpu.opcode; if (op === 0x008 || op === 0x00a || op === 0x00e) scanCnt++;
+  return k;
+};
+cpu.bus.powerOff = () => { offHit = true; if ($('optAuto').checked) setPower(false, true); };
+
+function setPower(on, auto){
+  power = on;
+  if (on){ cpu.reset(); }
+  else { R = 0; seg = 0; for (const b of bright) b.fill(0); }
+  if (!on && auto) msg('Der TI-30 hat sich selbst abgeschaltet (Befehl OFF). ON/C schaltet wieder ein.', 5000);
+  updateStatus();
+}
+
+// ===================== Modelle laden =====================
+function plaFor(m){ const out = {}; for (const [k, f] of Object.entries(m.pla)){ if (!plaText[f]) return null; out[k] = f; } return out; }
+function haveRom(){ return !!roms[modelId] && !!plaFor(M); }
+function setModel(id, keepState){
+  modelId = id; M = MODELS[id]; $('model').value = id;
+  const p = plaFor(M);
+  if (p){
+    try { cpu.setPLA(new PLA(plaText[p.ipla]), new PLA(plaText[p.mpla]), new PLA(plaText[p.opla]), new PLA(plaText[p.spla])); }
+    catch(e){ msg('PLA-Fehler: ' + e.message, 6000); }
+  }
+  if (roms[id]){ const r = roms[id]; for (let i = 0; i < 2048; i++) cpu.rom[i] = ((r[2*i] << 8) | r[2*i+1]) & 0x1ff; }
+  else cpu.rom.fill(0);
+  $('calc').className = 'calc ' + M.cls; $('brand').textContent = M.brand; $('brandModel').innerHTML = M.sub; $('ftitle').textContent = M.face || '';
+  buildKeys(); buildKeyTable(); buildExamples(); buildMatrix(); buildIsa(); buildOpla(); buildLib(); updateRomInfo();
+  if (!keepState){ cpu.ram.fill(0); cpu.zero(); pressed.clear(); if (haveRom()) setPower(true); }
+  setRun(true, true);
+  buildDis(); refreshDebug(true);
+}
+function updateRomInfo(){
+  const r = roms[modelId], p = plaFor(M);
+  let s = `${M.name}: Chip ${M.chip}. `;
+  s += r ? `ROM geladen (${romSource[modelId] || '?'}, CRC ${hex(crc32(r),8)}). ` : `<span class="bad">ROM fehlt</span> – benötigt <code>${M.rom}</code> (4096 Byte, CRC32 ${hex(M.crc,8)}). `;
+  if (!p){ const miss = Object.values(M.pla).filter(f => !plaText[f]); s += `<span class="bad">Es fehlen PLA-Dateien:</span> <code>${miss.join(', ')}</code>.`; }
+  $('romInfo').innerHTML = s;
+}
+function loadRomBytes(u, src){
+  const c = crc32(u);
+  let id = Object.keys(MODELS).find(k => MODELS[k].crc === c);
+  if (!id) id = 'eigen';   // unbekanntes ROM: als eigenes Programm mit TI-30-PLAs
+  roms[id] = u.slice(0, 4096); romSource[id] = src;
+  return id;
+}
+
+// ===================== Tastenfeld =====================
+function buildKeys(){
+  const box = $('keys'); box.innerHTML = ''; keyEls = {}; keyOrder = []; nameToKey = {};
+  const look = M.cls === 'look30', BLUE = new Set(['INV','sin','cos','tan','EE↓','log','lnx','yˣ']);
+  ROW_ORDER.forEach((r, ri) => {
+    COLS.forEach((b, ci) => {
+      const [lbl, sub, cls] = M.keys[r][b], id = r + ':' + b;
+      const c = document.createElement('div'); c.className = 'kc' + (look && ri >= 2 && (ci === 4 || (ci === 0 && ri !== 3)) ? ' dk' : '');
+      c.innerHTML = look ? `<div class="fl${BLUE.has(lbl) ? ' bl' : ''}">${lbl === 'x²' ? 'x<sup>2</sup>' : lbl === 'yˣ' ? 'y<sup>x</sup>' : lbl}</div>` : `<div class="fl">${sub}</div>`;
+      const k = document.createElement('button'); k.className = 'key ' + (cls || '') + (lbl.length > 3 ? ' small' : ''); k.textContent = lbl; k.title = lbl + (sub ? ' / 2nd: ' + sub : '');
+      k.addEventListener('pointerdown', e => { e.preventDefault(); k.setPointerCapture(e.pointerId); keyDown(id); });
+      const up = () => keyUp(id); k.addEventListener('pointerup', up); k.addEventListener('pointercancel', up);
+      c.appendChild(k); box.appendChild(c); keyEls[id] = k; keyOrder.push(id); nameToKey[lbl] = id;
+    });
+  });
+  padCursor = Math.min(padCursor, keyOrder.length - 1);
+  const pcs = Object.entries(M.pc).filter(([k]) => k.length === 1).slice(0, 0);
+  $('keyHelp').innerHTML = 'Tastatur: Ziffern, <kbd>+ − * /</kbd>, <kbd>Enter</kbd> = „=“, <kbd>Esc</kbd> = ON/C, <kbd>F2</kbd> = OFF. Alle weiteren Tasten im Tab „Info &amp; Tasten“. <kbd>F8</kbd> Pause, <kbd>F7</kbd> Einzelschritt, <kbd>Bild↓</kbd>/<kbd>Ende</kbd> Schnellspeicher.' + pcs;
+}
+function isPowerKey(id){ const lbl = M.keys[id.split(':')[0]][id.split(':')[1]][0]; return lbl; }
+function keyDown(id){
+  if (!haveRom()){ msg('Erst ein ROM laden (Tab „Bedienung“).'); return; }
+  const lbl = isPowerKey(id);
+  if (lbl === 'OFF'){ setPower(false); markKey(id, true); return; }  // nicht vom Chip abgefragt
+  if ((lbl === 'ON/C' || lbl === 'C/ON') && !power){ setPower(true); }
+  pressed.add(id); markKey(id, true); downAt.set(id, cpu.cycles); pendUp.delete(id);
+  if (!running && $('pDbg').classList.contains('act') === false) setRun(true, true);
+}
+// Mindest-Haltezeit 40 ms Emulationszeit, sonst verpasst die Tastenabfrage kurze Anschläge
+const downAt = new Map(), pendUp = new Map();
+function keyUp(id){
+  const t = (downAt.get(id) || 0) + CLK * 0.04;
+  if (pressed.has(id) && running && power && cpu.cycles < t){ pendUp.set(id, t); return; }
+  pressed.delete(id); pendUp.delete(id); markKey(id, false);
+}
+function pendTick(){ for (const [id, t] of pendUp) if (cpu.cycles >= t){ pendUp.delete(id); pressed.delete(id); markKey(id, false); } }
+function markKey(id, on){ const b = keyEls[id]; if (b) b.classList.toggle('down', on); }
+function buildKeyTable(){
+  const rows = Object.entries(M.pc).map(([pc, name]) => `<tr><td><kbd>${pc === ' ' ? 'Leertaste' : pc}</kbd></td><td>${name}</td></tr>`);
+  $('keyTable').innerHTML = '<tr><th>PC</th><th>Rechner</th></tr>' + rows.join('') +
+    '<tr><td><kbd>F8</kbd></td><td>Pause / weiter</td></tr><tr><td><kbd>F7</kbd> / <kbd>F10</kbd></td><td>Einzelschritt / Schritt über</td></tr><tr><td><kbd>Bild↓</kbd> / <kbd>Ende</kbd></td><td>Schnell sichern / laden</td></tr>';
+}
+
+// ===================== Anzeige =====================
+const lcd = $('lcd'), g = lcd.getContext('2d');
+function drawSeg(x, y, w, h, br, dpBr){
+  const t = w*0.17, sk = 0.1;
+  const P = (px,py)=>[x + px + (h-py)*sk, y + py];
+  const col = b => b > 0.02 ? `rgba(255,${40+Math.round(30*b)},${22+Math.round(20*b)},${Math.min(1, 0.25 + 0.85*b)})` : 'rgba(80,8,5,.32)';
+  const poly = (pts, b) => { g.fillStyle = col(b); g.beginPath(); pts.forEach((p,i)=>{ const q = P(p[0],p[1]); i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]); }); g.closePath(); g.fill();
+    if (b > 0.3){ g.shadowColor = 'rgba(255,40,20,.7)'; g.shadowBlur = 8*b; g.fill(); g.shadowBlur = 0; } };
+  const m = h/2, d = t/2;
+  const S = [ [[d,0],[w-d,0],[w-t,t],[t,t]],                         // a
+              [[w,d],[w,m],[w-t,m-d],[w-t,t]],                       // b
+              [[w,m],[w,h-d],[w-t,h-t],[w-t,m+d]],                   // c
+              [[t,h-t],[w-t,h-t],[w-d,h],[d,h]],                     // d
+              [[0,m],[t,m+d],[t,h-t],[0,h-d]],                       // e
+              [[0,d],[t,t],[t,m-d],[0,m]],                           // f
+              [[d,m],[t,m-d],[w-t,m-d],[w-d,m],[w-t,m+d],[t,m+d]] ]; // g
+  for (let s = 0; s < 7; s++) poly(S[s], br[s]);
+  g.fillStyle = col(br[7]); g.beginPath(); const q = P(w + t*1.0, h - t*0.5); g.arc(q[0], q[1], t*0.62, 0, 7); g.fill();
+}
+function updateBrightness(){
+  accLit();
+  const tot = Math.max(1, cpu.cycles - frameCyc0); frameCyc0 = cpu.cycles;
+  const ghost = $('optGhost').checked;
+  for (let d = 0; d < 9; d++){
+    const mask = d === 0 ? 0xe2 : 0xff;
+    for (let s = 0; s < 8; s++){
+      let v = 0;
+      if (power && (mask & (1 << s))){ const duty = lit[d][s] / tot; v = ghost ? Math.min(1, Math.max(0, (duty - 0.008) / 0.09)) : (duty > 0.05 ? 1 : 0); }
+      bright[d][s] = ghost ? Math.max(v, bright[d][s] * 0.55) : v;
+    }
+    lit[d].fill(0);
+  }
+}
+function drawDisplay(){
+  const W = lcd.width, H = lcd.height;
+  g.setTransform(1,0,0,1,0,0);
+  g.fillStyle = '#160404'; g.fillRect(0,0,W,H);
+  if ($('optFlip').checked){ g.translate(W, H); g.rotate(Math.PI); }
+  const cw = W/9, dw = cw*0.5, dh = H*0.6, y0 = (H-dh)/2;
+  for (let i = 0; i < 9; i++){
+    const cx = i*cw + cw/2;
+    const grd = g.createRadialGradient(cx, H/2, 2, cx, H/2, cw*0.6);
+    grd.addColorStop(0,'rgba(255,60,40,.07)'); grd.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(i*cw,0,cw,H);
+    drawSeg(i*cw + (cw-dw)/2 - cw*0.05, y0, dw, dh, bright[i]);
+  }
+  g.setTransform(1,0,0,1,0,0);
+}
+function displayText(){
+  const SEGCH = {0x3f:'0',0x06:'1',0x5b:'2',0x4f:'3',0x66:'4',0x6d:'5',0x7d:'6',0x07:'7',0x27:'7',0x7f:'8',0x6f:'9',0x67:'9',0x40:'-',0x00:' ',0x79:'E',0x50:'r',0x5c:'o',0x77:'A',0x7c:'b',0x39:'C',0x58:'c',0x5e:'d',0x71:'F'};
+  let s = '';
+  for (let d = 0; d < 9; d++){ let v = 0; for (let b = 0; b < 8; b++) if (bright[d][b] > 0.5) v |= 1 << b; s += (d === 0 ? ((v & 0x40) ? '-' : ' ') : (SEGCH[v & 0x7f] ?? '▫')) + (v & 0x80 ? '.' : ''); }
+  return s;
+}
+
+// ===================== Ablauf =====================
+function setRun(on, silent){
+  running = on && haveRom();
+  $('bRun').textContent = running ? '⏸ Pause' : '▶ Starten';
+  skipBp = true;
+  if (!running && !silent) refreshDebug(true);
+}
+function traceLine(){
+  const d = disasm0980(cpu.opcode);
+  return `${addrStr(cpu.opAddr)} ${hex(cpu.opcode,3)} ${d.txt.padEnd(10)} A=${hex(cpu.a)} X=${hex(cpu.x)} Y=${hex(cpu.y)} S=${cpu.status} PB=${hex(cpu.pb)} CL=${cpu.clatch} R=${hex(cpu.r,3)}`;
+}
+// führt n Befehle aus; liefert false, wenn ein Haltepunkt/Wächter gegriffen hat
+function runInstr(n){
+  const useBp = bps.size > 0, w = watch, anyW = w.ram || w.key || w.tdo || w.off || w.call;
+  let wAdr = -1; if (w.ram){ const m = $('wRam').value.match(/^([0-9a-f]):([0-9a-f])$/i); if (m) wAdr = (parseInt(m[1],16) << 4) | parseInt(m[2],16); }
+  for (let i = 0; i < n; i++){
+    if (!power) return true;
+    if (useBp && !skipBp && bps.has(cpu.opAddr)){ stopAt('Haltepunkt ' + addrStr(cpu.opAddr)); return false; }
+    skipBp = false;
+    seqTick(); if (pendUp.size) pendTick();
+    if (traceOn){ traceBuf.push(traceLine()); if (traceBuf.length > traceN * 2) traceBuf = traceBuf.slice(-traceN); }
+    if (anyW){
+      const f = cpu.fixed, call = (f & F_CALL) && cpu.status, ramBefore = wAdr >= 0 ? cpu.ramRead(wAdr) : 0;
+      const isK = cpu.opcode === 0x008 || cpu.opcode === 0x00a || cpu.opcode === 0x00e;
+      kReadHit = false; tdoHit = false; offHit = false;
+      const at = cpu.opAddr;
+      cpu.step();
+      if (wAdr >= 0 && ramBefore !== cpu.ramRead(wAdr)){ stopAt(`RAM ${hex(wAdr>>4)}:${hex(wAdr&15)} geschrieben bei ${addrStr(at)}`); return false; }
+      if (w.key && kReadHit && isK){ stopAt('Tastenabfrage mit gedrückter Taste bei ' + addrStr(at)); return false; }
+      if (w.tdo && (f & F_TDO)){ stopAt('TDO bei ' + addrStr(at)); return false; }
+      if (w.off && offHit){ stopAt('OFF bei ' + addrStr(at)); return false; }
+      if (w.call && call){ stopAt('CALL bei ' + addrStr(at)); return false; }
+    } else cpu.step();
+  }
+  return true;
+}
+function stopAt(why){ setRun(false, true); msg('Halt: ' + why); selectTab('pDbg'); refreshDebug(true); }
+function frame(t){
+  const dt = Math.min(0.1, lastT ? (t - lastT) / 1000 : 0); lastT = t;
+  pollPad();
+  if (running && power){
+    if (speed === 0){ const end = performance.now() + 12; while (performance.now() < end) if (!runInstr(2000)) break; }
+    else { cpu._acc = (cpu._acc || 0) + dt * CLK * speed / 6; const n = Math.floor(cpu._acc); cpu._acc -= n; runInstr(n); }
+  }
+  updateBrightness(); drawDisplay();
+  if ($('pDbg').classList.contains('act') && running) refreshDebug(false);
+  if ($('pChip').classList.contains('act')) refreshChip();
+  updateStatus();
+  requestAnimationFrame(frame);
+}
+let ipsCnt = 0, ipsT = 0, ipsShow = 0, ipsLast = 0;
+function updateStatus(){
+  const now = performance.now();
+  if (now - ipsT > 1000){ ipsShow = Math.round((cpu.cycles - ipsLast) / 6 / ((now - ipsT) / 1000)); ipsLast = cpu.cycles; ipsT = now; }
+  $('status').innerHTML = (!haveRom() ? '<b>kein ROM</b>' : !power ? '<b>AUS</b>' : running ? `<b>läuft</b> · ${ipsShow.toLocaleString('de-DE')} Befehle/s` : '<b>angehalten</b>') + ` · PC ${addrStr(cpu.opAddr)}`;
+}
+
+// ===================== Debugger =====================
+const REGS = [['A','a',1],['X','x',1],['Y','y',1],['PA (Seite)','pa',1],['PB (Puffer)','pb',1],['PC','pc',2],['SR (Rücksprung)','sr',2],['CL (Call-Latch)','clatch',1],
+  ['Status','status',1],['EAC','eac',1],['ADD-Latch','add',1],['Branch-Latch','bl',1],['R (Stellen)','r',3],['O (Segm./Zeilen)','o',2]];
+let prevRegs = {}, prevRam = new Uint8Array(144), lastFollow = -1;
+function buildRegs(){
+  $('regs').innerHTML = REGS.map(([n,k]) => `<label>${n} <input data-r="${k}" class="mono"><span class="x" id="rx_${k}"></span></label>`).join('');
+  for (const inp of $('regs').querySelectorAll('input')) inp.onkeydown = e => { if (e.key === 'Enter'){ const k = inp.dataset.r, v = parseInt(inp.value, 16); if (!isNaN(v)){ cpu[k] = v; if (k === 'r') R = v & 0x1ff; } refreshDebug(true); } };
+  let h = '';
+  for (let x = 0; x < 9; x++) h += `<tr><td class="n">${x < 8 ? 'X' + x : 'DAM'}</td><td><input data-x="${x}"></td></tr>`;
+  $('ram').innerHTML = '<tr><th></th><th class="mono" style="letter-spacing:.22em">0123456789ABCDEF</th></tr>' + h;
+  for (const inp of $('ram').querySelectorAll('input')) inp.onkeydown = e => { if (e.key === 'Enter'){ const x = +inp.dataset.x; const s = inp.value.replace(/\s/g,'');
+    for (let y = 0; y < 16; y++){ const v = parseInt(s[y], 16); if (!isNaN(v)) cpu.ram[x < 8 ? x*16 + y : 128 + y] = v; } refreshDebug(true); } };
+  const ps = $('disPage'); ps.innerHTML = ''; for (let p = 0; p < 16; p++){ const o = document.createElement('option'); o.value = p; o.textContent = hex(p); ps.appendChild(o); }
+}
+function refreshDebug(force){
+  if (!$('pDbg').classList.contains('act') && !force) return;
+  for (const inp of $('regs').querySelectorAll('input')){
+    const k = inp.dataset.r, d = REGS.find(r => r[1] === k)[2], v = cpu[k];
+    if (document.activeElement !== inp) inp.value = hex(v, d);
+    inp.classList.toggle('chg', force && prevRegs[k] !== undefined && prevRegs[k] !== v);
+    if (force) prevRegs[k] = v;
+  }
+  $('rx_pc').textContent = 'lin. ' + PC_LIN[cpu.pc]; $('rx_sr').textContent = 'lin. ' + PC_LIN[cpu.sr & 0x7f];
+  $('rx_r').textContent = cpu.r.toString(2).padStart(9,'0');
+  const d = disasm0980(cpu.opcode);
+  $('curIns').textContent = `${addrStr(cpu.opAddr)}  ${hex(cpu.opcode,3)}  ${d.txt}   ` + (cpu.opcode & 0x100 && !(cpu.iplaOut[cpu.opcode] & 0x40 && cpu.bl) ? (cpu.status ? '(Status 1 → wird ausgeführt)' : '(Status 0 → fällt durch)') : microText(cpu.micro, cpu.fixed));
+  $('cycles').textContent = cpu.cycles.toLocaleString('de-DE') + ' (' + (cpu.cycles/6).toLocaleString('de-DE') + ' Befehle, ' + (cpu.cycles / CLK).toFixed(3) + ' s)';
+  for (const inp of $('ram').querySelectorAll('input')){
+    const x = +inp.dataset.x; let s = '', chg = false;
+    for (let y = 0; y < 16; y++){ const i = x < 8 ? x*16 + y : 128 + y; s += hex(cpu.ram[i]); if (cpu.ram[i] !== prevRam[i]) chg = true; }
+    if (document.activeElement !== inp) inp.value = s;
+    inp.classList.toggle('chg', chg);
+  }
+  if (force) prevRam.set(cpu.ram);
+  if ($('disFollow').checked && (force || lastFollow !== cpu.opAddr)){
+    const pg = cpu.opAddr >> 7;
+    if (+$('disPage').value !== pg){ $('disPage').value = pg; buildDis(); }
+    markDisCur();
+  }
+  $('bpList').textContent = [...bps].map(addrStr).join(' ');
+}
+const M_EFFECT = M_AUTA | M_AUTY | M_STO | M_CKM | M_C8 | M_NE | M_SSE | M_CME | M_SSS;
+function microText(m, f){
+  const a = [];
+  if (f && !(m & M_EFFECT)) m = 0;   // feste Befehle ohne Wirkung im Rechenwerk
+  for (let b = 0; b < MICRO_NAMES.length; b++) if (m & (1 << b)) a.push(MICRO_NAMES[b]);
+  for (const [bit, n] of Object.entries(FIXED_NAMES)) if (f & +bit) a.push('[' + n + ']');
+  return a.join(' ');
+}
+let disRows = {};
+function buildDis(){
+  const pg = +$('disPage').value; disRows = {};
+  let h = '<table>';
+  let lastLdp = -1;
+  for (let i = 0; i < 128; i++){
+    const pc = PC_ORDER[i], a = (pg << 7) | pc, op = cpu.rom[a], d = disasm0980(op);
+    let cm = '';
+    if (d.mn === 'BR' || d.mn === 'CALL'){ const tp = lastLdp >= 0 ? lastLdp : pg; cm = '→ ' + hex(tp) + ':' + hex(op & 0x7f, 2) + (lastLdp >= 0 ? ' (LDP)' : ''); }
+    if (d.mn === 'TKA' || d.mn === 'KNEZ' || d.mn === 'TKM') cm = 'Tasten lesen';
+    if (d.mn === 'TDO') cm = 'Segmentleitung wählen'; if (d.mn === 'SETR') cm = 'Stelle R(Y) ein/aus';
+    if (d.mn === 'OFF') cm = 'Selbstabschaltung';
+    lastLdp = d.mn === 'LDP' ? rev4(op & 0xf) : (d.mn === 'BR' || d.mn === 'CALL' ? -1 : lastLdp);
+    h += `<tr data-a="${a}" class="${bps.has(a) ? 'bp' : ''}"><td class="g">●</td><td class="ad">${addrStr(a)}</td><td class="hint">${String(i).padStart(3)}</td><td class="w">${hex(op,3)}</td><td>${d.mn}</td><td>${d.arg}</td><td class="cm">${cm}</td></tr>`;
+  }
+  $('dis').innerHTML = h + '</table>';
+  for (const tr of $('dis').querySelectorAll('tr')){ disRows[tr.dataset.a] = tr; tr.querySelector('.g').onclick = () => toggleBp(+tr.dataset.a); }
+  markDisCur(true);
+}
+function markDisCur(scroll){
+  for (const tr of $('dis').querySelectorAll('tr.cur')) tr.classList.remove('cur');
+  const tr = disRows[cpu.opAddr];
+  if (tr){ tr.classList.add('cur'); if (lastFollow !== cpu.opAddr || scroll){ const box = $('dis'); const top = tr.offsetTop - box.clientHeight/2; if (top < box.scrollTop || tr.offsetTop > box.scrollTop + box.clientHeight - 20) box.scrollTop = Math.max(0, top); } }
+  lastFollow = cpu.opAddr;
+}
+function toggleBp(a){ if (bps.has(a)) bps.delete(a); else bps.add(a); const tr = disRows[a]; if (tr) tr.classList.toggle('bp', bps.has(a)); $('bpList').textContent = [...bps].map(addrStr).join(' '); }
+function doStep(){ setRun(false, true); skipBp = true; runInstr(1); refreshDebug(true); }
+function runUntil(cond, max, what){
+  setRun(false, true); skipBp = true; let n = 0;
+  while (n < max && power){ if (!runInstr(1)) return; n++; if (cond()) break; }
+  if (n >= max) msg(what + ': nach ' + max.toLocaleString('de-DE') + ' Befehlen abgebrochen.');
+  refreshDebug(true);
+}
+function nextSeq(a){ let pc = a & 0x7f; let fb = ((pc << 1) & 0x40) === (pc & 0x40) ? 1 : 0; if (pc === 0x3f) fb = 1; else if (pc === 0x7f) fb = 0; return (a & 0x780) | (((pc << 1) | fb) & 0x7f); }
+$('dStep').onclick = doStep;
+$('dOver').onclick = () => { if ((cpu.fixed & F_CALL) && cpu.status && !cpu.clatch){ const t = nextSeq(cpu.opAddr); runUntil(() => cpu.opAddr === t, 2e6, 'Schritt über'); } else doStep(); };
+$('dOut').onclick = () => { if (!cpu.clatch){ msg('Nicht in einem Unterprogramm (Call-Latch = 0).'); return; } runUntil(() => !cpu.clatch, 2e6, 'Bis Rücksprung'); };
+$('dKey').onclick = () => runUntil(() => cpu.opcode === 0x008 || cpu.opcode === 0x00a || cpu.opcode === 0x00e, 2e6, 'Bis Tastenabfrage');
+$('dRun').onclick = () => { skipBp = true; setRun(true); };
+$('dBpSet').onclick = () => { const a = parseAddr($('dBpAdr').value); if (a >= 0) toggleBp(a); };
+$('dBpClr').onclick = () => { bps.clear(); buildDis(); refreshDebug(true); };
+$('disPage').onchange = () => { $('disFollow').checked = false; buildDis(); };
+$('disGo').onkeydown = e => { if (e.key === 'Enter'){ const a = parseAddr($('disGo').value); if (a < 0) return; $('disFollow').checked = false; $('disPage').value = a >> 7; buildDis(); const tr = disRows[a]; if (tr){ tr.scrollIntoView({block:'center'}); tr.style.outline = '1px solid #f0b54a'; } } };
+for (const c of document.querySelectorAll('.wt')) c.onchange = () => { watch[c.dataset.w] = c.checked; };
+$('trOn').onchange = e => { traceOn = e.target.checked; };
+$('trN').onchange = e => { traceN = Math.max(10, +e.target.value || 500); };
+$('trShow').onclick = () => { $('trace').textContent = traceBuf.slice(-traceN).join('\n') || '(leer – „mitschreiben“ einschalten)'; };
+$('trDl').onclick = () => download('ti30-trace.txt', traceBuf.slice(-traceN).join('\n') + '\n', 'text/plain');
+$('trClr').onclick = () => { traceBuf = []; $('trace').textContent = ''; };
+
+// ===================== Chip-Ansicht =====================
+function buildMatrix(){
+  let h = '<tr><th>Zeile</th>' + COLS.map(b => `<th>${['K1','K2','K4','K8','K1+K2'][b]}</th>`).join('') + '</tr>';
+  for (const r of [0,1,2,3,4,5,6,7]){
+    h += `<tr data-r="${r}"><td class="rl mono">${r === 7 ? 'Vss' : 'O' + [0,1,2,4,5,6,7][r]}</td>` + COLS.map(b => `<td class="k" data-k="${r}:${b}">${M.keys[r][b][0]}</td>`).join('') + '</tr>';
+  }
+  $('matrix').innerHTML = h;
+}
+function refreshChip(){
+  for (const tr of $('matrix').querySelectorAll('tr[data-r]')){ const r = +tr.dataset.r; tr.classList.toggle('act', r === 7 || !!(mux & (1 << r))); }
+  for (const td of $('matrix').querySelectorAll('td.k')) td.classList.toggle('hot', pressed.has(td.dataset.k));
+  const bitsHtml = (v, n, names) => Array.from({length:n}, (_, i) => `<span class="${v & (1 << i) ? 'on' : ''}" title="${names ? names[i] : ''}">${names ? names[i] : i}</span>`).join('');
+  $('outs').innerHTML = `<div class="bits mono">O: ${bitsHtml(cpu.o, 8, ['O0','O1','O2','O3','O4','O5','O6','O7'])}</div>
+    <div class="bits mono">R: ${bitsHtml(cpu.r, 9, ['R0','R1','R2','R3','R4','R5','R6','R7','R8'])}</div>
+    <div class="hint">TDO legt über die Segment-PLA genau eine O-Leitung (ein Segment a…g, dp) an; danach setzt SETR für jede Stelle Y, in der dieses Segment leuchten soll, die Leitung R(Y). Ein Durchlauf über alle 8 Segmente ergibt ein vollständiges Bild.</div>`;
+  let s = 'Stelle  a    b    c    d    e    f    g    dp   (Helligkeit 0…1)\n';
+  for (let d = 0; d < 9; d++) s += `R${d}     ` + Array.from(bright[d]).map(v => v.toFixed(2)).join(' ') + '\n';
+  s += '\nAnzeige: ' + displayText();
+  $('duty').textContent = s;
+}
+function buildOpla(){
+  const p = plaFor(M); if (!p){ $('opla').innerHTML = ''; return; }
+  const op = new PLA(plaText[p.opla]), sp = new PLA(plaText[p.spla]);
+  const segOf = i => { const o = sp.read(i); return bitswapSeg(o); };
+  const names = 'abcdefg.';
+  const GL = {0x3f:'0',0x06:'1',0x5b:'2',0x4f:'3',0x66:'4',0x6d:'5',0x7d:'6',0x07:'7',0x27:'7',0x7f:'8',0x6f:'9',0x67:'9',0x40:'-',0x00:'(leer)',0x79:'E',0x50:'r',0x5c:'o',0x77:'A',0x7c:'b',0x39:'C',0x58:'c',0x5e:'d',0x71:'F'};
+  let h = '<tr><th>Code in A</th><th>Ausgabe-PLA</th><th>Segmente</th><th>Zeichen</th></tr>';
+  for (let a = 0; a < 16; a++){
+    const v = op.read(a); let m = 0;
+    for (let i = 0; i < 8; i++) if (!(~v & sp.read(i))) m |= segOf(i === 0 ? 7 : i - 1);   // leuchtet auf der nächsten Leitung (Folge 6,5,…,0,7)
+    let segs = ''; for (let b = 0; b < 8; b++) if (m & (1 << b)) segs += names[b];
+    h += `<tr><td class="mono">${hex(a)}</td><td class="mono">${v.toString(2).padStart(8,'0')}</td><td class="mono">${segs || '–'}</td><td class="mono">${(GL[m & 0x7f] ?? '?') + (m & 0x80 ? ' mit Punkt' : '')}</td></tr>`;
+  }
+  h += '<tr><td colspan="3" class="hint">Segment-PLA (TDO mit A = 0…7 → O-Leitung → Segment): ' + Array.from({length:8}, (_, i) => `${i}→${names[Math.log2(segOf(i))|0]}`).join(' ') + '</td></tr>';
+  h = h.replace('<th>Segmente</th><th>Zeichen</th>', '<th>Segmente (mit Versatz)</th><th>Zeichen</th>');
+  $('opla').innerHTML = h;
+}
+function buildIsa(){
+  if (!cpu.microDec){ $('isa').textContent = ''; return; }
+  const seen = new Map();
+  for (let op = 0; op < 0x100; op++){
+    const d = disasm0980(op); const key = d.mn;
+    const t = microText(cpu.microFor(op, 0), cpu.fixedDec[op]);
+    if (!seen.has(key)) seen.set(key, { ops:[op], t }); else seen.get(key).ops.push(op);
+  }
+  let s = 'Opcode   Befehl  Steuerleitungen\n';
+  for (const [mn, e] of seen){ const r = e.ops.length > 1 ? `${hex(e.ops[0],3)}-${hex(e.ops[e.ops.length-1],3)}` : hex(e.ops[0],3).padEnd(7); s += `${r.padEnd(8)} ${mn.padEnd(7)} ${e.t}\n`; }
+  s += '100-17F  BR      bedingter Sprung (Status = 1) innerhalb der Seite bzw. nach PB\n180-1FF  CALL    bedingter Unterprogrammaufruf (eine Ebene)\n';
+  $('isa').textContent = s;
+}
+
+// ===================== ROMs & Beispiele =====================
+function buildLib(){
+  buildProgLib(); buildDemoLib();
+  $('lib').innerHTML = Object.entries(MODELS).filter(([id]) => id !== 'eigen').map(([id, m]) => {
+    const ok = !!roms[id], p = !!plaFor(m);
+    return `<div class="it"><b>${m.name}</b><p>Chip ${m.chip}, ROM <code>${m.rom}</code> (CRC ${hex(m.crc,8)})<br>
+      ${ok ? `<span class="ok">ROM vorhanden</span> – ${romSource[id]}` : '<span class="bad">ROM fehlt</span>'}${p ? '' : ' · <span class="bad">PLA-Dateien fehlen</span>'}</p>
+      <button class="b" data-m="${id}" ${ok && p ? '' : 'disabled'}>Starten</button></div>`;
+  }).join('');
+  for (const b of $('lib').querySelectorAll('button[data-m]')) b.onclick = () => setModel(b.dataset.m);
+}
+function buildExamples(){
+  const ex = EXAMPLES[modelId] || [];
+  $('examples').innerHTML = ex.length ? '<tr><th>Aufgabe</th><th>Tasten</th><th>Anzeige</th><th></th></tr>' +
+    ex.map((e,i) => `<tr><td>${e[0]}</td><td class="seq">${e[1].split(' ').map(k => `<span class="kk">${k}</span>`).join('')}</td><td class="mono">${e[2]}</td><td><button class="b" data-ex="${i}">Vortippen</button></td></tr>`).join('')
+    : '<tr><td class="hint">Für dieses Modell gibt es noch keine Beispiele.</td></tr>';
+  for (const b of $('examples').querySelectorAll('button')) b.onclick = () => playSeq([modelId === 'tiprog' ? 'C/ON' : 'ON/C'].concat(ex[+b.dataset.ex][1].split(' ')));
+}
+// Vortippen in Emulationszeit: Taste 50 ms halten, 100 ms loslassen
+let seqQ = [], seqPhase = 0, seqT = 0, seqKey = '', scanCnt = 0;
+function playSeq(keys){
+  if (!haveRom()){ msg('Erst ein ROM laden.'); return; }
+  if (!power) setPower(true);
+  setRun(true); seqQ = keys.slice(); seqPhase = 0; seqT = cpu.cycles;
+}
+function seqTick(){
+  if (!seqQ.length && !seqPhase) return;
+  if (cpu.cycles < seqT) return;
+  if (seqPhase === 0){ if (scanCnt < 30 && cpu.cycles < seqT + CLK * 3) return;   // warten, bis der Chip wieder Tasten abfragt (fertig gerechnet)
+    const n = seqQ.shift(); seqKey = nameToKey[n] || ''; if (seqKey){ pressed.add(seqKey); markKey(seqKey, true); } seqPhase = 1; seqT = cpu.cycles + CLK * 0.05; }
+  else { if (seqKey){ pressed.delete(seqKey); markKey(seqKey, false); } seqPhase = 0; seqT = cpu.cycles + CLK * 0.1; scanCnt = 0; }
+}
+
+// ===================== Assembler & Demos =====================
+const ASM_REF = `Befehl     Wirkung                                   Status (für BR/CALL)
+TCY n      Y = n                                     1
+YNEC n     –                                         Y ≠ n
+TCMIY n    M(X,Y) = n, Y = Y+1                       1
+LDX n      X = n (RAM-Zeile 0…7, 8…15 = DAM)         1
+COMX/COMX8 X umkehren (ohne/nur oberstes Bit)        1
+TMA / TAM  A = M  /  M = A                           1
+XMA        A und M tauschen                          1
+TAMZA      M = A, A = 0                              1
+TAMIYC     M = A, Y = Y+1                            Übertrag (Y war 15)
+TAMDYN     M = A, Y = Y-1                            Y war ≥ 1
+TAY / TYA  Y = A  /  A = Y                           1
+TMY        Y = M                                     1
+CLA        A = 0                                     1
+ACACC n    A = A + n                                 Übertrag
+ACNAA n    A = n - A                                 1
+ALEC n     –                                         A ≤ n
+ALEM       –                                         A ≤ M
+AMAAC      A = M + A                                 Übertrag
+SAMAN      A = M - A                                 kein Borgen (M ≥ A)
+IMAC       A = M + 1                                 Übertrag (M war 15)
+DMAN       A = M - 1                                 M war ≥ 1
+MNEA       –                                         M ≠ A
+MNEZ       –                                         M ≠ 0
+IYC / DYN  Y = Y+1 / Y = Y-1                         Übertrag / Y war ≥ 1
+TBIT b     –                                         Bit b von M gesetzt
+SBIT/RBIT  Bit b von M setzen / löschen              1
+KNEZ       –                                         eine Taste in der Zeile
+TKA / TKM  A = K / M = K                             1
+TDO        O-Leitung A (0…7) wählen, R ausgeben      1
+SETR       R(Y) = Code A passt zur Leitung, Y=Y-1    Y war ≥ 1
+LDP n      Seitenpuffer = n                          1
+BR adr     Sprung (nur bei Status 1)
+CALL adr   Unterprogramm (nur bei Status 1, eine Ebene)
+RETN       Rücksprung
+OFF        Selbstabschaltung
+Feste TMS0980-Spezialitäten für BCD-Ketten: DMEA, DNAA, CCLA, NDMEA, CTMDYN, XDA, TAMACS, SAL, SBL, SEAC, REAC.`;
+function asmExpand(src){ return src.replace(/^\s*INCLUDE\s+disp\.inc.*$/gim, DISP_INC); }
+let lastAsm = null;
+function runAsm(){
+  const src = $('asmSrc').value, r = assemble0980(asmExpand(src)); lastAsm = r;
+  const lines = asmExpand(src).split(/\r?\n/);
+  let out = r.errors.length ? r.errors.map(e => '✗ ' + e).join('\n') + '\n\n' : `✓ ${r.used} Befehle, keine Fehler\n\n`;
+  out += 'Adr.   lin  Wort  Befehl       Quelle\n';
+  for (const it of r.items){ const op = r.rom[it.addr]; out += `${addrStr(it.addr)}  ${String(it.idx).padStart(3)}  ${hex(op,3)}   ${disasm0980(op).txt.padEnd(12)} ${it.part ? '' : lines[it.ln].trim()}\n`; }
+  $('asmOut').textContent = out;
+  return r;
+}
+function romWordsToBytes(rom){ const u = new Uint8Array(4096); for (let i = 0; i < 2048; i++){ u[2*i] = rom[i] >> 8; u[2*i+1] = rom[i] & 255; } return u; }
+function asmToRom(start){
+  const r = runAsm(); if (r.errors.length){ msg('Assembler: ' + r.errors.length + ' Fehler – siehe Liste.', 5000); return false; }
+  roms.eigen = romWordsToBytes(r.rom); romSource.eigen = 'Assembler (' + r.used + ' Befehle)';
+  if (start){ setModel('eigen'); msg('Eigenes Programm läuft.'); }
+  return true;
+}
+function loadDemo(id, start){
+  const d = DEMOS[id]; if (!d) return;
+  $('asmSrc').value = d.src; $('aDemo').value = id;
+  if (start) asmToRom(true); else runAsm();
+}
+function buildDemoLib(){
+  $('demoLib').innerHTML = Object.entries(DEMOS).map(([id, d]) => `<div class="it"><b>${d.title}</b><p>${d.desc}</p>
+    <button class="b" data-run="${id}">Starten</button> <button class="b" data-src="${id}">Quelltext</button></div>`).join('');
+  for (const b of $('demoLib').querySelectorAll('[data-run]')) b.onclick = () => loadDemo(b.dataset.run, true);
+  for (const b of $('demoLib').querySelectorAll('[data-src]')) b.onclick = () => { loadDemo(b.dataset.src, false); selectTab('pAsm'); };
+}
+function buildProgLib(){
+  const pr = PROGRAMS[modelId] || [];
+  $('progLib').innerHTML = pr.length ? pr.map((p, i) => `<div class="it"><b>${p[0]}</b><p>${p[1]}</p>
+    <div class="seq">${p[2].split(' ').map(k => `<span class="kk">${k}</span>`).join('')}</div>
+    <p>Anzeige: <span class="mono">${p[3]}</span></p><button class="b" data-pr="${i}">Vortippen</button></div>`).join('')
+    : '<p class="hint">Für dieses Modell gibt es keine Tastenfolgen-Programme (Modell „TI-30“, „Business Analyst“ oder „Programmer“ wählen).</p>';
+  for (const b of $('progLib').querySelectorAll('[data-pr]')) b.onclick = () => { const p = pr[+b.dataset.pr]; if (p[4]) $('optFlip').checked = true; playSeq([modelId === 'tiprog' ? 'C/ON' : 'ON/C'].concat(p[2].split(' '))); };
+}
+for (const [id, d] of Object.entries(DEMOS)){ const o = document.createElement('option'); o.value = id; o.textContent = d.title; $('aDemo').appendChild(o); }
+$('aLoad').onclick = () => loadDemo($('aDemo').value, false);
+$('aAsm').onclick = () => runAsm();
+$('aRun').onclick = () => asmToRom(true);
+$('aBin').onclick = () => { if (asmToRom(false)) download('eigen-tms0980.bin', roms.eigen); };
+$('aSrc').onclick = () => download('programm.asm', $('asmSrc').value, 'text/plain');
+$('aOpen').onclick = () => $('aFile').click();
+$('aFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f){ $('asmSrc').value = await f.text(); runAsm(); } };
+$('asmRef').textContent = ASM_REF;
+
+// ===================== Tastatur & Joypad =====================
+const pcDown = new Map();
+function mapKey(e){
+  let k = e.key; if (k.length === 1 && /[A-Z]/.test(k) && modelId !== 'tiprog') k = k.toLowerCase();
+  if (modelId === 'tiprog' && k.length === 1) k = k.toLowerCase();
+  if (e.code === 'NumpadEnter') k = 'Enter';
+  return M.pc[k] || null;
+}
+document.addEventListener('keydown', e => {
+  const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT')) return;
+  if (e.key === 'F8'){ e.preventDefault(); setRun(!running); return; }
+  if (e.key === 'F7'){ e.preventDefault(); selectTab('pDbg'); doStep(); return; }
+  if (e.key === 'F10'){ e.preventDefault(); selectTab('pDbg'); $('dOver').click(); return; }
+  if (e.key === 'PageDown'){ e.preventDefault(); quickSave(); return; }
+  if (e.key === 'End'){ e.preventDefault(); quickLoad(); return; }
+  if (!$('optKbd').checked || e.ctrlKey || e.metaKey || e.altKey) return;
+  const n = mapKey(e); if (!n) return;
+  e.preventDefault(); if (e.repeat) return;
+  const id = nameToKey[n]; if (!id) return;
+  pcDown.set(e.code, id); keyDown(id);
+});
+document.addEventListener('keyup', e => { const id = pcDown.get(e.code); if (id){ pcDown.delete(e.code); keyUp(id); } });
+window.addEventListener('blur', () => { for (const id of pcDown.values()) keyUp(id); pcDown.clear(); });
+
+const padPrev = {}; let padMove = 0;
+function pollPad(){
+  if (!$('optPad').checked || !navigator.getGamepads) return;
+  let gp = null; for (const p of navigator.getGamepads()) if (p && p.connected){ gp = p; break; }
+  const info = gp ? 'Joypad: ' + gp.id.slice(0,60) : 'Kein Joypad erkannt.';
+  if ($('padInfo').textContent !== info) $('padInfo').textContent = info;
+  if (!gp) return;
+  const btn = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+  const dir = { l: btn(14) || ax < -0.4, r: btn(15) || ax > 0.4, u: btn(12) || ay < -0.4, d: btn(13) || ay > 0.4 };
+  const any = dir.l || dir.r || dir.u || dir.d, now = performance.now();
+  if (any && now > padMove){
+    padMove = now + (padPrev.any ? 150 : 260);
+    let r = Math.floor(padCursor / 5), c = padCursor % 5;
+    if (dir.l) c = (c + 4) % 5; if (dir.r) c = (c + 1) % 5; if (dir.u) r = (r + 7) % 8; if (dir.d) r = (r + 1) % 8;
+    padCursor = r * 5 + c; showCursor();
+  }
+  if (!any) padMove = 0; padPrev.any = any;
+  const edge = (i, dn, up) => { const p = btn(i); if (p && !padPrev[i]) dn(); if (!p && padPrev[i] && up) up(); padPrev[i] = p; };
+  const named = n => { const id = nameToKey[n]; return [() => id && keyDown(id), () => id && keyUp(id)]; };
+  const cur = keyOrder[padCursor];
+  edge(0, () => keyDown(cur), () => keyUp(cur));
+  edge(1, ...named('='));
+  edge(2, ...named(modelId === 'ti30' ? 'INV' : modelId === 'tibusan' ? '2nd' : 'SHF'));
+  edge(3, ...named(modelId === 'tiprog' ? 'C/ON' : 'ON/C'));
+  edge(9, ...named(modelId === 'tiprog' ? 'C/ON' : 'ON/C'));
+  edge(8, () => setRun(!running));
+}
+function showCursor(){ for (const b of Object.values(keyEls)) b.classList.remove('cur'); const b = keyEls[keyOrder[padCursor]]; if (b) b.classList.add('cur'); }
+window.addEventListener('gamepadconnected', () => showCursor());
+
+// ===================== Zustand =====================
+const CPU_FIELDS = ['pc','sr','pa','pb','a','x','y','r','o','oIndex','cki','c4','p','n','adder','cin','cout','status','eac','clatch','add','bl','ramIn','damIn','ramAddr','romAddr','opAddr','opcode','fixed','micro','cycles'];
+function getState(withRom){
+  const c = {}; for (const k of CPU_FIELDS) c[k] = cpu[k];
+  const s = { format:'ti30-werkbank', version:1, model:modelId, power, cpu:c, ram:bytesToB64(cpu.ram), io:{ mux, seg, R } };
+  if (withRom !== false && roms[modelId]){ s.rom = bytesToB64(roms[modelId]); s.romSource = romSource[modelId] || ''; }
+  const extra = {}; for (const f of Object.values(M.pla)) if (!PLA_BUILTIN[f]) extra[f] = plaText[f]; if (Object.keys(extra).length) s.pla = extra;
+  return s;
+}
+function setState(s){
+  if (!s || s.format !== 'ti30-werkbank') throw new Error('Keine Zustandsdatei der TI-30-Werkbank (Feld „format“ fehlt oder passt nicht).');
+  if (!MODELS[s.model]) throw new Error('Unbekanntes Modell: ' + s.model);
+  if (s.pla) Object.assign(plaText, s.pla);
+  if (s.rom){ roms[s.model] = b64ToBytes(s.rom); romSource[s.model] = s.romSource || 'aus Zustand'; }
+  if (!roms[s.model]) throw new Error('Für ' + MODELS[s.model].name + ' ist kein ROM geladen und der Zustand enthält keins.');
+  setModel(s.model, true);
+  for (const k of CPU_FIELDS) if (s.cpu[k] !== undefined) cpu[k] = s.cpu[k];
+  cpu.ram.set(b64ToBytes(s.ram));
+  if (s.io){ mux = s.io.mux; seg = s.io.seg; R = s.io.R; }
+  litCyc = frameCyc0 = cpu.cycles; cpu._acc = 0;
+  power = s.power !== false; pressed.clear();
+  setRun(true); refreshDebug(true);
+}
+$('bSave').onclick = () => { if (!haveRom()) return msg('Kein ROM geladen.'); download(`ti30-${modelId}-zustand.json`, JSON.stringify(getState(), null, 1), 'application/json'); };
+$('bLoad').onclick = () => $('stFile').click();
+$('stFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await handleFiles([f]); };
+function idb(){ return new Promise((res, rej) => { try { const r = indexedDB.open('ti30-werkbank', 1); r.onupgradeneeded = () => r.result.createObjectStore('slots'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e){ rej(e); } }); }
+async function quickSave(){
+  if (!haveRom()) return msg('Kein ROM geladen.');
+  try { const db = await idb(); const tx = db.transaction('slots','readwrite'); tx.objectStore('slots').put(getState(!INTERN), 'slot' + $('slot').value); await new Promise((r, j) => { tx.oncomplete = r; tx.onerror = () => j(tx.error); }); msg('Gesichert in Slot ' + $('slot').value); }
+  catch(e){ msg('Schnellspeicher nicht verfügbar (IndexedDB).'); }
+}
+async function quickLoad(){
+  try { const db = await idb(); const tx = db.transaction('slots','readonly'); const rq = tx.objectStore('slots').get('slot' + $('slot').value);
+    const s = await new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
+    if (!s){ msg('Slot ' + $('slot').value + ' ist leer.'); return; } setState(s); msg('Slot ' + $('slot').value + ' geladen'); }
+  catch(e){ msg('Schnellspeicher: ' + e.message); }
+}
+$('bQs').onclick = quickSave; $('bQl').onclick = quickLoad;
+
+// Alles in einer HTML-Datei
+$('bBundle').onclick = () => {
+  if (!haveRom()){ msg('Kein ROM geladen.'); return; }
+  const withState = $('bundleState').checked;
+  const st = getState();
+  const bundle = { model:modelId, rom:st.rom, romSource:st.romSource, pla:st.pla || null, state: withState ? st : null,
+    opts:{ speed:$('speed').value, flip:$('optFlip').checked, ghost:$('optGhost').checked } };
+  const tagO = '<scr' + 'ipt id="ti30bundle">', tagC = '</scr' + 'ipt>';
+  let html = PAGE_SRC.replace(new RegExp(tagO + '[\\s\\S]*?' + tagC + '\\s*'), '');
+  const js = 'const BUNDLE = ' + JSON.stringify(bundle).replace(/<\//g, '<\\/') + ';';
+  const i = html.indexOf('<scr' + 'ipt');
+  html = '<!DOCTYPE html>\n' + html.slice(0, i) + tagO + js + tagC + '\n' + html.slice(i);
+  download(`ti30-${modelId}${withState ? '-mit-stand' : ''}.html`, html, 'text/html');
+};
+function applyBundle(B){
+  try {
+    if (B.opts){ if (B.opts.speed){ $('speed').value = B.opts.speed; speed = +B.opts.speed; } $('optFlip').checked = !!B.opts.flip; $('optGhost').checked = B.opts.ghost !== false; }
+    if (B.pla) Object.assign(plaText, B.pla);
+    if (B.rom){ roms[B.model] = b64ToBytes(B.rom); romSource[B.model] = B.romSource || 'aus HTML-Datei'; }
+    if (B.state) setState(B.state); else setModel(B.model);
+    msg('Aus der HTML-Datei geladen: ' + MODELS[B.model].name + (B.state ? ' mit Rechenstand' : ''));
+  } catch(e){ msg('Eingebettete Daten fehlerhaft: ' + e.message, 6000); }
+}
+
+// ===================== Dateien =====================
+async function unpack(name, u){
+  if (u[0] === 0x1f && u[1] === 0x8b) return [[name.replace(/\.gz$/i,''), await gunzip(u)]];
+  if (u[0] === 0x50 && u[1] === 0x4b){
+    // über das zentrale Verzeichnis (funktioniert auch mit Datendeskriptoren)
+    const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out = [];
+    let e = u.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('ZIP ohne zentrales Verzeichnis');
+    let p = dv.getUint32(e + 16, true); const cnt = dv.getUint16(e + 10, true);
+    for (let i = 0; i < cnt; i++){
+      const meth = dv.getUint16(p+10,true), csz = dv.getUint32(p+20,true), nl = dv.getUint16(p+28,true), xl = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true), lo = dv.getUint32(p+42,true);
+      const fn = new TextDecoder().decode(u.subarray(p+46, p+46+nl));
+      const start = lo + 30 + dv.getUint16(lo+26,true) + dv.getUint16(lo+28,true);
+      const data = u.subarray(start, start + csz);
+      if (!fn.endsWith('/')){
+        if (meth === 0) out.push([fn, data]);
+        else if (meth === 8){ const ds = new DecompressionStream('deflate-raw'); out.push([fn, new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer())]); }
+      }
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  }
+  return [[name, u]];
+}
+async function handleFiles(list){
+  let loaded = null, n = 0;
+  try {
+    for (const f of list){
+      const files = await unpack(f.name, new Uint8Array(await f.arrayBuffer()));
+      for (const [name, u] of files){
+        const base = name.split('/').pop(), lower = base.toLowerCase();
+        if (lower.endsWith('.json')){
+          const o = JSON.parse(new TextDecoder().decode(u));
+          if (o.format === 'ti30-werkbank'){ setState(o); msg('Zustand geladen'); return; }
+        } else if (lower.endsWith('.asm')){ $('asmSrc').value = new TextDecoder().decode(u); selectTab('pAsm'); runAsm(); msg('Quelltext geladen – „In ROM schreiben & starten“'); return; }
+        else if (lower.endsWith('.pla')){ plaText[base] = new TextDecoder().decode(u); n++; }
+        else if (u.length === 4096){ const id = loadRomBytes(u, base); if (id){ loaded = id; n++; } }
+      }
+    }
+  } catch(e){ msg('Fehler beim Laden: ' + e.message, 6000); return; }
+  if (loaded){
+    const m = MODELS[loaded];
+    if (!plaFor(m)){ setModel(loaded); msg(`${m.name}: ROM geladen, aber es fehlen PLA-Dateien (${Object.values(m.pla).filter(f => !plaText[f]).join(', ')}).`, 8000); return; }
+    setModel(loaded); msg(`${m.name} geladen.`);
+  } else if (n){ buildLib(); updateRomInfo(); if (haveRom()) setModel(modelId); msg(n + ' Datei(en) übernommen.'); }
+  else msg('Nichts Passendes gefunden (erwartet: ROM mit 4096 Byte, .pla-Dateien, Zustand .json oder ein ZIP davon).', 7000);
+}
+$('bRomFile').onclick = () => $('romFile').click();
+$('romFile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) await handleFiles(fs); };
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+document.addEventListener('drop', async e => { e.preventDefault(); document.body.classList.remove('drop'); await handleFiles([...e.dataTransfer.files]); });
+$('bRomBin').onclick = () => { if (!roms[modelId]) return msg('Kein ROM geladen.'); download(M.rom + '.bin', roms[modelId]); };
+
+// ===================== Bedienleiste =====================
+$('bRun').onclick = () => setRun(!running);
+$('bReset').onclick = () => { if (!haveRom()) return; setPower(true); setRun(true); };
+$('bCold').onclick = () => { if (!haveRom()) return; cpu.ram.fill(0); cpu.zero(); pressed.clear(); setPower(true); setRun(true); };
+$('speed').onchange = e => { speed = +e.target.value; cpu._acc = 0; };
+$('bFrame').onclick = () => { setRun(false, true); skipBp = true; runInstr(speed === 0 ? 20000 : Math.max(1, Math.round(CLK * (speed || 1) / 6 / 60))); refreshDebug(true); };
+function toggleFull(){ const el = $('calcWrap'); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); }
+$('bFull').onclick = toggleFull;
+$('bShot').onclick = () => lcd.toBlob(b => download('ti30-anzeige.png', b, 'image/png'));
+for (const id of Object.keys(MODELS)){ const o = document.createElement('option'); o.value = id; o.textContent = MODELS[id].name; $('model').appendChild(o); }
+$('model').onchange = e => { const id = e.target.value; if (!roms[id]){ msg(`Für ${MODELS[id].name} fehlt das ROM (${MODELS[id].rom}). Datei bzw. ZIP auf die Seite ziehen.`, 6000); } setModel(id); };
+function selectTab(id){ for (const b of $('tabs').children) b.classList.toggle('act', b.dataset.p === id); for (const p of document.querySelectorAll('.pane')) p.classList.toggle('act', p.id === id); refreshDebug(true); if (id === 'pChip') refreshChip(); }
+for (const b of $('tabs').children) b.onclick = () => selectTab(b.dataset.p);
+
+// ===================== Start =====================
+async function init(){
+  if (INTERN) document.body.classList.add('isintern');
+  if (INTERN){
+    try {
+      const d = JSON.parse(new TextDecoder().decode(await gunzip(b64ToBytes(INTERN_B64))));
+      for (const [id, b64] of Object.entries(d.roms)){ roms[id] = b64ToBytes(b64); romSource[id] = 'eingebaut'; }
+      if (d.pla) Object.assign(plaText, d.pla);
+    } catch(e){ msg('Interne Daten defekt: ' + e.message); }
+  }
+  buildRegs();
+  $('asmSrc').value = DEMOS.zaehler.src; runAsm();
+  setModel('ti30');
+  if (typeof BUNDLE !== 'undefined') applyBundle(BUNDLE);
+  else if (!roms.ti30){ msg('Öffentliche Fassung ohne TI-ROM: Es läuft das eigene Demoprogramm „Lauflicht“. Für den echten TI-30 den MAME-Satz ti30.zip auf die Seite ziehen.', 9000); loadDemo('lauflicht', true); }
+  requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>
