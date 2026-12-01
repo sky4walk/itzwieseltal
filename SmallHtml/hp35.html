@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HP-35-Werkbank (intern)</title>
+<style>
+:root{--bg:#1b1d20;--fg:#e8e4da;--dim:#98a1aa;--card:#25292e;--line:#3a4048;--acc:#e9b04a;--led:#ff2a1a;--hpblue:#4f8fd1}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.4rem}
+header p{margin:2px 0 0;color:var(--dim);font-size:.9rem}
+header a,footer a,.info a,.hint a{color:var(--acc)}
+main{max-width:1320px;margin:0 auto;padding:16px}
+h2{font-size:1rem;margin:0 0 8px;color:var(--acc)}
+h3{font-size:.92rem;margin:12px 0 6px;color:#d9c9a3}
+.mono,code,kbd{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+.intern{display:none}
+body.isintern .intern{display:initial}
+body.isintern .pubonly{display:none}
+
+/* ---------- Bedienleiste ---------- */
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:14px}
+.bar .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+button.b,select,input[type=number],input[type=text].t{background:#323943;color:var(--fg);border:1px solid #4a535e;border-radius:5px;padding:5px 10px;font:inherit;font-size:.88rem}
+button.b{cursor:pointer;white-space:nowrap}
+button.b:hover{border-color:var(--acc)}
+label.l{font-size:.86rem;color:var(--dim);display:inline-flex;align-items:center;gap:5px}
+.status{font-size:.86rem;color:var(--dim);margin-left:auto}
+.status b{color:var(--acc)}
+
+/* ---------- Gehäuse ---------- */
+.layout{display:grid;grid-template-columns:minmax(310px,370px) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:920px){.layout{grid-template-columns:1fr}}
+.layout>div{min-width:0}
+.calc{position:relative;margin:0 auto;width:100%;max-width:350px;border-radius:16px 16px 22px 22px;padding:14px 14px 18px;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(180deg,#3a352f 0,#2a2622 30%,#1f1c19 100%);box-shadow:0 10px 28px #000a,inset 0 1px 0 #ffffff1a,inset 0 -3px 0 #0008}
+.win{background:#1a0404;border-radius:4px;padding:10px 6px;box-shadow:inset 0 3px 10px #000,0 0 0 3px #3b1410;margin-bottom:10px}
+#lcd{display:block;width:100%;height:auto;aspect-ratio:600/92}
+.sws{display:flex;justify-content:space-between;align-items:center;margin:0 4px 10px;color:#cfc8b8;font-size:.6rem;letter-spacing:.1em;gap:8px}
+.sw{width:54px;height:16px;border-radius:3px;background:#0b0b0c;box-shadow:inset 0 2px 4px #000;position:relative;cursor:pointer;display:inline-block;vertical-align:middle;margin:0 5px}
+.sw i{position:absolute;top:2px;left:3px;width:22px;height:12px;border-radius:2px;background:linear-gradient(#e6e6e6,#8a8a8a);transition:left .12s}
+.sw.on i{left:29px}
+.sw3{width:72px}
+.sw3 i{width:20px}
+.sw3[data-p="0"] i{left:3px}.sw3[data-p="1"] i{left:26px}.sw3[data-p="2"] i{left:49px}
+.plate{background:linear-gradient(#2a2c30,#1c1d20);border-radius:6px;padding:10px 8px 12px;box-shadow:inset 0 1px 0 #ffffff14}
+.krow{display:grid;gap:7px 8px;margin-bottom:8px}
+.krow.r5{grid-template-columns:repeat(5,1fr)}
+.krow.r4{grid-template-columns:.85fr 1.15fr 1.15fr 1.15fr;gap:7px 10px}
+.kc{display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0}
+.kc.w{grid-column:span 2}
+.fl{font-size:.6rem;line-height:1;height:.68rem;white-space:nowrap;text-align:center;overflow:hidden}
+.fl .f{color:#f0b44a}
+.fl .g{color:#6fb4f0;margin-left:3px}
+.key{height:30px;border-radius:4px;border:1px solid #000;cursor:pointer;padding:0;touch-action:manipulation;
+  background:linear-gradient(#45474c,#1e1f22);color:#f3f3f3;font:600 .82rem system-ui;box-shadow:0 3px 0 #000,0 4px 7px #0009,inset 0 1px 0 #ffffff2a}
+.key sup{font-size:.62em}
+.key.b{background:linear-gradient(#7fb3e6,#3e74ad);color:#fff}
+.key.o{background:linear-gradient(#7fb3e6,#3e74ad);color:#fff;font-size:1.05rem}
+.key.l{background:linear-gradient(#f2ede0,#cdc5b1);color:#1d1d1d;font-size:1.02rem;border-color:#5e574a}
+.key.gf{background:linear-gradient(#f6c25a,#c98a1d);color:#222}
+.key.bg{background:linear-gradient(#77c3f2,#2d86c4);color:#fff}
+.calc.m55 .key.o{background:linear-gradient(#dcd8cf,#aaa59a);color:#111}
+.calc.m80 .key.o,.calc.m45 .key.o{background:linear-gradient(#dcd8cf,#aaa59a);color:#111}
+.key:active,.key.down{transform:translateY(2px);box-shadow:0 1px 0 #000,0 2px 3px #0008}
+.key.cur{outline:3px solid #57b8ff;outline-offset:2px}
+.brand{display:flex;justify-content:space-between;align-items:center;margin:10px 6px 0;color:#d8d2c4;font-size:.68rem;letter-spacing:.32em}
+.brand b{font-weight:700;color:#fff;letter-spacing:.12em;font-size:.82rem}
+.brand .logo{display:inline-block;width:18px;height:14px;border:1px solid #cfc8b8;border-radius:2px;text-align:center;font:italic 700 .6rem/12px serif;letter-spacing:0;margin-right:6px}
+.help{color:var(--dim);font-size:.8rem;margin:10px 4px 0}
+.help kbd{background:#333a43;border:1px solid #4a525c;border-radius:3px;padding:0 4px;font-size:.76rem;color:var(--fg)}
+
+/* ---------- Tabs ---------- */
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--dim);padding:7px 12px;border-radius:6px 6px 0 0;cursor:pointer;font:inherit;font-size:.9rem}
+.tabs button.act{color:var(--fg);background:var(--card);border-color:var(--line)}
+.pane{display:none}
+.pane.act{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card+.card{margin-top:14px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1150px){.two{grid-template-columns:1fr}}
+.two>div{min-width:0}
+.hint{font-size:.8rem;color:var(--dim);margin-top:6px}
+table.t{border-collapse:collapse;font-size:.85rem;width:100%}
+table.t td,table.t th{padding:2px 6px;border-bottom:1px solid #313840;white-space:nowrap;text-align:left}
+table.t th{color:var(--dim);font-weight:400}
+.reg td.n{color:var(--dim);width:3em}
+.reg td:nth-child(2){width:15.8em}
+.reg input{width:15.5em;max-width:100%;background:#11161b;color:#fff;border:1px solid #3b444e;border-radius:3px;padding:1px 5px;font:.88rem ui-monospace,Consolas,monospace;letter-spacing:.14em}
+.reg input:focus{border-color:var(--acc);outline:none}
+.reg .chg{background:#5a2f12}
+.reg td.v{color:#9fc6e0;font:.8rem ui-monospace,Consolas,monospace}
+.sbits{display:flex;flex-wrap:wrap;gap:3px}
+.sbits span{display:inline-block;min-width:2.3em;text-align:center;border:1px solid #3b444e;border-radius:3px;font:.75rem ui-monospace,Consolas,monospace;cursor:pointer;padding:1px 0;color:var(--dim)}
+.sbits span.on{background:#6b4a12;color:#fff;border-color:var(--acc)}
+.dis{max-height:470px;overflow:auto;border:1px solid #333b44;border-radius:5px}
+.dis table{border-collapse:collapse;width:100%;font:.79rem/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace}
+.dis td{padding:1px 6px;white-space:nowrap}
+.dis td.g{width:1.3em;text-align:center;cursor:pointer;color:#555d66}
+.dis td.g:hover{color:#e05050}
+.dis tr.bp td.g{color:#e05050}
+.dis tr.cur{background:#6b4a12;color:#fff}
+.dis tr.blk td{color:#7e8a95;font-style:italic;white-space:pre-wrap}
+.dis tr.rom td{color:var(--acc);border-top:1px solid #4a535e;padding-top:4px}
+.dis td.w{color:#9fc6e0;cursor:text}
+.dis td.lb{color:#ffd27a}
+.dis td.cm{color:#8f9aa4;white-space:normal;min-width:14em}
+.dis td.w input{width:4em;font:inherit;background:#11161b;color:#fff;border:1px solid var(--acc)}
+pre.box,.listing{font:.8rem/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;white-space:pre;overflow:auto;max-height:360px;background:#1f242a;border:1px solid #333b44;border-radius:5px;padding:6px 8px;color:#cfd6dc;margin:0}
+.listing .err{color:#ff8a7a}
+textarea.src{white-space:pre;overflow-wrap:normal;overflow:auto;width:100%;min-height:380px;resize:vertical;background:#161b20;color:#e6e2d8;border:1px solid #3a434e;border-radius:5px;padding:8px;font:.84rem/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;tab-size:8}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.lib .it{background:#1f242a;border:1px solid #333b44;border-radius:6px;padding:8px 10px;font-size:.85rem}
+.lib .it b{color:var(--fg)}
+.lib .it p{margin:4px 0 6px;color:var(--dim)}
+.seq{font:.78rem ui-monospace,Consolas,monospace;color:#cfd6dc;white-space:normal!important}
+.kk{display:inline-block;min-width:1.5em;padding:0 3px;margin:1px;border:1px solid #555;border-radius:3px;background:#2d2f33;color:#fff;text-align:center}
+.kk.f{background:#a8761a}.kk.g{background:#2d6fa0}
+.info{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px}
+@media (max-width:1000px){.info{grid-template-columns:1fr}}
+.info p{margin:0 0 8px}
+.info dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:.88rem}
+.info dt{color:var(--dim)}
+.info dd{margin:0}
+.info ul{margin:4px 0 8px;padding-left:18px;font-size:.88rem}
+.drop{outline:3px dashed var(--acc);outline-offset:-6px}
+.msg{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#33302a;border:1px solid var(--acc);border-radius:6px;padding:8px 14px;font-size:.9rem;display:none;z-index:9;max-width:90vw}
+footer{max-width:1320px;margin:10px auto 30px;padding:0 16px;color:var(--dim);font-size:.85rem}
+/* ---------- Gehäuse im Stil des HP 35s ---------- */
+.top35{display:none}
+.calc.s35{background:linear-gradient(180deg,#26282b 0,#121315 35%,#0b0c0d 100%);border-radius:18px 18px 26px 26px;padding:12px 14px 18px;
+  box-shadow:0 0 0 2px #8d939a,0 0 0 4px #2a2c2f,0 0 0 5px #b9bec4,0 12px 30px #000c,inset 0 1px 0 #ffffff22}
+.calc.s35 .top35{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 8px}
+.calc.s35 .mname{display:flex;flex-direction:column;line-height:1.05;color:#f2f2f2}
+.calc.s35 .mname b{font:600 1.05rem "Helvetica Neue",Arial,sans-serif;letter-spacing:.02em}
+.calc.s35 .mname span{font:400 .74rem "Helvetica Neue",Arial,sans-serif;color:#e6e6e6}
+.calc.s35 .badge{width:34px;height:24px;border-radius:4px;background:linear-gradient(180deg,#f4f5f6,#9aa0a6 55%,#d8dbde);box-shadow:inset 0 1px 0 #fff,0 1px 2px #000;
+  color:#3b3e42;font:italic 700 .9rem/24px Georgia,serif;text-align:center}
+.calc.s35 .win{background:linear-gradient(180deg,#8f959b,#5a5f64);padding:4px;border-radius:5px;box-shadow:inset 0 1px 0 #fff6,0 1px 3px #000}
+.calc.s35 #lcd{border-radius:3px;box-shadow:inset 0 2px 6px #0007}
+.calc.s35 .sws{color:#bfc3c7}
+.calc.s35 .plate{background:none;box-shadow:none;padding:6px 2px 4px}
+.calc.s35 .krow{gap:9px 9px;margin-bottom:12px}
+.calc.s35 .fl{height:.72rem;font:600 .58rem "Helvetica Neue",Arial,sans-serif}
+.calc.s35 .fl .f{color:#f2c94c}
+.calc.s35 .fl .g{color:#6cc3ff}
+.calc.s35 .key,.calc.s35 .key.b,.calc.s35 .key.o,.calc.s35 .key.l{height:31px;border-radius:5px 5px 7px 7px;border:1px solid #000;
+  background:linear-gradient(180deg,#5a5d61 0,#2b2d30 18%,#191a1c 70%,#0e0f10 100%);color:#fff;
+  box-shadow:0 2px 0 #000,0 3px 6px #000a,inset 0 1px 0 #ffffff40,inset 0 -2px 0 #ffffff12;font:600 .86rem "Helvetica Neue",Arial,sans-serif}
+.calc.s35 .key.o,.calc.s35 .key.l{font-size:1.06rem}
+.calc.s35 .key.gf{background:linear-gradient(180deg,#ffe08a,#f2b600 45%,#c98f00);color:#222}
+.calc.s35 .key.bg{background:linear-gradient(180deg,#a8dcff,#2aa1ef 45%,#1572b3);color:#fff}
+.calc.s35 .key:active,.calc.s35 .key.down{transform:translateY(2px);box-shadow:0 0 0 #000,0 1px 2px #000a,inset 0 1px 0 #ffffff30}
+.calc.s35 .brand{justify-content:center;margin-top:6px;color:#9ea3a8}
+.calc.s35 .brand .logo,.calc.s35 .brand b{display:none}
+#calcWrap:fullscreen{background:#111;display:flex;align-items:center;justify-content:center}
+#calcWrap:fullscreen .calc{max-width:min(92vw,52vh)}
+</style>
+</head>
+<body>
+<header>
+  <h1>HP-35-Werkbank<span class="intern"> (intern)</span></h1>
+  <p>Emulator des HP-35 (1972) und seiner „Classic“-Geschwister HP-45, HP-55 und HP-80 auf Mikrocode-Ebene: 10-Bit-Befehle, Register A–F und M, Statusbits, Tastencodes, Debugger, Assembler ·
+     ein Projekt von <a href="https://itzwieseltal.wordpress.com/" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+     <a href="https://itzwieseltal.wordpress.com/?s=HP-35" target="_blank" rel="noopener">Artikel zum HP-35</a></p>
+</header>
+
+<main>
+  <div class="bar">
+    <button class="b" id="bRun" title="Starten / Pause (F8)">⏸ Pause</button>
+    <button class="b" id="bReset" title="Prozessor auf Adresse 0 setzen (wie kurz aus- und einschalten)">↺ Reset</button>
+    <button class="b" id="bCold" title="aus- und wieder einschalten: alle Register und Speicher gelöscht">⏻ Kaltstart</button>
+    <button class="b" id="bFull" title="Vollbild (F11)">⛶ Vollbild</button>
+    <span class="sep"></span>
+    <label class="l">Modell <select id="model"></select></label>
+    <label class="l">Tempo <select id="speed">
+      <option value="60">Zeitlupe (60 Befehle/s)</option>
+      <option value="1" selected>Original (≈ 3 500 Befehle/s)</option>
+      <option value="2">2×</option>
+      <option value="10">10×</option>
+      <option value="0">Turbo</option>
+    </select></label>
+    <button class="b" id="bFrame" title="ein Bild (1/60 s Rechenzeit) weiterlaufen">+1 Bild</button>
+    <span class="sep"></span>
+    <button class="b" id="bShot" title="Bildschirmfoto der Anzeige (PNG)">📷</button>
+    <label class="l"><input type="checkbox" id="snd" checked> Klick</label>
+    <span class="status" id="status"></span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div id="calcWrap">
+        <div class="calc" id="calc">
+          <div class="top35"><div class="mname"><b id="mName">HP 35</b><span id="mSub">Scientific Calculator</span></div><div class="badge">hp</div></div>
+          <div class="win"><canvas id="lcd" width="600" height="92"></canvas></div>
+          <div class="sws">
+            <span>OFF<span class="sw on" id="pwrSw"><i></i></span>ON</span>
+            <span id="modeSwBox" style="display:none;text-align:center;line-height:1.3"><span class="sw sw3" id="modeSw" data-p="2" title="TIMER · PRGM · RUN"><i></i></span><br>TIMER&nbsp;&nbsp;PRGM&nbsp;&nbsp;RUN</span>
+          </div>
+          <div class="plate" id="keys"></div>
+          <div class="brand"><span><span class="logo">hp</span>HEWLETT · PACKARD</span><b id="brandModel">35</b></div>
+        </div>
+      </div>
+      <p class="help" id="keyHelp"></p>
+    </div>
+
+    <div>
+      <div class="tabs" id="tabs">
+        <button data-p="pBed" class="act">Bedienung</button>
+        <button data-p="pDbg">Debugger</button>
+        <button data-p="pChip">Chip-Ansicht</button>
+        <button data-p="pAsm">Assembler</button>
+        <button data-p="pSw">Programme &amp; ROMs</button>
+        <button data-p="pInfo">Info &amp; Tasten</button>
+      </div>
+
+      <!-- ===== Bedienung ===== -->
+      <section class="pane act" id="pBed">
+        <div class="card">
+          <h2>ROM &amp; Medien</h2>
+          <div class="ctrls">
+            <button class="b" id="bRomFile">ROM-Datei laden …</button>
+            <input type="file" id="romFile" hidden accept=".asm,.obj,.bin,.rom,.txt,.json,.zip,.gz">
+            <button class="b pubonly" id="bGh" title="lädt den kommentierten Quelltext aus Eric Smiths Nonpareil-Projekt (GitHub) und assembliert ihn">ROM von GitHub holen</button>
+            <button class="b" id="bRomBin">ROM als .bin</button>
+            <button class="b" id="bRomObj">ROM als .obj</button>
+            <button class="b" id="bRomAsm">Quelltext (.asm)</button>
+          </div>
+          <div class="hint" id="romInfo"></div>
+          <div class="hint">Dateien lassen sich auch auf die Seite ziehen: <code>.asm</code>-Quelltext (Nonpareil-Schreibweise, wird assembliert), <code>.obj</code> (Zeilen <code>aaaa:wwww</code> oktal), <code>.bin</code> (16 Bit Little Endian je Wort), Zustand <code>.json</code> – auch in <code>.zip</code> oder <code>.gz</code>.</div>
+        </div>
+        <div class="card">
+          <h2>Zustand</h2>
+          <div class="ctrls">
+            <button class="b" id="bSave">Zustand sichern …</button>
+            <button class="b" id="bLoad">Zustand laden …</button>
+            <input type="file" id="stFile" hidden accept=".json,.zip,.gz">
+            <label class="l">Slot <select id="slot"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+            <button class="b" id="bQs" title="Bild↓">Schnell sichern</button>
+            <button class="b" id="bQl" title="Ende">Schnell laden</button>
+          </div>
+          <div class="ctrls">
+            <button class="b" id="bBundle">📦 Alles in einer HTML-Datei speichern</button>
+            <label class="l"><input type="checkbox" id="bundleState" checked> mit Rechenstand</label>
+          </div>
+          <div class="hint">Die HTML-Datei enthält Seite, Modell, ROM samt Quelltext und auf Wunsch Stapel, Speicher und alle Register – zum Weitergeben oder Archivieren.</div>
+        </div>
+        <div class="card">
+          <h2>Optionen</h2>
+          <div class="ctrls"><label class="l">Gehäuse <select id="optSkin">
+            <option value="s35lcd" selected>wie HP 35s (schwarz, LCD-Anzeige)</option>
+            <option value="s35led">wie HP 35s, aber rote LED-Anzeige</option>
+            <option value="orig">Original 1972 (LED, farbige Tasten)</option>
+          </select></label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optShow"> Anzeige auch während des Rechnens zeigen (Original: dunkel)</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optKbd" checked> PC-Tastatur bedient den Rechner</label>
+            <label class="l"><input type="checkbox" id="optPad" checked> Joypad</label></div>
+          <div class="hint" id="padInfo">Kein Joypad erkannt.</div>
+        </div>
+      </section>
+
+      <!-- ===== Debugger ===== -->
+      <section class="pane" id="pDbg">
+        <div class="two">
+          <div>
+            <div class="card">
+              <h2>Ablauf</h2>
+              <div class="ctrls">
+                <button class="b" id="dStep" title="F7">Einzelschritt</button>
+                <button class="b" id="dNext" title="führt ein Unterprogramm (jsb) in einem Zug aus – F10">Schritt über</button>
+                <button class="b" id="dRet" title="läuft bis zum nächsten return">Bis Rücksprung</button>
+                <button class="b" id="dIdle" title="läuft, bis der Rechner wieder auf eine Taste wartet">Bis Tastenabfrage</button>
+                <button class="b" id="dRun" title="F8">Lauf bis Haltepunkt</button>
+              </div>
+              <div class="ctrls">
+                <button class="b" id="dBpClr">Haltepunkte löschen</button>
+                <label class="l">Haltepunkt bei <input type="text" class="t mono" id="dBpAdr" size="6" placeholder="oktal"></label>
+                <button class="b" id="dBpSet">setzen</button>
+              </div>
+              <table class="t" id="stat"></table>
+            </div>
+            <div class="card">
+              <h2>Register <span class="hint" style="margin:0">Stelle 13 … 0</span></h2>
+              <table class="t reg" id="regs"></table>
+              <h3>Statusbits S0 … S11</h3>
+              <div class="sbits" id="sbits"></div>
+              <div class="hint">Ziffern direkt bearbeiten, Enter übernimmt. Stelle 13 = Vorzeichen der Mantisse (0 = +, 9 = −), 12…3 = Mantisse, 2 = Vorzeichen des Exponenten, 1…0 = Exponent (negativ als Zehnerkomplement). C ist das X-Register, D/E/F sind Y/Z/T, M der Speicher. Klick auf ein Statusbit schaltet es um.</div>
+            </div>
+            <div class="card" id="ramCard">
+              <h2>Datenspeicher (RAM)</h2>
+              <table class="t reg" id="ramTab"></table>
+            </div>
+            <div class="card">
+              <h2>Wächter</h2>
+              <div class="ctrls"><label class="l"><input type="checkbox" class="wt" data-w="a"> A ändert sich</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="b"> B</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="c"> C (X)</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="m"> M</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="s"> Statusbits</label></div>
+              <div class="ctrls"><label class="l"><input type="checkbox" class="wt" data-w="w"> RAM wird beschrieben</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="r"> RAM wird gelesen</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="d"> Anzeige an/aus</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="k"> keys → rom address</label>
+                <label class="l"><input type="checkbox" class="wt" data-w="o"> ROM-Wechsel</label></div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h2>Programm (Disassembler)</h2>
+              <div class="ctrls">
+                <label class="l">gehe zu <input type="text" class="t mono" id="disGo" size="6" placeholder="oktal/Marke"></label>
+                <label class="l"><input type="checkbox" id="disFollow" checked> folgt PC</label>
+                <label class="l"><input type="checkbox" id="disBlk" checked> Blockkommentare</label>
+              </div>
+              <div class="dis" id="dis"></div>
+              <div class="hint">Klick auf ● setzt/löscht einen Haltepunkt, Doppelklick auf das Befehlswort ändert das ROM. Adressen oktal: Gruppe, ROM-Nummer, 3 Stellen Adresse (wie bei Nonpareil, z. B. 02010 = ROM 2, Adresse 010).</div>
+            </div>
+            <div class="card">
+              <h2>Ablaufprotokoll</h2>
+              <div class="ctrls">
+                <label class="l"><input type="checkbox" id="trOn"> mitschreiben</label>
+                <label class="l">letzte <input type="number" id="trN" value="500" min="10" max="200000"></label>
+                <button class="b" id="trShow">anzeigen</button>
+                <button class="b" id="trDl">herunterladen</button>
+                <button class="b" id="trClr">leeren</button>
+              </div>
+              <pre class="box" id="trace"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Chip-Ansicht ===== -->
+      <section class="pane" id="pChip">
+        <div class="two">
+          <div>
+            <div class="card">
+              <h2>Anzeige-Dekodierung</h2>
+              <pre class="box" id="decode"></pre>
+              <div class="hint">Der Anodentreiber liest bei jedem Befehl eine Stelle von A und B. Steht in B eine Ziffer ≤ 7, leuchtet die Stelle, eine 9 dunkelt sie ab, eine 2 schaltet zusätzlich den Dezimalpunkt ein – er belegt beim HP-35 eine eigene Stelle. In den Stellen 13 und 2 erscheint statt der Ziffer ein Minuszeichen, wenn A dort 8 oder mehr enthält.</div>
+            </div>
+            <div class="card">
+              <h2>Stapel &amp; Speicher (dekodiert)</h2>
+              <pre class="box" id="stack"></pre>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h2>Tastencodes</h2>
+              <table class="t" id="kcodes"></table>
+              <div class="hint">Drückt man eine Taste, setzt der Control-&amp;-Timing-Chip S0 und merkt sich den 6-Bit-Code. Der Befehl <code>keys -&gt; rom address</code> springt direkt an diese Adresse im aktuellen ROM – die Tastatur ist eine Sprungtabelle.</div>
+            </div>
+            <div class="card">
+              <h2>Befehlssatz</h2>
+              <pre class="box" id="isa" style="max-height:420px"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Assembler ===== -->
+      <section class="pane" id="pAsm">
+        <div class="card">
+          <h2>Assembler &amp; Monitor</h2>
+          <div class="ctrls">
+            <label class="l">Beispiel <select id="aDemoSel"></select></label>
+            <button class="b" id="aDemo">laden</button>
+            <button class="b" id="aFromRom">aktuelles ROM als Quelltext</button>
+            <button class="b" id="aAsm">Assemblieren</button>
+            <label class="l">Tastatur <select id="asmKbd"><option value="35">HP-35</option><option value="45">HP-45</option><option value="55">HP-55</option><option value="80">HP-80</option></select></label>
+            <button class="b" id="aRun">In ROM schreiben &amp; starten</button>
+            <button class="b" id="aBin">als .bin speichern</button>
+            <button class="b" id="aObj">als .obj speichern</button>
+            <button class="b" id="aSrc">Quelltext speichern</button>
+          </div>
+          <div class="two">
+            <div><textarea class="src" id="asmSrc" spellcheck="false"></textarea></div>
+            <div><div class="listing" id="asmOut" style="max-height:440px"></div></div>
+          </div>
+          <div class="hint">Schreibweise wie in Eric Smiths Nonpareil-Quellen: <code>marke: befehl ; Kommentar</code>, z. B. <code>a + 1 -&gt; a[m]</code>, <code>if c[xs] = 0</code> / <code>then go to marke</code>, <code>if no carry go to marke</code>, <code>jsb marke</code>, <code>select rom 2</code>, <code>load constant 7</code>, <code>1 -&gt; s5</code>, <code>if s0 # 1</code>, <code>12 -&gt; p</code>. Felder: <code>[p] [wp] [x] [xs] [m] [ms] [s] [w]</code>. Zahlen dezimal oder oktal mit <code>@</code>. Direktiven: <code>.rom @02</code> (ROM 2, eigene Marken je ROM), <code>.org</code>, <code>.word</code>.</div>
+        </div>
+      </section>
+
+      <!-- ===== Programme ===== -->
+      <section class="pane" id="pSw">
+        <div class="card">
+          <h2>Programme &amp; ROMs</h2>
+          <div class="lib" id="lib"></div>
+        </div>
+        <div class="card">
+          <h2>Rechenbeispiele zum Mitmachen</h2>
+          <div class="hint" style="margin:0 0 8px">„Vortippen“ drückt die Tasten der Reihe nach, sobald der Rechner wieder Tasten annimmt. Die Ergebnisse stammen aus dem Original-Mikrocode – auch die Rundungsfehler.</div>
+          <table class="t" id="examples"></table>
+        </div>
+      </section>
+
+      <!-- ===== Info ===== -->
+      <section class="pane" id="pInfo">
+        <div class="card info">
+          <div>
+            <h2>Der HP-35</h2>
+            <p>Am 4. Januar 1972 stellte Hewlett-Packard den HP-35 vor – den ersten wissenschaftlichen Taschenrechner der Welt. Bill Hewlett hatte verlangt, den Tischrechner HP 9100 so zu schrumpfen, dass er in seine Hemdtasche passt. Benannt nach seinen 35 Tasten, kostete er 395 Dollar; HP rechnete mit 10 000 Stück, verkaufte im ersten Jahr über 100 000 und bis 1975 mehr als 300 000. Der Rechenschieber war damit erledigt.</p>
+            <p>Das ganze Programm – vier Grundrechenarten, Wurzel, Potenzen, Logarithmen, Winkelfunktionen und ihre Umkehrungen mit zehn Stellen – steckt in <b>768 Befehlen</b> zu je 10 Bit, verteilt auf drei ROM-Chips. Dave Cochran wählte dafür Verfahren der Pseudo-Division und Pseudo-Multiplikation (nach Briggs, Meggitt und Volders CORDIC), die nur Addieren, Subtrahieren und Schieben brauchen.</p>
+            <p>Die frühen Geräte hatten einen Fehler im Mikrocode: <span class="kk">2</span><span class="kk">·</span><span class="kk">0</span><span class="kk">2</span><span class="kk">ln</span><span class="kk">e<sup>x</sup></span> ergab 2 statt 2,02. HP informierte die Kunden und bot den Austausch an. Beide ROM-Fassungen laufen hier: Modell „HP-35 (1972)“ zeigt den Fehler.</p>
+            <h3>Der „Classic“-Prozessor</h3>
+            <ul>
+              <li><b>Control &amp; Timing (C&amp;T):</b> Programmzähler (8 Bit) plus ROM-Auswahl, 12 Statusbits, Rücksprungadresse (nur eine Ebene!), Tastaturabfrage. Die Taste liefert direkt eine Sprungadresse.</li>
+              <li><b>Arithmetic &amp; Register (A&amp;R):</b> sieben Register zu 14 BCD-Ziffern (56 Bit) als umlaufende Schieberegister: A, B, C sowie der Stapel D, E, F und der Speicher M. Ein Zeiger P (4 Bit) wählt einzelne Ziffern. Jeder Rechenbefehl wirkt auf ein <i>Feld</i>: Mantisse, Exponent, Vorzeichen, eine Ziffer oder das ganze Wort.</li>
+              <li>Bedingte Sprünge hängen am Übertrag des vorigen Befehls; Tests auf Register, Statusbits oder P setzen ihn.</li>
+              <li>Ein Befehl dauert 56 Takte (14 Ziffern × 4 Bit) – bei 196 kHz rund 3 500 Befehle pro Sekunde. Ein Sinus braucht so knapp eine halbe Sekunde, und so lange bleibt die Anzeige dunkel.</li>
+            </ul>
+            <h3>Bedienung (umgekehrte polnische Notation)</h3>
+            <ul>
+              <li>Erste Zahl tippen, <span class="kk">ENTER↑</span>, zweite Zahl, dann die Rechentaste: 3 × 4 = <span class="kk">3</span><span class="kk">ENTER↑</span><span class="kk">4</span><span class="kk">×</span>. Klammern braucht man nicht, der Stapel X-Y-Z-T merkt sich Zwischenergebnisse.</li>
+              <li>Exponent: <span class="kk">EEX</span>, dann die Hochzahl; <span class="kk">CHS</span> wechselt das Vorzeichen von Mantisse bzw. Exponent.</li>
+              <li><span class="kk">arc</span> vor sin/cos/tan liefert die Umkehrfunktion. Winkel immer in Grad.</li>
+              <li>x<sup>y</sup> rechnet beim HP-35 „Y hoch X“ andersherum: <span class="kk">9</span><span class="kk">ENTER↑</span><span class="kk">2</span><span class="kk">x<sup>y</sup></span> = 2<sup>9</sup> = 512. Gerechnet wird über Logarithmen – daher 511,9999999.</li>
+              <li><span class="kk">CLR</span> löscht den Stapel, <span class="kk">CLx</span> nur X. Fehler (z. B. Division durch 0) lassen die Anzeige blinken.</li>
+            </ul>
+            <h3>Die Geschwister</h3>
+            <p><b>HP-45</b> (1973): 2 048 Befehle, goldene Umschalttaste, 9 Speicherregister, Statistik, Umrechnungen, Grad/Rad/Neugrad, FIX/SCI – und eine versteckte Stoppuhr. <b>HP-80</b> (1973): der erste kaufmännische Taschenrechner mit Zinsrechnung, Tagezählung und Anleihen. <b>HP-55</b> (1975): programmierbar (49 Schritte), Schalter TIMER/PRGM/RUN, quarzgenaue Stoppuhr. Alle laufen auf demselben Prozessorpaar. Der <b>HP-65</b> (1974), der erste programmierbare Taschenrechner mit Magnetkartenleser, hat seine eigene Seite: <a href="https://sky4walk.github.io/SmallCircuits/SmallHtml/hp65.html" target="_blank" rel="noopener">HP-65-Simulator</a> und <a href="https://itzwieseltal.wordpress.com/2026/07/06/hp-65/" target="_blank" rel="noopener">Artikel zum HP-65</a>.</p>
+          </div>
+          <div>
+            <h2>Technische Daten (HP-35)</h2>
+            <dl>
+              <dt>Hersteller</dt><dd>Hewlett-Packard, Advanced Products Division, Cupertino</dd>
+              <dt>Vorgestellt</dt><dd>4. Januar 1972, 395 US-Dollar</dd>
+              <dt>Prozessor</dt><dd>2 MOS-Chips: Control &amp; Timing, Arithmetic &amp; Register; seriell, 4 Bit je Takt</dd>
+              <dt>ROM</dt><dd>3 × 256 Wörter × 10 Bit = 768 Befehle</dd>
+              <dt>Register</dt><dd>A, B, C, D, E, F, M je 14 BCD-Ziffern; P (4 Bit); 12 Statusbits</dd>
+              <dt>Takt</dt><dd>≈ 196 kHz, 56 Takte je Befehl → ≈ 3 500 Befehle/s</dd>
+              <dt>Anzeige</dt><dd>15 rote LED-Stellen (Vorzeichen, 10 Ziffern, Punkt, Exponent mit Vorzeichen)</dd>
+              <dt>Zahlenbereich</dt><dd>10<sup>−99</sup> … 9,999999999 · 10<sup>99</sup></dd>
+              <dt>Strom</dt><dd>3 NiCd-Akkus (Mignon) oder Netzteil</dd>
+              <dt>Gewicht</dt><dd>≈ 255 g (9 Unzen)</dd>
+            </dl>
+            <h2 style="margin-top:14px">Tasten (PC)</h2>
+            <table class="t" id="keyTable"></table>
+            <h3>Joypad</h3>
+            <p style="font-size:.88rem">Steuerkreuz bzw. linker Stick bewegt den blauen Tastenrahmen, <b>A</b> drückt die markierte Taste, <b>B</b> = ENTER↑, <b>X</b> = CLx, <b>Y</b> = CHS, <b>LB</b>/<b>RB</b> = f/g-Umschalttaste (falls vorhanden), <b>Select</b> = Pause, <b>Start</b> = Kaltstart.</p>
+            <h3>Quellen</h3>
+            <ul>
+              <li>Eric Smith: <a href="https://github.com/brouhaha/nonpareil" target="_blank" rel="noopener">Nonpareil</a> – kommentierte Quelltexte der ROMs (35, 35-early, 45, 55, 80; GPL), nach den optischen ROM-Auslesungen von Peter Monta.</li>
+              <li>Jacques Laporte: Analyse der HP-35-Firmware (CORDIC, Fehler der frühen ROMs).</li>
+              <li>Ashley Feniello: HP-35-Emulator mit Testfällen (u. a. „Calculator Forensics“).</li>
+              <li>David S. Cochran: Algorithms and Accuracy in the HP-35 (HP Journal, Juni 1972).</li>
+            </ul>
+            <p class="pubonly" style="font-size:.85rem;color:var(--dim)">Die ROM-Inhalte von HP sind in dieser öffentlichen Fassung nicht eingebaut. Ein Knopfdruck lädt den kommentierten Quelltext aus dem Nonpareil-Projekt auf GitHub; der eingebaute Assembler übersetzt ihn im Browser.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>
+  HP-35-Werkbank · ein Projekt von <a href="https://itzwieseltal.wordpress.com/" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+  Verwandte Werkbänke: <a href="https://sky4walk.github.io/SmallCircuits/SmallHtml/hp65.html" target="_blank" rel="noopener">HP-65-Simulator</a> (<a href="https://itzwieseltal.wordpress.com/2026/07/06/hp-65/" target="_blank" rel="noopener">Artikel</a>), <a href="sinclair-scientific.html">Sinclair Scientific</a>, <a href="fx7000g.html">Casio fx-7000G</a>, <a href="agc.html">AGC</a>, <a href="taschenrechnerspiele.html">Taschenrechnerspiele</a> ·
+  Emulation nach Eric Smiths Nonpareil
+</footer>
+<div class="msg" id="msg"></div>
+
+<script>
+'use strict';
+const PAGE_SRC = document.documentElement.outerHTML;
+const INTERN_B64 = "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";
+const INTERN = INTERN_B64.length > 100;
+
+// ===== HP-„Classic“-Kern (CTC + ARC: HP-35, HP-45, HP-55, HP-80 …) =====
+// Eigene Umsetzung nach Eric Smiths Beschreibung (Nonpareil) und Jacques Laportes Analyse.
+// Register: A B C D E F M je 14 BCD-Stellen (Stelle 0 rechts), 12 Statusbits, Zeiger P, Übertrag.
+// Befehlswort 10 Bit; Adresse = Gruppe·2048 + ROM·256 + PC.
+const WS = 14;
+const FIELD_NAMES = ['p','m','x','w','wp','ms','xs','s'];
+const ARITH = ['if b[f] = 0','0 -> b[f]','if a >= c[f]','if c[f] >= 1','b -> c[f]','0 - c -> c[f]','0 -> c[f]','0 - c - 1 -> c[f]',
+  'shift left a[f]','a -> b[f]','a - c -> c[f]','c - 1 -> c[f]','c -> a[f]','if c[f] = 0','a + c -> c[f]','c + 1 -> c[f]',
+  'if a >= b[f]','b exchange c[f]','shift right c[f]','if a[f] >= 1','shift right b[f]','c + c -> c[f]','shift right a[f]','0 -> a[f]',
+  'a - b -> a[f]','a exchange b[f]','a - c -> a[f]','a - 1 -> a[f]','a + b -> a[f]','a exchange c[f]','a + c -> a[f]','a + 1 -> a[f]'];
+const ARITH_TEST = new Set([0,2,3,13,16,19]);
+const ARITH_CARRY = new Set([5,7,10,11,14,15,21,24,26,27,28,30,31]);
+
+class ClassicCPU {
+  constructor(){
+    this.rom = new Uint16Array(4096);
+    this.romUsed = new Uint8Array(4096);
+    this.ramSize = 10;
+    this.ram55 = false;               // HP-55: zweistellige RAM-Adressen
+    this.reset();
+  }
+  reset(){
+    const z = () => new Uint8Array(WS);
+    this.a = z(); this.b = z(); this.c = z(); this.d = z(); this.e = z(); this.f = z(); this.m = z();
+    this.s = new Uint8Array(12); this.p = 0; this.carry = 0; this.prevCarry = 0;
+    this.pc = 0; this.romNo = 0; this.group = 0; this.ret = 0;
+    this.delRom = -1; this.delGrp = -1;
+    this.dispOn = 0; this.keyFlag = 0; this.keyBuf = -1; this.ext = [0,0];
+    this.ram = []; for (let i=0;i<this.ramSize;i++) this.ram.push(z());
+    this.ramAddr = 0; this.cycles = 0; this.prevAddr = 0; this.lastOp = 0;
+    this.memR = -1; this.memW = -1;
+  }
+  get addr(){ return (this.group << 11) | (this.romNo << 8) | this.pc; }
+  fieldRange(f){
+    switch (f){
+      case 0: return this.p < WS ? [this.p, this.p] : [this.p, -1];
+      case 1: return [3, WS-2];
+      case 2: return [0, 2];
+      case 3: return [0, WS-1];
+      case 4: return [0, this.p < WS ? this.p : WS-1];
+      case 5: return [3, WS-1];
+      case 6: return [2, 2];
+      case 7: return [WS-1, WS-1];
+    }
+  }
+  // Ziffern-Arithmetik wie im ARC: dezimal, Übertrag/Borgen über die Feldgrenze
+  add(dst, x, y, lo, hi, cin){
+    let c = cin;
+    for (let i=lo;i<=hi;i++){
+      let s = x[i] + (y ? y[i] : 0) + c;
+      if (s > 9){ s = (s + 6) & 15; c = 1; } else c = 0;
+      if (dst) dst[i] = s;
+    }
+    this.carry = c;
+  }
+  sub(dst, x, y, lo, hi, bin){
+    let c = bin;
+    for (let i=lo;i<=hi;i++){
+      let s = (x ? x[i] : 0) - (y ? y[i] : 0) - c;
+      if (s < 0){ s += 10; c = 1; } else c = 0;
+      if (dst) dst[i] = s & 15;
+    }
+    this.carry = c;
+  }
+  step(){
+    const addr = this.addr;
+    this.prevAddr = addr;
+    const op = this.rom[addr];
+    this.lastOp = op;
+    this.prevCarry = this.carry; this.carry = 0;
+    const dr = this.delRom, dg = this.delGrp; this.delRom = -1; this.delGrp = -1;
+    if (this.keyFlag) this.s[0] = 1;
+    if (this.ext[0]) this.s[3] = 1;
+    if (this.ext[1]) this.s[11] = 1;
+    this.pc = (this.pc + 1) & 255;
+    this.memR = this.memW = -1;
+    const t = op & 3;
+    if (t === 1){ this.ret = this.pc; this.pc = op >> 2; }                 // jsb
+    else if (t === 3){ if (!this.prevCarry) this.pc = op >> 2; }           // go to (wenn kein Übertrag)
+    else if (t === 2) this.arith(op);
+    else this.misc(op);
+    if (dg >= 0) this.group = dg;
+    if (dr >= 0) this.romNo = dr;
+    this.cycles++;
+  }
+  arith(op){
+    const o = op >> 5, [lo, hi] = this.fieldRange((op >> 2) & 7);
+    const A = this.a, B = this.b, C = this.c;
+    if (hi < lo) return;
+    let i;
+    switch (o){
+      case 0: this.carry = 0; for (i=lo;i<=hi;i++) if (B[i]) this.carry = 1; break;
+      case 1: for (i=lo;i<=hi;i++) B[i] = 0; break;
+      case 2: this.sub(null,A,C,lo,hi,0); break;
+      case 3: this.carry = 1; for (i=lo;i<=hi;i++) if (C[i]) this.carry = 0; break;
+      case 4: for (i=lo;i<=hi;i++) C[i] = B[i]; break;
+      case 5: this.sub(C,null,C,lo,hi,0); break;
+      case 6: for (i=lo;i<=hi;i++) C[i] = 0; break;
+      case 7: this.sub(C,null,C,lo,hi,1); break;
+      case 8: for (i=hi;i>=lo;i--) A[i] = i === lo ? 0 : A[i-1]; break;
+      case 9: for (i=lo;i<=hi;i++) B[i] = A[i]; break;
+      case 10: this.sub(C,A,C,lo,hi,0); break;
+      case 11: this.sub(C,C,null,lo,hi,1); break;
+      case 12: for (i=lo;i<=hi;i++) A[i] = C[i]; break;
+      case 13: this.carry = 0; for (i=lo;i<=hi;i++) if (C[i]) this.carry = 1; break;
+      case 14: this.add(C,A,C,lo,hi,0); break;
+      case 15: this.add(C,C,null,lo,hi,1); break;
+      case 16: this.sub(null,A,B,lo,hi,0); break;
+      case 17: for (i=lo;i<=hi;i++){ const x = B[i]; B[i] = C[i]; C[i] = x; } break;
+      case 18: for (i=lo;i<=hi;i++) C[i] = i === hi ? 0 : C[i+1]; break;
+      case 19: this.carry = 1; for (i=lo;i<=hi;i++) if (A[i]) this.carry = 0; break;
+      case 20: for (i=lo;i<=hi;i++) B[i] = i === hi ? 0 : B[i+1]; break;
+      case 21: this.add(C,C,C,lo,hi,0); break;
+      case 22: for (i=lo;i<=hi;i++) A[i] = i === hi ? 0 : A[i+1]; break;
+      case 23: for (i=lo;i<=hi;i++) A[i] = 0; break;
+      case 24: this.sub(A,A,B,lo,hi,0); break;
+      case 25: for (i=lo;i<=hi;i++){ const x = A[i]; A[i] = B[i]; B[i] = x; } break;
+      case 26: this.sub(A,A,C,lo,hi,0); break;
+      case 27: this.sub(A,A,null,lo,hi,1); break;
+      case 28: this.add(A,A,B,lo,hi,0); break;
+      case 29: for (i=lo;i<=hi;i++){ const x = A[i]; A[i] = C[i]; C[i] = x; } break;
+      case 30: this.add(A,A,C,lo,hi,0); break;
+      case 31: this.add(A,A,null,lo,hi,1); break;
+    }
+  }
+  misc(op){
+    const n = op >> 6;
+    switch (op & 0x3c){
+      case 0x04: this.s[n] = 1; return;                       // n -> s
+      case 0x14: this.carry = this.s[n]; return;              // if s n # 1  (Sprung, wenn 0)
+      case 0x24: this.s[n] = 0; return;                       // 0 -> s n
+      case 0x34:
+        if (op === 0x034){ this.s.fill(0); return; }          // clear status
+        if ((op & 0x7f) === 0x74){ this.delRom = op >> 7; return; }   // delayed select rom
+        if (op === 0x234 || op === 0x2b4){ this.delGrp = (op >> 7) & 1; return; }
+        return;
+      case 0x0c: this.p = n; return;                          // n -> p
+      case 0x1c: this.p = (this.p - 1) & 15; return;          // p - 1 -> p
+      case 0x2c: this.carry = this.p === n ? 1 : 0; return;   // if p # n
+      case 0x3c: this.p = (this.p + 1) & 15; return;          // p + 1 -> p
+      case 0x18: case 0x38:
+        if ((op & 0x3f) === 0x18){                              // load constant n
+          if (this.p < WS && n <= 9) this.c[this.p] = n;
+          this.p = (this.p - 1) & 15; return;
+        }
+        break;
+    }
+    // Typ 5 (…1000) Sondercodes
+    if ((op & 0xf) === 8){
+      switch (op & 0x3ef){
+        case 0x028: this.dispOn ^= 1; return;
+        case 0x0a8: { const t = this.c.slice(); this.c.set(this.m); this.m.set(t); return; }
+        case 0x128: this.f.set(this.e); this.e.set(this.d); this.d.set(this.c); return;
+        case 0x1a8: this.a.set(this.d); this.d.set(this.e); this.e.set(this.f); return;
+        case 0x228: this.dispOn = 0; return;
+        case 0x2a8: this.c.set(this.m); return;
+        case 0x328: { const t = this.c.slice(); this.c.set(this.d); this.d.set(this.e); this.e.set(this.f); this.f.set(t); return; }
+        case 0x3a8: for (const r of [this.a,this.b,this.c,this.d,this.e,this.f,this.m]) r.fill(0); return;
+      }
+      if ((op & 0xef) === 0xe8){                              // data -> c
+        this.memR = this.ramAddr;
+        if (this.ramAddr < this.ramSize) this.c.set(this.ram[this.ramAddr]); else this.c.fill(0);
+        return;
+      }
+      return;
+    }
+    if ((op & 0x7f) === 0x10){ this.romNo = op >> 7; return; } // select rom n
+    switch (op){
+      case 0x030: this.pc = this.ret; return;                 // return
+      case 0x0d0: this.pc = this.keyBuf < 0 ? 0 : this.keyBuf; return; // keys -> rom address
+      case 0x270: case 0x370:                                 // c -> data address
+        this.ramAddr = this.ram55 && this.c[0] ? this.c[12]*16 + this.c[11] : this.c[12]; return;
+      case 0x2f0:                                             // c -> data
+        this.memW = this.ramAddr;
+        if (this.ramAddr < this.ramSize) this.ram[this.ramAddr].set(this.c); return;
+    }
+    // übrige: keine Operation (no operation, rom address -> buffer …)
+  }
+  // Anzeige: 15 Stellen (Vorzeichen, 10 Mantissenziffern, Punkt als eigene Stelle, Exponent)
+  displayChars(){
+    const out = [];
+    if (!this.dispOn) return out;
+    for (let i=WS-1;i>=0;i--){
+      const a = this.a[i], b = this.b[i];
+      if (b <= 7){
+        if (i === 2 || i === 13) out.push(a >= 8 ? '-' : ' ');
+        else out.push(a > 9 ? ' ' : String(a));
+        if (b === 2) out.push('.');
+      } else out.push(' ');
+    }
+    return out;
+  }
+}
+
+// ===== Disassembler (Nonpareil-/casm-Schreibweise) =====
+function oct(n, w){ return n.toString(8).padStart(w||5, '0'); }
+function disasm(op, prevOp, addr, sym){
+  const name = t => (sym && sym(t)) || ('L' + oct(t));
+  const t = op & 3;
+  let page = addr & ~255;
+  if (prevOp !== undefined && prevOp !== null){
+    if ((prevOp & 0x7f) === 0x74) page = (page & 0x800) | ((prevOp >> 7) << 8);      // delayed select rom
+    else if (prevOp === 0x234 || prevOp === 0x2b4) page = (((prevOp >> 7) & 1) << 11) | (page & 0x7ff);
+  }
+  if (t === 1) return { t:'jsb ' + name(page | (op >> 2)), target: page | (op >> 2), kind:'jsb' };
+  if (t === 3){
+    let pre = 'go to ';
+    if (prevOp !== undefined && prevOp !== null){
+      const pt = prevOp & 3;
+      if (pt === 2 && ARITH_TEST.has(prevOp >> 5)) pre = 'then go to ';
+      else if (pt === 2 && ARITH_CARRY.has(prevOp >> 5)) pre = 'if no carry go to ';
+      else if (pt === 0 && ((prevOp & 0x3c) === 0x14 || (prevOp & 0x3c) === 0x2c)) pre = 'then go to ';
+    }
+    return { t: pre + name(page | (op >> 2)), target: page | (op >> 2), kind:'goto' };
+  }
+  if (t === 2) return { t: ARITH[op >> 5].replace('[f]', '[' + FIELD_NAMES[(op >> 2) & 7] + ']'), kind: ARITH_TEST.has(op >> 5) ? 'test' : 'arith' };
+  const n = op >> 6;
+  switch (op & 0x3c){
+    case 0x04: return { t: `1 -> s${n}` };
+    case 0x14: return { t: `if s${n} # 1`, kind:'test' };
+    case 0x24: return { t: `0 -> s${n}` };
+    case 0x34:
+      if (op === 0x034) return { t:'clear status' };
+      if ((op & 0x7f) === 0x74) return { t:`delayed select rom ${op >> 7}` };
+      if (op === 0x234 || op === 0x2b4) return { t:`delayed select group ${(op >> 7) & 1}` };
+      break;
+    case 0x0c: return { t: `${n} -> p` };
+    case 0x1c: return { t: 'p - 1 -> p' };
+    case 0x2c: return { t: `if p # ${n}`, kind:'test' };
+    case 0x3c: return { t: 'p + 1 -> p' };
+  }
+  if ((op & 0x3f) === 0x18) return { t: `load constant ${n}` };
+  if ((op & 0xf) === 8){
+    const M = {0x028:'display toggle',0x0a8:'c exchange m',0x128:'c -> stack',0x1a8:'stack -> a',0x228:'display off',0x2a8:'m -> c',0x328:'down rotate',0x3a8:'clear registers'};
+    if (M[op & 0x3ef]) return { t: M[op & 0x3ef] };
+    if ((op & 0xef) === 0xe8) return { t:'data -> c' };
+  }
+  if ((op & 0x7f) === 0x10){ const r = op >> 7; return { t:`select rom ${r}`, target: (addr & 0x800) | (r << 8) | ((addr + 1) & 255), kind:'sel' }; }
+  const X = {0x000:'no operation',0x030:'return',0x0d0:'keys -> rom address',0x270:'c -> data address',0x370:'c -> data address',0x2f0:'c -> data',0x200:'rom address -> buffer',0x040:'buffer -> rom address',0x080:'memory insert',0x100:'mark and search',0x180:'memory delete',0x280:'search for label',0x300:'pointer advance',0x380:'memory initialize',0x078:'memory full -> a'};
+  if (X[op] !== undefined) return { t: X[op], kind: op === 0x030 ? 'ret' : op === 0x0d0 ? 'key' : '' };
+  return { t: '.word @' + oct(op, 4) };
+}
+
+// ===== Assembler (casm-Syntax wie in Nonpareils .asm-Quellen) =====
+const FS = {p:0,m:1,x:2,w:3,wp:4,ms:5,xs:6,s:7};
+const ARITH_PAT = [
+  [/^if b\[(\w+)\] = 0$/, 0x000],[/^0 -> b\[(\w+)\]$/, 0x020],[/^if a >= c\[(\w+)\]$/, 0x040],[/^if c\[(\w+)\] >= 1$/, 0x060],
+  [/^b -> c\[(\w+)\]$/, 0x080],[/^0 - c -> c\[(\w+)\]$/, 0x0a0],[/^0 -> c\[(\w+)\]$/, 0x0c0],[/^0 - c - 1 -> c\[(\w+)\]$/, 0x0e0],
+  [/^shift left a\[(\w+)\]$/, 0x100],[/^a -> b\[(\w+)\]$/, 0x120],[/^a - c -> c\[(\w+)\]$/, 0x140],[/^c - 1 -> c\[(\w+)\]$/, 0x160],
+  [/^c -> a\[(\w+)\]$/, 0x180],[/^if c\[(\w+)\] = 0$/, 0x1a0],[/^(?:a \+ c|c \+ a) -> c\[(\w+)\]$/, 0x1c0],[/^c \+ 1 -> c\[(\w+)\]$/, 0x1e0],
+  [/^if a >= b\[(\w+)\]$/, 0x200],[/^(?:b exchange c|c exchange b)\[(\w+)\]$/, 0x220],[/^shift right c\[(\w+)\]$/, 0x240],[/^if a\[(\w+)\] >= 1$/, 0x260],
+  [/^shift right b\[(\w+)\]$/, 0x280],[/^c \+ c -> c\[(\w+)\]$/, 0x2a0],[/^shift right a\[(\w+)\]$/, 0x2c0],[/^0 -> a\[(\w+)\]$/, 0x2e0],
+  [/^a - b -> a\[(\w+)\]$/, 0x300],[/^(?:a exchange b|b exchange a)\[(\w+)\]$/, 0x320],[/^a - c -> a\[(\w+)\]$/, 0x340],[/^a - 1 -> a\[(\w+)\]$/, 0x360],
+  [/^(?:a \+ b|b \+ a) -> a\[(\w+)\]$/, 0x380],[/^(?:a exchange c|c exchange a)\[(\w+)\]$/, 0x3a0],[/^(?:a \+ c|c \+ a) -> a\[(\w+)\]$/, 0x3c0],[/^a \+ 1 -> a\[(\w+)\]$/, 0x3e0]];
+const FIXED = {'clear status':0x034,'p - 1 -> p':0x01c,'p + 1 -> p':0x03c,'display off':0x228,'display toggle':0x028,'c exchange m':0x0a8,
+  'm -> c':0x2a8,'c -> stack':0x128,'stack -> a':0x1a8,'down rotate':0x328,'clear registers':0x3a8,'c -> data address':0x270,'c -> data':0x2f0,
+  'data -> c':0x2f8,'keys -> rom address':0x0d0,'return':0x030,'buffer -> rom address':0x040,'no operation':0x000,'memory insert':0x080,
+  'mark and search':0x100,'memory delete':0x180,'rom address -> buffer':0x200,'search for label':0x280,'pointer advance':0x300,
+  'memory initialize':0x380,'memory full -> a':0x078};
+
+function assemble(src){
+  const lines = src.split(/\r?\n/);
+  const words = new Map();             // Adresse -> Wort
+  const info = new Map();              // Adresse -> {label, comment, block, line}
+  const errors = [];
+  const pass = (final) => {
+    let pc = 0, local = false, romNo = 0, pend = [];
+    const globals = final.globals, locals = final.locals;
+    const num = (s, ln) => {
+      s = s.trim();
+      if (/^@[0-7]+$/.test(s)) return parseInt(s.slice(1), 8);
+      if (/^\d+$/.test(s)) return parseInt(s, 10);
+      if (!final.done) return 0;
+      const L = locals[romNo] || {};
+      if (local && s[0] !== '$' && s in L) return L[s];
+      if (s in globals) return globals[s];
+      for (const r in locals) if (s in locals[r]) return locals[r][s];
+      errors.push(`Zeile ${ln}: Marke „${s}“ unbekannt`); return 0;
+    };
+    for (let ln = 1; ln <= lines.length; ln++){
+      let raw = lines[ln-1];
+      let cmt = '';
+      const sc = raw.indexOf(';');
+      if (sc >= 0){ cmt = raw.slice(sc+1).trim(); raw = raw.slice(0, sc); }
+      let s = raw.replace(/\t/g, ' ').trim();
+      if (!s){ if (cmt && /^\s*;/.test(lines[ln-1])) pend.push(cmt); else if (!cmt) pend = pend.length ? pend : []; continue; }
+      const lm = s.match(/^([A-Za-z_$][\w$]*)\s*:\s*(.*)$/);
+      let label = '';
+      if (lm){ label = lm[1]; s = lm[2].trim();
+        if (!final.done){ if (local && label[0] !== '$'){ (locals[romNo] = locals[romNo] || {})[label] = pc; } else globals[label] = pc; }
+      }
+      const low = s.toLowerCase().replace(/->/g, ' -> ').replace(/>=/g, ' >= ').replace(/\s+/g, ' ').trim();
+      if (low.startsWith('.')){
+        const m = low.match(/^\.rom\s+(\S+)/);
+        if (m){ romNo = num(m[1], ln); pc = romNo << 8; local = true; }
+        else if (/^\.org\s+/.test(low)) pc = num(low.slice(5), ln);
+        else if (/^\.word\s+/.test(low)){ if (final.done) put(pc, num(low.slice(6), ln), label, cmt, pend, ln); pend = []; pc++; }
+        continue;
+      }
+      if (!low){ if (final.done && label) { const I = info.get(pc) || {}; I.label = I.label || label; info.set(pc, I); } continue; }
+      let w = asmOne(low, pc, num, ln, errors, final.done);
+      if (w === null){ if (final.done) errors.push(`Zeile ${ln}: unbekannter Befehl „${s}“`); w = 0; }
+      if (final.done) put(pc, w, label, cmt, pend, ln);
+      pend = [];
+      pc++;
+    }
+  };
+  function put(pc, w, label, cmt, pend, ln){
+    if (pc >= 4096){ errors.push(`Zeile ${ln}: Adresse außerhalb des ROMs`); return; }
+    words.set(pc, w);
+    const I = info.get(pc) || {};
+    if (label) I.label = label;
+    I.comment = cmt; if (pend.length) I.block = pend.join('\n'); I.line = ln;
+    info.set(pc, I);
+  }
+  const st = { globals:{}, locals:{}, done:false };
+  pass(st);
+  st.done = true;
+  pass(st);
+  return { words, info, errors, symbols: st };
+}
+
+function asmOne(s, pc, num, ln, errors, final){
+  let m;
+  const fld = f => { const v = FS[f]; if (v === undefined){ if (final) errors.push(`Zeile ${ln}: Feld [${f}] unbekannt`); return 0; } return v; };
+  const tgt = x => { const v = num(x, ln); if (final && (v >> 8) !== (pc >> 8) && (v & ~255) !== (pc & ~255)) { /* Sprung über Seitengrenze: nur unteres Byte zählt */ } return v & 255; };
+  if ((m = s.match(/^jsb (\S+)$/))) return (tgt(m[1]) << 2) | 1;
+  if ((m = s.match(/^(?:then |if no carry )?go to (\S+)$/))) return (tgt(m[1]) << 2) | 3;
+  if ((m = s.match(/^select rom go to (\S+)$/))) { const v = num(m[1], ln); return ((v >> 8 & 7) << 7) | 0x010; }
+  if ((m = s.match(/^select rom (\S+)$/))) return ((num(m[1], ln) & 7) << 7) | 0x010;
+  if ((m = s.match(/^delayed select rom (\S+)$/))) return ((num(m[1], ln) & 7) << 7) | 0x074;
+  if ((m = s.match(/^delayed select group (\S+)$/))) return ((num(m[1], ln) & 1) << 7) | 0x234;
+  if ((m = s.match(/^load constant (\S+)$/))) return ((num(m[1], ln) & 15) << 6) | 0x018;
+  if ((m = s.match(/^([01]) -> s(\d+)$/))) return (+m[2] << 6) | (m[1] === '1' ? 0x004 : 0x024);
+  if ((m = s.match(/^if s(\d+) (?:# 1|= 0)$/))) return (+m[1] << 6) | 0x014;
+  if ((m = s.match(/^(\S+) -> p$/))) return ((num(m[1], ln) & 15) << 6) | 0x00c;
+  if ((m = s.match(/^if p # (\S+)$/))) return ((num(m[1], ln) & 15) << 6) | 0x02c;
+  if ((m = s.match(/^\.?word (\S+)$/))) return num(m[1], ln) & 0x3ff;
+  if (FIXED[s] !== undefined) return FIXED[s];
+  const s2 = s.replace(/\s*\[\s*/g, '[').replace(/\s*\]/g, ']');
+  for (const [re, base] of ARITH_PAT){ const q = s2.match(re); if (q) return base | (fld(q[1]) << 2) | 2; }
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { ClassicCPU, disasm, assemble, oct, ARITH, FIELD_NAMES };
+
+
+// ===== Tastenfelder =====
+// Eintrag: [Code (oktal), id, Beschriftung, Shift-Funktion f (gold), Funktion g (blau), Stil, PC-Taste]
+// Stil: k = schwarz, b = blau, l = hell (Ziffern), o = Rechenart, gf = goldene f-Taste, bg = blaue g-Taste, w = doppelt breit
+const LAYOUTS = {
+  '35': [
+    [[0o06,'xy','x<sup>y</sup>','','','k','y'],[0o04,'log','log','','','k','g'],[0o03,'ln','ln','','','k','l'],[0o02,'ex','e<sup>x</sup>','','','k','x'],[0o00,'clr','CLR','','','b','Escape']],
+    [[0o56,'sqrt','√x','','','k','q'],[0o54,'arc','arc','','','k','a'],[0o53,'sin','sin','','','k','s'],[0o52,'cos','cos','','','k','o'],[0o50,'tan','tan','','','k','t']],
+    [[0o16,'inv','1/x','','','k','i'],[0o14,'swap','x⇄y','','','k','w'],[0o13,'rdn','R↓','','','k','d'],[0o12,'sto','STO','','','k','m'],[0o10,'rcl','RCL','','','k','r']],
+    [[0o76,'enter','ENTER↑','','','b w','Enter'],[0o73,'chs','CHS','','','b','c'],[0o72,'eex','EEX','','','b','e'],[0o70,'clx','CLx','','','b','Backspace']],
+    [[0o66,'-','−','','','o','-'],[0o64,'7','7','','','l','7'],[0o63,'8','8','','','l','8'],[0o62,'9','9','','','l','9']],
+    [[0o26,'+','+','','','o','+'],[0o24,'4','4','','','l','4'],[0o23,'5','5','','','l','5'],[0o22,'6','6','','','l','6']],
+    [[0o36,'*','×','','','o','*'],[0o34,'1','1','','','l','1'],[0o33,'2','2','','','l','2'],[0o32,'3','3','','','l','3']],
+    [[0o46,'/','÷','','','o','/'],[0o44,'0','0','','','l','0'],[0o43,'.','·','','','l','.'],[0o42,'pi','π','','','l','p']],
+  ],
+  '45': [
+    [[0o06,'inv','1/x','y<sup>x</sup>','','k','i'],[0o04,'ln','ln','log','','k','l'],[0o03,'ex','e<sup>x</sup>','10<sup>x</sup>','','k','x'],[0o02,'fix','FIX','SCI','','k','n'],[0o00,'f','','','','gf','f']],
+    [[0o56,'sq','x²','√x','','k','q'],[0o54,'top','→P','→R','','k','u'],[0o53,'sin','SIN','SIN⁻¹','','k','s'],[0o52,'cos','COS','COS⁻¹','','k','o'],[0o50,'tan','TAN','TAN⁻¹','','k','t']],
+    [[0o16,'swap','x⇄y','n!','','k','w'],[0o14,'rdn','R↓','x̄, s','','k','d'],[0o13,'sto','STO','→D.MS','','k','m'],[0o12,'rcl','RCL','D.MS→','','k','r'],[0o10,'pct','%','Δ%','','k','%']],
+    [[0o76,'enter','ENTER↑','DEG','','b w','Enter'],[0o73,'chs','CHS','RAD','','b','c'],[0o72,'eex','EEX','GRD','','b','e'],[0o70,'clx','CLx','CLEAR','','b','Backspace']],
+    [[0o66,'-','−','','','o','-'],[0o64,'7','7','cm/in','','l','7'],[0o63,'8','8','kg/lb','','l','8'],[0o62,'9','9','ltr/gal','','l','9']],
+    [[0o26,'+','+','','','o','+'],[0o24,'4','4','','','l','4'],[0o23,'5','5','','','l','5'],[0o22,'6','6','','','l','6']],
+    [[0o36,'*','×','','','o','*'],[0o34,'1','1','','','l','1'],[0o33,'2','2','','','l','2'],[0o32,'3','3','','','l','3']],
+    [[0o46,'/','÷','','','o','/'],[0o44,'0','0','LAST x','','l','0'],[0o43,'.','·','π','','l','.'],[0o42,'sig','Σ+','Σ−','','l','p']],
+  ],
+  '55': [
+    [[0o06,'sig','Σ+','Σ−','','k','p'],[0o04,'xy','y<sup>x</sup>','sin','sin⁻¹','k','y'],[0o03,'inv','1/x','cos','cos⁻¹','k','i'],[0o02,'pct','%','tan','tan⁻¹','k','%'],[0o00,'bst','BST','','','k','b']],
+    [[0o56,'yhat','ŷ','L.R.','','k','j'],[0o54,'swap','x⇄y','ln','e<sup>x</sup>','k','w'],[0o53,'rdn','R↓','log','10<sup>x</sup>','k','d'],[0o52,'fix','FIX','SCI','','k','n'],[0o50,'sst','SST','','','k','z']],
+    [[0o16,'f','f','','','gf','f'],[0o14,'g','g','','','bg','g'],[0o13,'sto','STO','x̄','s','k','m'],[0o12,'rcl','RCL','LAST x','','k','r'],[0o10,'gto','GTO','x≤y','x=y','k','u']],
+    [[0o76,'enter','ENTER↑','H.MS+','H.MS−','k w','Enter'],[0o73,'chs','CHS','√x','x²','k','c'],[0o72,'eex','EEX','n!','','k','e'],[0o70,'clx','CLx','CL R','CL.R','k','Backspace']],
+    [[0o66,'-','−','DEG','','o','-'],[0o64,'7','7','in','→mm','l','7'],[0o63,'8','8','ft','→m','l','8'],[0o62,'9','9','gal','→l','l','9']],
+    [[0o26,'+','+','RAD','','o','+'],[0o24,'4','4','lbm','→kg','l','4'],[0o23,'5','5','lbf','→N','l','5'],[0o22,'6','6','°F','→°C','l','6']],
+    [[0o36,'*','×','GRD','','o','*'],[0o34,'1','1','H','→H.MS','l','1'],[0o33,'2','2','D','→R','l','2'],[0o32,'3','3','Btu','→J','l','3']],
+    [[0o46,'/','÷','','','o','/'],[0o44,'0','0','R','→P','l','0'],[0o43,'.','·','π','','l','.'],[0o42,'rs','R/S','','','k','s']],
+  ],
+  '80': [
+    [[0o36,'n','n','','','k','n'],[0o34,'i','i','YTM','','k','i'],[0o33,'pmt','PMT','INTR','','k','m'],[0o32,'pv','PV','BOND','','k','v'],[0o30,'fv','FV','','','k','u']],
+    [[0o56,'f','','','','gf','f'],[0o54,'pct','%','Δ%','','k','%'],[0o53,'tl','TL','COMPUTE','','k','t'],[0o52,'sod','SOD','COMPUTE','','k','o'],[0o50,'day','DAY','DATE','','k','y']],
+    [[0o16,'swap','x⇄y','','','k','w'],[0o14,'rdn','R↓','','','k','d'],[0o13,'sto','STO','','','k','s'],[0o12,'xy','y<sup>x</sup>','√x','','k','q'],[0o10,'mean','x̄','→Σ','','k','a']],
+    [[0o76,'enter','SAVE↑','','','b w','Enter'],[0o73,'rcl','RCL','','','b','r'],[0o72,'chs','CHS','','','b','c'],[0o70,'clx','CLx','CLEAR','','b','Backspace']],
+    [[0o66,'-','−','','','o','-'],[0o64,'7','7','','','l','7'],[0o63,'8','8','','','l','8'],[0o62,'9','9','','','l','9']],
+    [[0o26,'+','+','','','o','+'],[0o24,'4','4','','','l','4'],[0o23,'5','5','','','l','5'],[0o22,'6','6','','','l','6']],
+    [[0o06,'*','×','','','o','*'],[0o04,'1','1','','','l','1'],[0o03,'2','2','','','l','2'],[0o02,'3','3','','','l','3']],
+    [[0o46,'/','÷','','','o','/'],[0o44,'0','0','','','l','0'],[0o43,'.','·','','','l','.'],[0o42,'sig','Σ+','Σ−','','l','p']],
+  ],
+};
+if (typeof module !== 'undefined') module.exports = { LAYOUTS };
+
+
+// ===================== Modelle =====================
+const GH_BASE = 'https://raw.githubusercontent.com/brouhaha/nonpareil/main/ncd/';
+const MODELS = {
+  hp35:  { name:'HP-35 (1973, ROM „v4“)', short:'35', file:'35/35.asm', kb:'35', ram:0, rate:3500 },
+  hp35e: { name:'HP-35 (1972, frühe ROM „v2“ mit 2,02-Fehler)', short:'35', file:'35/35-early.asm', kb:'35', ram:0, rate:3500 },
+  hp45:  { name:'HP-45 (1973)', short:'45', file:'45/45.asm', kb:'45', ram:10, rate:3500 },
+  hp55:  { name:'HP-55 (1975, programmierbar)', short:'55', file:'55/55.asm', kb:'55', ram:42, ram55:true, sw:true, rate:3500 },
+  hp80:  { name:'HP-80 (1973, kaufmännisch)', short:'80', file:'80/80.asm', kb:'80', ram:10, rate:3500 },
+  eigen: { name:'Eigenes Programm', short:'?', file:null, kb:'35', ram:10, rate:3500 },
+};
+// Kennung der Original-ROMs (Wörter, FNV-1a) – zum Erkennen geladener Dateien
+const KNOWN = {"hp35":[768,"75406d38"],"hp35e":[768,"2bb1e6ee"],"hp45":[2048,"d231ee8e"],"hp55":[3072,"bb83454a"],"hp80":[1792,"eae633d1"]};
+
+const EXAMPLES = {
+  hp35: [
+    ['2 + 3', '2 enter 3 +', '5.'],
+    ['1 ÷ 3', '1 enter 3 /', '.3333333333'],
+    ['π', 'pi', '3.141592654'],
+    ['sin 30°', '3 0 sin', '.5'],
+    ['tan 45°', '4 5 tan', '1.'],
+    ['√2', '2 sqrt', '1.414213562'],
+    ['2⁹ (x<sup>y</sup>: 9 ENTER 2)', '9 enter 2 xy', '511.9999999 (frühe ROM: 512.)'],
+    ['e<sup>ln 2,02</sup> – der berühmte Fehler', '2 . 0 2 ln ex', '2.02 (frühe ROM: 2.)'],
+    ['Kreisfläche r = 3', '3 enter * pi *', '28.27433389'],
+    ['Stapel: x⇄y und R↓', '1 enter 2 enter 3 enter 4 enter swap rdn rdn rdn', '2.'],
+    ['Speicher: 123 STO … RCL', '1 2 3 sto 4 5 6 enter clx rcl', '123.'],
+    ['„Calculator Forensics“ 9 → sin cos tan arctan arccos arcsin', '9 sin cos tan arc tan arc cos arc sin', '9.004076901 (frühe ROM: 9.002983113)'],
+    ['Exponent −1,2345678 · 10⁻³⁵', 'chs 1 . 2 3 4 5 6 7 8 eex chs 3 5', '-1.2345678  -35'],
+    ['Division durch 0', '1 enter 0 /', 'Anzeige blinkt (Fehler)'],
+  ],
+  hp45: [
+    ['2 × 3', '2 enter 3 *', '6.00'],
+    ['π (f ·)', 'f .', '3.14'],
+    ['sin 30°', '3 0 sin', '0.50'],
+    ['5! (f x⇄y)', '5 f swap', '120.00'],
+    ['Δ% von 100 auf 15', '1 0 0 enter 1 5 f pct', '-85.00'],
+    ['√2 (f x²)', '2 f sq', '1.41'],
+    ['Polar → rechtwinklig (r = 3, θ = 4°)', '4 enter 3 f top', '2.99'],
+    ['SCI 4 (f FIX 4)', '2 . 5 f fix 4', '2.5000 00'],
+  ],
+  hp55: [
+    ['2 × 3', '2 enter 3 *', '6.00'],
+    ['π (f ·)', 'f .', '3.14'],
+    ['√2 (f CHS)', '2 f chs', '1.41'],
+    ['sin 30° (f y<sup>x</sup>)', '3 0 f xy', '.50'],
+    ['5! (f EEX)', '5 f eex', '120.00'],
+    ['120° → Bogenmaß (g 2)', '1 2 0 g 2', '2.09'],
+  ],
+  hp80: [
+    ['2 × 3', '2 enter 3 *', '6.00'],
+    ['Zinseszins: 1000 € zu 5 % für 10 Jahre (n, i, PV, FV)', '1 0 n 5 i 1 0 0 0 pv fv', '1628.89'],
+    ['15 % von 100', '1 0 0 enter 1 5 pct', '15.00'],
+    ['√2 (f y<sup>x</sup>)', '2 f xy', '1.41'],
+  ],
+};
+EXAMPLES.hp35e = EXAMPLES.hp35;
+
+const DEMO_SRC = `; Zähler-Demo für den HP-Classic-Prozessor
+; Die Mantisse zählt hoch, jeder Tastendruck setzt den Zähler zurück.
+; Zeigt: Felder, Zeiger P, Konstanten laden, Anzeige-Maske in B,
+;        bedingte Sprünge über den Übertrag, Statusbit S0 (Taste).
+        .rom @00
+start:  clear registers
+        clear status
+        3 -> p
+        load constant 2        ; C[3] = 2: Dezimalpunkt nach Stelle 3
+        b exchange c[w]        ; Punktmaske nach B (0 = sichtbar)
+        display off
+        display toggle         ; Anzeige ein
+loop:   a + 1 -> a[m]          ; Mantisse + 1 (Feld m = Stellen 3..12)
+        0 -> c[x]
+wait:   c + 1 -> c[x]          ; 1000 Durchläufe ≈ 0,6 s
+        if no carry go to wait
+        if s0 # 1              ; Taste gedrückt?
+          then go to loop
+        0 -> s0                ; ja: Taste quittieren …
+        0 -> a[w]              ; … und Zähler löschen
+        go to loop
+`;
+
+const DEMOS = [
+{
+"id": "zaehler",
+"t": "Zähler",
+"d": "Die Mantisse zählt hoch, jede Taste setzt zurück. Felder, Zeiger P, Konstanten, Anzeigemaske.",
+"src": null
+},
+{
+"id": "tasten",
+"t": "Tastencode-Anzeige",
+"d": "Zeigt den oktalen Code jeder Taste. Die Tastatur als Sprungtabelle: 63 Unterprogrammaufrufe zählen den Code aus.",
+"src": "; Tastencode-Anzeige: zeigt den Code jeder gedrückten Taste (oktal)\n; Zeigt, wie die Tastatur funktioniert: „keys -> rom address“ springt\n; an die Adresse, die dem Tastencode entspricht. Ab dort läuft eine\n; Kette von Unterprogrammaufrufen bis Adresse 64 – jeder Aufruf zählt\n; einen oktalen Zähler um 1 herunter. Start bei 100 (oktal), nach\n; (64 - Code) Schritten steht der Code selbst im Register C.\n; Taste mit Code 00 (HP-35: CLR) springt nach 0 = Neustart.\n        .rom @00\n        go to init             ; Adresse 0: Einschalten und Code 00\n        jsb odec               ; Adresse 1 … 63: Sprungtabelle\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        jsb odec\n        go to show             ; Adresse 64: Code steht in C[2..0]\n\ninit:   clear registers\n        clear status\n        0 -> c[w]\n        0 - c - 1 -> c[w]      ; C = 99999999999999 (Neunerkomplement von 0)\n        12 -> p\n        load constant 0        ; Stellen 12, 11, 10 sichtbar machen\n        load constant 0\n        load constant 0\n        b exchange c[w]        ; B = Anzeigemaske\n        display off\n        display toggle         ; Anzeige ein\n\nidle:   if s0 # 1              ; auf Taste warten\n          then go to idle\n        0 -> c[w]\n        2 -> p\n        load constant 1        ; C = 100 (oktal) = 64\n        keys -> rom address    ; Sprung in die Tabelle\n\nshow:   a exchange c[w]\n        9 -> p                 ; zehnmal nach links schieben:\nshl:    shift left a[w]        ; Stellen 2..0 -> 12..10\n        p - 1 -> p\n        if p # 15\n          then go to shl\nrel:    0 -> s0                ; warten, bis die Taste losgelassen ist\n        if s0 # 1\n          then go to idle\n        go to rel\n\n; Oktalen Zähler in C um 1 verringern (Ziffer 0 borgt und wird 7)\nodec:   0 -> p\nolp:    c - 1 -> c[p]\n        if no carry go to oret\n        load constant 7        ; C[P] = 7, P - 1\n        p + 1 -> p\n        p + 1 -> p             ; nächste Stelle\n        go to olp\noret:   return\n"
+},
+{
+"id": "fibo",
+"t": "Fibonacci-Zahlen",
+"d": "Jede Taste zeigt die nächste Zahl 1, 1, 2, 3, 5, 8 … bis zum Überlauf nach 10 Stellen.",
+"src": "; Fibonacci-Zahlen: jeder Tastendruck zeigt die nächste Zahl\n; 1, 1, 2, 3, 5, 8, 13, … bis zum Überlauf nach 10 Stellen.\n; Zeigt: Rechnen im Feld [m], Tauschen von Registerteilen, den\n; Übertrag als Überlaufmelder und das Warten auf Loslassen.\n        .rom @00\ninit:   clear registers\n        clear status\n        0 -> c[w]\n        0 - c - 1 -> c[x]      ; C[x] = 999\n        b exchange c[x]        ; Exponent dunkel\n        3 -> p\n        load constant 2        ; C[3] = 2\n        3 -> p\n        b exchange c[p]        ; Punkt nach Stelle 3 (Einerstelle)\n        0 -> c[w]              ; C = F(n-1) = 0\n        a + 1 -> a[m]          ; A = F(n)   = 1\n        display off\n        display toggle\n\nidle:   if s0 # 1\n          then go to idle\n        a exchange c[m]        ; A = F(n-1), C = F(n)\n        a + c -> a[m]          ; A = F(n+1)\n        if no carry go to rel\n        go to init             ; mehr als 10 Stellen: von vorn\nrel:    0 -> s0                ; warten, bis die Taste losgelassen ist\n        if s0 # 1\n          then go to idle\n        go to rel\n"
+},
+{
+"id": "quadrat",
+"t": "Quadratzahlen ohne Multiplikation",
+"d": "n² als Summe der ungeraden Zahlen – nur Addieren, wie der HP-35 selbst rechnet.",
+"src": "; Quadratzahlen ohne Multiplikation: 1, 4, 9, 16, 25, …\n; Trick: n² ist die Summe der ersten n ungeraden Zahlen\n; (1 = 1, 1+3 = 4, 1+3+5 = 9 …). A hält die Summe, C die nächste\n; ungerade Zahl. Jeder Tastendruck: A = A + C, C = C + 2.\n; Genau so – nur mit Addieren und Schieben – rechnet auch der\n; HP-35 seine Wurzeln und Logarithmen.\n        .rom @00\ninit:   clear registers\n        clear status\n        0 -> c[w]\n        0 - c - 1 -> c[x]      ; Exponent dunkel\n        b exchange c[x]\n        3 -> p\n        load constant 2\n        3 -> p\n        b exchange c[p]        ; Punkt nach der Einerstelle\n        0 -> c[w]\n        c + 1 -> c[m]          ; C = 1 (erste ungerade Zahl)\n        display off\n        display toggle\n\nidle:   if s0 # 1\n          then go to idle\n        a + c -> a[m]          ; Summe + ungerade Zahl\n        if no carry go to next\n        go to init             ; Überlauf: von vorn\nnext:   c + 1 -> c[m]          ; nächste ungerade Zahl\n        c + 1 -> c[m]\nrel:    0 -> s0\n        if s0 # 1\n          then go to idle\n        go to rel\n"
+},
+{
+"id": "stoppuhr",
+"t": "Stoppuhr (Zehntelsekunden)",
+"d": "Getaktet nur über die Befehlszahl: 350 Befehle = 0,1 s. Jede Taste startet bzw. hält an.",
+"src": "; Stoppuhr mit Zehntelsekunden – getaktet nur über die Befehlszahl\n; Der Prozessor schafft 3 500 Befehle pro Sekunde; eine Zehntelsekunde\n; sind also 350 Befehle. Die Warteschleife zählt C[x] von 829 bis 999\n; (171 Durchläufe à 2 Befehle), dazu kommen 8 Befehle Verwaltung.\n; Jede Taste startet bzw. hält die Uhr an (S1 = läuft).\n; Bei Tempo „Original“ geht die Uhr genau, bei 10× zehnmal zu schnell.\n        .rom @00\ninit:   clear registers\n        clear status\n        0 -> c[w]\n        0 - c - 1 -> c[x]      ; Exponent dunkel\n        b exchange c[x]\n        4 -> p\n        load constant 2        ; Punkt nach Stelle 4 (Sekunden)\n        4 -> p\n        b exchange c[p]\n        display off\n        display toggle\n\ntick:   2 -> p\n        load constant 8        ; C[x] = 829\n        load constant 2\n        load constant 9\nwait:   c + 1 -> c[x]\n        if no carry go to wait\n        if s1 # 1              ; läuft die Uhr?\n          then go to keys\n        a + 1 -> a[m]          ; + 0,1 s (Stelle 3 = Zehntel)\nkeys:   if s0 # 1              ; Taste?\n          then go to tick\n        0 -> s0\n        if s1 # 1\n          then go to start\n        0 -> s1                ; anhalten\n        go to rel\nstart:  1 -> s1                ; starten\nrel:    0 -> s0                ; warten, bis die Taste losgelassen ist\n        if s0 # 1\n          then go to tick\n        go to rel\n"
+},
+{
+"id": "lauflicht",
+"t": "Lauflicht",
+"d": "Eine 8 wandert über die Anzeige; die Maske in B macht es möglich. Jede Taste kehrt die Richtung um.",
+"src": "; Lauflicht: eine 8 wandert über die Anzeige\n; A ist überall 8, die Anzeigemaske B entscheidet, welche Stelle leuchtet.\n; Das Muster (eine 9 unter Nullen) liegt im Speicherregister M; das\n; Neunerkomplement „0 - c - 1“ macht daraus die Maske (0 = an, 9 = aus).\n; Zeigt: M als Hilfsregister, Schieben im Feld [m], Schleifen mit P.\n; Jede Taste kehrt die Laufrichtung um (S2).\n        .rom @00\ninit:   clear registers\n        clear status\n        13 -> p\nfill:   load constant 8        ; C = 88888888888888\n        if p # 15\n          then go to fill\n        c -> a[w]\n        0 -> c[w]\n        12 -> p\n        load constant 9        ; Muster: 9 an Stelle 12\n        c exchange m\n        display off\n        display toggle\n\nloop:   m -> c\n        0 - c - 1 -> c[w]      ; Neunerkomplement = Anzeigemaske\n        b exchange c[w]\n        2 -> p                 ; Warteschleife: C[x] von 740 bis 999\n        load constant 7        ; = 260 Durchläufe ≈ 0,15 s\n        load constant 4\n        load constant 0\nwait:   c + 1 -> c[x]\n        if no carry go to wait\n        m -> c\n        if s2 # 1\n          then go to right\n        a exchange c[w]        ; nach links: nur A kann links schieben,\n        shift left a[m]        ; also kurz tauschen\n        a exchange c[w]\n        if c[m] = 0\n          then go to wrapl\n        go to next\nright:  shift right c[m]       ; nach rechts\n        if c[m] = 0\n          then go to wrapr\n        go to next\nwrapl:  3 -> p                 ; links hinaus: rechts wieder herein\n        load constant 9\n        go to next\nwrapr:  12 -> p                ; rechts hinaus: links wieder herein\n        load constant 9\nnext:   c exchange m\n        if s0 # 1\n          then go to loop\n        0 -> s0\n        if s2 # 1\n          then go to setl\n        0 -> s2\n        go to rel\nsetl:   1 -> s2\nrel:    0 -> s0\n        if s0 # 1\n          then go to loop\n        go to rel\n"
+}
+];
+DEMOS[0].src = DEMO_SRC;
+
+// ===================== Zustand =====================
+const cpu = new ClassicCPU();
+const roms = {};      // id -> {words:Uint16Array, size, src, info, source}
+let modelId = 'hp35', M = MODELS.hp35;
+let running = true, power = true, speed = 1, accum = 0, lastT = 0;
+const bps = new Set(); let skipBp = false;
+const key = { code:-1, t0:0, release:false, phys:new Map() };
+const MINHOLD = 140;           // Befehle, die eine Taste mindestens gedrückt bleibt
+let watch = {}; let traceBuf = [], traceOn = false, traceN = 500;
+let typer = { q:[], phase:'', t:0, w:0, click:false };
+let internSrc = null;
+
+const $ = id => document.getElementById(id);
+function msg(t, ms){ const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.tm); msg.tm = setTimeout(()=>m.style.display='none', ms||3500); }
+function b64ToBytes(s){ const b = atob(s); const u = new Uint8Array(b.length); for (let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+function bytesToB64(u){ let s=''; for (let i=0;i<u.length;i+=0x8000) s += String.fromCharCode.apply(null, u.subarray(i,i+0x8000)); return btoa(s); }
+async function gunzip(u){ const ds = new DecompressionStream('gzip'); return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(ds)).arrayBuffer()); }
+function download(name, data, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data],{type:type||'application/octet-stream'})); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); }
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function hashWords(w){ let h = 0x811c9dc5; for (let i=0;i<w.length;i++){ h ^= w[i]; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8,'0'); }
+function guessModel(w){ const h = hashWords(w); for (const [id,[n,x]] of Object.entries(KNOWN)) if (w.length === n && h === x) return id; return null; }
+
+// ===================== ROM aufbauen =====================
+function romFromAsm(src, source){
+  const r = assemble(src);
+  let max = -1; for (const a of r.words.keys()) if (a > max) max = a;
+  const words = new Uint16Array(max + 1); for (const [a,w] of r.words) words[a] = w;
+  return { words, size: max + 1, src, info: r.info, used: new Set(r.words.keys()), errors: r.errors, source };
+}
+function romFromWords(words, source){
+  const used = new Set(); for (let i=0;i<words.length;i++) used.add(i);
+  return { words, size: words.length, src: null, info: new Map(), used, errors: [], source };
+}
+function haveRom(){ return !!roms[modelId]; }
+
+function setModel(id, keep){
+  modelId = id; M = MODELS[id];
+  cpu.ramSize = M.ram || 10; cpu.ram55 = !!M.ram55;
+  cpu.rom.fill(0); cpu.romUsed.fill(0);
+  const r = roms[id];
+  if (r){ cpu.rom.set(r.words.subarray(0, 4096)); for (const a of r.used) cpu.romUsed[a] = 1; }
+  if (!keep){ cpu.reset(); power = true; }
+  else if (cpu.ram.length !== cpu.ramSize){ const z = []; for (let i=0;i<cpu.ramSize;i++) z.push(cpu.ram[i] || new Uint8Array(WS)); cpu.ram = z; }
+  $('pwrSw').classList.toggle('on', power);
+  $('model').value = id;
+  $('modeSwBox').style.display = M.sw ? '' : 'none';
+  applyModeSwitch();
+  key.code = -1; key.release = false; key.phys.clear(); cpu.keyFlag = 0; typer.q = []; typer.phase = '';
+  buildKeys(); buildDis(); buildRam(); buildChip(); updateRomInfo(); buildExamples(); buildKeyTable();
+  if (!r) setRun(false, true); else if (!keep) setRun(true);
+}
+function updateRomInfo(){
+  const r = roms[modelId];
+  let t;
+  if (!r) t = M.file ? `Kein ROM für ${M.name} geladen. Knopf „ROM von GitHub holen“ (Nonpareil, Eric Smith) oder eine Datei (.asm/.obj/.bin) einlegen.` : 'Noch kein eigenes Programm – im Tab „Assembler“ schreiben und „In ROM schreiben & starten“.';
+  else {
+    const g = guessModel(r.words);
+    t = `ROM: ${r.source || 'geladen'} · ${r.size} Wörter (${Math.ceil(r.size/256)} ROM-Chips à 256) · Kennung ${hashWords(r.words)}` + (g ? ' · Original ' + MODELS[g].name : ' · weicht vom Original ab') + (r.src ? ' · Quelltext mit Kommentaren' : '');
+  }
+  $('romInfo').textContent = t;
+}
+function loadRom(id, rom){
+  roms[id] = rom; setModel(id);
+  msg('ROM eingelegt: ' + MODELS[id].name + (rom.errors && rom.errors.length ? ` (${rom.errors.length} Assemblerfehler)` : ''));
+}
+
+// ===================== Tasten =====================
+let keyEls = {}, keyList = [], padCursor = 0;
+function layout(){ return LAYOUTS[M.kb]; }
+function keyById(id){ for (const row of layout()) for (const k of row) if (k[1] === id) return k; return null; }
+function keyByCode(c){ for (const row of layout()) for (const k of row) if (k[0] === c) return k; return null; }
+function pressCode(code, src){
+  if (!power) return;
+  click();
+  cpu.keyBuf = code; cpu.keyFlag = 1; key.code = code; key.t0 = cpu.cycles; key.release = false;
+  key.phys.set(code, src || 'x');
+  markCode(code, true);
+  if (!running && haveRom()) setRun(true, true);
+}
+function releaseCode(code){
+  key.phys.delete(code); markCode(code, false);
+  if (key.code === code && !key.phys.size) key.release = true;
+}
+function keyTick(){
+  if (key.release && cpu.cycles - key.t0 >= MINHOLD){ cpu.keyFlag = 0; key.release = false; key.code = -1; }
+  if (typer.phase) typerTick();
+}
+function isIdle(){ return cpu.lastOp === 0x014 && !cpu.keyFlag && !cpu.s[0]; }
+function typerTick(){
+  if (typer.phase === 'wait'){
+    if (!typer.q.length){ if (isIdle()) typer.phase = ''; return; }
+    if (!isIdle() && cpu.cycles - typer.w < 20000) return;   // ohne erkennbare Tastenabfrage nach ~6 s trotzdem drücken
+    const id = typer.q.shift(), k = typeof id === 'number' ? keyByCode(id) : keyById(id);
+    if (!k){ typer.phase = ''; msg('Unbekannte Taste ' + id); return; }
+    cpu.keyBuf = k[0]; cpu.keyFlag = 1; typer.t = cpu.cycles; typer.code = k[0]; typer.phase = 'hold';
+    if (typer.click) click();
+    markCode(k[0], true);
+  } else if (typer.phase === 'hold' && cpu.cycles - typer.t >= 150){
+    cpu.keyFlag = 0; markCode(typer.code, false); typer.phase = 'wait'; typer.w = cpu.cycles;
+  }
+}
+// PC-Tastatur: Tasten werden gepuffert und einzeln eingegeben, sobald der Rechner bereit ist
+function typeCode(code){
+  if (!power || !haveRom()) return;
+  if (!running) setRun(true, true);
+  typer.click = true; typer.q.push(code);
+  if (!typer.phase){ typer.phase = 'wait'; typer.w = cpu.cycles; }
+}
+function playSeq(seq){
+  if (!haveRom()){ msg('Erst ein ROM laden.'); return; }
+  if (!power) togglePower();
+  if (!running) setRun(true);
+  typer.click = false; typer.q = seq.split(' '); typer.phase = 'wait'; typer.w = cpu.cycles;
+}
+let actx = null;
+function click(){
+  if (!$('snd').checked) return;
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.value = 1800; g.gain.setValueAtTime(0.05, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.02);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.03);
+  } catch(e){}
+}
+
+// ===================== Gehäuse & Tastenfeld =====================
+function buildKeys(){
+  const box = $('keys'); box.innerHTML = ''; keyEls = {}; keyList = [];
+  $('calc').className = 'calc m' + M.kb + ($('optSkin').value === 'orig' ? '' : ' s35');
+  const NAMES = { '35':['HP 35','Scientific Calculator'], '45':['HP 45','Scientific Calculator'], '55':['HP 55','Programmable Scientific'], '80':['HP 80','Business Calculator'] };
+  const nm = M.short === '?' ? ['HP Classic','Werkbank · eigenes Programm'] : NAMES[M.kb] || ['HP '+M.short,''];
+  $('mName').textContent = nm[0]; $('mSub').textContent = nm[1];
+  $('brandModel').textContent = M.short === '?' ? 'WERKBANK' : M.short;
+  layout().forEach((row, r) => {
+    const d = document.createElement('div'); d.className = 'krow ' + (row.length === 5 ? 'r5' : (r === 3 ? 'r5' : 'r4'));
+    let x = 0;
+    for (const k of row){
+      const [code, id, lbl, fl, gl, st] = k;
+      const c = document.createElement('div'); c.className = 'kc' + (st.includes('w') ? ' w' : '');
+      c.innerHTML = `<span class="fl">${fl ? '<span class="f">'+fl+'</span>' : ''}${gl ? '<span class="g">'+gl+'</span>' : ''}</span><button class="key ${st.replace('w','').trim()}" tabindex="-1">${lbl}</button>`;
+      const b = c.querySelector('button');
+      b.title = `Tastencode ${oct(code,2)}`;
+      b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pressCode(code, 'ptr'); });
+      const up = () => releaseCode(code);
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+      d.appendChild(c); keyEls[code] = b;
+      const w = st.includes('w') ? 2 : 1;
+      const cx = row.length === 4 && r !== 3 ? [0.4, 1.6, 2.8, 4.0][x] : x + (w - 1) / 2;
+      keyList.push({ code, r, x: cx }); x += w;
+    }
+    box.appendChild(d);
+  });
+  padCursor = Math.min(padCursor, keyList.length - 1);
+  const pcs = []; for (const row of layout()) for (const k of row) if (k[6] && !/^[0-9.+\-*/]$/.test(k[6])) pcs.push(`<kbd>${k[6] === 'Escape' ? 'Esc' : k[6] === 'Backspace' ? '⌫' : k[6]}</kbd> ${k[2].replace(/<[^>]+>/g,'') || 'f'}`);
+  $('keyHelp').innerHTML = 'Tastatur: <kbd>0</kbd>–<kbd>9</kbd> <kbd>.</kbd> <kbd>+</kbd> <kbd>-</kbd> <kbd>*</kbd> <kbd>/</kbd> · ' + pcs.join(' · ') + ' · <kbd>F8</kbd> Pause · <kbd>Bild↓</kbd>/<kbd>Ende</kbd> Schnellspeicher';
+}
+function markCode(code, on){ const b = keyEls[code]; if (b) b.classList.toggle('down', on); }
+function togglePower(){
+  power = !power;
+  $('pwrSw').classList.toggle('on', power);
+  cpu.reset(); applyModeSwitch(); key.code = -1; key.release = false; key.phys.clear(); typer.q = []; typer.phase = '';
+  if (power && haveRom()) setRun(true); else setRun(false, true);
+}
+$('pwrSw').addEventListener('click', togglePower);
+let modePos = 2;   // HP-55: 0 TIMER, 1 PRGM, 2 RUN
+function applyModeSwitch(){
+  $('modeSw').dataset.p = modePos;
+  cpu.ext = M.sw ? [modePos === 1 ? 1 : 0, modePos === 0 ? 1 : 0] : [0, 0];
+}
+$('modeSw').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width;
+  modePos = x < 0.34 ? 0 : x < 0.67 ? 1 : 2; applyModeSwitch();
+  msg('Schalter: ' + ['TIMER','PRGM','RUN'][modePos]);
+});
+
+// ===================== Anzeige =====================
+const SEG = { '0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg','-':'g',' ':'' };
+const lcd = $('lcd'), g2 = lcd.getContext('2d');
+let DCOL = { on:'#ff3a22', off:'rgba(70,6,3,.16)', bg:'#1a0404', glow:'rgba(255,70,40,.10)' };
+function displayCells(force){
+  let ch;
+  if (force && !cpu.dispOn){ cpu.dispOn = 1; ch = cpu.displayChars(); cpu.dispOn = 0; }
+  else ch = cpu.displayChars();
+  ch = ch.slice(0, 15); while (ch.length < 15) ch.push(' ');
+  return ch;
+}
+function drawSeg(x, y, w, h, segs, dp){
+  const t = w*0.17, on = DCOL.on, off = DCOL.off;
+  const sk = 0.10;
+  const P = (px,py)=>[x + px + (h-py)*sk, y + py];
+  const poly = (pts, col) => { g2.fillStyle = col; g2.beginPath(); pts.forEach((p,i)=>{ const q = P(p[0],p[1]); i?g2.lineTo(q[0],q[1]):g2.moveTo(q[0],q[1]); }); g2.closePath(); g2.fill(); };
+  const m = h/2, d = t/2;
+  const S = {
+    a:[[d,0],[w-d,0],[w-t,t],[t,t]], d:[[t,h-t],[w-t,h-t],[w-d,h],[d,h]],
+    g:[[d,m],[t,m-d],[w-t,m-d],[w-d,m],[w-t,m+d],[t,m+d]],
+    f:[[0,d],[t,t],[t,m-d],[0,m]], b:[[w,d],[w,m],[w-t,m-d],[w-t,t]],
+    e:[[0,m],[t,m+d],[t,h-t],[0,h-d]], c:[[w,m],[w,h-d],[w-t,h-t],[w-t,m+d]],
+  };
+  if (segs !== null) for (const s of 'abcdefg') poly(S[s], segs.includes(s) ? on : off);
+  if (dp !== undefined){ g2.fillStyle = dp ? on : off; g2.beginPath(); const q = P(w/2, h - t*0.6); g2.arc(q[0], q[1], t*0.75, 0, 7); g2.fill(); }
+}
+function drawDisplay(){
+  const W = lcd.width, H = lcd.height;
+  const lcdMode = $('optSkin').value === 's35lcd';
+  DCOL = lcdMode ? { on:'#1d2117', off:'rgba(40,50,30,.035)', bg:'#a9b39a', glow:null } : { on:'#ff3a22', off:'rgba(70,6,3,.16)', bg:'#1a0404', glow:'rgba(255,70,40,.10)' };
+  if (lcdMode){ const gr = g2.createLinearGradient(0,0,0,H); gr.addColorStop(0,'#b9c3aa'); gr.addColorStop(1,'#9ba68d'); g2.fillStyle = gr; }
+  else g2.fillStyle = DCOL.bg;
+  g2.fillRect(0,0,W,H);
+  const on = power && haveRom();
+  const cells = on ? displayCells($('optShow').checked) : new Array(15).fill(' ');
+  const cw = W/15, dw = cw*0.5, dh = H*0.5, y0 = (H-dh)/2;
+  for (let i=0;i<15;i++){
+    const cx = i*cw + cw/2;
+    if (DCOL.glow){ const grd = g2.createRadialGradient(cx, H/2, 2, cx, H/2, cw*0.7);
+      grd.addColorStop(0,DCOL.glow); grd.addColorStop(1,'rgba(0,0,0,0)');
+      g2.fillStyle = grd; g2.beginPath(); g2.arc(cx, H/2, cw*0.47, 0, 7); g2.fill(); }
+    const c = cells[i];
+    if (c === '.') drawSeg(i*cw + (cw-dw)/2, y0, dw, dh, null, true);
+    else drawSeg(i*cw + (cw-dw)/2, y0, dw, dh, SEG[c] || '', undefined);
+  }
+}
+
+// ===================== Ablauf =====================
+function setRun(on, silent){
+  running = on && haveRom() && power;
+  $('bRun').textContent = running ? '⏸ Pause' : '▶ Starten';
+  skipBp = true;
+  if (!running && !silent) refreshDebug(true);
+}
+const addrStr = a => oct(a, 5);
+function labelAt(a){ const r = roms[modelId]; const I = r && r.info.get(a); return I && I.label || ''; }
+function symFor(a){ return labelAt(a) || null; }
+function dis1(a){ return disasm(cpu.rom[a], a > 0 ? cpu.rom[a-1] : null, a, symFor); }
+function traceLine(){
+  const a = cpu.addr, d = dis1(a);
+  const h = r => Array.from(r).reverse().map(x=>x.toString(16)).join('');
+  return `${addrStr(a)} ${oct(cpu.rom[a],4)} ${d.t.padEnd(28)} P=${String(cpu.p).padStart(2)} cy=${cpu.carry} A=${h(cpu.a)} B=${h(cpu.b)} C=${h(cpu.c)} S=${Array.from(cpu.s).map((v,i)=>v?i:'').filter(x=>x!=='').join(',')}`;
+}
+function snap(){ return [cpu.a.join(''), cpu.b.join(''), cpu.c.join(''), cpu.m.join(''), cpu.s.join(''), cpu.dispOn, cpu.romNo]; }
+function runCycles(n){
+  const dbg = bps.size || traceOn || Object.keys(watch).some(k=>watch[k]);
+  for (let i=0;i<n;i++){
+    keyTick();
+    if (dbg){
+      if (bps.has(cpu.addr) && !skipBp){ setRun(false); msg('Haltepunkt bei ' + addrStr(cpu.addr)); return false; }
+      skipBp = false;
+      if (traceOn){ traceBuf.push(traceLine()); if (traceBuf.length > traceN*2) traceBuf = traceBuf.slice(-traceN); }
+      const before = (watch.a||watch.b||watch.c||watch.m||watch.s||watch.d||watch.o) ? snap() : null;
+      cpu.step();
+      let why = '';
+      if (before){
+        const after = snap();
+        if (watch.a && before[0] !== after[0]) why = 'A geändert';
+        else if (watch.b && before[1] !== after[1]) why = 'B geändert';
+        else if (watch.c && before[2] !== after[2]) why = 'C geändert';
+        else if (watch.m && before[3] !== after[3]) why = 'M geändert';
+        else if (watch.s && before[4] !== after[4]) why = 'Statusbits geändert';
+        else if (watch.d && before[5] !== after[5]) why = 'Anzeige ' + (after[5] ? 'an' : 'aus');
+        else if (watch.o && before[6] !== after[6]) why = 'ROM ' + before[6] + ' → ' + after[6];
+      }
+      if (!why && watch.w && cpu.memW >= 0) why = 'RAM-Register ' + cpu.memW + ' beschrieben';
+      if (!why && watch.r && cpu.memR >= 0) why = 'RAM-Register ' + cpu.memR + ' gelesen';
+      if (!why && watch.k && cpu.lastOp === 0x0d0) why = 'keys → rom address: Taste ' + oct(cpu.keyBuf,2);
+      if (why){ setRun(false); msg('Wächter: ' + why); return false; }
+    } else cpu.step();
+  }
+  return true;
+}
+function frame(t){
+  const dt = Math.min(0.1, (t - lastT)/1000 || 0); lastT = t;
+  if (running){
+    if (speed === 0){
+      const end = performance.now() + 12;
+      while (running && performance.now() < end) runCycles(3000);
+    } else {
+      accum += dt * (speed === 60 ? 60 : M.rate*speed);
+      const n = Math.floor(accum); accum -= n;
+      if (n) runCycles(n);
+    }
+  }
+  pollPad();
+  drawDisplay();
+  if (t - (frame.ui||0) > 120){ frame.ui = t; refreshDebug(false); updateStatus(); }
+  requestAnimationFrame(frame);
+}
+function updateStatus(){
+  const s = !haveRom() ? 'kein ROM' : !power ? 'aus' : running ? (cpu.dispOn ? 'läuft' : 'rechnet') : 'angehalten';
+  const sec = (cpu.cycles / M.rate).toFixed(1);
+  $('status').innerHTML = `<b>${s}</b> · PC ${addrStr(cpu.addr)} · ${cpu.cycles.toLocaleString('de-DE')} Befehle ≙ ${sec} s`;
+}
+
+// ===================== Debugger =====================
+let disRows = new Map(), lastCur = -1;
+function buildDis(){
+  const r = roms[modelId], box = $('dis'), blk = $('disBlk').checked;
+  let h = '<table><tbody>';
+  disRows = new Map();
+  if (r){
+    let prevRom = -1;
+    const addrs = [...r.used].sort((a,b)=>a-b);
+    for (const a of addrs){
+      if ((a >> 8) !== prevRom){ prevRom = a >> 8; h += `<tr class="rom"><td></td><td colspan="5">ROM ${a >> 8}${a >= 2048 ? ' (Gruppe 1)' : ''} · Adressen ${addrStr(a & ~255)} … ${addrStr(a | 255)}</td></tr>`; }
+      const I = r.info.get(a) || {};
+      if (blk && I.block) h += `<tr class="blk"><td></td><td colspan="5">; ${escapeHtml(I.block).replace(/\n/g,'\n; ')}</td></tr>`;
+      const d = dis1(a);
+      h += `<tr id="dr${a}" class="${bps.has(a)?'bp':''}"><td class="g" data-a="${a}">●</td><td>${addrStr(a)}</td><td class="w" data-a="${a}">${oct(cpu.rom[a],4)}</td><td class="lb">${escapeHtml(I.label||'')}</td><td>${escapeHtml(d.t)}</td><td class="cm">${I.comment?'; '+escapeHtml(I.comment):''}</td></tr>`;
+    }
+  }
+  box.innerHTML = h + '</tbody></table>';
+  for (const tr of box.querySelectorAll('tr[id]')) disRows.set(+tr.id.slice(2), tr);
+  lastCur = -1;
+}
+$('dis').addEventListener('click', e => {
+  const td = e.target.closest('td.g'); if (!td) return;
+  const a = +td.dataset.a; bps.has(a) ? bps.delete(a) : bps.add(a); disRows.get(a).classList.toggle('bp', bps.has(a));
+});
+$('dis').addEventListener('dblclick', e => {
+  const td = e.target.closest('td.w'); if (!td || td.querySelector('input')) return;
+  const a = +td.dataset.a, inp = document.createElement('input'); inp.value = oct(cpu.rom[a],4);
+  td.textContent = ''; td.appendChild(inp); inp.focus(); inp.select();
+  let fin = false;
+  const done = ok => {
+    if (fin) return; fin = true;
+    if (ok){ const v = parseInt(inp.value, 8); if (!isNaN(v) && v >= 0 && v < 1024 && roms[modelId]){ cpu.rom[a] = v; roms[modelId].words[a] = v; roms[modelId].source = (roms[modelId].source||'').replace(/ \(geändert\)$/,'') + ' (geändert)'; } }
+    buildDis(); refreshDebug(true); updateRomInfo();
+  };
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); ev.stopPropagation(); });
+  inp.addEventListener('blur', () => done(true));
+});
+$('disBlk').addEventListener('change', buildDis);
+function parseAddr(s){
+  s = (s||'').trim(); if (!s) return -1;
+  if (/^[0-7]+$/.test(s)) return parseInt(s, 8);
+  const r = roms[modelId]; if (r) for (const [a,I] of r.info) if (I.label === s) return a;
+  return -1;
+}
+$('disGo').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter'){ const a = parseAddr(e.target.value); const tr = disRows.get(a); if (tr){ $('disFollow').checked = false; tr.scrollIntoView({block:'center'}); } else msg('Adresse/Marke nicht gefunden'); } });
+const REGS = [['A','a'],['B','b'],['C','c'],['D','d'],['E','e'],['F','f'],['M','m']];
+const RNAME = { a:'Arbeitsregister / Anzeige', b:'Anzeigemaske', c:'X', d:'Y', e:'Z', f:'T', m:'Speicher' };
+function regInputs(box, list, get){
+  let h = '';
+  for (const [n,k] of list) h += `<tr><td class="n">${n}</td><td><input class="mono" data-r="${k}" maxlength="14" spellcheck="false"></td><td class="v" data-v="${k}"></td></tr>`;
+  box.innerHTML = h;
+  for (const inp of box.querySelectorAll('input')){
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
+    inp.addEventListener('change', () => {
+      const r = get(inp.dataset.r), s = inp.value.padStart(14,'0').slice(-14);
+      for (let i=0;i<14;i++){ let v = parseInt(s[13-i],16); if (isNaN(v)) v = 0; r[i] = v; }
+      refreshDebug(true);
+    });
+  }
+}
+function buildRegs(){
+  regInputs($('regs'), REGS, k => cpu[k]);
+  let h = ''; for (let i=0;i<12;i++) h += `<span data-s="${i}">S${i}</span>`;
+  $('sbits').innerHTML = h;
+  for (const sp of $('sbits').children) sp.onclick = () => { const i = +sp.dataset.s; cpu.s[i] ^= 1; refreshDebug(true); };
+}
+function buildRam(){
+  $('ramCard').style.display = M.ram ? '' : 'none';
+  const list = [];
+  for (let i=0;i<cpu.ramSize;i++) if (!M.ram55 || (i & 15) < 10) list.push([M.ram55 ? (i>>4)+''+(i&15) : 'R' + i, 'r' + i]);
+  regInputs($('ramTab'), list, k => cpu.ram[+k.slice(1)]);
+}
+function hexReg(r){ return Array.from(r).reverse().map(x=>x.toString(16).toUpperCase()).join(''); }
+function decodeReg(r){
+  if (r.some(x => x > 9)) return '(keine Zahl)';
+  const neg = r[13] >= 5;
+  let m = r[12] + ',' ; for (let i=11;i>=3;i--) m += r[i];
+  let e = r[1]*10 + r[0]; if (r[2] >= 5) e = e - 100;
+  if (r[12] === 0 && !r.slice(3,13).some(x=>x)) return '0';
+  return (neg ? '−' : '') + m + ' · 10^' + e;
+}
+let prevRegs = {};
+function refreshDebug(force){
+  const vis = id => $(id).classList.contains('act');
+  if (vis('pDbg') || force){
+    for (const box of [$('regs'), $('ramTab')]) for (const inp of box.querySelectorAll('input')){
+      const k = inp.dataset.r, r = k[0] === 'r' && k.length > 1 && /\d/.test(k[1]) ? cpu.ram[+k.slice(1)] : cpu[k];
+      if (!r) continue;
+      const v = hexReg(r);
+      if (document.activeElement !== inp){
+        inp.classList.toggle('chg', prevRegs[k] !== undefined && prevRegs[k] !== v && !running);
+        if (!running) prevRegs[k] = v;
+        inp.value = v;
+      }
+      const td = box.querySelector(`td[data-v="${k}"]`); if (td) td.textContent = k === 'b' ? RNAME.b + ': ' + Array.from(r).reverse().map(x => x === 2 ? '.' : x <= 7 ? '●' : '·').join('') : (RNAME[k] ? RNAME[k] + ': ' : '') + decodeReg(r);
+    }
+    for (const sp of $('sbits').children) sp.classList.toggle('on', !!cpu.s[+sp.dataset.s]);
+    const a = cpu.addr, d = dis1(a);
+    const kc = cpu.keyFlag ? oct(cpu.keyBuf,2) + ' gedrückt' : (cpu.keyBuf >= 0 ? 'zuletzt ' + oct(cpu.keyBuf,2) : '–');
+    $('stat').innerHTML = `<tr><td>PC</td><td class="mono">${addrStr(a)}${labelAt(a)?' ('+escapeHtml(labelAt(a))+')':''}</td><td>Befehl</td><td class="mono">${escapeHtml(d.t)}</td></tr>
+      <tr><td>P</td><td class="mono">${cpu.p}</td><td>Übertrag</td><td class="mono">${cpu.carry}</td></tr>
+      <tr><td>ROM / Gruppe</td><td class="mono">${cpu.romNo} / ${cpu.group}</td><td>Rücksprung</td><td class="mono">${oct(cpu.ret,3)}</td></tr>
+      <tr><td>Anzeige</td><td>${cpu.dispOn?'an':'aus'}</td><td>Taste</td><td class="mono">${kc}</td></tr>
+      <tr><td>RAM-Adresse</td><td class="mono">${cpu.ramAddr}</td><td>verzögert</td><td class="mono">${cpu.delRom>=0?'ROM '+cpu.delRom:''}${cpu.delGrp>=0?' Gr. '+cpu.delGrp:''}</td></tr>
+      <tr><td>Befehle</td><td class="mono">${cpu.cycles.toLocaleString('de-DE')}</td><td>Zeit</td><td class="mono">${(cpu.cycles/M.rate).toFixed(2)} s</td></tr>`;
+    if (lastCur !== a){
+      const old = disRows.get(lastCur); if (old) old.classList.remove('cur');
+      const r = disRows.get(a);
+      if (r){ r.classList.add('cur'); if ($('disFollow').checked && (!running || speed === 60)){ const box = $('dis'); const top = r.offsetTop - box.clientHeight/2; if (Math.abs(box.scrollTop - top) > box.clientHeight/3) box.scrollTop = top; } }
+      lastCur = a;
+    }
+  }
+  if (vis('pChip') || force) refreshChip();
+}
+function stepOne(){ keyTick(); if (traceOn) traceBuf.push(traceLine()); cpu.step(); }
+function doStep(n){ setRun(false, true); skipBp = true; for (let i=0;i<n;i++) stepOne(); refreshDebug(true); }
+function runUntil(cond, max, what){
+  setRun(false, true); let n = 0;
+  do { stepOne(); n++; } while (!cond() && n < max && !bps.has(cpu.addr));
+  refreshDebug(true);
+  msg(`${n.toLocaleString('de-DE')} Befehle ausgeführt (${(n/M.rate).toFixed(2)} s Originalzeit)` + (bps.has(cpu.addr) ? ' – Haltepunkt' : n >= max ? ' – abgebrochen' : ''));
+}
+function doNext(){
+  const a = cpu.addr, op = cpu.rom[a];
+  if ((op & 3) !== 1){ doStep(1); return; }
+  const back = (a & ~255) | ((a + 1) & 255);
+  runUntil(() => cpu.addr === back, 2e6);
+}
+$('dStep').onclick = () => doStep(1);
+$('dNext').onclick = doNext;
+$('dRet').onclick = () => runUntil(() => cpu.lastOp === 0x030, 2e6);
+$('dIdle').onclick = () => runUntil(isIdle, 5e6);
+$('dRun').onclick = () => setRun(true);
+$('dBpClr').onclick = () => { bps.clear(); buildDis(); };
+$('dBpSet').onclick = () => { const a = parseAddr($('dBpAdr').value); if (a >= 0){ bps.add(a); buildDis(); } else msg('Adresse oktal oder Marke angeben'); };
+$('dBpAdr').addEventListener('keydown', e => e.stopPropagation());
+for (const c of document.querySelectorAll('.wt')) c.addEventListener('change', () => { watch[c.dataset.w] = c.checked; });
+$('trOn').onchange = e => traceOn = e.target.checked;
+$('trN').onchange = e => traceN = Math.max(10, +e.target.value || 500);
+$('trShow').onclick = () => { $('trace').textContent = traceBuf.slice(-traceN).join('\n') || '(leer – „mitschreiben“ einschalten)'; };
+$('trDl').onclick = () => download(`${modelId}-trace.txt`, traceBuf.slice(-traceN).join('\n'), 'text/plain');
+$('trClr').onclick = () => { traceBuf = []; $('trace').textContent = ''; };
+
+// ===================== Chip-Ansicht =====================
+function buildChip(){
+  const r = roms[modelId];
+  let h = '<tr><th>Taste</th><th>f</th><th>g</th><th>Code</th><th>Einsprung (ROM 0)</th></tr>';
+  for (const row of layout()) for (const k of row){
+    const lab = r && r.info.get(k[0]) && r.info.get(k[0]).label;
+    h += `<tr><td>${k[2] || 'f'}</td><td style="color:#f0b44a">${k[3]}</td><td style="color:#6fb4f0">${k[4]}</td><td class="mono">${oct(k[0],2)}</td><td class="mono">${addrStr(k[0])}${lab ? ' ' + escapeHtml(lab) : ''}</td></tr>`;
+  }
+  $('kcodes').innerHTML = h;
+  let s = 'Befehlswort 10 Bit, vier Grundformen (Bit 1..0):\n';
+  s += '  aaaaaaaa 01   jsb a        Unterprogramm (eine Rücksprungebene)\n';
+  s += '  aaaaaaaa 11   go to a      Sprung, wenn der vorige Befehl keinen Übertrag hatte\n';
+  s += '  ooooo fff 10  Rechenbefehl auf Feld fff\n';
+  s += '  xxxxxxxx 00   Status, Zeiger, Konstanten, Sonderbefehle\n\n';
+  s += 'Felder (fff):  0 [p]  1 [m] 3..12  2 [x] 0..2  3 [w] 0..13\n               4 [wp] 0..P  5 [ms] 3..13  6 [xs] 2  7 [s] 13\n\n';
+  s += 'Rechenbefehle (ooooo):\n';
+  for (let i=0;i<32;i++) s += `  ${String(i).padStart(2)} ${ARITH[i].padEnd(20)}${i%2?'\n':''}`;
+  s += '\nStatus/Zeiger (…00):\n  nnnn 0001 00  1 -> s n        nnnn 0101 00  if s n # 1\n  nnnn 1001 00  0 -> s n        0000 1101 00  clear status\n';
+  s += '  nnnn 0011 00  n -> p          nnnn 1011 00  if p # n\n  0000 0111 00  p - 1 -> p      0000 1111 00  p + 1 -> p\n';
+  s += '  nnnn 0110 00  load constant n (C[P] = n, P − 1)\n';
+  s += '\nSonderbefehle:\n  0000101000 display toggle    1000101000 display off\n  0010101000 c exchange m      1010101000 m -> c\n';
+  s += '  0100101000 c -> stack        0110101000 stack -> a\n  1100101000 down rotate       1110101000 clear registers\n';
+  s += '  rrr0010000 select rom r      0000110000 return\n  0011010000 keys -> rom address\n';
+  s += '  rrr1110100 delayed select rom r (HP-55)\n  1001110000 c -> data address  1011110000 c -> data\n  1011111000 data -> c\n';
+  $('isa').textContent = s;
+}
+function refreshChip(){
+  const A = cpu.a, B = cpu.b;
+  let t = 'Stelle  13 12 11 10  9  8  7  6  5  4  3  2  1  0\n';
+  t += 'A       ' + Array.from(A).reverse().map(x=>x.toString(16).padStart(2)).join(' ') + '\n';
+  t += 'B       ' + Array.from(B).reverse().map(x=>x.toString(16).padStart(2)).join(' ') + '\n';
+  t += 'hell    ' + Array.from(B).reverse().map((x,i)=> x <= 7 ? (x === 2 ? ' ●.' : '  ●') : '  ·').join('') + '\n\n';
+  t += `Anzeige ${cpu.dispOn ? 'ein' : 'aus'}: „${displayCells(true).join('')}“`;
+  $('decode').textContent = t;
+  const lines = [['X (C)', cpu.c], ['Y (D)', cpu.d], ['Z (E)', cpu.e], ['T (F)', cpu.f], ['M', cpu.m], ['A', cpu.a]];
+  let s = lines.map(([n,r]) => `${n.padEnd(6)} ${hexReg(r)}   ${decodeReg(r)}`).join('\n');
+  if (M.ram){ s += '\n\nRAM:'; for (let i=0;i<cpu.ramSize;i++){ if (M.ram55 && (i & 15) > 9) continue; const r = cpu.ram[i]; if (r.some(x=>x)) s += `\n${(M.ram55 ? (i>>4)+''+(i&15) : 'R'+i).padEnd(6)} ${hexReg(r)}   ${decodeReg(r)}`; } }
+  $('stack').textContent = s;
+}
+
+// ===================== Assembler =====================
+let lastAsm = null;
+function runAsm(){
+  const src = $('asmSrc').value; const r = romFromAsm(src, 'selbst assembliert'); lastAsm = r;
+  const lines = src.split('\n');
+  let h = r.errors.map(e => `<span class="err">${escapeHtml(e)}</span>`).join('\n');
+  if (h) h += '\n\n';
+  const byLine = new Map(); for (const [a,I] of r.info) if (I.line) byLine.set(I.line, a);
+  h += `${r.used.size} Befehle, ${r.errors.length} Fehler\n\nAdresse Wort Quelle\n`;
+  lines.forEach((ln, i) => { const a = byLine.get(i+1); h += (a !== undefined ? `${addrStr(a)}  ${oct(r.words[a],4)} ` : ' '.repeat(12)) + escapeHtml(ln.replace(/\t/g,'        ')) + '\n'; });
+  $('asmOut').innerHTML = h;
+  return r;
+}
+$('aAsm').onclick = runAsm;
+for (const d of DEMOS){ const o = document.createElement('option'); o.value = d.id; o.textContent = d.t; $('aDemoSel').appendChild(o); }
+function loadDemo(id){ const d = DEMOS.find(x => x.id === id) || DEMOS[0]; $('aDemoSel').value = d.id; $('asmSrc').value = d.src; $('asmKbd').value = '35'; runAsm(); }
+$('aDemo').onclick = () => loadDemo($('aDemoSel').value);
+$('aFromRom').onclick = () => {
+  const r = roms[modelId]; if (!r){ msg('Kein ROM geladen.'); return; }
+  if (r.src){ $('asmSrc').value = r.src; $('asmKbd').value = M.kb; runAsm(); msg('Originalquelltext übernommen'); return; }
+  const cnt = {}; for (const I of r.info.values()) if (I.label) cnt[I.label] = (cnt[I.label]||0) + 1;
+  const tg = new Set(); for (const a of r.used){ const d = dis1(a); if (d.target !== undefined) tg.add(d.target); }
+  const lab = a => labelAt(a) && cnt[labelAt(a)] === 1 ? labelAt(a) : (tg.has(a) ? 'l' + addrStr(a) : '');
+  let s = `; Disassembliert aus: ${M.name}\n`, prev = -1;
+  for (const a of [...r.used].sort((x,y)=>x-y)){
+    if ((a >> 8) !== prev || a !== prev + 1){ if ((a >> 8) !== (prev >> 8) || prev < 0) s += `\n\t.rom @${oct(a >> 8, 2)}\n`; if (a !== ((a >> 8) << 8) && a !== prev + 1) s += `\t.org @${oct(a,5)}\n`; }
+    prev = a;
+    const d = disasm(cpu.rom[a], a > 0 ? cpu.rom[a-1] : null, a, t => lab(t) || '@' + oct(t,5));
+    const l = lab(a); s += (l ? l + ':' : '') + '\t' + d.t + '\n';
+  }
+  $('asmSrc').value = s; $('asmKbd').value = M.kb; runAsm();
+};
+$('aRun').onclick = () => {
+  const r = runAsm(); if (r.errors.length){ msg('Erst die Fehler beheben.'); return; }
+  if (!r.size){ msg('Kein Befehl im Quelltext.'); return; }
+  const g = guessModel(r.words);
+  if (g){ loadRom(g, r); return; }
+  MODELS.eigen.kb = $('asmKbd').value; MODELS.eigen.ram = $('asmKbd').value === '55' ? 42 : 10; MODELS.eigen.ram55 = $('asmKbd').value === '55'; MODELS.eigen.sw = $('asmKbd').value === '55';
+  loadRom('eigen', r);
+};
+function romToBin(w){ const u = new Uint8Array(w.length*2); for (let i=0;i<w.length;i++){ u[2*i] = w[i] & 255; u[2*i+1] = w[i] >> 8; } return u; }
+function romToObj(r){ let s = `# ${r.source || 'ROM'}\n`; for (const a of [...r.used].sort((x,y)=>x-y)) s += `${oct(a,4)}:${oct(r.words[a],4)}\n`; return s; }
+$('aBin').onclick = () => { const r = lastAsm || runAsm(); download('programm.bin', romToBin(r.words)); };
+$('aObj').onclick = () => { const r = lastAsm || runAsm(); download('programm.obj', romToObj(r), 'text/plain'); };
+$('aSrc').onclick = () => download('programm.asm', $('asmSrc').value, 'text/plain');
+$('asmSrc').addEventListener('keydown', e => e.stopPropagation());
+
+// ===================== Programme & Beispiele =====================
+function buildLib(){
+  const items = [
+    { id:'hp35',  d:'Die zweite, korrigierte Fassung (ab 1973). 768 Befehle in drei ROMs.' },
+    { id:'hp35e', d:'Die erste Serie: e^ln(2,02) = 2, kleine Ungenauigkeiten bei x^y und arctan.' },
+    { id:'hp45',  d:'2 048 Befehle, goldene Umschalttaste, 9 Register, Statistik, FIX/SCI.' },
+    { id:'hp55',  d:'3 072 Befehle, 49 Programmschritte, 20 Register, Stoppuhr (Schalter TIMER/PRGM/RUN).' },
+    { id:'hp80',  d:'Zinseszins, Renten, Tagezählung, Anleihen – der erste Finanzrechner.' },
+  ];
+  let h = items.map(i => {
+    const have = !!roms[i.id];
+    return `<div class="it"><b>${MODELS[i.id].name}</b><p>${i.d}${have ? '' : ' <i>Nicht eingebaut – wird als kommentierter Quelltext von GitHub (Nonpareil) geladen.</i>'}</p><button class="b" data-lib="${i.id}">${have ? 'Starten' : 'Von GitHub holen'}</button></div>`;
+  }).join('');
+  h += `<div class="it"><b>HP-65 (1974, Magnetkarten)</b><p>Der erste programmierbare Taschenrechner – mit eigenem Simulator und Artikel auf itzwieseltal.</p><a class="b" style="display:inline-block;text-decoration:none;background:#323943;color:var(--fg);border:1px solid #4a535e;border-radius:5px;padding:5px 10px;font-size:.88rem" href="https://sky4walk.github.io/SmallCircuits/SmallHtml/hp65.html" target="_blank" rel="noopener">Simulator öffnen</a> <a href="https://itzwieseltal.wordpress.com/2026/07/06/hp-65/" target="_blank" rel="noopener" style="color:var(--acc);font-size:.85rem">Artikel</a></div>`;
+  h += DEMOS.map(d => `<div class="it"><b>Eigenes Programm: ${d.t}</b><p>${d.d} Quelltext mit Erklärungen im Tab „Assembler“.</p><button class="b" data-lib="demo:${d.id}">Assemblieren &amp; starten</button></div>`).join('');
+  $('lib').innerHTML = h;
+  for (const b of $('lib').querySelectorAll('button')) b.onclick = () => {
+    const id = b.dataset.lib;
+    if (id.startsWith('demo:')){ loadDemo(id.slice(5)); $('aRun').click(); return; }
+    if (!roms[id]){ fetchGithub(id); return; }
+    setModel(id);
+  };
+}
+function keyLabel(id){
+  const k = keyById(id); if (!k) return id;
+  if (k[5].includes('gf')) return '<span class="kk f">f</span>';
+  if (k[5].includes('bg')) return '<span class="kk g">g</span>';
+  return `<span class="kk">${k[2]}</span>`;
+}
+function buildExamples(){
+  const ex = EXAMPLES[modelId] || [];
+  $('examples').innerHTML = ex.length ? '<tr><th>Aufgabe</th><th>Tasten</th><th>Anzeige</th><th></th></tr>' +
+    ex.map((e,i) => `<tr><td>${e[0]}</td><td class="seq">${e[1].split(' ').map(keyLabel).join('')}</td><td class="mono">${e[2]}</td><td><button class="b" data-ex="${i}">Vortippen</button></td></tr>`).join('')
+    : '<tr><td class="hint">Für dieses Modell gibt es keine Beispiele.</td></tr>';
+  for (const b of $('examples').querySelectorAll('button')) b.onclick = () => {
+    const clr = modelId.startsWith('hp35') ? 'clr' : 'clx';
+    playSeq(clr + ' ' + ex[+b.dataset.ex][1]);
+  };
+}
+function buildKeyTable(){
+  const rows = [['0 – 9 , . + - * /','Ziffern und Rechenarten'],['Enter','ENTER↑ (HP-80: SAVE↑)'],['Rücktaste','CLx']];
+  for (const row of layout()) for (const k of row){
+    const pk = k[6]; if (!pk || /^[0-9.+\-*/]$/.test(pk) || pk === 'Enter' || pk === 'Backspace') continue;
+    rows.push([pk === 'Escape' ? 'Esc' : pk, (k[2] || '').replace(/<[^>]+>/g,'') || (k[5].includes('gf') ? 'f (Umschalttaste gold)' : k[1])]);
+  }
+  rows.push(['F8','Pause / Weiter'],['F7 / F10','Einzelschritt / Schritt über'],['Bild↓ / Ende','Schnell sichern / laden'],['F11','Vollbild']);
+  $('keyTable').innerHTML = rows.map(r => `<tr><td class="mono">${escapeHtml(r[0])}</td><td>${escapeHtml(r[1])}</td></tr>`).join('');
+}
+
+// ===================== PC-Tastatur =====================
+function mapKey(e){
+  let k = e.key; if (k === ',') k = '.';
+  if (k === 'x' && false) return null;
+  for (const row of layout()) for (const kk of row){
+    if (kk[6] === k) return kk[0];
+    if (kk[6] && kk[6].length === 1 && /[a-z]/.test(kk[6]) && k === kk[6].toUpperCase()) return kk[0];
+  }
+  if (k === 'Delete') { const c = keyById('clx'); return c ? c[0] : null; }
+  return null;
+}
+document.addEventListener('keydown', e => {
+  const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT') && tg.type !== 'checkbox') return;
+  if (e.key === 'F8'){ e.preventDefault(); setRun(!running); return; }
+  if (e.key === 'F7'){ e.preventDefault(); doStep(1); return; }
+  if (e.key === 'F10'){ e.preventDefault(); doNext(); return; }
+  if (e.key === 'F11'){ e.preventDefault(); toggleFull(); return; }
+  if (e.key === 'PageDown'){ e.preventDefault(); quickSave(); return; }
+  if (e.key === 'End'){ e.preventDefault(); quickLoad(); return; }
+  if (!$('optKbd').checked || e.ctrlKey || e.metaKey || e.altKey) return;
+  const c = mapKey(e); if (c === null) return;
+  e.preventDefault(); if (e.repeat) return;
+  typeCode(c); markCode(c, true); setTimeout(() => markCode(c, false), 120);
+});
+window.addEventListener('blur', () => { for (const c of [...key.phys.keys()]) releaseCode(c); });
+
+// ===================== Joypad =====================
+const padPrev = {}; let padMove = 0;
+function pollPad(){
+  if (!$('optPad').checked || !navigator.getGamepads) return;
+  let gp = null; for (const p of navigator.getGamepads()) if (p && p.connected){ gp = p; break; }
+  const info = gp ? 'Joypad: ' + gp.id.slice(0,60) : 'Kein Joypad erkannt.';
+  if ($('padInfo').textContent !== info) $('padInfo').textContent = info;
+  if (!gp) return;
+  const btn = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+  const dir = { l: btn(14) || ax < -0.4, r: btn(15) || ax > 0.4, u: btn(12) || ay < -0.4, d: btn(13) || ay > 0.4 };
+  const now = performance.now(), any = dir.l || dir.r || dir.u || dir.d;
+  if (any && now > padMove){
+    padMove = now + (padPrev.any ? 160 : 260);
+    const cur = keyList[padCursor]; let best = padCursor;
+    if (dir.l || dir.r){
+      const same = keyList.map((k,i)=>[k,i]).filter(([k])=>k.r === cur.r).sort((a,b)=>a[0].x-b[0].x);
+      const j = same.findIndex(([,i])=>i === padCursor); best = same[(j + (dir.r ? 1 : -1) + same.length) % same.length][1];
+    } else {
+      const rows = 8, nr = (cur.r + (dir.d ? 1 : -1) + rows) % rows; let bd = 1e9;
+      keyList.forEach((k,i) => { if (k.r === nr && Math.abs(k.x - cur.x) < bd){ bd = Math.abs(k.x - cur.x); best = i; } });
+    }
+    padCursor = best; showCursor();
+  }
+  if (!any) padMove = 0;
+  padPrev.any = any;
+  const edge = (i, fn, rel) => { const p = btn(i); if (p && !padPrev[i]) fn(); if (!p && padPrev[i] && rel) rel(); padPrev[i] = p; };
+  const byId = id => { const k = keyById(id); return k ? k[0] : -1; };
+  const hold = (i, code) => { if (code >= 0) edge(i, () => pressCode(code,'pad'), () => releaseCode(code)); };
+  hold(0, keyList[padCursor] ? keyList[padCursor].code : -1);
+  hold(1, byId('enter')); hold(2, byId('clx')); hold(3, byId('chs')); hold(4, byId('f')); hold(5, byId('g'));
+  edge(8, () => setRun(!running));
+  edge(9, () => { $('bCold').click(); });
+}
+function showCursor(){ for (const b of Object.values(keyEls)) b.classList.remove('cur'); const k = keyList[padCursor]; if (k && keyEls[k.code]) keyEls[k.code].classList.add('cur'); }
+window.addEventListener('gamepadconnected', () => showCursor());
+
+// ===================== Zustand =====================
+const enc = a => Array.from(a).map(x=>x.toString(16)).join('');
+const dec = (s, a) => { for (let i=0;i<a.length;i++) a[i] = parseInt(s[i],16) || 0; };
+function getState(){
+  const r = roms[modelId];
+  return { format:'hp35-werkbank', version:1, model:modelId, power, modePos, kb: M.kb,
+    cpu:{ a:enc(cpu.a), b:enc(cpu.b), c:enc(cpu.c), d:enc(cpu.d), e:enc(cpu.e), f:enc(cpu.f), m:enc(cpu.m), s:enc(cpu.s),
+      p:cpu.p, carry:cpu.carry, pc:cpu.pc, rom:cpu.romNo, group:cpu.group, ret:cpu.ret, delRom:cpu.delRom, delGrp:cpu.delGrp,
+      dispOn:cpu.dispOn, keyBuf:cpu.keyBuf, ramAddr:cpu.ramAddr, cycles:cpu.cycles, ram: cpu.ram.map(enc) },
+    rom: r ? bytesToB64(romToBin(r.words)) : null, romSource: r ? r.source : '', romHash: r ? hashWords(r.words) : '' };
+}
+function setState(s){
+  if (!s || s.format !== 'hp35-werkbank') throw new Error('Keine Zustandsdatei der HP-35-Werkbank (Feld „format“ fehlt oder passt nicht).');
+  if (!MODELS[s.model]) throw new Error('Unbekanntes Modell: ' + s.model);
+  if (s.model === 'eigen' && s.kb){ MODELS.eigen.kb = s.kb; MODELS.eigen.ram = s.kb === '55' ? 42 : 10; MODELS.eigen.ram55 = MODELS.eigen.sw = s.kb === '55'; }
+  const have = roms[s.model];
+  if (s.rom && !(have && hashWords(have.words) === s.romHash)){
+    const u = b64ToBytes(s.rom); const w = new Uint16Array(u.length/2); for (let i=0;i<w.length;i++) w[i] = u[2*i] | (u[2*i+1] << 8);
+    roms[s.model] = romFromWords(w, s.romSource || 'aus Zustand');
+  }
+  if (!roms[s.model]) throw new Error('Für ' + MODELS[s.model].name + ' ist kein ROM vorhanden.');
+  modePos = s.modePos ?? 2;
+  setModel(s.model, true);
+  const c = s.cpu;
+  for (const k of ['a','b','c','d','e','f','m']) dec(c[k], cpu[k]);
+  dec(c.s, cpu.s);
+  cpu.p = c.p; cpu.carry = c.carry; cpu.pc = c.pc; cpu.romNo = c.rom; cpu.group = c.group; cpu.ret = c.ret;
+  cpu.delRom = c.delRom ?? -1; cpu.delGrp = c.delGrp ?? -1; cpu.dispOn = c.dispOn; cpu.keyBuf = c.keyBuf ?? -1; cpu.keyFlag = 0;
+  cpu.ramAddr = c.ramAddr || 0; cpu.cycles = c.cycles || 0;
+  if (c.ram) c.ram.forEach((h,i) => { if (cpu.ram[i]) dec(h, cpu.ram[i]); });
+  power = s.power !== false; $('pwrSw').classList.toggle('on', power); applyModeSwitch();
+  setRun(true); refreshDebug(true);
+}
+function quietPoint(){
+  if (!haveRom() || !power) return true;
+  let n = 0; while (!isIdle() && n < 3e6){ stepOne(); n++; }
+  return isIdle();
+}
+$('bSave').onclick = () => {
+  if (!haveRom()){ msg('Kein ROM geladen.'); return; }
+  if (!quietPoint() && !confirm('Der Rechner ist mitten in einer Rechnung. Trotzdem sichern?')) return;
+  download(`${modelId}-zustand.json`, JSON.stringify(getState(), null, 1), 'application/json');
+};
+$('bLoad').onclick = () => $('stFile').click();
+$('stFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await handleFile(f); };
+function idb(){ return new Promise((res, rej) => { try { const r = indexedDB.open('hp35-werkbank', 1); r.onupgradeneeded = () => r.result.createObjectStore('slots'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e){ rej(e); } }); }
+async function quickSave(){
+  if (!haveRom()){ msg('Kein ROM geladen.'); return; }
+  try { quietPoint(); const db = await idb(); const tx = db.transaction('slots','readwrite'); tx.objectStore('slots').put(getState(), 'slot' + $('slot').value); await new Promise((r, j) => { tx.oncomplete = r; tx.onerror = () => j(tx.error); }); msg('Gesichert in Slot ' + $('slot').value); }
+  catch(e){ msg('Schnellspeicher nicht verfügbar (IndexedDB).'); }
+}
+async function quickLoad(){
+  try { const db = await idb(); const tx = db.transaction('slots','readonly'); const rq = tx.objectStore('slots').get('slot' + $('slot').value);
+    const s = await new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
+    if (!s){ msg('Slot ' + $('slot').value + ' ist leer.'); return; } setState(s); msg('Slot ' + $('slot').value + ' geladen'); }
+  catch(e){ msg('Schnellspeicher nicht verfügbar: ' + e.message); }
+}
+$('bQs').onclick = quickSave; $('bQl').onclick = quickLoad;
+
+// Alles in einer HTML-Datei
+$('bBundle').onclick = () => {
+  if (!haveRom()){ msg('Kein ROM geladen.'); return; }
+  const withState = $('bundleState').checked;
+  if (withState) quietPoint();
+  const st = getState(), r = roms[modelId];
+  const bundle = { model: modelId, kb: M.kb, src: r.src, rom: st.rom, romSource: st.romSource, state: withState ? st : null,
+    opts: { show: $('optShow').checked, speed: $('speed').value, modePos, skin: $('optSkin').value } };
+  const tagO = '<scr' + 'ipt id="hp35bundle">', tagC = '</scr' + 'ipt>';
+  let html = PAGE_SRC.replace(new RegExp(tagO + '[\\s\\S]*?' + tagC + '\\s*'), '');
+  const js = 'const BUNDLE = ' + JSON.stringify(bundle).replace(/<\//g, '<\\/') + ';';
+  const i = html.indexOf('<scr' + 'ipt');
+  html = '<!DOCTYPE html>\n' + html.slice(0, i) + tagO + js + tagC + '\n' + html.slice(i);
+  download(`${modelId}${withState?'-mit-stand':''}.html`, html, 'text/html');
+};
+function applyBundle(B){
+  try {
+    if (B.opts){ $('optShow').checked = !!B.opts.show; if (B.opts.speed){ $('speed').value = B.opts.speed; speed = +B.opts.speed; } modePos = B.opts.modePos ?? 2; if (B.opts.skin) $('optSkin').value = B.opts.skin; }
+    if (B.model === 'eigen' && B.kb){ MODELS.eigen.kb = B.kb; MODELS.eigen.ram = B.kb === '55' ? 42 : 10; MODELS.eigen.ram55 = MODELS.eigen.sw = B.kb === '55'; }
+    if (B.src) roms[B.model] = romFromAsm(B.src, B.romSource || 'aus HTML-Datei');
+    else if (B.rom){ const u = b64ToBytes(B.rom); const w = new Uint16Array(u.length/2); for (let i=0;i<w.length;i++) w[i] = u[2*i] | (u[2*i+1] << 8); roms[B.model] = romFromWords(w, B.romSource || 'aus HTML-Datei'); }
+    if (B.state) setState(B.state); else setModel(B.model);
+    if (B.src && B.model === 'eigen') $('asmSrc').value = B.src;
+    buildLib();
+    msg('Aus der HTML-Datei geladen: ' + MODELS[B.model].name);
+  } catch(e){ msg('Eingebettete Daten fehlerhaft: ' + e.message, 6000); }
+}
+
+// ===================== Dateien =====================
+async function unpack(name, u){
+  if (u[0] === 0x1f && u[1] === 0x8b) return [[name.replace(/\.gz$/i,''), await gunzip(u)]];
+  if (u[0] === 0x50 && u[1] === 0x4b){
+    const out = []; let p = 0; const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    while (p + 30 < u.length && dv.getUint32(p, true) === 0x04034b50){
+      const meth = dv.getUint16(p+8,true), csz = dv.getUint32(p+18,true), nl = dv.getUint16(p+26,true), xl = dv.getUint16(p+28,true);
+      const fn = new TextDecoder().decode(u.subarray(p+30, p+30+nl)); const start = p+30+nl+xl;
+      if (csz === 0 && (dv.getUint16(p+6,true) & 8)) throw new Error('ZIP mit Datendeskriptor wird nicht unterstützt');
+      const data = u.subarray(start, start+csz);
+      if (!fn.endsWith('/')){
+        if (meth === 0) out.push([fn, data]);
+        else if (meth === 8){ const ds = new DecompressionStream('deflate-raw'); out.push([fn, new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer())]); }
+      }
+      p = start + csz;
+    }
+    return out;
+  }
+  return [[name, u]];
+}
+async function handleFile(f){
+  try {
+    const u = new Uint8Array(await f.arrayBuffer());
+    const files = await unpack(f.name, u);
+    let done = false;
+    for (const [name, data] of files){ if (await handleData(name, data)){ done = true; break; } }
+    if (!done) msg('Nichts Passendes gefunden in ' + f.name, 5000);
+  } catch(e){ msg('Fehler beim Laden: ' + e.message, 6000); }
+}
+function placeRom(rom, name){
+  const g = guessModel(rom.words);
+  if (g){ loadRom(g, Object.assign(rom, { source: name })); buildLib(); return; }
+  const kb = $('asmKbd').value; MODELS.eigen.kb = kb; MODELS.eigen.ram = kb === '55' ? 42 : 10; MODELS.eigen.ram55 = MODELS.eigen.sw = kb === '55';
+  loadRom('eigen', Object.assign(rom, { source: name }));
+  msg(`${name}: unbekanntes ROM – läuft als „Eigenes Programm“ mit ${kb}er-Tastatur (Auswahl im Tab „Assembler“).`, 6000);
+}
+async function handleData(name, u){
+  const lower = name.toLowerCase();
+  const txt = () => new TextDecoder().decode(u);
+  if (lower.endsWith('.json')){
+    try { const o = JSON.parse(txt()); if (o.format === 'hp35-werkbank'){ setState(o); msg('Zustand geladen'); return true; } } catch(e){ if (/HP-35-Werkbank|ROM/.test(e.message)) throw e; }
+  }
+  if (lower.endsWith('.obj')){
+    const words = []; let max = -1;
+    for (const ln of txt().split(/\r?\n/)){ const m = ln.trim().match(/^([0-7]{4}):([0-7]{4})$/); if (m){ const a = parseInt(m[1],8); words[a] = parseInt(m[2],8); if (a > max) max = a; } }
+    if (max < 0) return false;
+    const w = new Uint16Array(max+1); words.forEach((v,i)=>{ if (v !== undefined) w[i] = v; });
+    const r = romFromWords(w, name); r.used = new Set(); words.forEach((v,i)=>{ if (v !== undefined) r.used.add(i); });
+    placeRom(r, name); return true;
+  }
+  if (lower.endsWith('.bin') || lower.endsWith('.rom')){
+    if (u.length % 2) return false;
+    const w = new Uint16Array(u.length/2); for (let i=0;i<w.length;i++) w[i] = u[2*i] | (u[2*i+1] << 8);
+    if (w.some(x => x > 1023)){ msg('Keine gültigen 10-Bit-Befehlswörter (16 Bit Little Endian erwartet).'); return true; }
+    placeRom(romFromWords(w, name), name); return true;
+  }
+  if (lower.endsWith('.asm') || lower.endsWith('.txt') || lower.endsWith('.src')){
+    const src = txt(); const r = romFromAsm(src, name);
+    if (r.size && r.errors.length < r.used.size / 4){
+      const g = guessModel(r.words);
+      if (g){ loadRom(g, r); buildLib(); return true; }
+      $('asmSrc').value = src; selectTab('pAsm'); runAsm(); msg('Quelltext geladen – „In ROM schreiben & starten“'); return true;
+    }
+  }
+  return false;
+}
+$('bRomFile').onclick = () => $('romFile').click();
+$('romFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await handleFile(f); };
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+document.addEventListener('drop', async e => { e.preventDefault(); document.body.classList.remove('drop'); for (const f of e.dataTransfer.files) await handleFile(f); });
+$('bRomBin').onclick = () => { if (!haveRom()) return msg('Kein ROM geladen.'); download(`${modelId}.bin`, romToBin(roms[modelId].words)); };
+$('bRomObj').onclick = () => { if (!haveRom()) return msg('Kein ROM geladen.'); download(`${modelId}.obj`, romToObj(roms[modelId]), 'text/plain'); };
+$('bRomAsm').onclick = () => { if (!haveRom()) return msg('Kein ROM geladen.'); const r = roms[modelId]; if (r.src) download(`${modelId}.asm`, r.src, 'text/plain'); else { $('aFromRom').click(); download(`${modelId}.asm`, $('asmSrc').value, 'text/plain'); } };
+async function fetchGithub(id){
+  id = id || modelId; const m = MODELS[id];
+  if (!m.file){ msg('Für eigene Programme gibt es nichts zu holen.'); return; }
+  const url = GH_BASE + m.file;
+  try {
+    msg('Lade ' + url + ' …', 8000);
+    const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const src = await r.text(); const rom = romFromAsm(src, 'Nonpareil (Eric Smith), GitHub');
+    if (rom.errors.length) throw new Error(rom.errors.length + ' Assemblerfehler');
+    if (guessModel(rom.words) !== id) msg('Hinweis: Das ROM weicht von der bekannten Fassung ab.', 5000);
+    loadRom(id, rom); buildLib();
+  } catch(e){ msg(`GitHub nicht erreichbar (${e.message}). Datei ${m.file.split('/')[1]} von github.com/brouhaha/nonpareil (Ordner ncd/${m.file.split('/')[0]}) herunterladen und hier hineinziehen.`, 9000); }
+}
+$('bGh').onclick = () => fetchGithub(modelId === 'eigen' ? 'hp35' : modelId);
+
+// ===================== Bedienleiste =====================
+$('bRun').onclick = () => setRun(!running);
+$('bReset').onclick = () => { cpu.pc = 0; cpu.romNo = 0; cpu.group = 0; cpu.delRom = cpu.delGrp = -1; setRun(true); };
+$('bCold').onclick = () => { power = true; $('pwrSw').classList.add('on'); cpu.reset(); applyModeSwitch(); key.code = -1; key.release = false; key.phys.clear(); typer.q = []; typer.phase = ''; setRun(true); };
+$('optSkin').onchange = () => buildKeys();
+$('speed').onchange = e => { speed = +e.target.value; accum = 0; };
+$('bFrame').onclick = () => { setRun(false, true); skipBp = true; runCycles(speed === 0 ? 20000 : Math.max(1, Math.round((speed === 60 ? 60 : M.rate*speed)/60))); refreshDebug(true); };
+function toggleFull(){ const el = $('calcWrap'); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); }
+$('bFull').onclick = toggleFull;
+$('bShot').onclick = () => lcd.toBlob(b => download(`${modelId}-anzeige.png`, b, 'image/png'));
+for (const id of Object.keys(MODELS)){ const o = document.createElement('option'); o.value = id; o.textContent = MODELS[id].name; $('model').appendChild(o); }
+$('model').onchange = e => { const id = e.target.value; setModel(id); if (!roms[id] && MODELS[id].file) msg(INTERN ? 'ROM fehlt.' : 'Für dieses Modell erst „ROM von GitHub holen“.', 5000); };
+function selectTab(id){ for (const b of $('tabs').children) b.classList.toggle('act', b.dataset.p === id); for (const p of document.querySelectorAll('.pane')) p.classList.toggle('act', p.id === id); refreshDebug(true); }
+for (const b of $('tabs').children) b.onclick = () => selectTab(b.dataset.p);
+
+// ===================== Start =====================
+async function init(){
+  if (INTERN) document.body.classList.add('isintern');
+  buildRegs();
+  $('asmSrc').value = DEMO_SRC;
+  if (INTERN){
+    try {
+      internSrc = JSON.parse(new TextDecoder().decode(await gunzip(b64ToBytes(INTERN_B64))));
+      for (const [id, src] of Object.entries(internSrc)) roms[id] = romFromAsm(src, 'eingebaut (Nonpareil-Quelltext, Eric Smith)');
+    } catch(e){ msg('Interne Daten defekt: ' + e.message); }
+  }
+  setModel('hp35');
+  buildLib();
+  if (typeof BUNDLE !== 'undefined') applyBundle(BUNDLE);
+  else if (!INTERN) msg('Öffentliche Fassung: ROM per Knopf „ROM von GitHub holen“ laden (kommentierter Nonpareil-Quelltext).', 7000);
+  requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>
