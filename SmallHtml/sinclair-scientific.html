@@ -313,7 +313,8 @@ footer{max-width:1280px;margin:10px auto 30px;padding:0 16px;color:var(--dim);fo
           <h2>Assembler &amp; Monitor</h2>
           <div class="ctrls">
             <label class="l">Chip <select id="asmChip"><option value="0805">TMS0805 (Sinclair-Masken)</option><option value="0800">TMS0800 (TI-Masken)</option></select></label>
-            <button class="b" id="aDemo">Demo-Quelltext</button>
+            <select id="aDemoSel"></select>
+            <button class="b" id="aDemo">Demo laden</button>
             <button class="b" id="aFromRom">aktuelles ROM als Quelltext</button>
             <button class="b" id="aAsm">Assemblieren</button>
             <button class="b" id="aRun">In ROM schreiben &amp; starten</button>
@@ -582,7 +583,9 @@ const MODELS = {
 };
 const RATE = 2900;   // Befehle pro Sekunde (aus Zeitmessungen am Original: sin 1 ≈ 7,3 s)
 
-const DEMO_SRC = `; Zähler-Demo für den TMS0805 (Sinclair-Maskensatz)
+const DEMOS = [
+{ id:'zaehler', name:'Zähler', desc:'Die Mantisse zählt hoch, jede Taste erhöht den Exponenten. Zeigt Maskenarithmetik, Überlauf als Bedingung und SCAN/SYNC.', src:
+`; Zähler-Demo für den TMS0805 (Sinclair-Maskensatz)
 ; Die Mantisse zählt hoch, jede Taste erhöht den Exponenten.
 ; Zeigt: Maskenarithmetik, Überlauf als Bedingung, SCAN/SYNC.
 START   ZFA    ALL
@@ -604,7 +607,185 @@ REL     SYNC              ; warten, bis die Taste losgelassen ist
         SCAN
         BINE   REL
         BIE    LOOP
-`;
+`},
+{ id:'wuerfel', name:'Würfel', desc:'Taste gedrückt halten: der Würfel rollt. Loslassen: die erste Ziffer zeigt 1–6, der Exponent zählt die Würfe. Der Zufall steckt in der Haltezeit.', src:
+`; Würfel für den TMS0805
+; Solange eine Taste gedrückt ist, zählt C[S6] rasend schnell 4..9.
+; Angezeigt wird C[S6] - 3, also 1..6. Der Exponent zählt die Würfe.
+; Trick: Es gibt keine Maske mit der Konstante 6 oder 7 - deshalb
+; läuft der Zähler 4..9 und der Überlauf bei 10 dient als Vergleich.
+START   ZFA    ALL
+        AKA    ALL
+        AKC    ALL
+        ACKC   DIGIT4     ; C[S6] = 4 (entspricht der 1)
+IDLE    SYNC
+        SCAN              ; Taste gedrückt?
+        BINE   ROLL
+        BIE    IDLE
+ROLL    ACKC   DIGIT1     ; C[S6] + 1
+        BIE    SHOW       ; kein Überlauf
+        ACKC   DIGIT4     ; 9+1 = 0 (Überlauf) -> 4
+SHOW    ACKA   DIGIT      ; A[S6] = C[S6] (C + 0 -> A, nur Stelle S6)
+        SAKA   DIGIT1     ; dreimal 1 abziehen: 4..9 -> 1..6
+        SAKA   DIGIT1
+        SAKA   DIGIT1
+        SYNC
+        SCAN              ; noch gedrückt? weiterrollen
+        BINE   ROLL
+        AAKA   EXP1       ; Wurf zählen
+        BIE    IDLE
+        BIE    IDLE       ; falls der Exponent übergelaufen ist
+`},
+{ id:'stoppuhr', name:'Stoppuhr', desc:'Taste startet und stoppt, C setzt zurück. Bis 9,99 s in Hundertsteln, danach in Sinclair-Schreibweise mit Exponent 01 (z. B. 1.2340 01 = 12,34 s).', src:
+`; Stoppuhr für den TMS0805
+; C[S6..S2] zählt Hundertstelsekunden. Ein Durchlauf der Schleife
+; dauert genau 30 Befehle (SYNC rastet auf D10 ein) = 30/2900 s.
+; Unter 10 s: A = C zwei Stellen nach links -> 9.9900 00
+; Ab 10 s:     A = C eine Stelle nach links, Exponent 01 -> 1.2340 01
+START   ZFA    ALL
+        AKA    ALL
+        AKC    ALL
+STOP    SYNC              ; warten, bis keine Taste mehr gedrückt ist
+        SCAN
+        BINE   STOP
+IDLE    SYNC              ; warten auf Start
+        SCAN
+        BIE    IDLE
+        SFA    ALL        ; Flag: Starttaste ist noch gedrückt
+TICK    ACKC   MANTD1     ; + 0,01 s
+        ACKA   MANT       ; A-Mantisse = C-Mantisse
+        AKA    EXP        ; Exponent 00
+        CCK    MASKA1     ; C[S5] < 1 ? (also unter 10 s)
+        BINE   SHORT
+        SLLA   MANT       ; ab 10 s: eine Stelle schieben ...
+        AAKA   EXP1       ; ... und Exponent 01
+        BIE    SHOWN
+SHORT   SLLA   MANT
+        SLLA   MANT
+        NOP
+SHOWN   TFA    ALL        ; Starttaste noch gedrückt?
+        BINE   CHKREL
+        SYNC
+        SCAN              ; Stopptaste?
+        BINE   STOP
+        BIE    TICK
+CHKREL  SYNC
+        SCAN
+        BINE   TICK       ; noch gedrückt: weiterzählen
+        ZFA    ALL        ; losgelassen: ab jetzt auf Stopptaste achten
+        BIE    TICK
+`},
+{ id:'lauflicht', name:'Lauflicht', desc:'Eine 8 wandert durch die Mantisse hin und her. Zeigt Schiebebefehle mit Maske und Schleifenzähler über den Überlauf.', src:
+`; Lauflicht für den TMS0805
+; Eine 8 läuft von S6 nach S2 und zurück.
+; Der Schleifenzähler steht in C[S6] und startet bei 6:
+; nach 4 Schritten läuft er bei 10 über - so zählt der Chip ohne Vergleich.
+; Die Pause zählt C[S8..S7] von 00 bis zum Überlauf (100 Durchläufe).
+START   ZFA    ALL
+        AKA    ALL
+        AKC    ALL
+        AAKA   DIGIT4
+        AAKA   DIGIT4     ; A[S6] = 8
+RIGHT   AKC    DIGIT      ; Zähler = 6
+        ACKC   DIGIT4
+        ACKC   DIGIT1
+        ACKC   DIGIT1
+R1      ACKC   EXP1       ; Pause
+        NOP
+        NOP
+        BIE    R1
+        SRLA   MANT       ; 8 eine Stelle nach rechts
+        ACKC   DIGIT1
+        BIE    R1         ; noch nicht 4 Schritte
+LEFT    AKC    DIGIT
+        ACKC   DIGIT4
+        ACKC   DIGIT1
+        ACKC   DIGIT1
+L1      ACKC   EXP1
+        NOP
+        NOP
+        BIE    L1
+        SLLA   MANT       ; 8 eine Stelle nach links
+        ACKC   DIGIT1
+        BIE    L1
+        BIE    RIGHT
+`},
+{ id:'fibonacci', name:'Fibonacci', desc:'Zeigt 1, 1, 2, 3, 5, 8 … bis 75025 rechtsbündig in der Mantisse (der Punkt gehört nicht zur Zahl). Zeigt die Sinclair-Befehle ABAC und ACKA.', src:
+`; Fibonacci-Folge für den TMS0805
+; A = aktuelle Zahl, B = vorherige, C = Summe (nur Mantisse).
+; Die Zahl steht rechtsbündig: 0.0013 bedeutet 13.
+; Die Pause zählt in C[S9..S7], das stört die Mantisse nicht.
+START   ZFA    ALL
+        AKA    ALL
+        AKB    ALL
+        AKC    ALL
+        AAKA   MANTD1     ; A = 1
+LOOP    AKC    EXPSGNS1   ; Pause: C[S10..S7] = 0
+WAIT    ACKC   EXP1       ; innen 100 ...
+        NOP
+        NOP
+        NOP
+        BIE    WAIT
+        ACKC   EXP_S5     ; ... außen 2 Durchläufe (0, 5, Überlauf)
+        BIE    WAIT
+        ABAC   MANT       ; C = A + B   (Sinclair-Befehl)
+        BINE   START      ; Überlauf: mehr als 5 Stellen, neu anfangen
+        EXAB   MANT       ; B = altes A
+        ACKA   MANT       ; A = C
+        BIE    LOOP
+`},
+{ id:'raten', name:'Zahlenraten', desc:'Eine Taste drücken, dann eine Zahl 1–9 raten. Zweite Ziffer: 1 = höher, 9 = tiefer, 0 = getroffen. Der Exponent zählt die Versuche.', src:
+`; Zahlenraten für den TMS0805
+; 1. beliebige Taste drücken: die Geheimzahl (1..9) steht fest
+; 2. Ziffer tippen. Anzeige: Tipp, dann Hinweis, Exponent = Versuche
+;      5.1000 02  -> Geheimzahl ist höher
+;      5.9000 02  -> Geheimzahl ist tiefer
+;      5.0000 03  -> getroffen (nächste Taste: neues Spiel)
+; Die Ziffer wird wie im Sinclair-ROM gelesen: AKCN zählt so lange,
+; bis die Tastenleitung KN im passenden D-Takt kommt.
+START   ZFA    ALL
+        AKA    ALL
+        AKB    ALL
+        AKC    ALL
+NEW     AKC    EXP        ; Versuche = 0
+REL0    SYNC              ; Taste loslassen
+        SCAN
+        BINE   REL0
+SPIN    ACKC   DIGIT1     ; Geheimzahl dreht 1..9
+        BIE    SPIN2
+        ACKC   DIGIT1     ; 9+1 = 0 -> 1
+SPIN2   SYNC
+        SCAN
+        BIE    SPIN       ; bis eine Taste kommt
+        AKA    ALL        ; Anzeige 0
+NEXT    SYNC              ; Taste loslassen
+        SCAN
+        BINE   NEXT
+ASK     SYNC
+        SCAN
+        BIE    ASK        ; auf Taste warten
+        AKA    ALL
+        SYNC              ; nächster Befehl läuft in D1
+        AKCN   DIGIT1     ; A[S6] + 1 je D-Takt, bis KN aktiv
+        BINE   NEXT       ; Überlauf: keine Ziffertaste
+        ACKC   EXP1       ; Versuch zählen
+        ACKA   EXP        ; Versuche anzeigen
+        ACKB   DIGIT      ; B[S6] = Geheimzahl
+        CAB    DIGIT      ; Tipp < Geheimzahl?
+        BINE   UP
+        EXAB   DIGIT
+        CAB    DIGIT      ; Geheimzahl < Tipp?
+        EXAB   DIGIT
+        BINE   DOWN
+WIN     BIE    NEW        ; getroffen: neues Spiel
+UP      AAKA   MASKA1     ; zweite Ziffer 1: höher
+        BIE    NEXT
+DOWN    SAKA   MASKA1     ; 0 - 1 = 9: tiefer (setzt Borgen)
+        BINE   NEXT
+`},
+];
+
+const DEMO_SRC = DEMOS[0].src;
 
 const EXAMPLES = {
   s: [
@@ -1173,7 +1354,9 @@ function runAsm(){
   return r;
 }
 $('aAsm').onclick = runAsm;
-$('aDemo').onclick = () => { $('asmChip').value = '0805'; $('asmSrc').value = DEMO_SRC; runAsm(); };
+for (const d of DEMOS){ const o = document.createElement('option'); o.value = d.id; o.textContent = 'Demo: ' + d.name; $('aDemoSel').appendChild(o); }
+function loadDemo(id){ const d = DEMOS.find(x => x.id === id) || DEMOS[0]; $('aDemoSel').value = d.id; $('asmChip').value = '0805'; $('asmSrc').value = d.src; runAsm(); return d; }
+$('aDemo').onclick = () => loadDemo($('aDemoSel').value);
 $('aFromRom').onclick = () => {
   const L = lists[modelId], N = cpu.sinclair ? NAMES_0805 : NAMES_0800;
   const tgt = new Set(); for (let a=0;a<320;a++){ const d = disasm(cpu.rom[a], cpu.sinclair); if (d.target !== undefined) tgt.add(d.target); }
@@ -1223,12 +1406,12 @@ function buildLib(){
   const items = [
     { id:'sinclair', t:'Sinclair Scientific – Original-ROM', d: INTERN ? 'Nigel Searles Programm, aus dem Chipfoto gelesen von Ken Shirriff. Mit vollständig kommentiertem Listing.' : 'Nicht eingebaut. Lädt Shirriffs ROM samt kommentiertem Listing aus GitHub (GPL v2).', b: INTERN || roms.sinclair ? 'Starten' : 'Von GitHub holen' },
     { id:'ti', t:'TI Datamath – Patent-Code', d:'Der Vierspeziesrechner, für den der TMS0800 entworfen wurde. Programm aus US-Patent 3,934,233 (abgetippt von Phil Mainwaring).', b:'Starten' },
-    { id:'demo', t:'Demo: Zähler (eigenes Programm)', d:'Kleines Assemblerprogramm für den TMS0805: Mantisse zählt hoch, Tasten zählen im Exponenten. Quelltext im Tab „Assembler“.', b:'Assemblieren & starten' },
+    ...DEMOS.map(d => ({ id:'demo:' + d.id, t:'Eigenes Programm: ' + d.name, d: d.desc + ' Quelltext im Tab „Assembler“.', b:'Assemblieren & starten' })),
   ];
   $('lib').innerHTML = items.map(i => `<div class="it"><b>${i.t}</b><p>${i.d}</p><button class="b" data-lib="${i.id}">${i.b}</button></div>`).join('');
   for (const b of $('lib').querySelectorAll('button')) b.onclick = () => {
     const id = b.dataset.lib;
-    if (id === 'demo'){ $('aDemo').click(); $('aRun').click(); return; }
+    if (id.startsWith('demo:')){ loadDemo(id.slice(5)); $('aRun').click(); msg('Läuft: ' + DEMOS.find(x => x.id === id.slice(5)).name); return; }
     if (id === 'sinclair' && !roms.sinclair){ fetchGithub(); return; }
     setModel(id);
   };
