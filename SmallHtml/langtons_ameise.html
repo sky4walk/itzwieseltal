@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Langtons Ameise</title>
+<style>
+  :root {
+    --bg:       #0d0f14;
+    --surface:  #161b24;
+    --border:   #252d3a;
+    --accent:   #00e5a0;
+    --accent2:  #0070f3;
+    --text:     #c8d6e8;
+    --muted:    #4a5a70;
+    --muted2:   #7d8ea6;
+    --danger:   #ff4d6a;
+    --mono:     'Courier New', monospace;
+    --sans:     system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px;
+    height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 8px 16px;
+    border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--surface); flex-wrap: wrap;
+  }
+  header h1 { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: 2px; white-space: nowrap; }
+  .gen-counter { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .gen-counter span { color: var(--text); }
+  .spacer { flex: 1; }
+  .hdr-group { display: flex; gap: 6px; }
+
+  button {
+    font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    border: 1px solid var(--border); border-radius: 4px; padding: 5px 12px; cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+    background: var(--surface); color: var(--text); white-space: nowrap;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button:disabled:hover { border-color: var(--border); color: var(--text); }
+  button.primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  button.primary:hover { background: #00ffb2; color: #000; }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  button.danger:hover { background: var(--danger); color: #fff; }
+  button.active { border-color: var(--accent2); color: var(--accent2); }
+  button.sm { padding: 4px 4px; font-size: 10px; letter-spacing: 0; }
+
+  select, input[type=text] {
+    width: 100%; min-width: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 3px;
+    color: var(--text); font-family: var(--mono); font-size: 11px; padding: 4px 6px;
+  }
+  select:focus, input[type=text]:focus { outline: none; border-color: var(--accent); }
+  input[type=text].bad { border-color: var(--danger); }
+
+  .main { display: flex; flex: 1; overflow: hidden; min-height: 0; }
+  .sidebar {
+    width: 250px; min-width: 250px; background: var(--surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto; padding: 10px 12px 16px; gap: 12px;
+  }
+  details > summary {
+    list-style: none; cursor: pointer; font-family: var(--mono); font-size: 10px; letter-spacing: 2px;
+    color: var(--muted2); text-transform: uppercase; margin-bottom: 8px; border-bottom: 1px solid var(--border);
+    padding-bottom: 4px; display: flex; justify-content: space-between; user-select: none;
+  }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::after { content: '▾'; color: var(--muted); }
+  details:not([open]) > summary { margin-bottom: 0; }
+  details:not([open]) > summary::after { content: '▸'; }
+  summary:hover { color: var(--text); }
+
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row + .row { margin-top: 6px; }
+  .row > button { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .lbl { font-size: 10px; color: var(--muted2); min-width: 54px; }
+  input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .speed-val { font-family: var(--mono); font-size: 11px; min-width: 52px; text-align: right; color: var(--text); }
+
+  .info-box { font-size: 11px; line-height: 1.45; color: var(--muted2); margin-top: 6px; }
+  .info-box b { color: var(--text); font-weight: 600; }
+  .info-box code { font-family: var(--mono); color: var(--accent); }
+
+  .graph-wrap { position: relative; }
+  #popGraph { width: 100%; height: 70px; display: block; background: var(--bg); border: 1px solid var(--border); border-radius: 3px; }
+  .graph-info { font-family: var(--mono); font-size: 10px; color: var(--muted2); margin-top: 4px; min-height: 13px; }
+
+  .rulecells { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+  .rulecell {
+    width: 26px; height: 26px; border-radius: 3px; border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; user-select: none; color: #000; text-shadow: 0 0 2px rgba(255,255,255,.6);
+  }
+  .rulecell:first-child { color: var(--text); text-shadow: none; }
+  .rulecell:hover { border-color: var(--accent); }
+
+  .circ-in { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .circ-in button { flex: 1 1 40px; }
+  .circ-in button.on { background: var(--accent); color: #000; border-color: var(--accent); }
+  .circ-out { font-family: var(--mono); font-size: 13px; margin: 8px 0 4px; color: var(--text); }
+  .circ-out b { color: var(--accent); font-size: 15px; }
+  .circ-out .pend { color: var(--muted2); }
+  table.tt { border-collapse: collapse; margin-top: 6px; font-family: var(--mono); font-size: 11px; width: 100%; }
+  table.tt th, table.tt td { border: 1px solid var(--border); padding: 2px 4px; text-align: center; }
+  table.tt th { color: var(--muted2); font-weight: 400; }
+  table.tt td.ok { color: var(--accent); }
+  table.tt td.bad { color: var(--danger); }
+  table.tt tr.cur td { background: rgba(0,112,243,0.18); }
+  .hl-badge { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-top: 6px; min-height: 14px; }
+
+  .keys { font-size: 11px; line-height: 1.65; color: var(--muted2); }
+  .keys kbd { font-family: var(--mono); font-size: 10px; color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
+
+  .canvas-wrap { flex: 1; min-width: 0; overflow: hidden; position: relative; background: #07080b; cursor: crosshair; touch-action: none; }
+  canvas#grid { display: block; }
+  .overlay {
+    position: absolute; bottom: 8px; right: 10px; font-family: var(--mono); font-size: 10px; color: var(--muted2);
+    pointer-events: none; background: rgba(13,15,20,0.85); padding: 2px 6px; border-radius: 3px;
+  }
+  .hint {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px;
+    color: var(--text); background: rgba(0,112,243,0.25); border: 1px solid rgba(0,112,243,0.6);
+    padding: 4px 10px; border-radius: 4px; pointer-events: none; display: none; white-space: nowrap;
+  }
+
+  .bottombar {
+    display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-top: 1px solid var(--border);
+    background: var(--surface); flex-shrink: 0; min-width: 0;
+  }
+  .rule-display { font-family: var(--mono); font-size: 11px; color: var(--accent); white-space: nowrap; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
+  #status { font-family: var(--mono); font-size: 11px; color: var(--muted2); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bottombar a { color: var(--muted2); font-size: 11px; text-decoration: none; white-space: nowrap; }
+  .bottombar a:hover { color: var(--accent); }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 640px) {
+    .main { flex-direction: column-reverse; }
+    .sidebar { width: auto; min-width: 0; max-height: 42vh; border-right: none; border-top: 1px solid var(--border); }
+    header { gap: 8px; padding: 6px 10px; }
+    .bottombar .rule-display, .bottombar > span:first-child { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LANGTONS AMEISE</h1>
+  <div class="gen-counter">SCHRITT <span id="stepNum">0</span> &nbsp;|&nbsp; ZELLEN <span id="popNum">0</span> &nbsp;|&nbsp; AMEISEN <span id="antNum">1</span> &nbsp;|&nbsp; <span id="rateNum">0</span> S/S</div>
+  <div class="spacer"></div>
+  <div class="hdr-group">
+    <button id="btnBack" title="Einen Schritt zurück (←) – die Ameise ist zeitumkehrbar">◀</button>
+    <button class="primary" id="btnPlay">▶ START</button>
+    <button id="btnStep" title="Einen Schritt vor (→)">STEP</button>
+    <button id="btnDir" title="Laufrichtung umkehren: vorwärts / rückwärts in der Zeit (R)">⇄ VOR</button>
+    <button class="danger" id="btnClear">CLEAR</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="sidebar">
+    <details open>
+      <summary>Geschwindigkeit</summary>
+      <div class="row">
+        <label class="lbl" for="fpsSlider">Bilder/s</label>
+        <input type="range" id="fpsSlider" min="1" max="60" value="30">
+        <div class="speed-val" id="fpsVal">30</div>
+      </div>
+      <div class="row">
+        <label class="lbl" for="spfSlider">Schritte/Bild</label>
+        <input type="range" id="spfSlider" min="0" max="18" value="6">
+        <div class="speed-val" id="spfVal">20</div>
+      </div>
+      <div class="row">
+        <label class="lbl" for="stopAt">Halt bei</label>
+        <input type="text" id="stopAt" placeholder="Schritt (leer = nie)">
+      </div>
+    </details>
+
+    <details open>
+      <summary>Demos</summary>
+      <div class="row">
+        <select id="demoSelect"></select>
+        <button id="btnDemo" class="sm" style="flex:0 0 auto">LADEN</button>
+      </div>
+      <div class="info-box" id="demoInfo"></div>
+    </details>
+
+    <details open id="circPanel" style="display:none">
+      <summary>Schaltung</summary>
+      <div class="info-box" id="circTitle"></div>
+      <div class="circ-in" id="circInputs"></div>
+      <div class="circ-out" id="circOut"></div>
+      <div class="row">
+        <button id="btnCircRun" class="sm" title="Mit diesen Eingängen neu aufbauen und rechnen lassen">▶ RECHNEN</button>
+        <button id="btnCircTable" class="sm" title="Alle Eingaben von der Ameise durchrechnen lassen">WAHRHEITSTABELLE</button>
+      </div>
+      <div id="circTable"></div>
+    </details>
+
+    <details open>
+      <summary>Regel</summary>
+      <div class="row">
+        <input type="text" id="ruleInput" value="RL" spellcheck="false" title="Buchstaben L R N U je Farbe, oder Turmite in Golly-Schreibweise {{{w,t,s},…},…}">
+        <button id="btnRule" class="sm" style="flex:0 0 auto">OK</button>
+      </div>
+      <div class="rulecells" id="ruleCells"></div>
+      <div class="info-box" id="ruleInfo"></div>
+    </details>
+
+    <details open>
+      <summary>Werkzeug</summary>
+      <div class="row">
+        <button id="toolAnt" class="active sm" title="Ameise setzen / drehen (A). Shift-Klick entfernt.">🐜 AMEISE</button>
+        <button id="toolDraw" class="sm" title="Zellfarbe weiterschalten (D)">✏ FARBE</button>
+        <button id="toolErase" class="sm" title="Zelle auf Farbe 0 (E)">✕ RADIER</button>
+      </div>
+      <div class="row">
+        <button id="btnRandom" class="sm" title="Bereich um die Mitte zufällig färben">~ ZUFALL</button>
+        <button id="btnNoAnts" class="sm" title="Alle Ameisen entfernen">AMEISEN WEG</button>
+        <button id="btnOneAnt" class="sm" title="Eine Ameise in die Mitte setzen">1 AMEISE</button>
+      </div>
+      <div class="row">
+        <span class="lbl">Zufall-Dichte</span>
+        <input type="range" id="densSlider" min="5" max="95" value="30">
+        <div class="speed-val" id="densVal">30 %</div>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Wachstum &amp; Autobahn</summary>
+      <div class="graph-wrap"><canvas id="popGraph" width="226" height="70"></canvas></div>
+      <div class="graph-info" id="graphInfo"></div>
+      <div class="hl-badge" id="hlBadge"></div>
+    </details>
+
+    <details>
+      <summary>Feld &amp; Anzeige</summary>
+      <div class="row">
+        <span class="lbl">Rand</span>
+        <select id="edgeMode">
+          <option value="grow">Unbegrenzt (wächst mit)</option>
+          <option value="wrap">Torus (umlaufend)</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="lbl">Torus-Größe</span>
+        <select id="torusSize">
+          <option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="lbl">Gitter</span>
+        <select id="gridLines">
+          <option value="auto">ab Zoom 8 automatisch</option>
+          <option value="off">aus</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="lbl">Ansicht</span>
+        <select id="followSel">
+          <option value="off">fest</option>
+          <option value="on">folgt der Ameise</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="lbl">Ameise</span>
+        <select id="antShow">
+          <option value="on">anzeigen</option>
+          <option value="off">ausblenden</option>
+        </select>
+      </div>
+      <div class="info-box" id="fieldInfo"></div>
+    </details>
+
+    <details>
+      <summary>Datei</summary>
+      <div class="row">
+        <button id="btnSave" class="sm" title="Kompletten Zustand als JSON speichern">⬇ ZUSTAND</button>
+        <button id="btnLoad" class="sm" title="Zustand (JSON) laden">⬆ LADEN</button>
+        <button id="btnPng" class="sm" title="Bild des belegten Bereichs als PNG">⬇ PNG</button>
+      </div>
+      <input type="file" id="fileInput" accept=".json,.txt" style="display:none">
+    </details>
+
+    <details>
+      <summary>Was passiert hier?</summary>
+      <div class="info-box">
+        Chris Langton (1986): Eine Ameise sitzt auf einem Gitter aus weißen Zellen.
+        Steht sie auf <b>Farbe 0</b>, dreht sie sich <b>rechts</b>, färbt die Zelle um und geht einen Schritt.
+        Steht sie auf <b>Farbe 1</b>, dreht sie sich <b>links</b>, färbt zurück und geht weiter.<br><br>
+        Nach rund 500 Schritten mit symmetrischen Mustern folgt Chaos – bis nach etwa <b>10 000</b> Schritten
+        plötzlich die „<b>Autobahn</b>“ entsteht: ein 104-Schritte-Zyklus, der sich schräg ins Unendliche baut.
+        Bewiesen ist bis heute nicht, dass das bei jedem endlichen Startmuster passiert – nur, dass die Bahn
+        immer unbeschränkt ist (Satz von Cohen–Kong).<br><br>
+        <b>Mehrfarbige Regeln</b>: Jeder Buchstabe gehört zu einer Farbe, die Zelle zählt beim Verlassen eine Farbe weiter.
+        <code>L</code> links, <code>R</code> rechts, <code>N</code> geradeaus, <code>U</code> umkehren.<br><br>
+        <b>Turmiten</b> haben zusätzlich einen inneren Zustand. Schreibweise wie in Golly:
+        <code>{{{w,t,s},…},…}</code> – je Zustand und Farbe: neue Farbe <code>w</code>,
+        Drehung <code>t</code> (1 geradeaus, 2 rechts, 4 umkehren, 8 links), nächster Zustand <code>s</code>.<br><br>
+        <b>Die Ameise kann rechnen:</b> Gajardo, Moreira und Goles (2002) zeigten, dass jede logische Schaltung
+        als Startmuster gebaut werden kann, die eine einzige Ameise durch ihren Weg auswertet – die Ameise ist damit
+        berechnungsuniversell. Die Demos „Die Ameise rechnet“ nutzen eine eigene, einfachere Bauweise nach demselben Prinzip:<br>
+        • <b>Schiene:</b> Neben einer Linie aus gefüllten Zellen läuft die Ameise sauber geradeaus (2 Schritte je Zelle) –
+        sie verhält sich wie ein Labyrinthläufer, der die Wand immer rechts behält.<br>
+        • <b>Weiche:</b> Unter der Schiene hängt eine senkrechte Wand, direkt dahinter liegt die Eingangszelle.
+        Gefüllt (1): die Schiene ist durchgehend, die Ameise fährt geradeaus. Leer (0): die Schiene endet, die Ameise biegt
+        um die Ecke nach unten und fädelt in die nächste Spur ein.<br>
+        • <b>Zählen:</b> Jede 0 schickt die Ameise eine Spur tiefer. Am Ende liegt sie in der Spur „Summe = Anzahl der Einsen“
+        und überfährt dort die Ausgangszellen. Deshalb liegt ein Eingang in jeder Spur, in der er gelesen werden kann
+        (B zweimal, Cᵢₙ dreimal).<br>
+        • <b>Zusammenführen</b> (ODER, Übertrag): Eine Spur endet mit einer Ecke nach unten und mündet in die Spur darunter.
+        Weil sich Wände in der Ebene nicht kreuzen dürfen, braucht der Volladdierer zwei S-Zellen
+        (Summe 3 und Summe 1) – das Paper löst so etwas mit eigenen Kreuzungs-Bausteinen.<br>
+        • <b>Kreuzung und Schreibgatter:</b> Mit Zufallssuche über Millionen kleiner Zellmuster habe ich 5×5-Kreuzungen
+        gefunden (zwei Wege kreuzen sich, ohne sich zu stören) und 7×7-Schreibgatter (ein senkrecht durchfallender
+        Schreiber stellt eine Weiche um, die später gelesen wird). Damit gelingen der Volladdierer mit nur einer S- und
+        einer C-Zelle und eine Rechnung in zwei Durchgängen mit echtem Register.<br>
+        • <b>Gedächtnis:</b> Fährt die Ameise oben über eine Wand, rückt die Wand eine Zeile hoch – ein darunter
+        hängender Stummel ist danach abgerissen (= geschrieben). Auf dem Rückweg unter der Wand umrundet sie nur
+        Stummel, die noch hängen (= gelesen). So überlebt ein Ergebnis die Zusammenführung aller Wege und die Wende –
+        genau das braucht man, um wie im Paper Zeile für Zeile hin und her zu rechnen.<br><br>
+        Ameisen (ohne Zustand) sind <b>zeitumkehrbar</b>: Mit ◀ oder ⇄ läuft alles exakt rückwärts – auch
+        die Autobahn wickelt sich wieder zum leeren Feld auf.
+      </div>
+    </details>
+
+    <details>
+      <summary>Bedienung</summary>
+      <div class="keys">
+        <kbd>Leertaste</kbd> Start/Pause<br>
+        <kbd>→</kbd> Schritt vor &nbsp; <kbd>←</kbd> zurück<br>
+        <kbd>R</kbd> Zeitrichtung umkehren<br>
+        <kbd>A</kbd> Ameise <kbd>D</kbd> Farbe <kbd>E</kbd> radieren<br>
+        Ameise anklicken: drehen, <kbd>Shift</kbd>+Klick: entfernen<br>
+        Rechte/mittlere Maustaste ziehen: verschieben<br>
+        Mausrad, <kbd>+</kbd> <kbd>−</kbd> Zoom &nbsp; <kbd>F</kbd> einpassen<br>
+        <kbd>Pos1</kbd> zur (ersten) Ameise &nbsp; <kbd>C</kbd> löschen<br>
+        Touch: 1 Finger Werkzeug, 2 Finger verschieben/zoomen
+      </div>
+    </details>
+  </div>
+
+  <div class="canvas-wrap" id="canvasWrap">
+    <canvas id="grid"></canvas>
+    <div class="hint" id="hint"></div>
+    <div class="overlay" id="overlay"></div>
+  </div>
+</div>
+
+<div class="bottombar">
+  <span>REGEL:</span>
+  <span class="rule-display" id="ruleDisplay"></span>
+  <span id="status"></span>
+  <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a>
+</div>
+
+<script>
+'use strict';
+// ───────────────────────── Grundkonstanten ─────────────────────────
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];          // 0 hoch, 1 rechts, 2 runter, 3 links
+const TURN_LETTER = { N: 0, R: 1, U: 2, L: 3 };
+const LETTER_OF = ['N', 'R', 'U', 'L'];
+const CODE_TO_DELTA = { 1: 0, 2: 1, 4: 2, 8: 3 };
+const DELTA_TO_CODE = [1, 2, 4, 8];
+const MAX_SIZE = 4096;
+const PALETTE = ['#0b0d12', '#e8eef7', '#00e5a0', '#0070f3', '#ff4d6a', '#ffb020', '#b46bff', '#3dd6ff',
+                 '#ff7ad9', '#9be15d', '#ff8a3d', '#5c7cff', '#26c6a0', '#d4a017', '#8a5cff', '#ff5050'];
+const PAL32 = new Uint32Array(16);
+PALETTE.forEach((h, i) => {
+  const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
+  PAL32[i] = (255 << 24 | b << 16 | g << 8 | r) >>> 0;
+});
+
+// ───────────────────────── Zustand ─────────────────────────
+let W = 256, H = 256;            // Feldgröße
+let OX = 128, OY = 128;          // Feldindex des Welt-Ursprungs (0,0)
+let grid = new Uint8Array(W * H);
+let off = document.createElement('canvas');
+let offCtx, img, pix;
+let ants = [];                   // {x, y, d, s}  (Feldkoordinaten)
+let steps = 0;
+let edge = 'grow';
+let counts = new Float64Array(16);
+let dirty = null;                // {x0,y0,x1,y1}
+
+// Regel: Tabelle über Zustände × Farben
+let rule = null;                 // {text, nStates, nColors, w:Uint8Array, t:Uint8Array, s:Uint8Array, isAnt, turns}
+
+function parseRule(txt) {
+  txt = txt.trim();
+  if (!txt) throw new Error('Regel ist leer');
+  if (txt[0] === '{' || txt[0] === '[') {
+    let arr;
+    try { arr = JSON.parse(txt.replace(/\{/g, '[').replace(/\}/g, ']')); }
+    catch (e) { throw new Error('Turmite-Schreibweise nicht lesbar'); }
+    if (!Array.isArray(arr) || !arr.length) throw new Error('Turmite: keine Zustände');
+    const nStates = arr.length;
+    let nColors = 0;
+    arr.forEach(st => { if (!Array.isArray(st)) throw new Error('Turmite: Zustand ist keine Liste'); nColors = Math.max(nColors, st.length); });
+    arr.forEach(st => st.forEach(e => { if (Array.isArray(e) && e.length === 3) nColors = Math.max(nColors, e[0] + 1); }));
+    if (nColors < 2 || nColors > 16) throw new Error('Turmite: 2 bis 16 Farben erlaubt');
+    if (nStates > 64) throw new Error('Turmite: höchstens 64 Zustände');
+    const w = new Uint8Array(nStates * nColors), t = new Uint8Array(nStates * nColors), s = new Uint8Array(nStates * nColors);
+    for (let q = 0; q < nStates; q++) for (let c = 0; c < nColors; c++) {
+      const e = arr[q][c];
+      const k = q * nColors + c;
+      if (Array.isArray(e) && e.length === 3) {
+        if (!(e[1] in CODE_TO_DELTA)) throw new Error('Turmite: Drehung muss 1, 2, 4 oder 8 sein');
+        if (e[2] < 0 || e[2] >= nStates) throw new Error('Turmite: Folgezustand ' + e[2] + ' gibt es nicht');
+        w[k] = e[0]; t[k] = CODE_TO_DELTA[e[1]]; s[k] = e[2];
+      } else { w[k] = c; t[k] = 0; s[k] = q; }   // leere Einträge: nichts tun, geradeaus
+    }
+    return { text: txt, nStates, nColors, w, t, s, isAnt: false };
+  }
+  const letters = txt.toUpperCase().replace(/[^LRNUS]/g, '').replace(/S/g, 'N');
+  if (letters.length < 2) throw new Error('Mindestens zwei Buchstaben (L, R, N, U)');
+  if (letters.length > 16) throw new Error('Höchstens 16 Farben');
+  const n = letters.length;
+  const w = new Uint8Array(n), t = new Uint8Array(n), s = new Uint8Array(n);
+  for (let c = 0; c < n; c++) { w[c] = (c + 1) % n; t[c] = TURN_LETTER[letters[c]]; s[c] = 0; }
+  return { text: letters, nStates: 1, nColors: n, w, t, s, isAnt: true };
+}
+
+function ruleToText(r) {
+  if (r.isAnt) return r.text;
+  let out = '{';
+  for (let q = 0; q < r.nStates; q++) {
+    out += (q ? ',' : '') + '{';
+    for (let c = 0; c < r.nColors; c++) {
+      const k = q * r.nColors + c;
+      out += (c ? ',' : '') + '{' + r.w[k] + ',' + DELTA_TO_CODE[r.t[k]] + ',' + r.s[k] + '}';
+    }
+    out += '}';
+  }
+  return out + '}';
+}
+
+// ───────────────────────── Feld ─────────────────────────
+function allocField(w, h) {
+  W = w; H = h;
+  grid = new Uint8Array(W * H);
+  off.width = W; off.height = H;
+  offCtx = off.getContext('2d');
+  img = offCtx.createImageData(W, H);
+  pix = new Uint32Array(img.data.buffer);
+  pix.fill(PAL32[0]);
+  offCtx.putImageData(img, 0, 0);
+  counts.fill(0); counts[0] = W * H;
+  dirty = null;
+}
+
+function repaintAll() {
+  for (let i = 0; i < grid.length; i++) pix[i] = PAL32[grid[i]];
+  offCtx.putImageData(img, 0, 0);
+  dirty = null;
+}
+
+function recount() {
+  counts.fill(0);
+  for (let i = 0; i < grid.length; i++) counts[grid[i]]++;
+}
+
+// Feld in Laufrichtung vergrößern (um die Hälfte, mind. 256) (x,y = Feldkoordinate außerhalb). false, wenn zu groß.
+function growField(x, y) {
+  const gx = x < 0 || x >= W, gy = y < 0 || y >= H;
+  const addW = gx ? Math.max(256, W >> 1) : 0, addH = gy ? Math.max(256, H >> 1) : 0;
+  const nW = Math.min(MAX_SIZE, W + addW), nH = Math.min(MAX_SIZE, H + addH);
+  if ((gx && nW === W) || (gy && nH === H)) return false;
+  const oW = W, oH = H, old = grid;
+  const sx = gx && x < 0 ? nW - oW : 0, sy = gy && y < 0 ? nH - oH : 0;
+  allocField(nW, nH);
+  for (let r = 0; r < oH; r++) grid.set(old.subarray(r * oW, (r + 1) * oW), (r + sy) * W + sx);
+  OX += sx; OY += sy;
+  for (const a of ants) { a.x += sx; a.y += sy; }
+  recount(); repaintAll();
+  updateFieldInfo();
+  return true;
+}
+
+function markDirty(x, y) {
+  if (!dirty) dirty = { x0: x, y0: y, x1: x, y1: y };
+  else {
+    if (x < dirty.x0) dirty.x0 = x; else if (x > dirty.x1) dirty.x1 = x;
+    if (y < dirty.y0) dirty.y0 = y; else if (y > dirty.y1) dirty.y1 = y;
+  }
+}
+
+function flushDirty() {
+  if (!dirty) return;
+  offCtx.putImageData(img, 0, 0, dirty.x0, dirty.y0, dirty.x1 - dirty.x0 + 1, dirty.y1 - dirty.y0 + 1);
+  dirty = null;
+}
+
+function setCell(x, y, c) {
+  const i = y * W + x, o = grid[i];
+  if (o === c) return;
+  counts[o]--; counts[c]++;
+  grid[i] = c; pix[i] = PAL32[c]; markDirty(x, y);
+}
+
+// ───────────────────────── Simulation ─────────────────────────
+let halted = '';
+
+// Ein Schritt aller Ameisen vorwärts. Liefert false bei Abbruch.
+function stepForward(n) {
+  const nc = rule.nColors, RW = rule.w, RT = rule.t, RS = rule.s;
+  const single = ants.length === 1 && rule.isAnt;
+  for (let k = 0; k < n; k++) {
+    for (let j = 0; j < ants.length; j++) {
+      const a = ants[j];
+      const i = a.y * W + a.x;
+      const c = grid[i];
+      const e = a.s * nc + c;
+      const w = RW[e];
+      if (w !== c) {
+        counts[c]--; counts[w]++; grid[i] = w; pix[i] = PAL32[w];
+        if (!dirty) dirty = { x0: a.x, y0: a.y, x1: a.x, y1: a.y };
+        else {
+          if (a.x < dirty.x0) dirty.x0 = a.x; else if (a.x > dirty.x1) dirty.x1 = a.x;
+          if (a.y < dirty.y0) dirty.y0 = a.y; else if (a.y > dirty.y1) dirty.y1 = a.y;
+        }
+      }
+      const d0 = a.d, s0 = a.s;
+      const d = (a.d + RT[e]) & 3;
+      a.d = d; a.s = RS[e];
+      let x = a.x + DX[d], y = a.y + DY[d];
+      if (x < 0 || y < 0 || x >= W || y >= H) {
+        if (edge === 'wrap') { x = (x + W) % W; y = (y + H) % H; }
+        else {
+          if (!growField(x, y)) {   // Schritt zurücknehmen, damit der Zustand stimmig bleibt
+            if (w !== c) { counts[w]--; counts[c]++; grid[i] = c; pix[i] = PAL32[c]; }
+            a.d = d0; a.s = s0;
+            halted = 'Feld-Maximum ' + MAX_SIZE + '² erreicht'; return false;
+          }
+          x = a.x + DX[d]; y = a.y + DY[d];
+        }
+      }
+      a.x = x; a.y = y;
+    }
+    steps++;
+    if (single) pushHistory(ants[0]);
+    if (circ && !circ.done) {
+      if (circ.L.two && ants[0].y - OY >= circ.L.two.RW - 1) {
+        const T = circ.L.two; circ.regX = grid[(T.reg.y + OY) * W + (T.reg.x + OX)] ? 1 : 0;   // Stand zwischen Schreiben und Lesen
+      }
+      if (inGoal(circ.L, ants[0].x - OX, ants[0].y - OY)) { halted = ''; return false; }
+    }
+    if (stopAtStep !== null && steps === stopAtStep) { halted = 'Halt bei Schritt ' + steps; return false; }
+  }
+  return true;
+}
+
+// Ein Schritt rückwärts (nur echte Ameisen, Zustand 0)
+function stepBackward(n) {
+  if (!rule.isAnt) return false;
+  const nc = rule.nColors, RT = rule.t;
+  for (let k = 0; k < n; k++) {
+    for (let j = ants.length - 1; j >= 0; j--) {
+      const a = ants[j];
+      let x = a.x - DX[a.d], y = a.y - DY[a.d];
+      if (x < 0 || y < 0 || x >= W || y >= H) {
+        if (edge === 'wrap') { x = (x + W) % W; y = (y + H) % H; }
+        else {
+          if (!growField(x, y)) { halted = 'Feld-Maximum ' + MAX_SIZE + '² erreicht'; return false; }
+          x = a.x - DX[a.d]; y = a.y - DY[a.d];
+        }
+      }
+      const i = y * W + x;
+      const cNow = grid[i];
+      const cOld = (cNow - 1 + nc) % nc;
+      counts[cNow]--; counts[cOld]++; grid[i] = cOld; pix[i] = PAL32[cOld];
+      markDirty(x, y);
+      a.d = (a.d - RT[cOld]) & 3;
+      a.x = x; a.y = y;
+    }
+    steps--;
+    if (stopAtStep !== null && steps === stopAtStep) { halted = 'Halt bei Schritt ' + steps; return false; }
+  }
+  resetHistory();
+  return true;
+}
+
+// ───────────────────────── Autobahn-Erkennung ─────────────────────────
+// Ringpuffer der Weltposition der (einzigen) Ameise; sucht Periode p mit konstantem Versatz.
+const HIST = 1 << 15, HMASK = HIST - 1, MAXP = 6000;
+const hx = new Int32Array(HIST), hy = new Int32Array(HIST), hd = new Uint8Array(HIST);
+let hLen = 0, hPos = 0, highway = null, lastCheck = 0;
+
+function resetHistory() { hLen = 0; hPos = 0; highway = null; lastCheck = 0; }
+function pushHistory(a) {
+  hx[hPos] = a.x - OX; hy[hPos] = a.y - OY; hd[hPos] = a.d;
+  hPos = (hPos + 1) & HMASK; if (hLen < HIST) hLen++;
+}
+function H_at(back) { return (hPos - 1 - back) & HMASK; }   // back = 0: jüngster Eintrag
+
+function checkHighway() {
+  if (highway || ants.length !== 1 || !rule.isAnt || edge === 'wrap') return;
+  if (steps - lastCheck < 2000) return;
+  lastCheck = steps;
+  for (let p = 1; p <= MAXP; p++) {
+    const reps = Math.max(3, Math.ceil(1500 / p));
+    if ((reps + 1) * p > hLen) break;
+    const a0 = H_at(0), a1 = H_at(p), a2 = H_at(2 * p), a3 = H_at(3 * p);
+    const dx = hx[a0] - hx[a1], dy = hy[a0] - hy[a1];
+    if (dx === 0 && dy === 0) continue;
+    if (hd[a0] !== hd[a1] || hd[a1] !== hd[a2]) continue;
+    if (hx[a1] - hx[a2] !== dx || hy[a1] - hy[a2] !== dy || hx[a2] - hx[a3] !== dx || hy[a2] - hy[a3] !== dy) continue;
+    // vollständige Prüfung über alle Wiederholungen
+    let ok = true;
+    for (let b = 0; b < reps * p && ok; b++) {
+      const u = H_at(b), v = H_at(b + p);
+      if (hx[u] - hx[v] !== dx || hy[u] - hy[v] !== dy || hd[u] !== hd[v]) ok = false;
+    }
+    if (ok) { highway = { p, dx, dy, at: steps - reps * p }; break; }
+  }
+}
+
+// ───────────────────────── Ansicht ─────────────────────────
+const cv = document.getElementById('grid');
+const ctx = cv.getContext('2d');
+const wrap = document.getElementById('canvasWrap');
+let camX = 0, camY = 0, zoom = 4;   // camX/Y in Weltkoordinaten, zoom = Pixel je Zelle
+let dpr = 1, cw = 0, ch = 0;
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  cw = wrap.clientWidth; ch = wrap.clientHeight;
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+  needDraw = true;
+}
+
+function worldToScreen(wx, wy) { return [cw / 2 + (wx - camX) * zoom, ch / 2 + (wy - camY) * zoom]; }
+function screenToWorld(sx, sy) { return [(sx - cw / 2) / zoom + camX, (sy - ch / 2) / zoom + camY]; }
+
+let needDraw = true;
+function draw() {
+  flushDirty();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#07080b';
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.imageSmoothingEnabled = false;
+  const [gx, gy] = worldToScreen(-OX, -OY);
+  if (edge === 'wrap') {
+    ctx.strokeStyle = '#252d3a'; ctx.lineWidth = 1;
+    ctx.strokeRect(gx - 0.5, gy - 0.5, W * zoom + 1, H * zoom + 1);
+  }
+  // nur sichtbaren Ausschnitt zeichnen
+  const sx0 = Math.max(0, Math.floor(-gx / zoom)), sy0 = Math.max(0, Math.floor(-gy / zoom));
+  const sx1 = Math.min(W, Math.ceil((cw - gx) / zoom)), sy1 = Math.min(H, Math.ceil((ch - gy) / zoom));
+  if (sx1 > sx0 && sy1 > sy0) {
+    ctx.drawImage(off, sx0, sy0, sx1 - sx0, sy1 - sy0, gx + sx0 * zoom, gy + sy0 * zoom, (sx1 - sx0) * zoom, (sy1 - sy0) * zoom);
+  }
+  // Gitterlinien
+  if (zoom >= 8 && document.getElementById('gridLines').value === 'auto') {
+    ctx.strokeStyle = 'rgba(37,45,58,0.7)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    const x0 = Math.floor((0 - gx) / zoom), x1 = Math.ceil((cw - gx) / zoom);
+    for (let x = x0; x <= x1; x++) { const px = Math.round(gx + x * zoom) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, ch); }
+    const y0 = Math.floor((0 - gy) / zoom), y1 = Math.ceil((ch - gy) / zoom);
+    for (let y = y0; y <= y1; y++) { const py = Math.round(gy + y * zoom) + 0.5; ctx.moveTo(0, py); ctx.lineTo(cw, py); }
+    ctx.stroke();
+  }
+  drawCircuitOverlay(gx, gy);
+  // Ameisen
+  if (document.getElementById('antShow').value === 'on') {
+    for (let j = 0; j < ants.length && j < 2000; j++) {
+      const a = ants[j];
+      const cx = gx + (a.x + 0.5) * zoom, cy = gy + (a.y + 0.5) * zoom;
+      if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
+      const r = Math.max(4, zoom * 0.45);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a.d * Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.lineTo(r * 0.75, r * 0.8); ctx.lineTo(0, r * 0.4); ctx.lineTo(-r * 0.75, r * 0.8); ctx.closePath();
+      ctx.fillStyle = rule.isAnt ? '#ff4d6a' : `hsl(${(a.s * 67) % 360},90%,60%)`;
+      ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = '#000'; ctx.stroke();
+      ctx.restore();
+    }
+  }
+  needDraw = false;
+}
+
+function fitView() {
+  // belegten Bereich suchen (inkl. Ameisen)
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) if (grid[row + x]) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  for (const a of ants) { if (a.x < x0) x0 = a.x; if (a.x > x1) x1 = a.x; if (a.y < y0) y0 = a.y; if (a.y > y1) y1 = a.y; }
+  if (x1 < 0) { camX = 0.5; camY = 0.5; zoom = 8; needDraw = true; return; }
+  const bw = x1 - x0 + 1 + 8, bh = y1 - y0 + 1 + 8;
+  zoom = Math.max(0.05, Math.min(40, Math.min(cw / bw, ch / bh)));
+  camX = (x0 + x1 + 1) / 2 - OX; camY = (y0 + y1 + 1) / 2 - OY;
+  needDraw = true;
+}
+
+function keepAntInView() {
+  const a = ants[0];
+  const [sx, sy] = worldToScreen(a.x - OX + 0.5, a.y - OY + 0.5);
+  if (sx < cw * 0.2 || sx > cw * 0.8 || sy < ch * 0.2 || sy > ch * 0.8) {
+    camX = a.x - OX + 0.5; camY = a.y - OY + 0.5; needDraw = true;
+  }
+}
+
+function centerOnAnt() {
+  if (!ants.length) return;
+  camX = ants[0].x - OX + 0.5; camY = ants[0].y - OY + 0.5;
+  needDraw = true;
+}
+
+function zoomAt(f, sx, sy) {
+  const [wx, wy] = screenToWorld(sx, sy);
+  zoom = Math.max(0.05, Math.min(64, zoom * f));
+  camX = wx - (sx - cw / 2) / zoom; camY = wy - (sy - ch / 2) / zoom;
+  needDraw = true;
+}
+
+// ───────────────────────── Bedienung: Werkzeuge ─────────────────────────
+let tool = 'ant';
+function setTool(t) {
+  tool = t;
+  document.getElementById('toolAnt').classList.toggle('active', t === 'ant');
+  document.getElementById('toolDraw').classList.toggle('active', t === 'draw');
+  document.getElementById('toolErase').classList.toggle('active', t === 'erase');
+}
+
+function cellAtScreen(sx, sy) {
+  const [wx, wy] = screenToWorld(sx, sy);
+  return [Math.floor(wx) + OX, Math.floor(wy) + OY];
+}
+
+// Sicherstellen, dass (x,y) im Feld liegt (wächst ggf.). Liefert angepasste Koordinaten oder null.
+function ensureInField(x, y) {
+  while (x < 0 || y < 0 || x >= W || y >= H) {
+    if (edge === 'wrap') return null;
+    const oOX = OX, oOY = OY;
+    if (!growField(x, y)) return null;
+    x += OX - oOX; y += OY - oOY;
+  }
+  return [x, y];
+}
+
+let paintColor = 1, lastPaint = null;
+function applyTool(sx, sy, first, ev) {
+  let [x, y] = cellAtScreen(sx, sy);
+  const p = ensureInField(x, y);
+  if (!p) return;
+  [x, y] = p;
+  if (lastPaint && lastPaint[0] === x && lastPaint[1] === y) return;
+  lastPaint = [x, y];
+  if (tool === 'ant') {
+    if (!first) return;
+    const idx = ants.findIndex(a => a.x === x && a.y === y);
+    if (idx >= 0) {
+      if (ev && (ev.shiftKey || ev.altKey)) ants.splice(idx, 1);
+      else ants[idx].d = (ants[idx].d + 1) & 3;
+    } else ants.push({ x, y, d: 0, s: 0 });
+    edited();
+  } else {
+    if (first) paintColor = tool === 'erase' ? 0 : (grid[y * W + x] + 1) % rule.nColors;
+    setCell(x, y, paintColor);
+    edited();
+  }
+  needDraw = true;
+}
+
+function edited() { resetHistory(); updateCounters(); }
+
+// Zeiger (Maus + Touch)
+const pointers = new Map();
+let panning = null, pinch = null, spaceDown = false;
+wrap.addEventListener('contextmenu', e => e.preventDefault());
+wrap.addEventListener('pointerdown', e => {
+  wrap.setPointerCapture(e.pointerId);
+  const r = wrap.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  pointers.set(e.pointerId, { sx, sy });
+  if (pointers.size === 2) {
+    const [p1, p2] = [...pointers.values()];
+    pinch = { d: Math.hypot(p1.sx - p2.sx, p1.sy - p2.sy), mx: (p1.sx + p2.sx) / 2, my: (p1.sy + p2.sy) / 2 };
+    panning = null; lastPaint = null;
+    return;
+  }
+  if (e.button === 1 || e.button === 2 || spaceDown) { panning = { sx, sy, cx: camX, cy: camY }; return; }
+  lastPaint = null;
+  if (circ) {
+    const [wx, wy] = screenToWorld(sx, sy);
+    const cx = Math.floor(wx), cy = Math.floor(wy);
+    const hit = circ.L.inputs.find(q => Math.abs(q.x - cx) <= 1 && Math.abs(q.y - cy) <= 1);
+    if (hit) { const bits = circ.bits.slice(); bits[hit.i] ^= 1; loadCircuit(circ.key, bits); return; }
+  }
+  applyTool(sx, sy, true, e);
+});
+wrap.addEventListener('pointermove', e => {
+  const r = wrap.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const [wx, wy] = screenToWorld(sx, sy);
+  document.getElementById('overlay').textContent = `x ${Math.floor(wx)}  y ${Math.floor(wy)}  ·  Zoom ${zoom >= 1 ? zoom.toFixed(zoom < 10 ? 1 : 0) : zoom.toFixed(2)}`;
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { sx, sy });
+  if (pinch && pointers.size >= 2) {
+    const [p1, p2] = [...pointers.values()];
+    const d = Math.hypot(p1.sx - p2.sx, p1.sy - p2.sy);
+    const mx = (p1.sx + p2.sx) / 2, my = (p1.sy + p2.sy) / 2;
+    camX -= (mx - pinch.mx) / zoom; camY -= (my - pinch.my) / zoom;
+    if (pinch.d > 0) zoomAt(d / pinch.d, mx, my);
+    pinch = { d, mx, my };
+    needDraw = true;
+    return;
+  }
+  if (panning) {
+    camX = panning.cx - (sx - panning.sx) / zoom; camY = panning.cy - (sy - panning.sy) / zoom;
+    needDraw = true;
+    return;
+  }
+  if (e.buttons & 1) applyTool(sx, sy, false, e);
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) { panning = null; lastPaint = null; }
+}
+wrap.addEventListener('pointerup', endPointer);
+wrap.addEventListener('pointercancel', endPointer);
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = wrap.getBoundingClientRect();
+  zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+
+// ───────────────────────── Ablauf ─────────────────────────
+const SPF = [1, 2, 3, 5, 10, 15, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 250000];
+let running = false, reverse = false, fps = 30, spf = 20, follow = false;
+let stopAtStep = null;
+let lastFrame = 0, rateSteps = 0, rateT0 = performance.now(), rate = 0;
+
+function setRunning(r) {
+  running = r;
+  const b = document.getElementById('btnPlay');
+  b.textContent = r ? '❚❚ PAUSE' : '▶ START';
+  if (r) halted = '';
+}
+
+function doSteps(n) {
+  const before = steps;
+  let ok;
+  if (reverse) ok = stepBackward(n);
+  else ok = stepForward(n);
+  rateSteps += Math.abs(steps - before);
+  if (!ok) { setRunning(false); if (halted) setStatus(halted); }
+  checkHighway();
+  sampleGraph();
+  updateCounters();
+  needDraw = true;
+}
+
+function loop(t) {
+  if (running && t - lastFrame >= 1000 / fps - 1) {
+    lastFrame = t;
+    doSteps(spf);
+    if (follow && ants.length) keepAntInView();
+    if (circ && ants.length) {
+      if (!circ.done && inGoal(circ.L, ants[0].x - OX, ants[0].y - OY)) {
+        circ.done = true; setRunning(false);
+        const v = circValues();
+        setStatus('Ergebnis: ' + Object.keys(v).map(k => k + ' = ' + v[k]).join(', '));
+      }
+      updateCircOut();
+    }
+  }
+  if (t - rateT0 > 500) { rate = rateSteps * 1000 / (t - rateT0); rateSteps = 0; rateT0 = t; document.getElementById('rateNum').textContent = fmt(Math.round(rate)); }
+  if (needDraw) draw();
+  requestAnimationFrame(loop);
+}
+
+// ───────────────────────── Anzeige-Updates ─────────────────────────
+function fmt(n) { return n.toLocaleString('de-DE'); }
+function setStatus(s) { document.getElementById('status').textContent = s; }
+
+function updateCounters() {
+  document.getElementById('stepNum').textContent = fmt(steps);
+  let nz = 0; for (let c = 1; c < 16; c++) nz += counts[c];
+  document.getElementById('popNum').textContent = fmt(nz);
+  document.getElementById('antNum').textContent = fmt(ants.length);
+  const hb = document.getElementById('hlBadge');
+  if (highway) hb.textContent = `AUTOBAHN ab ≈ ${fmt(highway.at)}: Periode ${highway.p}, Versatz (${highway.dx}, ${highway.dy})`;
+  else hb.textContent = (ants.length === 1 && rule.isAnt) ? '' : '';
+  document.getElementById('btnBack').disabled = !rule.isAnt;
+  document.getElementById('btnDir').disabled = !rule.isAnt;
+}
+
+function updateFieldInfo() {
+  document.getElementById('fieldInfo').innerHTML =
+    `Feld: <b>${W} × ${H}</b> Zellen${edge === 'grow' ? ' (wächst bis ' + MAX_SIZE + ')' : ''}.`;
+}
+
+// Diagramm: belegte Zellen über die Schritte
+let gSamples = [], gEvery = 1, gCounter = 0;
+function resetGraph() { gSamples = []; gEvery = 1; gCounter = 0; sampleGraph(true); }
+function sampleGraph(force) {
+  if (!force && (++gCounter % gEvery)) { drawGraph(); return; }
+  let nz = 0; for (let c = 1; c < 16; c++) nz += counts[c];
+  gSamples.push([steps, nz]);
+  if (gSamples.length > 400) { gSamples = gSamples.filter((_, i) => i % 2 === 0); gEvery *= 2; }
+  drawGraph();
+}
+function drawGraph() {
+  const g = document.getElementById('popGraph'), c = g.getContext('2d');
+  const w = g.width, h = g.height;
+  c.clearRect(0, 0, w, h);
+  if (gSamples.length < 2) { document.getElementById('graphInfo').textContent = ''; return; }
+  let maxY = 1, minS = Infinity, maxS = -Infinity;
+  for (const [s, y] of gSamples) { if (y > maxY) maxY = y; if (s < minS) minS = s; if (s > maxS) maxS = s; }
+  const span = Math.max(1, maxS - minS);
+  c.strokeStyle = '#00e5a0'; c.lineWidth = 1.2; c.beginPath();
+  gSamples.forEach(([s, y], i) => {
+    const px = (s - minS) / span * (w - 2) + 1, py = h - 2 - y / maxY * (h - 6);
+    i ? c.lineTo(px, py) : c.moveTo(px, py);
+  });
+  c.stroke();
+  if (highway && highway.at >= minS && highway.at <= maxS) {
+    const px = (highway.at - minS) / span * (w - 2) + 1;
+    c.strokeStyle = 'rgba(0,112,243,0.8)'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(px, 0); c.lineTo(px, h); c.stroke(); c.setLineDash([]);
+  }
+  document.getElementById('graphInfo').textContent = `belegte Zellen: max ${fmt(maxY)}  ·  Schritte ${fmt(minS)} … ${fmt(maxS)}`;
+}
+
+function showRule() {
+  document.getElementById('ruleDisplay').textContent = ruleToText(rule);
+  document.getElementById('ruleInput').value = ruleToText(rule);
+  const box = document.getElementById('ruleCells');
+  box.innerHTML = '';
+  if (rule.isAnt) {
+    for (let c = 0; c < rule.nColors; c++) {
+      const d = document.createElement('div');
+      d.className = 'rulecell';
+      d.style.background = PALETTE[c];
+      d.textContent = LETTER_OF[rule.t[c]];
+      d.title = `Farbe ${c}: ${['geradeaus', 'rechts', 'umkehren', 'links'][rule.t[c]]} – Klick ändert`;
+      d.onclick = () => {
+        const letters = rule.text.split('');
+        letters[c] = LETTER_OF[(TURN_LETTER[letters[c]] + 1) & 3];
+        applyRule(letters.join(''), true);
+      };
+      box.appendChild(d);
+    }
+    document.getElementById('ruleInfo').innerHTML =
+      `Ameise mit <b>${rule.nColors}</b> Farben. Klick auf ein Feld schaltet die Drehung um (N → R → U → L). Zeitumkehrbar.`;
+  } else {
+    document.getElementById('ruleInfo').innerHTML =
+      `Turmite: <b>${rule.nStates}</b> Zustände × <b>${rule.nColors}</b> Farben. Turmiten sind im Allgemeinen <b>nicht</b> umkehrbar – ◀ ist aus.`;
+  }
+}
+
+function applyRule(txt, keepField) {
+  let r;
+  try { r = parseRule(txt); }
+  catch (e) { document.getElementById('ruleInput').classList.add('bad'); setStatus('Regel: ' + e.message); return false; }
+  document.getElementById('ruleInput').classList.remove('bad');
+  rule = r;
+  if (!rule.isAnt) reverse = false;
+  updateDirBtn();
+  // Farben außerhalb der Regel auf 0 setzen, Zustände kappen
+  let fix = false;
+  for (let i = 0; i < grid.length; i++) if (grid[i] >= rule.nColors) { grid[i] %= rule.nColors; fix = true; }
+  for (const a of ants) { if (a.s >= rule.nStates) a.s = 0; if (rule.isAnt) a.s = 0; }
+  if (fix) { recount(); repaintAll(); }
+  showRule(); resetHistory(); updateCounters();
+  needDraw = true;
+  return true;
+}
+
+function updateDirBtn() {
+  const b = document.getElementById('btnDir');
+  b.textContent = reverse ? '⇄ RÜCK' : '⇄ VOR';
+  b.classList.toggle('active', reverse);
+}
+
+// ───────────────────────── Feld neu / Demos ─────────────────────────
+function newField(clearAnts) {
+  const size = edge === 'wrap' ? parseInt(document.getElementById('torusSize').value, 10) : 256;
+  allocField(size, size);
+  OX = size >> 1; OY = size >> 1;
+  if (clearAnts) ants = [];
+  steps = 0; halted = '';
+  resetHistory(); resetGraph(); updateCounters(); updateFieldInfo();
+  needDraw = true;
+}
+
+function randomFill(radius, dens) {
+  const n = rule.nColors;
+  for (let y = -radius; y < radius; y++) for (let x = -radius; x < radius; x++) {
+    const p = ensureInField(x + OX, y + OY);
+    if (!p) continue;
+    if (Math.random() < dens) setCell(p[0], p[1], 1 + Math.floor(Math.random() * (n - 1)));
+    else setCell(p[0], p[1], 0);
+  }
+  edited(); resetGraph(); needDraw = true;
+}
+
+// kleiner, reproduzierbarer Zufall für Demos
+function lcg(seed) { let x = seed >>> 0; return () => (x = (x * 1664525 + 1013904223) >>> 0) / 4294967296; }
+
+const DEMOS = [
+  // ── Langtons Ameise (RL) ──
+  { g: 'Langtons Ameise (RL)', name: 'Klassisch – Weg zur Autobahn', rule: 'RL', ants: [[0, 0, 0]], zoom: 6, spf: 6,
+    info: 'Die Original-Ameise. Erst Ordnung, dann rund 10 000 Schritte Chaos – und dann baut sie die <b>Autobahn</b> (Periode 104). Die Seite erkennt sie selbst.' },
+  { g: 'Langtons Ameise (RL)', name: 'Zeitumkehr – zurück zum leeren Feld', rule: 'RL', ants: [[0, 0, 0]], zoom: 3, run: 11500, reverseAfter: true, spf: 8,
+    info: 'Vorgerechnet sind 11 500 Schritte, die Zeit läuft jetzt <b>rückwärts</b>. START wickelt Autobahn und Chaos exakt wieder ab – bei Schritt 0 ist das Feld leer.' },
+  { g: 'Langtons Ameise (RL)', name: 'Negative Zeit – Vergangenheit vor Schritt 0', rule: 'RL', ants: [[0, 0, 0]], zoom: 6, reverseStart: true, spf: 6,
+    info: 'Startet auf dem leeren Feld, aber die Zeit läuft <b>rückwärts</b>. Weil die Ameise umkehrbar ist, gibt es auch eine eindeutige „Vorgeschichte“ – und auch die mündet in einer Autobahn.' },
+  { g: 'Langtons Ameise (RL)', name: 'Ameise an der Wand', rule: 'RL', ants: [[0, 0, 0]], zoom: 4, spf: 3, follow: true,
+    setup: set => { for (let x = -40; x <= 360; x++) set(x, 1, 1); },
+    info: 'Eine 400 Zellen lange Linie direkt unter der Ameise. Sie rast sofort an ihr entlang (eine Zelle pro 2 Schritte), kehrt am Ende um, kriecht auf der anderen Seite zurück – und erst am Anfang der Linie beginnt das Chaos.' },
+  { g: 'Langtons Ameise (RL)', name: '10×10-Quadrat – Abkürzung zur Autobahn', rule: 'RL', ants: [[0, 0, 0]], zoom: 5, spf: 5,
+    setup: set => { for (let y = -5; y < 5; y++) for (let x = -5; x < 5; x++) set(x, y, 1); },
+    info: 'Startet die Ameise in der Mitte eines gefüllten 10×10-Quadrats, baut sie schon nach gut tausend Schritten die Autobahn – statt nach rund 10 000.' },
+  { g: 'Langtons Ameise (RL)', name: 'Ring – Chaos im Käfig', rule: 'RL', ants: [[0, 0, 0]], zoom: 5, spf: 6,
+    setup: set => { for (let i = -20; i <= 20; i++) { set(i, -20, 1); set(i, 20, 1); set(-20, i, 1); set(20, i, 1); } },
+    info: 'Ein quadratischer Rahmen (41×41). Die Ameise tobt sich im Inneren aus, bricht dann durch die Wand – und nimmt die Autobahn nach draußen.' },
+  { g: 'Langtons Ameise (RL)', name: 'Auf Zufallsfeld', rule: 'RL', ants: [[0, 0, 0]], zoom: 4, random: 24, spf: 6,
+    info: 'Startet in einem zufällig gefärbten Quadrat. Auch hier entkommt die Ameise – nach dem Satz von Cohen–Kong ist ihre Bahn immer unbeschränkt.' },
+
+  // ── Mehrere Ameisen ──
+  { g: 'Mehrere Ameisen', name: 'Tanzpaar – ewig im Kreis (Periode 28)', rule: 'RL', ants: [[0, 0, 0], [1, 0, 0]], zoom: 24, spf: 0, fps: 8,
+    info: 'Zwei Ameisen nebeneinander, gleiche Richtung: Jede löscht die Spur der anderen. Nach genau <b>28 Schritten</b> ist das Feld wieder leer – für immer. (Gegeneinander gedreht, also ↑ und ↓, beträgt die Periode 24.)' },
+  { g: 'Mehrere Ameisen', name: 'Gegenläufig – wachsende Raute', rule: 'RL', ants: [[0, 0, 0], [0, 1, 2]], zoom: 3, spf: 8,
+    info: 'Zwei Ameisen Rücken an Rücken (↑ und ↓). Statt Chaos entsteht ein immer größer werdender Rautenrahmen – die beiden bauen zusammen eine Art geschlossene Autobahn.' },
+  { g: 'Mehrere Ameisen', name: 'Zwei Ameisen mit Abstand', rule: 'RL', ants: [[-6, 0, 0], [6, 0, 2]], zoom: 5, spf: 6,
+    info: 'Zwei Ameisen stören sich gegenseitig. Manchmal reparieren sie ihre Spuren, manchmal bauen sie zusammen eine Autobahn.' },
+  { g: 'Mehrere Ameisen', name: 'Vier Ameisen im Kreuz', rule: 'RL', ants: [[0, -3, 0], [3, 0, 1], [0, 3, 2], [-3, 0, 3]], zoom: 5, spf: 6,
+    info: 'Vier symmetrisch gesetzte Ameisen erzeugen ein streng drehsymmetrisches Bild – die Symmetrie bleibt erhalten, weil die Regel keine Richtung bevorzugt.' },
+  { g: 'Mehrere Ameisen', name: 'Schwarm – 60 Ameisen auf dem Torus', rule: 'RL', torus: 128, swarm: 60, zoom: 0, spf: 6,
+    info: '60 zufällig gesetzte Ameisen auf einem 128×128-Torus. Es bilden sich kurz Autobahn-Stücke, die mit anderen Spuren kollidieren – ein wimmelnder Ameisenhaufen.' },
+
+  // ── Torus: Wiederkehr ──
+  { g: 'Torus – alles kehrt wieder', name: 'Torus 5×5 – zurück nach 11 710 Schritten', rule: 'RL', ants: [[0, 0, 0]], torus: 5, stop: 11710, zoom: 0, spf: 5,
+    info: 'Auf einem endlichen Torus gibt es nur endlich viele Zustände – und weil die Ameise umkehrbar ist, muss sie <b>exakt zum Start zurückkehren</b>. Auf 5×5 nach 11 710 Schritten (die Seite hält dort an).' },
+  { g: 'Torus – alles kehrt wieder', name: 'Torus 6×6 – zurück nach 4 592 Schritten', rule: 'RL', ants: [[0, 0, 0]], torus: 6, stop: 4592, zoom: 0, spf: 3,
+    info: 'Kurios: Das größere 6×6-Feld kehrt schneller zurück als 5×5 – schon nach 4 592 Schritten ist es wieder leer.' },
+  { g: 'Torus – alles kehrt wieder', name: 'Torus 7×7 – zurück nach 64 165 598 Schritten', rule: 'RL', ants: [[0, 0, 0]], torus: 7, stop: 64165598, zoom: 0, spf: 18, fps: 60,
+    info: 'Auf 7×7 dauert die Wiederkehr schon <b>64 165 598</b> Schritte – bei voller Geschwindigkeit gut eine Minute. 2×2: 8, 3×3: 66, 4×4: 96, 8×8: 11 502 464 Schritte; ab 9×9 über drei Milliarden.' },
+
+  // ── Mehrfarbige Regeln ──
+  { g: 'Mehrfarbige Ameisen', name: 'RRL – Autobahn im Eiltempo', rule: 'RRL', ants: [[0, 0, 0]], zoom: 4, spf: 4, follow: true,
+    info: 'Drei Farben – und schon nach wenigen hundert Schritten eine schnurgerade Autobahn mit Periode 18. Sie ist so schnell, dass das Feld bald seine Höchstgröße erreicht; dann hält die Seite an.' },
+  { g: 'Mehrfarbige Ameisen', name: 'LLLRRRLLLR – frühe Autobahn', rule: 'LLLRRRLLLR', ants: [[0, 0, 0]], zoom: 3, spf: 6, follow: true,
+    info: 'Zehn Farben, kurzes Chaos, dann nach wenigen hundert Schritten eine bunte Autobahn (Periode 38).' },
+  { g: 'Mehrfarbige Ameisen', name: 'RLR – chaotisches Wachstum', rule: 'RLR', ants: [[0, 0, 0]], zoom: 3, spf: 8,
+    info: 'Drei Farben, wächst dauerhaft chaotisch – eine Autobahn ist nie beobachtet worden.' },
+  { g: 'Mehrfarbige Ameisen', name: 'LLRR – symmetrisch', rule: 'LLRR', ants: [[0, 0, 0]], zoom: 3, spf: 8,
+    info: 'Regeln aus Buchstaben-Paaren (LL, RR) wachsen spiegelsymmetrisch: Immer wieder entsteht ein symmetrisches Bild.' },
+  { g: 'Mehrfarbige Ameisen', name: 'RLLR – symmetrische Klammer', rule: 'RLLR', ants: [[0, 0, 0]], zoom: 3, spf: 8,
+    info: 'Wächst als kompakter, spiegelsymmetrischer Block mit klammerartigem Rand. LRRL ist das Spiegelbild.' },
+  { g: 'Mehrfarbige Ameisen', name: 'RRLRR – Quadrat mit Diagonalen', rule: 'RRLRR', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Fünf Farben: Die Ameise baut ein sauberes, wachsendes Quadrat, in dem die Diagonalen als Nähte stehen bleiben.' },
+  { g: 'Mehrfarbige Ameisen', name: 'LRRRRRLLR – füllt ein Quadrat', rule: 'LRRRRRLLR', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Neun Farben – die Ameise füllt nach und nach einen quadratischen Bereich.' },
+  { g: 'Mehrfarbige Ameisen', name: 'RLLLRRRRRR – Quadrate in Quadraten', rule: 'RLLLRRRRRR', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Ein chaotischer Kern, um den sich ineinander geschachtelte Quadrate legen.' },
+  { g: 'Mehrfarbige Ameisen', name: 'LLRRRLRLRLLR – gewundene Autobahn', rule: 'LLRRRLRLRLLR', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Zwölf Farben, baut nach einer Weile eine verschlungene, breite Autobahn.' },
+  { g: 'Mehrfarbige Ameisen', name: 'RRLLLRLLLRRR – wanderndes Dreieck', rule: 'RRLLLRLLLRRR', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Ein gefülltes Dreieck, das wächst und dabei über das Feld wandert.' },
+
+  // ── Turmiten ──
+  { g: 'Turmiten', name: 'Fibonacci-Spirale', rule: '{{{1,8,1},{1,8,1}},{{1,2,1},{0,1,0}}}', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Eine Turmite mit 2 Zuständen. Sie baut Quadrate, deren Seiten den Fibonacci-Zahlen folgen – eine eckige goldene Spirale.' },
+  { g: 'Turmiten', name: 'Quadratspirale', rule: '{{{1,4,1},{0,4,0}},{{0,8,1},{1,2,0}}}', ants: [[0, 0, 0]], zoom: 3, spf: 9,
+    info: 'Legt Rahmen um Rahmen – konzentrische Quadrate.' },
+  { g: 'Turmiten', name: 'Gestreifte Raute', rule: '{{{1,1,1},{1,8,0}},{{1,4,0},{1,8,1}}}', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Wächst als um 45° gedrehtes Quadrat mit feinem Streifenmuster.' },
+  { g: 'Turmiten', name: 'Streifen mit Diagonalen', rule: '{{{0,1,1},{1,2,0}},{{1,2,0},{1,4,1}}}', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Ein gestreiftes Quadrat, in dem die Diagonalen als Nähte sichtbar bleiben.' },
+  { g: 'Turmiten', name: 'Windrad (3 Zustände)', rule: '{{{1,4,2},{0,8,0}},{{1,8,1},{0,1,2}},{{1,1,1},{1,4,0}}}', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Drei Zustände: Vier Quadrate wachsen um einen Mittelpunkt, jedes mit eigenen Diagonalnähten – wie ein Windrad.' },
+  { g: 'Turmiten', name: 'Kissen mit Kreuz (3 Zustände)', rule: '{{{1,8,0},{1,4,2}},{{0,2,1},{0,2,0}},{{1,8,2},{0,1,0}}}', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Eine fein karierte Raute, durch die ein Kreuz läuft – sieht aus wie ein Kissen von oben.' },
+  { g: 'Turmiten', name: 'Briefumschlag (3 Zustände)', rule: '{{{0,8,2},{1,8,1}},{{1,2,0},{1,8,1}}, {{1,4,2},{0,4,1}}}', ants: [[0, 0, 0]], zoom: 2, spf: 10,
+    info: 'Ein schräg liegendes, gemustertes Quadrat mit einer V-förmigen Naht – wie ein Briefumschlag.' },
+  { g: 'Turmiten', name: 'Kringelhaufen (3 Zustände)', rule: '{{{1,1,1},{1,4,1}},{{1,8,0},{1,2,2}},{{0,8,0},{0,1,0}}}', ants: [[0, 0, 0]], zoom: 3, spf: 9,
+    info: 'Wächst nicht geordnet, sondern als Haufen kleiner Ringe, die sich aneinanderreihen.' },
+  { g: 'Turmiten', name: 'Chaotische Wolke', rule: '{{{1,8,0},{0,1,1}},{{0,2,0},{1,8,1}}}', ants: [[0, 0, 0]], zoom: 4, spf: 8,
+    info: 'Wie RLR: ein ungeordnet wachsender Fleck.' },
+
+  // ── Die Ameise rechnet ──
+  { g: 'Die Ameise rechnet', name: 'Halbaddierer (A + B)', circuit: 'HA',
+    info: 'Die Ameise addiert zwei Bits: <b>S</b> = A XOR B, <b>C</b> = A UND B. Eingänge im Bedienfeld „Schaltung“ oder direkt im Feld anklicken, dann START. Wie die Ameise rechnet, steht im Abschnitt „Was passiert hier?“.' },
+  { g: 'Die Ameise rechnet', name: 'Volladdierer (A + B + Cᵢₙ)', circuit: 'VA',
+    info: 'Drei Bits addieren: <b>S</b> = Summenbit, <b>C</b> = Übertrag. Die Ameise zählt die Einsen und landet in einer von vier Spuren (Summe 3, 2, 1, 0).' },
+  { g: 'Die Ameise rechnet', name: 'UND', circuit: 'UND', info: 'Y = A UND B.' },
+  { g: 'Die Ameise rechnet', name: 'ODER', circuit: 'ODER', info: 'Y = A ODER B – die Spuren „Summe 2“ und „Summe 1“ werden zusammengeführt, bevor sie die Ausgangszelle erreichen.' },
+  { g: 'Die Ameise rechnet', name: 'XOR (Exklusiv-ODER)', circuit: 'XOR', info: 'Y = A XOR B – genau eine Eins.' },
+  { g: 'Die Ameise rechnet', name: 'NICHT', circuit: 'NICHT', info: 'Y = NICHT A – die einfachste Schaltung: eine einzige Weiche.' },
+  { g: 'Die Ameise rechnet', name: 'NAND', circuit: 'NAND', info: 'Y = NICHT (A UND B). Mit NAND allein lässt sich jede andere Schaltung bauen.' },
+  { g: 'Die Ameise rechnet', name: 'Rule 110: eine Generation (5 Zellen)', circuit: 'R110_5',
+    info: 'Die Ameise rechnet den universellen Zellularautomaten <b>Rule 110</b>: eine Zeile mit 5 Zellen (umlaufender Rand) in die nächste Generation. Für jede Zelle gibt es einen Block aus 3 Spuren; sie liest erst den rechten Nachbarn, dann die Zelle, dann den linken – danach bleibt nur „1“, „0“ oder „hängt vom linken Nachbarn ab“. Alle Spuren fließen in die Sammelspur, die zugleich der Anfang des nächsten Blocks ist. Nach dem Lauf kann man das Ergebnis mit einem Klick als neue Eingabe übernehmen.' },
+  { g: 'Die Ameise rechnet', name: 'Rule 110: eine Generation (8 Zellen)', circuit: 'R110_8',
+    info: 'Wie die 5-Zellen-Fassung, aber mit 8 Zellen. Die Wahrheitstabelle lässt die Ameise alle 256 Eingabezeilen durchrechnen. Mit „Neue Zeile als Eingabe“ entsteht Generation für Generation das typische Rule-110-Muster.' },
+  { g: 'Die Ameise rechnet', name: 'Volladdierer mit Kreuzung (eine S-, eine C-Zelle)', circuit: 'VAX',
+    info: 'Der Volladdierer ohne Kompromiss: Die Spur „Summe 3“ fällt durch ein gefundenes <b>Kreuzungsmuster</b> (gestrichelt) hindurch, ohne die Spur „Summe 2“ zu stören, und mündet in „Summe 1“ – dahinter liegt die einzige S-Zelle. Die C-Zelle sitzt mitten in der Kreuzung: Sie wird von „Summe 3“ (senkrecht) und von „Summe 2“ (waagrecht) umgefärbt.' },
+  { g: 'Die Ameise rechnet', name: 'Zwei Durchgänge: Bit schreiben und lesen (A⊕B⊕C)', circuit: 'PAR2',
+    info: 'Ein echtes <b>Schreib-Lese-Register</b>: Im 1. Durchgang rechnet die Ameise A XOR B. Ist das Ergebnis 1, fällt sie senkrecht durch das Schreibgatter und setzt dabei die Registerzelle X (orange). Danach laufen die Wege „Summe 1“ und „Summe 2“ über dieselbe Sammelwand, dieselbe Ecke, dieselbe Rückwand und denselben Aufstieg zurück nach Westen – der Weg selbst weiß das Ergebnis nicht mehr. Im 2. Durchgang liest sie X an einer Weiche und rechnet X XOR C. Ergebnis: die Parität A⊕B⊕C mit einer einzigen S-Zelle.' },
+  { g: 'Die Ameise rechnet', name: 'Gedächtnis: Summe merken (A, B)', circuit: 'MEM2',
+    info: 'Die Ameise <b>schreibt</b> ein Ergebnis und <b>liest</b> es später wieder: Nach dem Zählnetz laufen alle Wege auf der Speicherwand zusammen – ab da fährt die Ameise für jede Eingabe denselben Weg. Je nachdem, wo sie eingestiegen ist, hat sie aber unterschiedlich viele Stummel unter der Wand „abgerissen“ (die Wand rückt beim Überfahren eine Zeile hoch). Nach der Wende fährt sie unter der Wand zurück und umrundet nur die Stummel, die noch hängen – so liest sie die Summe aus ihrem Gedächtnis.' },
+  { g: 'Die Ameise rechnet', name: 'Gedächtnis: Summe merken (A, B, C)', circuit: 'MEM3',
+    info: 'Wie die 2-Bit-Fassung, mit drei Eingängen und drei Speicherstummeln. Beim Zurücklesen liefern die Stummel ODER, Mehrheit und UND auf einmal.' },
+  { g: 'Die Ameise rechnet', name: 'Mehrheit (3 Eingänge)', circuit: 'MAJ', info: 'Y = 1, wenn mindestens zwei der drei Eingänge 1 sind – das ist zugleich der Übertrag des Volladdierers.' },
+];
+
+// ───────────────────────── Schaltungen (Die Ameise rechnet) ─────────────────────────
+// Bauweise: waagrechte Schienen (Spuren). Die Ameise läuft wie ein „Rechte-Hand-Labyrinthläufer“ oben auf einer Spur.
+// Weiche: Die Spur hat bei x = e eine senkrechte Wand nach unten; die Zelle e+1 ist das Eingangsregister.
+//   gefüllt (1)  → Spur durchgehend, die Ameise fährt geradeaus weiter
+//   leer    (0)  → Spur endet bei e, die Ameise biegt um die Ecke nach unten und fädelt in die nächste Spur ein
+// Damit zählt die Ameise die Einsen: Spur k = Anzahl der Nullen. Zusammenführen = Spur endet mit Ecke nach unten.
+const CK = { D: 8, P: 40, S: 16, X0: 19 };
+function cE(i, k) { return CK.X0 + i * CK.P - k * CK.S; }
+const CIRCUITS = {
+  NICHT: { title: 'NICHT', names: ['A'], outs: { Y: [[1, 90]] }, drops: {}, f: b => ({ Y: 1 - b[0] }) },
+  UND:   { title: 'UND', names: ['A', 'B'], outs: { Y: [[0, 110]] }, drops: {}, f: b => ({ Y: b[0] & b[1] }) },
+  ODER:  { title: 'ODER', names: ['A', 'B'], outs: { Y: [[1, 121]] }, drops: { 0: 101 }, f: b => ({ Y: b[0] | b[1] }) },
+  XOR:   { title: 'XOR', names: ['A', 'B'], outs: { Y: [[1, 110]] }, drops: {}, f: b => ({ Y: b[0] ^ b[1] }) },
+  NAND:  { title: 'NAND', names: ['A', 'B'], outs: { Y: [[2, 121]] }, drops: { 1: 101 }, f: b => ({ Y: 1 - (b[0] & b[1]) }) },
+  HA:    { title: 'Halbaddierer', names: ['A', 'B'], outs: { S: [[1, 110]], C: [[0, 110]] }, drops: {}, f: b => ({ S: b[0] ^ b[1], C: b[0] & b[1] }) },
+  VA:    { title: 'Volladdierer', names: ['A', 'B', 'Cᵢₙ'], outs: { S: [[0, 150], [2, 150]], C: [[1, 175]] }, drops: { 0: 161 },
+           f: b => ({ S: b[0] ^ b[1] ^ b[2], C: +(b[0] + b[1] + b[2] >= 2) }) },
+  MAJ:   { title: 'Mehrheit', names: ['A', 'B', 'C'], outs: { Y: [[1, 175]] }, drops: { 0: 161 }, f: b => ({ Y: +(b[0] + b[1] + b[2] >= 2) }) },
+  R110_5: { title: 'Rule 110 – eine Generation (5 Zellen)', r110: 5, names: ['Z0', 'Z1', 'Z2', 'Z3', 'Z4'], outsList: ['N0', 'N1', 'N2', 'N3', 'N4'],
+            f: b => r110Next(b) },
+  R110_8: { title: 'Rule 110 – eine Generation (8 Zellen)', r110: 8, names: ['Z0', 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7'],
+            outsList: ['N0', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'], f: b => r110Next(b) },
+  VAX:   { title: 'Volladdierer mit Kreuzung', cross: true, names: ['A', 'B', 'Cᵢₙ'], outsList: ['S', 'C'],
+           f: b => ({ S: b[0] ^ b[1] ^ b[2], C: +(b[0] + b[1] + b[2] >= 2) }) },
+  PAR2:  { title: 'Parität in zwei Durchgängen', two: true, names: ['A', 'B', 'C'], outsList: ['S'],
+           f: b => ({ S: b[0] ^ b[1] ^ b[2] }) },
+  MEM2:  { title: 'Gedächtnis (2 Eingänge)', mem: true, names: ['A', 'B'], memOuts: ['≥2 (UND)', '≥1 (ODER)'],
+           f: b => ({ '≥1 (ODER)': b[0] | b[1], '≥2 (UND)': b[0] & b[1] }) },
+  MEM3:  { title: 'Gedächtnis (3 Eingänge)', mem: true, names: ['A', 'B', 'C'], memOuts: ['≥3 (UND)', '≥2 (Mehrheit)', '≥1 (ODER)'],
+           f: b => { const s = b[0] + b[1] + b[2]; return { '≥1 (ODER)': +(s >= 1), '≥2 (Mehrheit)': +(s >= 2), '≥3 (UND)': +(s >= 3) }; } },
+};
+
+// Speicher-Schaltung: Zählnetz → alle Spuren fallen nacheinander auf die Speicherwand (westlichste zuerst).
+// Wer früh (weit westlich) einsteigt, fährt oben über mehr Stummel und reißt sie ab (Wand rückt eine Zeile hoch).
+// Am Wandende wendet die Ameise, fährt unter der Wand zurück und umrundet nur die Stummel, die noch hängen.
+const MK = { dg: 20, hoff: 8, L: 4, wend: 17, zoff: 3 };
+function memLayout(c, bits) {
+  const n = c.names.length, D = CK.D;
+  const endx = cE(n - 1, 0) + CK.P, Wy = (n + 1) * D, Xy = Wy + 2 * D;
+  const set = new Set(), key = (x, y) => x + ',' + y;
+  const add = (x, y) => set.add(key(x, y)), del = (x, y) => set.delete(key(x, y));
+  const drops = []; for (let k = 0; k <= n; k++) drops.push(endx + 2 + MK.dg * (n - k));
+  const lanes = [];
+  for (let k = 0; k <= n; k++) {
+    const y = k * D, x0 = k === 0 ? -6 : cE(k - 1, k - 1) - 12;
+    for (let x = x0; x <= drops[k]; x++) add(x, y);
+    for (let yy = y + 1; yy < Wy - 2; yy++) add(drops[k], yy);
+    lanes.push({ k, y, x0, x1: drops[k] });
+  }
+  const inputs = [];
+  for (let k = 0; k < n; k++) {
+    const y = k * D;
+    for (let i = k; i < n; i++) {
+      const e = cE(i, k);
+      if (!bits[i]) del(e + 1, y);
+      inputs.push({ i, x: e + 1, y });
+      for (let yy = y + 1; yy < (k + 1) * D - 2; yy++) add(e, yy);
+    }
+  }
+  const z = -6 + MK.zoff, wE = drops[0] + MK.wend;
+  for (let x = z - 4; x <= wE; x++) add(x, Wy);
+  const outs = [], stubs = [];
+  for (let k = 0; k < n; k++) {
+    const h = drops[k + 1] + MK.hoff;
+    for (let yy = Wy + 1; yy <= Wy + MK.L; yy++) add(h, yy);
+    stubs.push(h);
+    outs.push({ name: c.memOuts[k], x: h, y: Wy + MK.L + 1 });
+  }
+  for (let yy = Wy + 1; yy < Xy - 2; yy++) add(z, yy);
+  for (let x = z - 10; x < wE + 200; x++) add(x, Xy);
+  const cells = [...set].map(q => q.split(',').map(Number));
+  return { cells, inputs, outs, goal: wE + 60, endx, tailEnd: wE + 200, n, lanes: [], mem: { Wy, Xy, z, wE, drops, stubs }, ymax: Xy + 6 };
+}
+
+// Zwei Durchgänge mit Schreibregister (alle Bausteine per Simulation gesucht und geprüft):
+// 1. Durchgang: Zählnetz A, B. Spur „Summe 1“ (A XOR B = 1) fällt senkrecht durch das Schreibgatter und setzt Register X.
+// Summe 1 und Summe 2 laufen über dieselbe Sammelwand, Ecke, Rückwand, Wende und Aufstieg zurück nach Westen.
+// 2. Durchgang: liest X und C, Ausgang S = X XOR C = A XOR B XOR C.
+const TP = { ox: 0, eX: 183, d2: 157, d0: 305, xc0: 105, xc1: 325, xR0: 100, vtop: 40, wo: 2,
+  wpat: [[4,0],[0,1],[0,2],[3,2],[4,2],[0,3],[4,3],[0,4],[2,4],[3,5],[5,5],[0,6],[4,6]],
+  cp1: [[0,1],[4,1],[1,2],[3,2],[0,3],[1,3],[4,3],[0,4]] };
+function twoPassLayout(c, bits) {
+  const [A, B, C] = bits, D = 8, CY = 72, R0 = 40, R1 = 48, R2 = 56, RW = CY + 8;
+  const { ox, eX, d2, d0, xc0, xc1, xR0, vtop } = TP, w = eX + TP.wo;
+  const set = new Set(), key = (x, y) => x + ',' + y;
+  const add = (x, y) => set.add(key(x, y)), del = (x, y) => set.delete(key(x, y));
+  const E = (i, k) => 19 + 40 * i - 16 * k + ox;
+  for (let x = -6 + ox; x <= d0; x++) add(x, 0);
+  for (let x = 7 + ox; x <= w; x++) add(x, 8);
+  for (let x = 31 + ox; x <= d2; x++) add(x, 16);
+  const inputs = [];
+  for (const [k, i, bit] of [[0, 0, A], [0, 1, B], [1, 1, B]]) {
+    const e = E(i, k), y = k * D;
+    if (!bit) del(e + 1, y);
+    inputs.push({ i, x: e + 1, y });
+    for (let yy = y + 1; yy < (k + 1) * D - 2; yy++) add(e, yy);
+  }
+  for (let yy = 1; yy < CY - 2; yy++) add(d0, yy);
+  for (let yy = 9; yy < CY - 2; yy++) add(w, yy);
+  for (let yy = 17; yy < CY - 2; yy++) add(d2, yy);
+  const xRend = eX + 110;
+  for (let x = xR0; x < xRend; x++) add(x, R0);
+  for (let x = eX - 12; x < xRend; x++) add(x, R1);
+  for (let x = eX + 12; x < xRend; x++) add(x, R2);
+  for (const [e, y, bit] of [[eX, R0, null], [eX + 40, R0, C], [eX + 24, R1, C]]) {
+    if (bit === 0) del(e + 1, y);
+    if (bit !== null) inputs.push({ i: 2, x: e + 1, y });
+    for (let yy = y + 1; yy < y + D - 2; yy++) add(e, yy);
+  }
+  del(eX + 1, R0);                                   // Register X anfangs leer
+  for (let x = d2 - 6; x <= xc1; x++) add(x, CY);    // Sammelwand
+  for (let yy = CY + 1; yy < RW - 2; yy++) add(xc1, yy);
+  for (let x = xc0; x <= xc1 + 20; x++) add(x, RW);  // Rückwand
+  for (let yy = vtop; yy < RW; yy++) add(xc0 - 1, yy); // Aufstieg
+  const put = (x0, y0, wd, ht, pat) => {
+    for (let yy = y0; yy < y0 + ht; yy++) for (let xx = x0; xx < x0 + wd; xx++) del(xx, yy);
+    for (const [px, py] of pat) add(x0 + px, y0 + py);
+  };
+  put(eX - 2, R0 - 3, 7, 7, TP.wpat);                 // Schreibgatter
+  put(w - 2, R1 - 2, 5, 5, TP.cp1);                   // Kreuzung Schreiber / Lesespur R1
+  for (let yy = R0 - 2; yy < CY - 2; yy++) del(d2, yy); // Spur „Summe 0“ fädelt direkt in R0 ein
+  for (let x = d2 - 6; x < d2 + 3; x++) add(x, R0);
+  const cells = [...set].map(q => q.split(',').map(Number));
+  const goal = eX + 90;
+  return { cells, inputs, outs: [{ name: 'S', x: eX + 70, y: R1 - 1 }], goal, goalBox: { x0: goal, x1: goal + 6, y0: R0 - 3, y1: R2 },
+           endx: goal, tailEnd: xc1 + 30, n: 3, lanes: [], ymax: RW + 6, viewW: xc1 + 30,
+           two: { reg: { x: eX + 3, y: R0 }, w, d0, d2, xc0, xc1, R0, R1, R2, CY, RW } };
+}
+
+// Volladdierer mit Kreuzung: Spur „Summe 3“ fällt bei c0 durch die Spur „Summe 2“ hindurch (Kreuzungsmuster)
+// und mündet in „Summe 1“. Die Zelle C im Kreuzungskästchen färben „Summe 3“ (senkrecht) und „Summe 2“ (waagrecht) um.
+const VX = { c0: 139, pat: ['#...#', '#...#', '#.#.#', '.....', '...#.'], shared: [0, 1] };
+function crossAdderLayout(c, bits) {
+  const n = 3, D = CK.D, c0 = VX.c0;
+  const endx = cE(n - 1, 0) + CK.P, tail = endx + 200;
+  const set = new Set(), key = (x, y) => x + ',' + y;
+  const add = (x, y) => set.add(key(x, y)), del = (x, y) => set.delete(key(x, y));
+  for (let k = 0; k <= n; k++) {
+    const y = k * D, x0 = k === 0 ? -6 : cE(k - 1, k - 1) - 12, x1 = k === 0 ? c0 : tail;
+    for (let x = x0; x <= x1; x++) add(x, y);
+  }
+  const inputs = [];
+  for (let k = 0; k < n; k++) {
+    const y = k * D;
+    for (let i = k; i < n; i++) {
+      const e = cE(i, k);
+      if (!bits[i]) del(e + 1, y);
+      inputs.push({ i, x: e + 1, y });
+      for (let yy = y + 1; yy < (k + 1) * D - 2; yy++) add(e, yy);
+    }
+  }
+  for (let yy = 1; yy < 2 * D - 2; yy++) add(c0, yy);
+  for (let yy = D - 2; yy <= D + 2; yy++) for (let xx = c0 - 2; xx <= c0 + 2; xx++) del(xx, yy);
+  VX.pat.forEach((r, yy) => [...r].forEach((ch, xx) => { if (ch === '#') add(c0 - 2 + xx, D - 2 + yy); }));
+  const cells = [...set].map(q => q.split(',').map(Number));
+  return { cells, inputs, outs: [{ name: 'S', x: c0 + 30, y: 2 * D - 1 }, { name: 'C', x: c0 + VX.shared[0], y: D + VX.shared[1] }],
+           goal: c0 + 90, endx, tailEnd: tail, n, lanes: [], ymax: n * D + 6, crossBox: { x: c0, y: D } };
+}
+
+// Rule 110: pro Zelle j ein Block aus 3 Spuren. Lesereihenfolge c = Z(j+1), b = Z(j), a = Z(j−1):
+// nach c und b bleiben nur „1“, „0“ und „¬a“ übrig; Spur 1 = Ergebnis 1 (Ausgangszelle), danach fließt alles
+// in Spur 2 zusammen, die gleichzeitig Spur 0 des nächsten Blocks ist. Umlaufender Rand.
+function r110Next(b) { const N = b.length, r = {}; for (let j = 0; j < N; j++) r['N' + j] = (110 >> (b[(j - 1 + N) % N] * 4 + b[j] * 2 + b[(j + 1) % N])) & 1; return r; }
+function r110Layout(c, bits) {
+  const N = c.r110, D = CK.D, P = 40, S = 16, X0 = 19, BW = 140;
+  const set = new Set(), key = (x, y) => x + ',' + y;
+  const add = (x, y) => set.add(key(x, y)), del = (x, y) => set.delete(key(x, y));
+  const inputs = [], outs = [], blocks = [];
+  for (let j = 0; j < N; j++) {
+    const X = j * BW, Y = 2 * j * D;
+    const a = bits[(j - 1 + N) % N], b = bits[j], cc = bits[(j + 1) % N];
+    const E = (i, k) => X + X0 + i * P - k * S;
+    const xm = E(2, 0) + 10, m0 = xm + 10, m1 = m0 + 16, y0 = Y, y1 = Y + D, y2 = Y + 2 * D;
+    if (j === 0) for (let x = -6; x <= m0; x++) add(x, y0);
+    else for (let x = X - BW + (X0 + P - S) - 12; x <= m0; x++) add(x, y0);
+    for (let x = E(0, 0) - 12; x <= m1; x++) add(x, y1);
+    const last = j === N - 1;
+    const x2end = last ? X + BW + 260 : X + BW + (X0 + P - S) - 12 + 1;
+    for (let x = E(1, 1) - 12; x < x2end; x++) add(x, y2);
+    for (const [i, k, bit, nm] of [[0, 0, cc, (j + 1) % N], [1, 0, b, j], [2, 0, a, (j - 1 + N) % N], [1, 1, b, j]]) {
+      const e = E(i, k), y = Y + k * D;
+      if (!bit) del(e + 1, y);
+      inputs.push({ i: nm, x: e + 1, y });
+      for (let yy = y + 1; yy < y + D - 2; yy++) add(e, yy);
+    }
+    for (let x = m0 + 1; x < m0 + 60; x++) del(x, y0);
+    for (let yy = y0 + 1; yy < y1 - 2; yy++) add(m0, yy);
+    for (let yy = y1 + 1; yy < y2 - 2; yy++) add(m1, yy);
+    outs.push({ name: 'N' + j, x: xm, y: y1 - 1 });
+    blocks.push({ j, x: E(0, 0), y: y0 });
+  }
+  const goal = (N - 1) * BW + X0 + 2 * P + 120, yl = 2 * N * D - 1;
+  const cells = [...set].map(q => q.split(',').map(Number));
+  return { cells, inputs, outs, goal, goalBox: { x0: goal, x1: goal + 6, y0: yl - 2, y1: yl + 2 }, endx: goal,
+           tailEnd: (N - 1) * BW + BW + 270, n: N, lanes: [], ymax: 2 * N * D + 6, viewW: goal + 30, r110: { blocks, N } };
+}
+
+function outNames(c) { return (c.two || c.cross || c.r110) ? c.outsList : c.mem ? c.memOuts.slice().reverse() : Object.keys(c.outs); }
+function circuitLayout(c, bits) {
+  if (c.mem) return memLayout(c, bits);
+  if (c.two) return twoPassLayout(c, bits);
+  if (c.cross) return crossAdderLayout(c, bits);
+  if (c.r110) return r110Layout(c, bits);
+  const n = c.names.length, D = CK.D;
+  const endx = cE(n - 1, 0) + CK.P, tailEnd = endx + 260;
+  const set = new Set();
+  const key = (x, y) => x + ',' + y;
+  const add = (x, y) => set.add(key(x, y));
+  const del = (x, y) => set.delete(key(x, y));
+  const lanes = [];
+  for (let k = 0; k <= n; k++) {
+    const y = k * D;
+    const x0 = k === 0 ? -6 : cE(k - 1, k - 1) - 12;
+    const x1 = (k in c.drops) ? c.drops[k] + 1 : tailEnd;
+    for (let x = x0; x < x1; x++) add(x, y);
+    lanes.push({ k, y, x0, x1 });
+  }
+  const inputs = [];
+  for (let k = 0; k < n; k++) {
+    const y = k * D;
+    for (let i = k; i < n; i++) {
+      const e = cE(i, k);
+      if (!bits[i]) del(e + 1, y);
+      inputs.push({ i, x: e + 1, y });
+      for (let yy = y + 1; yy < (k + 1) * D - 2; yy++) add(e, yy);
+    }
+  }
+  for (const k in c.drops) {
+    const y = k * D, xe = c.drops[k];
+    for (let yy = y + 1; yy < (+k + 1) * D - 2; yy++) add(xe, yy);
+  }
+  const outs = [];
+  for (const name in c.outs) for (const [k, x] of c.outs[name]) outs.push({ name, x, y: k * D - 1 });
+  const cells = [...set].map(s => s.split(',').map(Number));
+  return { cells, inputs, outs, goal: endx + 170, endx, tailEnd, n, lanes, ymax: n * D + 6 };
+}
+
+// Ohne Anzeige durchrechnen (für die Wahrheitstabelle)
+function simCircuit(c, bits) {
+  const L = circuitLayout(c, bits);
+  const xmin = -16, ymin = -12, w = L.tailEnd + 40, h = L.ymax + 20;
+  const g = new Uint8Array(w * h);
+  for (const [x, y] of L.cells) g[(y - ymin) * w + (x - xmin)] = 1;
+  let x = -xmin, y = -1 - ymin, d = 0, s = 0;
+  for (; s < 20000; s++) {
+    const i = y * w + x;
+    if (g[i]) { g[i] = 0; d = (d + 3) & 3; } else { g[i] = 1; d = (d + 1) & 3; }
+    x += DX[d]; y += DY[d];
+    if (inGoal(L, x + xmin, y + ymin)) break;
+    if (x < 0 || y < 0 || x >= w || y >= h) break;
+  }
+  const res = {};
+  for (const o of L.outs) res[o.name] = (res[o.name] || 0) | g[(o.y - ymin) * w + (o.x - xmin)];
+  return { res, steps: s + 1, done: inGoal(L, x + xmin, y + ymin) };
+}
+
+let circ = null;   // { key, c, bits, L, done }
+function inGoal(L, x, y) {
+  if (L.goalBox) return x >= L.goalBox.x0 && x <= L.goalBox.x1 && y >= L.goalBox.y0 && y <= L.goalBox.y1;
+  return x >= L.goal;
+}
+
+function loadCircuit(key, bits) {
+  const c = CIRCUITS[key];
+  if (!bits) bits = c.names.map(() => 1);
+  setRunning(false);
+  reverse = false; stopAtStep = null; $('stopAt').value = '';
+  edge = 'grow'; $('edgeMode').value = edge;
+  applyRule('RL', false);
+  newField(true);
+  const L = circuitLayout(c, bits);
+  for (const [x, y] of L.cells) { const p = ensureInField(x + OX, y + OY); if (p) setCell(p[0], p[1], 1); }
+  ensureInField(L.tailEnd + 4 + OX, OY);
+  const p = ensureInField(OX, OY - 1);
+  ants.push({ x: p[0], y: p[1], d: 0, s: 0 });
+  circ = { key, c, bits: bits.slice(), L, done: false };
+  updateDirBtn();
+  setSpeed(3, 30);
+  follow = false; $('followSel').value = 'off';
+  // Ansicht: ganze Schaltung bis zum Ziel
+  const wv = (L.viewW || L.goal + 50), hv = L.ymax + 12;
+  zoom = Math.max(0.5, Math.min(12, Math.min(cw / wv, ch / hv)));
+  camX = (L.viewW ? L.viewW / 2 - 10 : (L.goal + 40) / 2 - 8); camY = L.ymax / 2 - 2;
+  if (L.two) setSpeed(5, 30);
+  if (L.r110) setSpeed(6, 30);
+  resetHistory(); resetGraph(); updateCounters();
+  showCircPanel();
+  needDraw = true;
+}
+
+function circValues() {
+  const res = {};
+  for (const o of circ.L.outs) {
+    const gx = o.x + OX, gy = o.y + OY;
+    const v = (gx >= 0 && gy >= 0 && gx < W && gy < H) ? grid[gy * W + gx] : 0;
+    res[o.name] = (res[o.name] || 0) | (v ? 1 : 0);
+  }
+  return res;
+}
+
+function showCircPanel() {
+  $('circPanel').style.display = '';
+  const c = circ.c;
+  $('circTitle').innerHTML = `<b>${c.title}</b> – Eingänge umschalten (auch per Klick auf die grünen/roten Kästchen im Feld):`;
+  const box = $('circInputs'); box.innerHTML = '';
+  c.names.forEach((nm, i) => {
+    const b = document.createElement('button');
+    b.className = 'sm' + (circ.bits[i] ? ' on' : '');
+    b.textContent = `${nm} = ${circ.bits[i]}`;
+    b.onclick = () => { const bits = circ.bits.slice(); bits[i] ^= 1; loadCircuit(circ.key, bits); };
+    box.appendChild(b);
+  });
+  updateCircOut();
+}
+
+function rowHtml(arr) {
+  return arr.map(v => `<span style="display:inline-block;width:14px;height:14px;margin-right:2px;border:1px solid var(--border);background:${v === 1 ? '#e8eef7' : v === 0 ? '#0b0d12' : 'transparent'};vertical-align:middle;text-align:center;font-size:10px;line-height:14px;color:var(--muted2)">${v === null ? '?' : ''}</span>`).join('');
+}
+function updateCircOut() {
+  if (!circ) return;
+  if (circ.c.r110) {
+    const v = circValues(), N = circ.c.r110, want = r110Next(circ.bits);
+    const got = [...Array(N).keys()].map(j => circ.done || v['N' + j] ? v['N' + j] : null);
+    const ok = circ.done && got.every((g, j) => g === want['N' + j]);
+    $('circOut').innerHTML =
+      `<div class="info-box">Zeile jetzt</div>${rowHtml(circ.bits)}` +
+      `<div class="info-box">Neu – von der Ameise</div>${rowHtml(got)}` +
+      `<div class="info-box">Neu – Rule 110 zum Vergleich</div>${rowHtml([...Array(N).keys()].map(j => want['N' + j]))}` +
+      `<div class="info-box">${circ.done ? (ok ? '✓ Fertig nach ' + fmt(steps) + ' Schritten – stimmt mit Rule 110 überein.' : '✗ Abweichung!') : (steps ? 'Die Ameise rechnet Zelle für Zelle …' : 'START drücken.')}</div>` +
+      (circ.done && ok ? `<div class="row"><button class="sm" id="btnR110Next">↻ NEUE ZEILE ALS EINGABE</button></div>` : '');
+    const bn = document.getElementById('btnR110Next');
+    if (bn) bn.onclick = () => {
+      const keepSpf = +$('spfSlider').value, keepFps = fps;
+      loadCircuit(circ.key, got.slice()); setSpeed(keepSpf, keepFps); setRunning(true);
+    };
+    return;
+  }
+  const v = circValues();
+  const names = outNames(circ.c);
+  const sum = circ.bits.reduce((a, b) => a + b, 0);
+  let html = names.map(n => circ.done ? `${n} = <b>${v[n]}</b>` : `${n} = <span class="pend">${v[n] ? 1 : '?'}</span>`).join(' &nbsp; ');
+  if (circ.done) html += `<div class="info-box">Fertig nach ${fmt(steps)} Schritten · ${circ.c.two ? (circ.regX === undefined ? 'Register X blieb 0 – Weg „Summe 0“ fädelt direkt in den 2. Durchgang ein' : 'Register X = ' + circ.regX + ' (im 1. Durchgang geschrieben, im 2. gelesen)') : circ.c.mem ? 'Summe ' + sum + ' aus dem Gedächtnis gelesen' : 'Spur „Summe ' + sum + '“'}</div>`;
+  else html += `<div class="info-box">${steps ? 'Die Ameise rechnet …' : 'START drücken – die Ameise rechnet los.'}</div>`;
+  $('circOut').innerHTML = html;
+}
+
+function circTruthTable() {
+  const c = circ.c, n = c.names.length, names = outNames(c);
+  let h = '<table class="tt"><tr>' + c.names.map(x => `<th>${x}</th>`).join('') + names.map(x => `<th>${x.split(' ')[0]}</th>`).join('') + '<th>Schritte</th><th></th></tr>';
+  let allOk = true;
+  let nOk = 0;
+  for (let m = 0; m < (1 << n); m++) {
+    const bits = c.names.map((_, i) => (m >> (n - 1 - i)) & 1);
+    const r = simCircuit(c, bits), want = c.f(bits);
+    const ok = r.done && names.every(x => r.res[x] === want[x]);
+    allOk = allOk && ok; if (ok) nOk++;
+    if (n > 5) continue;
+    const cur = bits.every((b, i) => b === circ.bits[i]) ? ' class="cur"' : '';
+    h += `<tr${cur}>` + bits.map(b => `<td>${b}</td>`).join('') + names.map(x => `<td>${r.res[x]}</td>`).join('') +
+         `<td>${r.steps}</td><td class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'}</td></tr>`;
+  }
+  if (n > 5) h = '<table class="tt"><tr><td>' + nOk + ' von ' + (1 << n) + ' Eingabezeilen</td><td class="' + (allOk ? 'ok' : 'bad') + '">' + (allOk ? '✓' : '✗') + '</td></tr>';
+  h += '</table><div class="info-box">' + (allOk ? 'Alle Zeilen von der Ameise berechnet – alle richtig.' : 'Achtung: Abweichung!') + '</div>';
+  $('circTable').innerHTML = h;
+}
+
+function drawCircuitOverlay(gx, gy) {
+  if (!circ) return;
+  const L = circ.L;
+  const cell = (x, y) => [gx + (x + OX) * zoom, gy + (y + OY) * zoom];
+  ctx.save();
+  ctx.font = `bold ${Math.max(10, Math.min(16, zoom * 1.6))}px Courier New, monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  const pad = Math.max(2, zoom * 0.3);
+  for (const inp of L.inputs) {
+    const [sx, sy] = cell(inp.x, inp.y);
+    const on = circ.bits[inp.i];
+    ctx.strokeStyle = on ? '#00e5a0' : '#ff4d6a'; ctx.lineWidth = 2;
+    ctx.strokeRect(sx - pad, sy - pad, zoom + 2 * pad, zoom + 2 * pad);
+    ctx.fillStyle = ctx.strokeStyle;
+    if (!L.r110 || zoom >= 3) ctx.fillText(`${circ.c.names[inp.i]}=${on}`, sx + zoom / 2, sy - pad - 2);
+  }
+  const v = circValues();
+  for (const o of L.outs) {
+    const [sx, sy] = cell(o.x, o.y);
+    ctx.strokeStyle = '#3d9bff'; ctx.lineWidth = 2;
+    ctx.strokeRect(sx - pad, sy - pad, zoom + 2 * pad, zoom * (L.mem ? 1 : 2) + 2 * pad);
+    ctx.fillStyle = '#3d9bff';
+    if (L.mem) { ctx.textBaseline = 'top'; ctx.fillText(o.name.split(' ')[0] + (circ.done ? '=' + v[o.name] : ''), sx + zoom / 2, sy + zoom + pad + 2); ctx.textBaseline = 'bottom'; }
+    else if (!L.r110 || zoom >= 3) ctx.fillText(o.name + (circ.done ? '=' + v[o.name] : ''), sx + zoom / 2, sy - pad - 2);
+  }
+  // Spur-Beschriftung und Ziel
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = `${Math.max(9, Math.min(13, zoom * 1.3))}px Courier New, monospace`;
+  for (const ln of L.lanes) {
+    if (ln.x1 <= L.goal) continue;
+    const sums = [L.n - ln.k];
+    for (let j = ln.k - 1; j >= 0 && (j in circ.c.drops); j--) sums.push(L.n - j);   // hineingeführte Spuren
+    const [sx, sy] = cell(L.goal + 3, ln.y - 2);
+    ctx.fillStyle = '#7d8ea6';
+    ctx.fillText('Summe ' + sums.sort().join('/'), sx, sy);
+  }
+  if (L.r110) {
+    ctx.fillStyle = '#ffb020'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    for (const bl of L.r110.blocks) {
+      const N = L.r110.N, [sx, sy] = cell(bl.x - 18, bl.y - 3);
+      ctx.fillText(zoom >= 3 ? `Zelle ${bl.j}: liest Z${(bl.j + 1) % N}, Z${bl.j}, Z${(bl.j - 1 + N) % N}` : `Zelle ${bl.j}`, sx, sy);
+    }
+  }
+  if (L.crossBox) {
+    const [sx, sy] = cell(L.crossBox.x - 2, L.crossBox.y - 2);
+    ctx.strokeStyle = '#ffb020'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx - 1, sy - 1, zoom * 5 + 2, zoom * 5 + 2); ctx.setLineDash([]);
+    ctx.fillStyle = '#ffb020'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.fillText('KREUZUNG', sx + zoom * 5 + 4, sy + zoom);
+  }
+  if (L.two) {
+    const T = L.two;
+    let [sx, sy] = cell(T.reg.x, T.reg.y);
+    const wr = circ.regX !== undefined ? circ.regX : !!grid[(T.reg.y + OY) * W + (T.reg.x + OX)];
+    ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 2;
+    ctx.strokeRect(sx - pad, sy - pad, zoom + 2 * pad, zoom + 2 * pad);
+    ctx.fillStyle = '#ffb020'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('X=' + (wr ? 1 : 0), sx + zoom / 2, sy - pad - 2);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const lab = (x, y, t) => { const [a, b] = cell(x, y); ctx.fillText(t, a, b); };
+    lab(-4, -5, '1. DURCHGANG: A XOR B');
+    lab(T.w + 2, 24, '↓ Schreiber (nur bei A XOR B = 1)');
+    lab(T.xc0 + 2, T.R0 - 5, '2. DURCHGANG: X XOR C');
+    lab(T.d2 + 4, T.CY - 2, 'Sammelwand');
+    lab(T.xc1 + 2, T.CY + 4, '↓ Ecke');
+    lab(T.xc0 + 40, T.RW + 3, '← Rückwand, Wende rechts');
+    lab(T.xc0 + 1, T.CY - 12, '↑ Aufstieg');
+  }
+  if (L.mem) {
+    const M = L.mem;
+    ctx.fillStyle = '#ffb020'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    let [sx, sy] = cell(M.z + 6, M.Wy - 1);
+    ctx.fillText('SPEICHERWAND – rechts davon fahren alle Wege gemeinsam', sx, sy - 2);
+    [sx, sy] = cell(M.wE + 2, M.Wy);
+    ctx.textBaseline = 'middle'; ctx.fillText('↩ WENDE', sx, sy);
+    [sx, sy] = cell(M.z + 2, M.Xy - 3);
+    ctx.fillText('Rückweg → zum Ziel', sx, sy);
+  }
+  const [zx, zy0] = L.goalBox ? cell(L.goal, L.goalBox.y0 - 2) : cell(L.goal, -4);
+  const [, zy1] = L.goalBox ? cell(L.goal, L.goalBox.y1 + 2) : cell(L.goal, L.ymax - 4);
+  ctx.strokeStyle = 'rgba(255,176,32,0.8)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(zx, zy0); ctx.lineTo(zx, zy1); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#ffb020'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText('ZIEL', zx, zy0 - 2);
+  ctx.restore();
+}
+
+function setSpeed(spfIdx, fpsVal) {
+  if (spfIdx !== undefined) { $('spfSlider').value = spfIdx; spf = SPF[spfIdx]; $('spfVal').textContent = fmt(spf); }
+  fps = fpsVal || 30; $('fpsSlider').value = fps; $('fpsVal').textContent = fps;
+}
+
+function loadDemo(i) {
+  const d = DEMOS[i];
+  $('circTable').innerHTML = '';
+  if (d.circuit) {
+    loadCircuit(d.circuit);
+    $('demoInfo').innerHTML = d.info;
+    $('demoSelect').value = String(i);
+    setStatus('Demo geladen: ' + d.name + ' – START drücken');
+    return;
+  }
+  circ = null; $('circPanel').style.display = 'none';
+  setRunning(false);
+  reverse = false;
+  stopAtStep = null;
+  // Rand / Torus
+  if (d.torus) {
+    const ts = $('torusSize');
+    if (![...ts.options].some(o => o.value === String(d.torus))) {
+      const o = document.createElement('option'); o.value = o.textContent = String(d.torus); ts.appendChild(o);
+    }
+    ts.value = String(d.torus); edge = 'wrap';
+  } else edge = 'grow';
+  $('edgeMode').value = edge;
+  applyRule(d.rule, false);
+  newField(true);
+  for (const [x, y, dir] of d.ants || []) {
+    const p = ensureInField(x + OX, y + OY);
+    if (p) ants.push({ x: p[0], y: p[1], d: dir, s: 0 });
+  }
+  if (d.swarm) {
+    const rnd = lcg(4711);
+    for (let k = 0; k < d.swarm; k++) ants.push({ x: Math.floor(rnd() * W), y: Math.floor(rnd() * H), d: Math.floor(rnd() * 4), s: 0 });
+  }
+  if (d.setup) d.setup((x, y, c) => { const p = ensureInField(x + OX, y + OY); if (p) setCell(p[0], p[1], c); });
+  if (d.random) randomFill(d.random, 0.5);
+  if (d.run) stepForward(d.run);
+  if (d.reverseAfter) { reverse = true; stopAtStep = 0; }
+  if (d.reverseStart) reverse = true;
+  if (d.stop) stopAtStep = d.stop;
+  $('stopAt').value = stopAtStep === null ? '' : String(stopAtStep);
+  updateDirBtn();
+  setSpeed(d.spf, d.fps);
+  follow = !!d.follow; $('followSel').value = follow ? 'on' : 'off';
+  camX = 0.5; camY = 0.5; zoom = d.zoom || 4;
+  if (d.run || d.torus || !d.zoom) fitView();
+  if (d.torus) { zoom = Math.min(cw, ch) * 0.9 / W; camX = W / 2 - OX; camY = H / 2 - OY; }
+  $('demoInfo').innerHTML = d.info;
+  $('demoSelect').value = String(i);
+  resetGraph();
+  updateCounters();
+  setStatus('Demo geladen: ' + d.name + ' – START drücken');
+  needDraw = true;
+}
+
+// ───────────────────────── Datei ─────────────────────────
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function usedBox() {
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) { const row = y * W; for (let x = 0; x < W; x++) if (grid[row + x]) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  for (const a of ants) { if (a.x < x0) x0 = a.x; if (a.x > x1) x1 = a.x; if (a.y < y0) y0 = a.y; if (a.y > y1) y1 = a.y; }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+}
+
+function saveState() {
+  const b = usedBox() || { x0: OX, y0: OY, x1: OX, y1: OY };
+  const bw = b.x1 - b.x0 + 1, bh = b.y1 - b.y0 + 1;
+  // Lauflängen-Kodierung: Paare [Farbe, Anzahl]
+  const rle = [];
+  let last = -1, cnt = 0;
+  for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) {
+    const c = grid[y * W + x];
+    if (c === last) cnt++; else { if (cnt) rle.push(last, cnt); last = c; cnt = 1; }
+  }
+  if (cnt) rle.push(last, cnt);
+  const data = {
+    format: 'langtons-ameise/1', rule: ruleToText(rule), steps, edge,
+    torus: edge === 'wrap' ? W : undefined,
+    box: { x: b.x0 - OX, y: b.y0 - OY, w: bw, h: bh }, cells: rle,
+    ants: ants.map(a => ({ x: a.x - OX, y: a.y - OY, d: a.d, s: a.s })),
+  };
+  download('ameise_' + steps + '.json', new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  setStatus('Zustand gespeichert');
+}
+
+function loadState(txt) {
+  let d;
+  try { d = JSON.parse(txt); } catch (e) { setStatus('Datei ist kein JSON'); return; }
+  if (!d || d.format !== 'langtons-ameise/1') { setStatus('Unbekanntes Format'); return; }
+  setRunning(false);
+  edge = d.edge === 'wrap' ? 'wrap' : 'grow';
+  document.getElementById('edgeMode').value = edge;
+  if (edge === 'wrap' && d.torus) document.getElementById('torusSize').value = String(d.torus);
+  if (!applyRule(d.rule, false)) return;
+  newField(true);
+  if (edge === 'wrap' && d.torus && d.torus !== W) { allocField(d.torus, d.torus); OX = OY = d.torus >> 1; }
+  const bx = d.box.x, by = d.box.y, bw = d.box.w;
+  let k = 0;
+  for (let i = 0; i < d.cells.length; i += 2) {
+    const c = d.cells[i], n = d.cells[i + 1];
+    for (let j = 0; j < n; j++, k++) {
+      if (!c) continue;
+      const p = ensureInField(bx + (k % bw) + OX, by + Math.floor(k / bw) + OY);
+      if (p) setCell(p[0], p[1], c % rule.nColors);
+    }
+  }
+  for (const a of d.ants || []) {
+    const p = ensureInField(a.x + OX, a.y + OY);
+    if (p) ants.push({ x: p[0], y: p[1], d: a.d & 3, s: Math.min(a.s | 0, rule.nStates - 1) });
+  }
+  steps = d.steps | 0;
+  resetHistory(); resetGraph(); updateCounters(); fitView();
+  setStatus('Zustand geladen');
+}
+
+function savePng() {
+  flushDirty();
+  const b = usedBox();
+  if (!b) { setStatus('Feld ist leer'); return; }
+  const pad = 4;
+  const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad);
+  const x1 = Math.min(W - 1, b.x1 + pad), y1 = Math.min(H - 1, b.y1 + pad);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  const scale = Math.max(1, Math.min(8, Math.floor(2048 / Math.max(bw, bh))));
+  const c = document.createElement('canvas');
+  c.width = bw * scale; c.height = bh * scale;
+  const cx = c.getContext('2d');
+  cx.imageSmoothingEnabled = false;
+  cx.drawImage(off, x0, y0, bw, bh, 0, 0, c.width, c.height);
+  c.toBlob(bl => download('ameise_' + steps + '.png', bl), 'image/png');
+}
+
+// ───────────────────────── Verdrahtung ─────────────────────────
+const $ = id => document.getElementById(id);
+$('btnPlay').onclick = () => setRunning(!running);
+$('btnStep').onclick = () => { setRunning(false); const r = reverse; reverse = false; doSteps(1); reverse = r; };
+$('btnBack').onclick = () => { setRunning(false); const r = reverse; reverse = true; doSteps(1); reverse = r; };
+$('btnDir').onclick = () => { if (!rule.isAnt) return; reverse = !reverse; updateDirBtn(); setStatus(reverse ? 'Zeit läuft rückwärts' : 'Zeit läuft vorwärts'); };
+$('btnClear').onclick = () => { setRunning(false); const keep = ants.map(a => ({ x: a.x - OX, y: a.y - OY, d: a.d })); newField(true);
+  for (const a of keep.length ? keep : [{ x: 0, y: 0, d: 0 }]) { const p = ensureInField(a.x + OX, a.y + OY); if (p) ants.push({ x: p[0], y: p[1], d: a.d, s: 0 }); }
+  updateCounters(); setStatus('Feld geleert'); };
+$('fpsSlider').oninput = e => { fps = +e.target.value; $('fpsVal').textContent = fps; };
+$('spfSlider').oninput = e => { spf = SPF[+e.target.value]; $('spfVal').textContent = fmt(spf); };
+$('stopAt').onchange = e => {
+  const v = e.target.value.trim().replace(/\./g, '');
+  stopAtStep = v === '' ? null : (Number.isFinite(+v) ? Math.round(+v) : null);
+  if (stopAtStep === null) e.target.value = '';
+};
+$('densSlider').oninput = e => { $('densVal').textContent = e.target.value + ' %'; };
+$('btnRule').onclick = () => applyRule($('ruleInput').value, true);
+$('ruleInput').addEventListener('keydown', e => { if (e.key === 'Enter') { applyRule(e.target.value, true); e.target.blur(); } });
+$('toolAnt').onclick = () => setTool('ant');
+$('toolDraw').onclick = () => setTool('draw');
+$('toolErase').onclick = () => setTool('erase');
+$('btnRandom').onclick = () => randomFill(20, +$('densSlider').value / 100);
+$('btnNoAnts').onclick = () => { ants = []; edited(); needDraw = true; };
+$('btnOneAnt').onclick = () => { const p = ensureInField(Math.floor(camX) + OX, Math.floor(camY) + OY); if (p) ants.push({ x: p[0], y: p[1], d: 0, s: 0 }); edited(); needDraw = true; };
+$('edgeMode').onchange = e => {
+  edge = e.target.value; setRunning(false);
+  const keep = ants.map(a => ({ x: a.x - OX, y: a.y - OY, d: a.d, s: a.s }));
+  newField(true);
+  for (const a of keep) { const p = ensureInField(a.x + OX, a.y + OY); if (p) ants.push({ x: p[0], y: p[1], d: a.d, s: a.s }); }
+  if (!ants.length) ants.push({ x: OX, y: OY, d: 0, s: 0 });
+  updateCounters(); fitView();
+  setStatus(edge === 'wrap' ? 'Torus: neues Feld ' + W + ' × ' + H : 'Unbegrenztes Feld');
+};
+$('torusSize').onchange = () => { if (edge === 'wrap') $('edgeMode').onchange({ target: { value: 'wrap' } }); };
+$('gridLines').onchange = () => needDraw = true;
+$('antShow').onchange = () => needDraw = true;
+$('followSel').onchange = e => { follow = e.target.value === 'on'; if (follow) centerOnAnt(); };
+$('btnSave').onclick = saveState;
+$('btnLoad').onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(loadState); e.target.value = ''; };
+$('btnPng').onclick = savePng;
+const sel = $('demoSelect');
+{ let grp = null, gname = null;
+  DEMOS.forEach((d, i) => {
+    if (d.g !== gname) { gname = d.g; grp = document.createElement('optgroup'); grp.label = gname; sel.appendChild(grp); }
+    const o = document.createElement('option'); o.value = i; o.textContent = d.name; grp.appendChild(o);
+  }); }
+sel.onchange = () => { $('demoInfo').innerHTML = DEMOS[+sel.value].info; };
+$('btnDemo').onclick = () => loadDemo(+sel.value);
+$('btnCircRun').onclick = () => { if (circ) { loadCircuit(circ.key, circ.bits); setRunning(true); } };
+$('btnCircTable').onclick = () => { if (circ) circTruthTable(); };
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) { spaceDown = true; setRunning(!running); } }
+  else if (k === 'ArrowRight') { e.preventDefault(); $('btnStep').onclick(); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); if (rule.isAnt) $('btnBack').onclick(); }
+  else if (k === 'r' || k === 'R') $('btnDir').onclick();
+  else if (k === 'a' || k === 'A') setTool('ant');
+  else if (k === 'd' || k === 'D') setTool('draw');
+  else if (k === 'e' || k === 'E') setTool('erase');
+  else if (k === 'f' || k === 'F') fitView();
+  else if (k === 'c' || k === 'C') $('btnClear').onclick();
+  else if (k === 'Home') centerOnAnt();
+  else if (k === '+' || k === '=') zoomAt(1.25, cw / 2, ch / 2);
+  else if (k === '-' || k === '_') zoomAt(1 / 1.25, cw / 2, ch / 2);
+});
+document.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
+window.addEventListener('resize', resize);
+
+// ───────────────────────── Start ─────────────────────────
+resize();
+sel.value = '0';
+loadDemo(0);
+setStatus('Bereit – START drücken. Klick ins Feld setzt weitere Ameisen.');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
