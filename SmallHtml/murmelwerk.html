@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Murmelwerk 110 — mechanischer Rule-110-Murmelrechner</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Space+Grotesk:wght@300;400;500&display=swap');
+  :root {
+    --bg:#0a0b08; --surface:#0f100c; --border:#1a1d14; --border2:#252a1c;
+    --on:#7ec845; --glow:#4a7a28; --dim:#3d4a2a; --text:#c8d4a8; --text2:#7a9050;
+    --red:#e05555; --amber:#d4900a; --blue:#5cb8d4; --alu:#2a6be0;
+    --mono:'JetBrains Mono',monospace; --sans:'Space Grotesk',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;display:flex;flex-direction:column}
+  header{padding:14px 28px;border-bottom:1px solid var(--border2);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .badge{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--on);line-height:1}
+  .badge sub{font-size:11px;font-weight:400;color:var(--dim);letter-spacing:.05em}
+  .hinfo h1{font-size:13px;font-weight:500;color:var(--text2);letter-spacing:.03em}
+  .hinfo p{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:2px;letter-spacing:.05em}
+  .links{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap}
+  .links a{font-family:var(--mono);font-size:11px;color:var(--text2);text-decoration:none}
+  .links a:hover{color:var(--on)}
+  main{display:grid;grid-template-columns:320px 1fr;flex:1;min-height:0}
+  main>*{min-width:0}
+  .left{border-right:1px solid var(--border);display:flex;flex-direction:column;padding:16px;gap:14px;overflow-y:auto}
+  .lbl{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}
+  button{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.07em;padding:6px 12px;border:1px solid var(--border2);border-radius:2px;cursor:pointer;text-transform:uppercase;transition:all .1s;background:transparent;color:var(--dim)}
+  button:hover{border-color:var(--dim);color:var(--text2)}
+  .bp{background:var(--glow);color:var(--on);border-color:var(--glow)}
+  .bp:hover{background:var(--on);color:#000}
+  .bs{color:var(--amber);border-color:#3a2a08}
+  .bs:hover{background:#1a1408}
+  button:disabled{opacity:.3;cursor:default}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .prow{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .prow>span:first-child{min-width:92px}
+  .prow input[type=range]{accent-color:var(--on);flex:1;min-width:0}
+  select,input[type=text],input[type=number]{background:var(--surface);border:1px solid var(--border2);color:var(--text2);font-family:var(--mono);font-size:11px;padding:4px 6px;border-radius:2px;outline:none}
+  input[type=text]{width:100%;color:var(--on);letter-spacing:.15em}
+  label.chk{font-family:var(--mono);font-size:11px;color:var(--text2);display:flex;gap:6px;align-items:center;cursor:pointer}
+  label.chk input{accent-color:var(--on)}
+  .bits{display:flex;flex-wrap:wrap;gap:3px}
+  .bits span{width:20px;height:20px;line-height:20px;text-align:center;font-family:var(--mono);font-size:10px;border-radius:2px;cursor:pointer;user-select:none}
+  .bits span.b1{background:var(--on);color:#000;font-weight:700}
+  .bits span.b0{background:var(--border2);color:var(--dim)}
+  .info{font-family:var(--mono);font-size:11px;color:var(--text2);line-height:1.6;background:var(--surface);border:1px solid var(--border);padding:8px 10px;border-radius:2px}
+  .info b{color:var(--on);font-weight:600}
+  .ok{color:var(--on)} .bad{color:var(--red)}
+  .right{display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+  .stage{position:relative;overflow-x:auto;overflow-y:hidden;padding:18px 18px 8px;border-bottom:1px solid var(--border);background:radial-gradient(ellipse at 50% 40%,#151810 0%,#0a0b08 70%)}
+  #tilt{transform-origin:50% 60%;transition:transform .45s ease-in-out;display:inline-block}
+  #board{display:block;cursor:pointer}
+  .phase{position:absolute;top:8px;right:18px;font-family:var(--mono);font-size:11px;color:var(--amber);letter-spacing:.08em;text-transform:uppercase}
+  .lower{display:grid;grid-template-columns:1fr 360px;gap:0;border-bottom:1px solid var(--border)}
+  .lower>div{padding:14px 18px;min-width:0}
+  .lower>div+div{border-left:1px solid var(--border)}
+  #st{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+  #strip{display:block;margin-top:2px}
+  .striplbl{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase;margin:6px 0 2px}
+  .sthead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .sthead .gc{font-family:var(--mono);font-size:12px;color:var(--on);font-weight:600}
+  .sthead input[type=range]{accent-color:var(--on);width:110px}
+  .sthead span{font-family:var(--mono);font-size:10px;color:var(--dim)}
+  #stwrap{position:relative;height:360px;overflow:auto;background:#0c0d09;border:1px solid var(--border2);scrollbar-width:thin;scrollbar-color:var(--border2) transparent;cursor:crosshair}
+  #sttip{position:fixed;display:none;pointer-events:none;background:#0f100c;border:1px solid var(--glow);color:var(--text);font-family:var(--mono);font-size:11px;padding:4px 8px;border-radius:2px;z-index:10}
+  .tt{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin-top:6px}
+  .tt div{font-family:var(--mono);font-size:10px;text-align:center;padding:4px 0;border:1px solid var(--border2);border-radius:2px;color:var(--dim)}
+  .tt div b{display:block;font-size:13px;color:var(--text2)}
+  .tt div.hi{border-color:var(--on);background:#13200a;color:var(--on)}
+  .tt div.hi b{color:var(--on)}
+  #tree{width:100%;height:auto;margin-top:8px}
+  article{padding:20px 28px 40px;max-width:980px;font-size:14px;line-height:1.65;color:var(--text)}
+  article h2{font-family:var(--mono);font-size:13px;color:var(--on);letter-spacing:.08em;text-transform:uppercase;margin:22px 0 8px}
+  article p{margin:0 0 10px}
+  article code{font-family:var(--mono);color:var(--on);font-size:12px}
+  article table{border-collapse:collapse;font-family:var(--mono);font-size:12px;margin:6px 0 12px}
+  article td,article th{border:1px solid var(--border2);padding:3px 9px;text-align:center}
+  article th{color:var(--text2);font-weight:400}
+  footer{padding:14px 28px;border-top:1px solid var(--border);font-family:var(--mono);font-size:11px;color:var(--dim)}
+  footer a{color:var(--text2)}
+  @media (max-width:980px){main{grid-template-columns:1fr}.left{border-right:none;border-bottom:1px solid var(--border)}.lower{grid-template-columns:1fr}.lower>div+div{border-left:none;border-top:1px solid var(--border)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="badge">110<sub> MURMEL</sub></div>
+  <div class="hinfo">
+    <h1>Murmelwerk 110 — mechanischer Rule-110-Rechner nach Jim Lewis</h1>
+    <p>KUGELN · FLIPPER · GESTÄNGE · WIPPEN STATT TAKTEN</p>
+  </div>
+  <div class="links">
+    <a href="regelwerk.html">Regelwerk (Rule 0–255) ↗</a>
+    <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+    <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com ↗</a>
+  </div>
+</header>
+
+<main>
+<section class="left">
+  <div>
+    <div class="lbl">Wippen</div>
+    <div class="row">
+      <button class="bp" id="bStep" title="Leertaste">Wippen ▸</button>
+      <button class="bs" id="bRun" title="Enter">Dauerlauf</button>
+      <button id="bReset">Zurück</button>
+    </div>
+  </div>
+  <div class="prow"><span>Tempo</span><input type="range" id="speed" min="0.25" max="4" step="0.05" value="1"><span id="speedV">1.0×</span></div>
+  <label class="chk"><input type="checkbox" id="anim" checked> Kugeln animieren</label>
+
+  <div>
+    <div class="lbl">Bits (oberer Flipper je Platte)</div>
+    <div class="bits" id="bits"></div>
+    <div style="margin-top:6px"><input type="text" id="pat" spellcheck="false"></div>
+    <div class="row" style="margin-top:6px">
+      <button id="bSet">Setzen</button>
+      <button id="bRand">Zufall</button>
+      <button id="bClear">Löschen</button>
+    </div>
+  </div>
+
+  <div class="prow"><span>Platten</span><input type="range" id="nBits" min="3" max="32" step="1" value="4"><span id="nV">4</span></div>
+  <div class="prow"><span>Rand</span>
+    <select id="mode">
+      <option value="open0">offen · Anschläge auf 0</option>
+      <option value="open1">offen · Anschläge auf 1</option>
+      <option value="ring">Ring (Rückführstangen)</option>
+    </select>
+  </div>
+  <div class="prow"><span>Vorlage</span>
+    <select id="preset">
+      <option value="">— wählen —</option>
+      <option value="orig">Original: 4 Platten, 0001</option>
+      <option value="ring14">Ring 14 · Äther 11111000100110</option>
+      <option value="ring16">Ring 16 · eine 1</option>
+      <option value="ring24r">Ring 24 · Zufall</option>
+      <option value="open12">offen 12 · eine 1 rechts</option>
+    </select>
+  </div>
+  <div class="prow"><span>Zoom</span><input type="range" id="zoom" min="0.3" max="1.2" step="0.05" value="0.75"><span id="zV">75%</span></div>
+  <label class="chk"><input type="checkbox" id="showPaths" checked> Kugelbahnen zeigen</label>
+  <label class="chk"><input type="checkbox" id="showRods" checked> Gestänge zeigen</label>
+  <label class="chk"><input type="checkbox" id="stdView" checked> Raum-Zeit in Rule-110-Sicht (Schieben ausgleichen)</label>
+
+  <div>
+    <div class="lbl">Prüfung</div>
+    <div class="info" id="check">–</div>
+  </div>
+  <div>
+    <div class="lbl">Export</div>
+    <div class="row">
+      <button id="bScad">OpenSCAD (.scad)</button>
+      <button id="bCopy">Muster kopieren</button>
+    </div>
+  </div>
+</section>
+
+<section class="right">
+  <div class="stage">
+    <div class="phase" id="phase">bereit</div>
+    <div id="tilt"><canvas id="board"></canvas></div>
+    <div class="striplbl">Generationen · je Spalte eine Platte · unten die Generation, die gerade gerechnet wird</div>
+    <canvas id="strip"></canvas>
+  </div>
+  <div class="lower">
+    <div>
+      <div class="sthead">
+        <span class="gc" id="gen">Generation 0</span>
+        <span id="genInfo"></span>
+        <span style="margin-left:auto">Zelle</span><input type="range" id="cellSz" min="1" max="24" step="1" value="10"><span id="cellV">10 px</span>
+        <button id="bFit" title="Breite einpassen">⇔</button>
+        <label class="chk"><input type="checkbox" id="follow" checked> mitlaufen</label>
+      </div>
+      <div id="stwrap"><canvas id="st"></canvas></div>
+      <div id="sttip"></div>
+    </div>
+    <div>
+      <div class="lbl">Platte <span id="selN">1</span> · was die Kugel liest</div>
+      <div class="info" id="insp">–</div>
+      <div class="tt" id="tt"></div>
+      <svg id="tree" viewBox="0 0 340 210"></svg>
+    </div>
+  </div>
+
+  <article>
+    <h2>Was hier steht</h2>
+    <p>Jim Lewis (eMachineShop) hat 2017 einen <b>Rule-110-Rechner ohne Strom</b> gebaut: Jedes Bit ist eine gefräste Aluplatte mit einer Stahlkugel, acht Flippern und vier Gestängen. Der obere Flipper ist das Bit selbst – Spitze links heißt 1, Spitze rechts heißt 0. Man stellt ein Anfangsmuster ein und wippt die ganze Reihe vor und zurück. Jede Wippbewegung ist eine Generation von Rule 110, und weil Matthew Cook 2004 gezeigt hat, dass Rule 110 Turing-vollständig ist, ist diese Kugelbahn – mit genug Platten und Geduld – ein Universalrechner.</p>
+    <h2>Die Flipper als Weichen</h2>
+    <p>Ein Flipper ist ein schräger Arm mit Drehpunkt unten. Trifft die Kugel auf ihn, rollt sie an ihm entlang nach unten ab – also <b>zur Seite des Drehpunkts</b>: Steht die Spitze links (Wert 1), läuft die Kugel nach rechts weiter, steht sie rechts (0), nach links. Damit ist jeder Flipper eine Weiche, und die drei Flipperebenen bilden einen Entscheidungsbaum über drei Bits.</p>
+    <h2>Woher die Platte ihre Nachbarn kennt</h2>
+    <p>Hier steckt der eigentliche Trick der Konstruktion, so wie man ihn auf Foto und CAD-Zeichnung abliest: Die vier weißen Flipper der mittleren Reihe hängen an einem Stab, und dieser Stab ist mit dem <b>oberen Flipper der rechten Nachbarplatte</b> verbunden. Die drei schwarzen Flipper der unteren Reihe hängen an einem zweiten Stab, der zur <b>mittleren Reihe der Nachbarplatte</b> führt – und damit über diese hinweg zum oberen Flipper der übernächsten Platte. Jede Platte braucht also nur Verbindungen zu genau einem Nachbarn und liest trotzdem drei Bits:</p>
+    <table>
+      <tr><th>Flipperreihe</th><th>gekoppelt an</th><th>Rolle in Rule 110</th></tr>
+      <tr><td>oben (1 Flipper)</td><td>eigenes Bit x<sub>i</sub></td><td>links</td></tr>
+      <tr><td>Mitte (4 weiße)</td><td>x<sub>i+1</sub></td><td>Mitte</td></tr>
+      <tr><td>unten (3 schwarze)</td><td>x<sub>i+2</sub></td><td>rechts</td></tr>
+    </table>
+    <p>Das Ergebnis f(x<sub>i</sub>, x<sub>i+1</sub>, x<sub>i+2</sub>) wird beim Zurückwippen in den oberen Flipper der <i>eigenen</i> Platte geschrieben. Platte i übernimmt also den neuen Wert der Zelle i+1 – das ganze Muster rückt pro Generation um eine Platte nach links. Für Rule 110 ist das egal: Es ist dieselbe Rechnung in einem mitlaufenden Koordinatensystem. Im Raum-Zeit-Diagramm lässt sich das mit „Rule-110-Sicht“ ausgleichen; im Ring ist die Verschiebung nur eine Drehung.</p>
+    <h2>Warum drei schwarze Flipper genügen</h2>
+    <p>Rule 110 lautet als Tabelle <code>111→0 110→1 101→1 100→0 011→1 010→1 001→1 000→0</code>. Zerlegt man nach dem linken Bit, bleibt bei l = 0 nur <code>c ODER r</code> übrig und bei l = 1 <code>c XOR r</code>. Für ODER braucht es nur dann eine r-Weiche, wenn c = 0 ist; für XOR braucht es in beiden c-Zweigen eine – zusammen genau drei Flipper in der unteren Reihe. Das ist die Zahl, die auch Lewis' Platten haben. Die weißen Flipper der Mitte arbeiten paarweise als schwenkbare Rinne.</p>
+    <h2>Gleichzeitigkeit ohne Takt</h2>
+    <p>Ein Zellularautomat rechnet synchron: Alle Zellen müssen die <i>alten</i> Werte ihrer Nachbarn lesen. Lewis löst das mit zwei getrennten Wegen. Beim Vorwippen rollen alle Kugeln gleichzeitig durch die Weichen nach unten – dabei verändert keine Kugel einen Flipper, alle lesen den alten Zustand. Unten landet die Kugel links (0) oder rechts (1) vom Bodengrat. Beim Zurückwippen läuft sie im äußeren Kanal hoch, durch keine Weiche hindurch, und schlägt erst ganz oben den eigenen Bit-Flipper um: von links kommend auf 0, von rechts kommend auf 1. Erst jetzt bewegen sich die Gestänge – aber da sind alle Kugeln schon außerhalb der Logik.</p>
+    <h2>Der Rand</h2>
+    <p>Auf der CAD-Zeichnung steht die Notiz, der obere Flipper brauche Anschläge an der letzten Platte und die unteren Flipper an der ersten. Die Zeichnung zeigt die Platte spiegelbildlich zur Fotoansicht; gemeint sind die beiden Enden der Kette: Wo ein Gestänge keinen Partner hat, muss ein Anschlag den Flipper festhalten – er liefert dann einen festen Randwert. Diese Seite bietet Rand 0, Rand 1 und als Erweiterung einen Ring mit Rückführstangen, in dem Rule 110 beliebig lange läuft (z. B. der 14er-„Äther“, der periodische Hintergrund, auf dem Cooks Gleiter fahren).</p>
+    <p style="color:var(--text2);font-size:12px">Hinweis: Die Leitbahnen auf den Platten sind hier schematisch nachgezeichnet, nicht aus Lewis' CAD-Datei übernommen. Logik, Flipperzahl und Gestängeführung entsprechen der Vorlage.</p>
+  </article>
+  <footer>Murmelwerk 110 · Nachbildung des Rule-110-Murmelrechners von Jim Lewis (2017) · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></footer>
+</section>
+</main>
+
+<script>
+'use strict';
+// ====================================================================
+//  Geometrie einer Platte (Einheit: Zeichnungspixel, 460 × 690)
+// ====================================================================
+//GEO-BEGIN
+const G = {
+  W: 460, H: 690, BALL_R: 15,
+  top:   { px: 230, py: 178, ty: 87, A: 28 },
+  upper: { xs: [100, 160, 300, 360], py: 315, ty: 228, A: 30 },
+  lower: { xs: [112, 290, 360], py: 445, ty: 355, A: 28 },
+  wedge: [[188,190],[272,190],[255,228],[205,228]],
+  stops: [[183,96,11],[277,96,11]],
+  walls: [[50,285,8,315],[402,285,8,315]],
+  holes: [[80,46],[380,46],[230,672]],
+  dome:  { cx: 230, cy: 205, r: 160 },
+  lowerPocket: [[14,668],[230,632],[446,668],[446,222],[428,205],[32,205],[14,222]],
+  notch: [230,47]
+};
+// Regel 110 als Tabelle: Index = l*4 + c*2 + r
+const RULE = 110;
+function rule(l,c,r){ return (RULE >> (l*4+c*2+r)) & 1; }
+
+// Wegpunkte der Kugel beim Vorwippen, abhängig von den drei gelesenen Bits.
+// Regel für jeden Flipper: Spitze links (1) → Kugel rollt nach rechts ab.
+function downPath(l,c,r){
+  const P = [[230,47],[231,105]];
+  let out;
+  if (l === 0) {                          // oberer Flipper zeigt rechts → links
+    P.push([208,160],[170,200],[130,222]);
+    if (c === 1) {                        // linke Rinne kippt → rechts heraus
+      P.push([140,280],[148,360],[178,420],[215,500],[255,575],[300,616]); out = 1;
+    } else {                              // nach links auf Flipper R0
+      P.push([120,280],[115,360]);
+      if (r === 1) { P.push([132,412],[150,470],[180,535],[232,592],[300,616]); out = 1; }
+      else         { P.push([95,412],[86,480],[84,570],[62,628]); out = 0; }
+    }
+  } else {                                // oberer Flipper zeigt links → rechts
+    P.push([252,160],[292,198],[330,222]);
+    if (c === 0) {                        // rechte Rinne → links auf R1
+      P.push([340,280],[315,360]);
+      if (r === 1) { P.push([308,412],[325,480],[345,560],[378,612]); out = 1; }
+      else         { P.push([270,412],[250,480],[220,560],[168,612],[100,628]); out = 0; }
+    } else {                              // rechte Rinne → rechts auf R2
+      P.push([320,280],[345,360]);
+      if (r === 1) { P.push([378,412],[384,465],[362,520],[300,572],[220,612],[130,628]); out = 0; }
+      else         { P.push([342,412],[340,480],[355,560],[388,612]); out = 1; }
+    }
+  }
+  if (out === 1) P.push([428,646]); else P.push([32,646]);
+  return { pts: P, out };
+}
+// Rückweg beim Zurückwippen: äußerer Kanal hoch, über die Kuppel zur Ruhemulde
+function upPath(out){
+  const L = [[32,646],[32,420],[32,300],[40,240],[78,206],[92,180],[107,134],[149,89],[193,68],[230,52],[230,47]];
+  return out === 0 ? L : L.map(p => [460 - p[0], p[1]]);
+}
+//GEO-END
+
+// ====================================================================
+//  Zustand
+// ====================================================================
+let N = 4, mode = 'open0';
+let bits = [0,0,0,1];
+let initBits = bits.slice();
+let tVal = bits.slice();            // angezeigte Flipperstellung 0..1 (animiert)
+let hist = [bits.slice()];
+let sel = 0;
+let running = false, anim = null, zoom = 0.75, speed = 1;
+let pathCache = null;
+
+const $ = id => document.getElementById(id);
+const cv = $('board'), ctx = cv.getContext('2d');
+const stc = $('st'), sctx = stc.getContext('2d');
+const GAP = 46, PAD = 24;
+
+function boundary(){ return mode === 'open1' ? 1 : 0; }
+function bitAt(arr, j){ if (j < N) return arr[j]; return mode === 'ring' ? arr[j % N] : boundary(); }
+function reads(arr, i){ return [arr[i], bitAt(arr, i+1), bitAt(arr, i+2)]; }
+function stepBits(arr){ const n = []; for (let i = 0; i < N; i++){ const [l,c,r] = reads(arr,i); n.push(rule(l,c,r)); } return n; }
+
+// ====================================================================
+//  Pfade glätten (Catmull-Rom) und nach Bogenlänge parametrisieren
+// ====================================================================
+function smooth(pts){
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++){
+    const p0 = pts[Math.max(0,i-1)], p1 = pts[i], p2 = pts[i+1], p3 = pts[Math.min(pts.length-1,i+2)];
+    for (let s = 0; s < 10; s++){
+      const t = s/10, t2 = t*t, t3 = t2*t;
+      out.push([0,1].map(k => 0.5*((2*p1[k]) + (-p0[k]+p2[k])*t + (2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2 + (-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3)));
+    }
+  }
+  out.push(pts[pts.length-1]);
+  const len = [0];
+  for (let i = 1; i < out.length; i++) len.push(len[i-1] + Math.hypot(out[i][0]-out[i-1][0], out[i][1]-out[i-1][1]));
+  return { p: out, len, total: len[len.length-1] };
+}
+function posAt(path, u){
+  const d = Math.max(0, Math.min(1, u)) * path.total;
+  let lo = 0, hi = path.len.length - 1;
+  while (hi - lo > 1){ const m = (lo+hi) >> 1; if (path.len[m] < d) lo = m; else hi = m; }
+  const seg = path.len[hi] - path.len[lo] || 1, f = (d - path.len[lo]) / seg;
+  return [path.p[lo][0] + (path.p[hi][0]-path.p[lo][0])*f, path.p[lo][1] + (path.p[hi][1]-path.p[lo][1])*f];
+}
+function allPaths(){
+  if (pathCache) return pathCache;
+  pathCache = {};
+  for (let k = 0; k < 8; k++){ const l=k>>2&1,c=k>>1&1,r=k&1; pathCache[k] = smooth(downPath(l,c,r).pts); }
+  return pathCache;
+}
+
+// ====================================================================
+//  Zeichnen
+// ====================================================================
+function origin(i){ return [PAD + i*(G.W + GAP), PAD + 30]; }
+function resize(){
+  const w = PAD*2 + N*G.W + (N-1)*GAP, h = G.H + PAD*2 + 30 + 40;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w*zoom*dpr); cv.height = Math.round(h*zoom*dpr);
+  cv.style.width = Math.round(w*zoom) + 'px'; cv.style.height = Math.round(h*zoom) + 'px';
+}
+function dispVal(j){ if (j < N) return tVal[j]; return mode === 'ring' ? tVal[j % N] : boundary(); }
+const tipDx = (v, A) => (1 - 2*v) * A;   // v=1 → Spitze links
+
+function pocketPath(c){
+  c.beginPath();
+  const d = G.dome;
+  c.moveTo(d.cx - d.r, d.cy);
+  c.arc(d.cx, d.cy, d.r, Math.PI, 0);
+  c.closePath();
+  c.moveTo(G.lowerPocket[0][0], G.lowerPocket[0][1]);
+  for (const p of G.lowerPocket.slice(1)) c.lineTo(p[0], p[1]);
+  c.closePath();
+  c.moveTo(G.notch[0] + 17, G.notch[1]);
+  c.arc(G.notch[0], G.notch[1], 17, 0, Math.PI*2);
+}
+function rrect(c, x, y, w, h, r){
+  c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+function drawPlate(c){
+  // Platte
+  const g = c.createLinearGradient(0,0,G.W,G.H);
+  g.addColorStop(0,'#2f74e8'); g.addColorStop(.5,'#1d55c4'); g.addColorStop(1,'#1446a6');
+  rrect(c,0,0,G.W,G.H,18); c.fillStyle = g; c.fill();
+  c.strokeStyle = '#0c2f78'; c.lineWidth = 2; c.stroke();
+  // Tasche (gefräst, tiefer)
+  c.save();
+  pocketPath(c);
+  const g2 = c.createLinearGradient(0,0,0,G.H);
+  g2.addColorStop(0,'#1648ad'); g2.addColorStop(1,'#123d96');
+  c.fillStyle = g2; c.fill('nonzero');
+  c.clip('nonzero');
+  c.shadowColor = 'rgba(0,0,20,.55)'; c.shadowBlur = 10; c.shadowOffsetX = 3; c.shadowOffsetY = 4;
+  c.lineWidth = 6; c.strokeStyle = 'rgba(0,10,40,.45)'; pocketPath(c); c.stroke();
+  c.restore();
+  // stehengelassene Stege: Kanalwände, Keil
+  c.fillStyle = '#2a6be0'; c.strokeStyle = '#0d3480'; c.lineWidth = 1.5;
+  for (const w of G.walls){ rrect(c,w[0],w[1],w[2],w[3],4); c.fill(); c.stroke(); }
+  c.beginPath(); G.wedge.forEach((p,k) => k ? c.lineTo(p[0],p[1]) : c.moveTo(p[0],p[1])); c.closePath(); c.fill(); c.stroke();
+  // Anschlagstifte
+  for (const s of G.stops){ pin(c, s[0], s[1], s[2]*0.7); }
+  // Schrauben
+  for (const h of G.holes){ screw(c, h[0], h[1]); }
+  // Gravuren
+  c.fillStyle = '#e8eef8'; c.font = 'bold 34px "Space Grotesk",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('1', 30, 46); c.fillText('0', 430, 46);
+  c.font = 'bold 22px "Space Grotesk",sans-serif'; c.fillStyle = 'rgba(220,232,250,.8)';
+  c.fillText('0', 150, 670); c.fillText('1', 310, 670);
+}
+function pin(c, x, y, r){
+  const g = c.createRadialGradient(x-r*.4, y-r*.4, 1, x, y, r);
+  g.addColorStop(0,'#fff'); g.addColorStop(1,'#8a93a0');
+  c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fillStyle = g; c.fill();
+  c.strokeStyle = '#3a4048'; c.lineWidth = 1; c.stroke();
+}
+function screw(c, x, y){
+  pin(c, x, y, 9);
+  c.strokeStyle = '#555c66'; c.lineWidth = 2; c.beginPath(); c.moveTo(x-5,y); c.lineTo(x+5,y); c.moveTo(x,y-5); c.lineTo(x,y+5); c.stroke();
+}
+function arm(c, px, py, tx, ty, white){
+  const ang = Math.atan2(ty - py, tx - px), len = Math.hypot(tx-px, ty-py);
+  c.save(); c.translate(px, py); c.rotate(ang);
+  c.shadowColor = 'rgba(0,0,30,.5)'; c.shadowBlur = 6; c.shadowOffsetX = 3; c.shadowOffsetY = 3;
+  rrect(c, -9, -9, len + 18, 18, 9);
+  c.fillStyle = white ? '#e9edf0' : '#15171a'; c.fill();
+  c.shadowColor = 'transparent';
+  if (white){ rrect(c, 10, -4, len - 20, 8, 4); c.fillStyle = '#9aa6b4'; c.fill(); }
+  c.restore();
+  c.beginPath(); c.arc(px, py, 4, 0, Math.PI*2); c.fillStyle = white ? '#555' : '#888'; c.fill();
+}
+function ball(c, x, y){
+  const r = G.BALL_R;
+  c.save();
+  c.shadowColor = 'rgba(0,0,30,.6)'; c.shadowBlur = 8; c.shadowOffsetX = 4; c.shadowOffsetY = 5;
+  const g = c.createRadialGradient(x - r*.4, y - r*.45, 1, x, y, r);
+  g.addColorStop(0,'#ffffff'); g.addColorStop(.35,'#c9ced6'); g.addColorStop(1,'#4c535d');
+  c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fillStyle = g; c.fill();
+  c.restore();
+}
+function tips(i){
+  const T = G.top, U = G.upper, L = G.lower;
+  const dt = tipDx(tVal[i], T.A), du = tipDx(dispVal(i+1), U.A), dl = tipDx(dispVal(i+2), L.A);
+  return {
+    top: [T.px + dt, T.ty],
+    upper: U.xs.map(x => [x + du, U.ty]),
+    lower: L.xs.map(x => [x + dl, L.ty])
+  };
+}
+function rod(c, a, b, dashed){
+  c.save();
+  c.strokeStyle = '#0b0c0e'; c.lineWidth = 7; c.lineCap = 'round';
+  if (dashed) c.setLineDash([14,10]);
+  c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(a[0],a[1]-1.5); c.lineTo(b[0],b[1]-1.5); c.stroke();
+  c.restore();
+  for (const p of [a,b]){ c.beginPath(); c.arc(p[0],p[1],5,0,Math.PI*2); c.fillStyle = '#2a2d31'; c.fill(); }
+}
+function draw(){
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.setTransform(zoom*dpr,0,0,zoom*dpr,0,0);
+  const paths = allPaths(), showP = $('showPaths').checked, showR = $('showRods').checked;
+  const T = [];
+  for (let i = 0; i < N; i++){
+    const [ox, oy] = origin(i);
+    ctx.save(); ctx.translate(ox, oy);
+    drawPlate(ctx);
+    // Bahnen
+    if (showP){
+      const rd = reads(anim ? anim.from : bits, i), k = rd[0]*4 + rd[1]*2 + rd[2];
+      for (let q = 0; q < 8; q++){
+        const p = paths[q].p;
+        ctx.beginPath(); p.forEach((pt,j) => j ? ctx.lineTo(pt[0],pt[1]) : ctx.moveTo(pt[0],pt[1]));
+        ctx.strokeStyle = q === k ? 'rgba(126,200,69,.85)' : 'rgba(170,200,255,.13)';
+        ctx.lineWidth = q === k ? 3 : 2; ctx.setLineDash(q === k ? [] : [6,6]); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    // Flipper
+    const tp = tips(i); T.push(tp);
+    arm(ctx, G.top.px, G.top.py, tp.top[0], tp.top[1], false);
+    G.upper.xs.forEach((x,k) => arm(ctx, x, G.upper.py, tp.upper[k][0], tp.upper[k][1], true));
+    G.lower.xs.forEach((x,k) => arm(ctx, x, G.lower.py, tp.lower[k][0], tp.lower[k][1], false));
+    // Querstäbe je Reihe
+    if (showR){
+      rod(ctx, tp.upper[0], tp.upper[3]);
+      rod(ctx, tp.lower[0], tp.lower[2]);
+      // Anschläge, wo kein Partner existiert (offener Rand)
+      if (mode !== 'ring'){
+        if (i === N-1){ stopMark(ctx, tp.upper[3][0] + 26, tp.upper[3][1]); stopMark(ctx, tp.lower[2][0] + 26, tp.lower[2][1]); }
+        if (i === N-2){ stopMark(ctx, tp.lower[2][0] + 26, tp.lower[2][1]); }
+      }
+    }
+    // Kugel
+    let bp = G.notch;
+    if (anim && anim.balls[i]){
+      const b = anim.balls[i];
+      if (anim.phase === 'down') bp = posAt(b.down, ease(anim.u));
+      else if (anim.phase === 'hold') bp = b.down.p[b.down.p.length-1];
+      else if (anim.phase === 'up') bp = posAt(b.up, easeUp(anim.u));
+    }
+    ball(ctx, bp[0], bp[1]);
+    // Beschriftung
+    ctx.fillStyle = i === sel ? '#7ec845' : '#7a9050';
+    ctx.font = '600 22px "JetBrains Mono",monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText('Bit ' + (i+1) + ' = ' + (anim ? Math.round(tVal[i]) : bits[i]), G.W/2, G.H + 10);
+    if (i === sel){ ctx.strokeStyle = '#7ec845'; ctx.lineWidth = 3; rrect(ctx,-6,-6,G.W+12,G.H+12,22); ctx.stroke(); }
+    ctx.restore();
+  }
+  // Verbindungsstangen zwischen den Platten
+  if (showR){
+    const gp = (i, p) => { const [ox,oy] = origin(i); return [ox + p[0], oy + p[1]]; };
+    for (let i = 0; i < N; i++){
+      const j = i + 1;
+      if (j < N){
+        rod(ctx, gp(i, T[i].upper[3]), gp(j, T[j].top));
+        rod(ctx, gp(i, T[i].lower[2]), gp(j, T[j].upper[0]));
+      }
+    }
+    if (mode === 'ring' && N > 1){
+      // Rückführung: Platte N → Platte 1 (gestrichelt, läuft in Wirklichkeit hinter der Reihe)
+      const a = gp(N-1, T[N-1].upper[3]), b = gp(0, T[0].top);
+      const a2 = gp(N-1, T[N-1].lower[2]), b2 = gp(0, T[0].upper[0]);
+      ring(ctx, a, b, -40, 'Rückführung oben'); ring(ctx, a2, b2, -14, '');
+    }
+  }
+  drawStrip();
+}
+function ring(c, a, b, lift, label){
+  c.save(); c.strokeStyle = 'rgba(212,144,10,.75)'; c.lineWidth = 4; c.setLineDash([12,8]);
+  const y = PAD + 30 + lift;
+  c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(a[0] + 20, y); c.lineTo(b[0] - 20, y); c.lineTo(b[0], b[1]); c.stroke();
+  if (label){ c.setLineDash([]); c.fillStyle = '#d4900a'; c.font = '600 16px "JetBrains Mono",monospace'; c.textAlign = 'center'; c.fillText('⟲ Ring: Platte ' + N + ' → Platte 1', (a[0]+b[0])/2, y - 10); }
+  c.restore();
+}
+function stopMark(c, x, y){
+  c.fillStyle = '#d4900a'; c.beginPath(); c.arc(x, y, 7, 0, Math.PI*2); c.fill();
+  c.fillStyle = '#000'; c.font = 'bold 10px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(boundary(), x, y+.5);
+}
+const ease = u => u*u*(1.25 - 0.25*u);           // anrollen, dann zügig
+const easeUp = u => 1 - Math.pow(1 - u, 1.6);     // Schwung nach oben, ausrollen
+
+// ====================================================================
+//  Ablauf einer Generation: vorwippen – unten – zurückwippen
+// ====================================================================
+const tilt = $('tilt');
+function setTilt(deg){ tilt.style.transform = deg ? `perspective(1600px) rotateX(${deg}deg)` : ''; }
+function setPhase(t){ $('phase').textContent = t; }
+
+function startStep(){
+  if (anim) return;
+  const from = bits.slice(), to = stepBits(from);
+  if (!$('anim').checked){
+    bits = to; tVal = to.slice(); hist.push(to.slice()); afterStep(); return;
+  }
+  const balls = [];
+  for (let i = 0; i < N; i++){
+    const [l,c,r] = reads(from, i), dp = downPath(l,c,r);
+    balls.push({ down: smooth(dp.pts), up: smooth(upPath(dp.out)), out: dp.out, flipped: false });
+  }
+  anim = { from, to, balls, phase: 'tiltF', t0: performance.now(), u: 0 };
+  setTilt(12); setPhase('vorwippen');
+}
+const DUR = { tiltF: 450, down: 1900, hold: 250, tiltB: 450, up: 1500, settle: 350 };
+function tick(now){
+  if (anim){
+    const d = DUR[anim.phase] / speed;
+    anim.u = Math.min(1, (now - anim.t0) / d);
+    if (anim.phase === 'up'){
+      // oberer Flipper wird umgeschlagen, wenn die Kugel oben vorbeirollt
+      anim.balls.forEach((b,i) => {
+        if (anim.u > 0.78){
+          const target = anim.to[i], k = Math.min(1, (anim.u - 0.78) / 0.12);
+          tVal[i] = anim.from[i] + (target - anim.from[i]) * k;
+        }
+      });
+    }
+    if (anim.u >= 1){
+      const order = ['tiltF','down','hold','tiltB','up','settle'];
+      const nx = order[order.indexOf(anim.phase) + 1];
+      if (!nx){ finishAnim(); }
+      else {
+        anim.phase = nx; anim.t0 = now; anim.u = 0;
+        if (nx === 'down') setPhase('Kugeln lesen');
+        if (nx === 'hold') setPhase('unten: 0 links · 1 rechts');
+        if (nx === 'tiltB'){ setTilt(-12); setPhase('zurückwippen'); }
+        if (nx === 'up') setPhase('Kugeln schreiben');
+        if (nx === 'settle'){ setTilt(0); setPhase('Ruhe'); }
+      }
+    }
+    draw();
+  }
+  requestAnimationFrame(tick);
+}
+function finishAnim(){
+  bits = anim.to.slice(); tVal = bits.slice(); hist.push(bits.slice()); anim = null;
+  setPhase(running ? 'Dauerlauf' : 'bereit');
+  afterStep();
+  if (running) setTimeout(() => { if (running) startStep(); }, 120 / speed);
+}
+let instantTimer = null;
+function afterStep(){
+  draw(); drawST(); updateUI();
+  if (running && !$('anim').checked){ clearTimeout(instantTimer); instantTimer = setTimeout(() => { if (running) startStep(); }, 60 / speed); }
+}
+
+// ====================================================================
+//  Raum-Zeit-Diagramm und Prüfung
+// ====================================================================
+// Wie im Regelwerk: alle Generationen untereinander, wächst nach unten,
+// scrollt beim Laufen mit, Zellgröße einstellbar, Tooltip je Zelle.
+const MAXHIST = 4000;
+let cellSz = 10, fitST = true, stGeom = null;
+function stLayout(){
+  const std = $('stdView').checked, openStd = std && mode !== 'ring';
+  const rows = hist.length - Math.max(0, hist.length - MAXHIST);
+  const t0 = hist.length - rows;
+  // offene Rule-110-Sicht: Zeile t ist um t Zellen nach rechts versetzt
+  const c0 = openStd ? t0 : 0, cols = openStd ? N + rows - 1 : N;
+  return { std, openStd, rows, t0, c0, cols };
+}
+function drawST(){
+  const L = stLayout(), wrap = $('stwrap');
+  if (fitST) cellSz = Math.max(1, Math.min(24, Math.floor((wrap.clientWidth - 14) / L.cols)));
+  let cs = cellSz;
+  while (cs > 1 && (L.cols * cs > 16000 || L.rows * cs > 30000)) cs--;
+  $('cellSz').value = cs; $('cellV').textContent = cs + ' px' + (fitST ? ' ⇔' : '');
+  stc.width = L.cols * cs; stc.height = L.rows * cs;
+  sctx.fillStyle = '#0c0d09'; sctx.fillRect(0, 0, stc.width, stc.height);
+  const gap = cs > 4 ? 1 : 0;
+  // Randbereich der offenen Sicht leicht abheben (dort liest die Maschine Anschläge)
+  for (let y = 0; y < L.rows; y++){
+    const t = L.t0 + y, row = hist[t];
+    for (let i = 0; i < N; i++){
+      let x = i;
+      if (L.std) x = mode === 'ring' ? (i + t) % N : i + t - L.c0;
+      sctx.fillStyle = row[i] ? '#7ec845' : '#161a10';
+      sctx.fillRect(x*cs, y*cs, cs - gap, cs - gap);
+    }
+  }
+  // neueste Zeile markieren
+  if (cs >= 4){ sctx.strokeStyle = 'rgba(212,144,10,.8)'; sctx.lineWidth = 1; sctx.strokeRect(.5, (L.rows-1)*cs + .5, stc.width - 1, cs - 1); }
+  stGeom = { ...L, cs };
+  $('gen').textContent = 'Generation ' + (hist.length - 1);
+  $('genInfo').textContent = (L.std ? (mode === 'ring' ? 'Rule-110-Sicht · Ring entdreht' : 'Rule-110-Sicht · Zeile t um t verschoben') : 'Maschinensicht · Spalte = Platte')
+    + (hist.length > MAXHIST ? ` · zeigt die letzten ${MAXHIST}` : '');
+  if ($('follow').checked) wrap.scrollTop = wrap.scrollHeight;
+}
+// Tooltip wie im Regelwerk
+stc.addEventListener('mousemove', ev => {
+  if (!stGeom) return;
+  const r = stc.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / stGeom.cs), y = Math.floor((ev.clientY - r.top) / stGeom.cs);
+  const t = stGeom.t0 + y; if (t < 0 || t >= hist.length) return;
+  let i;
+  if (!stGeom.std) i = x;
+  else if (mode === 'ring') i = ((x - t) % N + N) % N;
+  else i = x + stGeom.c0 - t;
+  const tip = $('sttip');
+  if (i < 0 || i >= N){ tip.style.display = 'none'; return; }
+  const cell = stGeom.std ? (mode === 'ring' ? (i + t) % N : i + t) : null;
+  tip.innerHTML = `Gen <b>${t}</b> · Platte <b>${i+1}</b>${cell !== null ? ' · Rule-110-Zelle ' + cell : ''} · Wert <b>${hist[t][i]}</b>`;
+  tip.style.display = 'block'; tip.style.left = (ev.clientX + 14) + 'px'; tip.style.top = (ev.clientY + 12) + 'px';
+});
+stc.addEventListener('mouseleave', () => $('sttip').style.display = 'none');
+$('cellSz').oninput = e => { fitST = false; cellSz = +e.target.value; drawST(); };
+$('bFit').onclick = () => { fitST = true; drawST(); };
+$('stwrap').addEventListener('wheel', ev => {
+  if (!ev.ctrlKey) return; ev.preventDefault();
+  fitST = false; cellSz = Math.max(1, Math.min(24, cellSz + (ev.deltaY < 0 ? 1 : -1))); drawST();
+}, { passive: false });
+
+// Generationsstreifen direkt unter den Platten (Teil der Animation)
+const STRIP_ROWS = 10, STRIP_H = 30;
+const strip = $('strip'), pctx = strip.getContext('2d');
+function drawStrip(){
+  const dpr = window.devicePixelRatio || 1;
+  const w = PAD*2 + N*G.W + (N-1)*GAP + 150, rows = Math.min(STRIP_ROWS, hist.length) + 1;
+  const h = rows * STRIP_H + 6;
+  const W = Math.round(w*zoom*dpr), H = Math.round(h*zoom*dpr);
+  if (strip.width !== W || strip.height !== H){ strip.width = W; strip.height = H; strip.style.width = Math.round(w*zoom) + 'px'; strip.style.height = Math.round(h*zoom) + 'px'; }
+  pctx.setTransform(1,0,0,1,0,0); pctx.clearRect(0,0,W,H);
+  pctx.setTransform(zoom*dpr,0,0,zoom*dpr,0,0);
+  const first = hist.length - (rows - 1);
+  const lab = (txt, y, col) => { pctx.fillStyle = col; pctx.font = '600 18px "JetBrains Mono",monospace'; pctx.textAlign = 'left'; pctx.textBaseline = 'middle'; pctx.fillText(txt, PAD + N*(G.W+GAP) - GAP + 16, y + STRIP_H/2); };
+  for (let r = 0; r < rows - 1; r++){
+    const t = first + r, row = hist[t], y = r * STRIP_H;
+    for (let i = 0; i < N; i++){
+      const [ox] = origin(i);
+      pctx.fillStyle = row[i] ? '#7ec845' : '#161a10';
+      pctx.fillRect(ox, y + 2, G.W, STRIP_H - 4);
+      if (row[i]){ pctx.fillStyle = '#0a0b08'; pctx.font = '700 16px "JetBrains Mono",monospace'; pctx.textAlign = 'center'; pctx.textBaseline = 'middle'; pctx.fillText('1', ox + G.W/2, y + STRIP_H/2); }
+    }
+    lab('G ' + t, y, t === hist.length - 1 ? '#7ec845' : '#3d4a2a');
+  }
+  // Zeile in Arbeit: erscheint, sobald die Kugeln unten liegen, und wird beim Zurückwippen fest
+  const y = (rows - 1) * STRIP_H;
+  const ph = anim ? anim.phase : null;
+  const landed = ph === 'hold' || ph === 'tiltB' || ph === 'up' || ph === 'settle';
+  for (let i = 0; i < N; i++){
+    const [ox] = origin(i);
+    pctx.strokeStyle = anim ? 'rgba(212,144,10,.85)' : '#252a1c'; pctx.lineWidth = 2; pctx.setLineDash(anim ? [] : [8,6]);
+    pctx.strokeRect(ox + 1, y + 3, G.W - 2, STRIP_H - 6); pctx.setLineDash([]);
+    let txt = '';
+    if (anim && !landed){ txt = '?'; }
+    if (anim && landed){
+      const v = anim.to[i];
+      const a = ph === 'hold' ? 0.35 : ph === 'tiltB' ? 0.45 : ph === 'up' ? 0.45 + 0.55 * Math.max(0, (anim.u - 0.78) / 0.22) : 1;
+      pctx.fillStyle = v ? `rgba(126,200,69,${Math.min(1,a)})` : `rgba(40,48,28,${Math.min(1,a)})`;
+      pctx.fillRect(ox + 3, y + 5, G.W - 6, STRIP_H - 10);
+      txt = String(v);
+    }
+    if (txt){ pctx.fillStyle = txt === '1' ? '#0a0b08' : '#d4900a'; pctx.font = '700 16px "JetBrains Mono",monospace'; pctx.textAlign = 'center'; pctx.textBaseline = 'middle'; pctx.fillText(txt, ox + G.W/2, y + STRIP_H/2); }
+  }
+  lab(anim ? 'G ' + hist.length + ' …' : 'G ' + hist.length, y, anim ? '#d4900a' : '#3d4a2a');
+}
+function check(){
+  const t = hist.length - 1;
+  if (mode === 'ring'){
+    // Referenz: Rule 110 klassisch (l,c,r = i-1,i,i+1) auf dem Ring
+    let s = hist[0].slice();
+    for (let k = 0; k < t; k++){ const n = []; for (let i = 0; i < N; i++) n.push(rule(s[(i-1+N)%N], s[i], s[(i+1)%N])); s = n; }
+    const ok = hist[t].every((v,i) => v === s[(i + t) % N]);
+    return `Ring, Generation ${t}: Maschine = klassisches Rule 110, um ${t % N} Platte(n) gedreht <span class="${ok?'ok':'bad'}">${ok?'✓':'✗'}</span>`;
+  }
+  const ones = bits.reduce((a,b)=>a+b,0);
+  return `Offener Rand (Anschläge = ${boundary()}): Das Muster rückt je Generation eine Platte nach links; von rechts fließt der Randwert nach.<br>Gesetzte Bits: <b>${ones}</b> von ${N}`;
+}
+
+// ====================================================================
+//  Inspektor: Wahrheitstabelle und Entscheidungsbaum
+// ====================================================================
+function updateUI(){
+  const bEl = $('bits'); bEl.innerHTML = '';
+  bits.forEach((v,i) => { const s = document.createElement('span'); s.className = v ? 'b1' : 'b0'; s.textContent = i+1; s.title = 'Bit ' + (i+1) + ' umschalten'; s.onclick = () => toggle(i); bEl.appendChild(s); });
+  $('pat').value = bits.join('');
+  $('check').innerHTML = check();
+  const src = anim ? anim.from : bits;
+  if (sel >= N) sel = N - 1;
+  const [l,c,r] = reads(src, sel), out = rule(l,c,r), k = l*4 + c*2 + r;
+  $('selN').textContent = sel + 1;
+  const nb = j => j < N ? 'Platte ' + (j+1) : (mode === 'ring' ? 'Platte ' + (j % N + 1) : 'Anschlag');
+  $('insp').innerHTML =
+    `oben  &nbsp;(eigenes Bit)&nbsp;&nbsp;&nbsp; l = <b>${l}</b><br>` +
+    `Mitte (${nb(sel+1)}) c = <b>${c}</b><br>` +
+    `unten (${nb(sel+2)}) r = <b>${r}</b><br>` +
+    `Fall <b>${l}${c}${r}</b> → Kugel endet ${out ? 'rechts' : 'links'} → neues Bit <b>${out}</b>`;
+  const tt = $('tt'); tt.innerHTML = '';
+  for (let q = 7; q >= 0; q--){
+    const d = document.createElement('div'); if (q === k) d.className = 'hi';
+    d.innerHTML = (q>>2&1) + '' + (q>>1&1) + (q&1) + '<b>' + rule(q>>2&1, q>>1&1, q&1) + '</b>';
+    tt.appendChild(d);
+  }
+  drawTree(l,c,r);
+}
+function drawTree(l,c,r){
+  // Knoten: T, CL, CR, R0, R1, R2  — Blätter: Ausgang
+  const on = '#7ec845', off = '#3d4a2a', txt = '#c8d4a8';
+  const N0 = { T:[170,20], CL:[85,70], CR:[255,70], R0:[45,125], R1:[210,125], R2:[300,125] };
+  const act = new Set(['T']);
+  const edges = [];
+  const E = (a,b,lab,active) => edges.push({a,b,lab,active});
+  E(N0.T, N0.CL, 'l=0', l===0); E(N0.T, N0.CR, 'l=1', l===1);
+  E(N0.CL, N0.R0, 'c=0', l===0&&c===0); E(N0.CL, [130,185], 'c=1', l===0&&c===1);
+  E(N0.R0, [20,185], 'r=0', l===0&&c===0&&r===0); E(N0.R0, [70,185], 'r=1', l===0&&c===0&&r===1);
+  E(N0.CR, N0.R1, 'c=0', l===1&&c===0); E(N0.CR, N0.R2, 'c=1', l===1&&c===1);
+  E(N0.R1, [185,185], 'r=0', l===1&&c===0&&r===0); E(N0.R1, [235,185], 'r=1', l===1&&c===0&&r===1);
+  E(N0.R2, [280,185], 'r=0', l===1&&c===1&&r===0); E(N0.R2, [325,185], 'r=1', l===1&&c===1&&r===1);
+  const leaves = [[20,185,0],[70,185,1],[130,185,1],[185,185,0],[235,185,1],[280,185,1],[325,185,0]];
+  let s = '';
+  for (const e of edges){
+    s += `<line x1="${e.a[0]}" y1="${e.a[1]}" x2="${e.b[0]}" y2="${e.b[1]}" stroke="${e.active?on:off}" stroke-width="${e.active?2.5:1.2}"/>`;
+    const mx = (e.a[0]+e.b[0])/2, my = (e.a[1]+e.b[1])/2;
+    s += `<text x="${mx + (e.b[0]<e.a[0]?-4:4)}" y="${my-3}" font-size="9" font-family="JetBrains Mono" fill="${e.active?on:'#5a6a40'}" text-anchor="${e.b[0]<e.a[0]?'end':'start'}">${e.lab}</text>`;
+  }
+  const names = { T:'oben', CL:'Rinne L', CR:'Rinne R', R0:'R0', R1:'R1', R2:'R2' };
+  for (const [k,p] of Object.entries(N0)) s += `<circle cx="${p[0]}" cy="${p[1]}" r="13" fill="#0f100c" stroke="#7a9050"/><text x="${p[0]}" y="${p[1]+3}" font-size="8" text-anchor="middle" font-family="JetBrains Mono" fill="${txt}">${names[k]}</text>`;
+  const k = l*4+c*2+r, leafIdx = {0:0,1:1,2:2,3:2,4:3,5:4,6:5,7:6}[k];
+  leaves.forEach((p,j) => s += `<rect x="${p[0]-10}" y="${p[1]-1}" width="20" height="18" rx="2" fill="${j===leafIdx?'#13200a':'#0f100c'}" stroke="${j===leafIdx?on:off}"/><text x="${p[0]}" y="${p[1]+12}" font-size="11" text-anchor="middle" font-family="JetBrains Mono" fill="${p[2]?on:'#8a9a70'}">${p[2]}</text>`);
+  $('tree').innerHTML = s;
+}
+
+// ====================================================================
+//  Bedienung
+// ====================================================================
+function setBits(arr, keepHistory){
+  bits = arr.slice(0, N); while (bits.length < N) bits.push(0);
+  tVal = bits.slice(); initBits = bits.slice();
+  if (!keepHistory) hist = [bits.slice()];
+  draw(); drawST(); updateUI();
+}
+function toggle(i){ if (anim) return; bits[i] ^= 1; setBits(bits); }
+function setN(n){
+  N = n; $('nBits').value = n; $('nV').textContent = n;
+  resize(); setBits(bits);
+}
+function stop(){ running = false; $('bRun').textContent = 'Dauerlauf'; }
+
+$('bStep').onclick = () => { stop(); startStep(); };
+$('bRun').onclick = () => { running = !running; $('bRun').textContent = running ? 'Anhalten' : 'Dauerlauf'; if (running && !anim) startStep(); };
+$('bReset').onclick = () => { stop(); if (anim){ anim = null; setTilt(0); } setBits(initBits); setPhase('bereit'); };
+$('bSet').onclick = () => { const s = $('pat').value.replace(/[^01]/g,''); if (!s) return; stop(); setN(Math.max(3, Math.min(32, s.length))); setBits(s.split('').map(Number)); };
+$('bRand').onclick = () => { if (anim) return; setBits(bits.map(() => Math.random() < .5 ? 1 : 0)); };
+$('bClear').onclick = () => { if (anim) return; setBits(bits.map(() => 0)); };
+$('nBits').oninput = e => { if (anim) return; stop(); setN(+e.target.value); };
+$('mode').onchange = e => { mode = e.target.value; setBits(bits); };
+$('speed').oninput = e => { speed = +e.target.value; $('speedV').textContent = speed.toFixed(1) + '×'; };
+$('zoom').oninput = e => { zoom = +e.target.value; $('zV').textContent = Math.round(zoom*100) + '%'; resize(); draw(); };
+['showPaths','showRods'].forEach(id => $(id).onchange = draw);
+$('stdView').onchange = drawST;
+$('anim').onchange = () => {};
+$('preset').onchange = e => {
+  const v = e.target.value; if (!v || anim) return; stop();
+  const P = {
+    orig:   ['open0', '0001'],
+    ring14: ['ring',  '11111000100110'],
+    ring16: ['ring',  '0000000000000001'],
+    ring24r:['ring',  Array.from({length:24}, () => Math.random()<.5?1:0).join('')],
+    open12: ['open0', '000000000001']
+  }[v];
+  mode = P[0]; $('mode').value = mode; setN(P[1].length); setBits(P[1].split('').map(Number));
+  e.target.value = '';
+};
+cv.addEventListener('click', ev => {
+  const rect = cv.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) / zoom, y = (ev.clientY - rect.top) / zoom;
+  for (let i = 0; i < N; i++){
+    const [ox, oy] = origin(i);
+    if (x >= ox && x <= ox + G.W && y >= oy && y <= oy + G.H + 40){
+      sel = i;
+      if (y - oy < 240 && !anim) toggle(i); else { draw(); updateUI(); }
+      return;
+    }
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if (e.code === 'Space'){ e.preventDefault(); $('bStep').click(); }
+  if (e.code === 'Enter'){ e.preventDefault(); $('bRun').click(); }
+});
+$('bCopy').onclick = () => { const t = bits.join(''); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(() => prompt('Muster:', t)); };
+$('bScad').onclick = () => {
+  const blob = new Blob([makeScad(bits, N, mode)], { type: 'text/plain' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'murmelwerk110.scad'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+window.addEventListener('resize', () => { drawST(); });
+
+// ====================================================================
+//  OpenSCAD-Export (eine monolithische Datei, keine include/use)
+// ====================================================================
+//SCAD-BEGIN
+function makeScad(bits, N, mode){
+  const f = v => +v.toFixed(3);
+  const pts = a => '[' + a.map(p => '[' + p[0] + ',' + p[1] + ']').join(',') + ']';
+  return `// ================================================================
+// Murmelwerk 110 – mechanischer Rule-110-Murmelrechner
+// Nachbildung nach Jim Lewis (eMachineShop, 2017), schematische Leitbahnen
+// erzeugt mit murmelwerk.html · https://itzwieseltal.wordpress.com
+// Eine Datei, keine include/use. Einheit mm.
+// ================================================================
+$fn = 48;
+
+// ---- Zustand ---------------------------------------------------
+N     = ${N};                       // Anzahl Platten (Bits)
+BITS  = [${bits.join(',')}];        // oberer Flipper: 1 = Spitze links
+RING  = ${mode === 'ring'};         // Rückführstangen Platte N -> 1
+RAND  = ${mode === 'open1' ? 1 : 0};                       // Wert der Anschläge bei offenem Rand
+
+// ---- Was ausgeben? ---------------------------------------------
+// "baugruppe" : ganze Reihe mit Flippern, Stangen, Kugeln
+// "platte"    : eine Grundplatte zum Fräsen/Drucken
+// "flipper"   : 1 oberer + 4 mittlere + 3 untere Flipper, flach
+// "stangen"   : Querstäbe und Verbindungsstangen, flach
+TEIL = "baugruppe";
+
+// ---- Maße ------------------------------------------------------
+K       = 0.25;          // mm je Zeichnungseinheit (Platte 115 x 172,5 mm)
+DICKE   = 10;            // Plattenstärke
+TIEFE   = 5;             // Frästiefe der Tasche
+SPALT   = 4;             // Abstand der Platten
+ARM_B   = 16;            // Flipperbreite (Einheiten)
+ARM_H   = 3;             // Flipperhöhe mm
+KUGEL   = ${f(G.BALL_R*2*0.25)};   // Kugeldurchmesser mm
+STIFT   = 3;             // Drehstift mm
+
+PW = ${G.W} * K;  PH = ${G.H} * K;
+function X(p) = p * K;
+function Y(p) = (${G.H} - p) * K;
+function v(j) = j < N ? BITS[j] : (RING ? BITS[j % N] : RAND);
+function dx(val, A) = (1 - 2*val) * A;
+
+module p2(a) polygon([for (p = a) [X(p[0]), Y(p[1])]]);
+module rrect(w, h, r) translate([r, r]) offset(r) square([w - 2*r, h - 2*r]);
+
+module tasche2d() {
+  difference() {
+    union() {
+      translate([X(${G.dome.cx}), Y(${G.dome.cy})])
+        intersection() { circle(r = ${G.dome.r} * K); translate([-${G.dome.r} * K, 0]) square([${G.dome.r * 2} * K, ${G.dome.r} * K]); }
+      p2(${pts(G.lowerPocket)});
+      translate([X(${G.notch[0]}), Y(${G.notch[1]})]) circle(r = 17 * K);
+    }
+${G.walls.map(w => `    translate([X(${w[0]}), Y(${w[1] + w[3]})]) square([${w[2]} * K, ${w[3]} * K]);`).join('\n')}
+    p2(${pts(G.wedge)});
+  }
+}
+
+module grundplatte() {
+  difference() {
+    linear_extrude(DICKE) rrect(PW, PH, 18 * K);
+    translate([0, 0, DICKE - TIEFE]) linear_extrude(TIEFE + 1) tasche2d();
+${G.holes.map(h => `    translate([X(${h[0]}), Y(${h[1]}), -1]) cylinder(d = 4.2, h = DICKE + 2);`).join('\n')}
+    // Gravuren
+    translate([X(30), Y(46), DICKE - 1]) linear_extrude(2) text("1", size = 8, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+    translate([X(430), Y(46), DICKE - 1]) linear_extrude(2) text("0", size = 8, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+    translate([X(150), Y(670), DICKE - 1]) linear_extrude(2) text("0", size = 5, halign = "center", valign = "center");
+    translate([X(310), Y(670), DICKE - 1]) linear_extrude(2) text("1", size = 5, halign = "center", valign = "center");
+    // Bohrungen für Drehstifte
+    for (p = [[${G.top.px}, ${G.top.py}]${G.upper.xs.map(x => `, [${x}, ${G.upper.py}]`).join('')}${G.lower.xs.map(x => `, [${x}, ${G.lower.py}]`).join('')}])
+      translate([X(p[0]), Y(p[1]), DICKE - TIEFE - 3]) cylinder(d = STIFT, h = 4);
+  }
+  // Anschlagstifte für den oberen Flipper
+${G.stops.map(s => `  translate([X(${s[0]}), Y(${s[1]}), DICKE - TIEFE]) cylinder(r = ${s[2]} * K * 0.7, h = TIEFE + 2);`).join('\n')}
+}
+
+// Flipper: Drehpunkt (px,py), Spitze (tx,ty); Stift an der Spitze für den Querstab
+module flipper(px, py, tx, ty, flach = false) {
+  difference() {
+    linear_extrude(ARM_H) hull() {
+      translate([X(px), Y(py)]) circle(d = ARM_B * K);
+      translate([X(tx), Y(ty)]) circle(d = ARM_B * K);
+    }
+    translate([X(px), Y(py), -1]) cylinder(d = STIFT + 0.3, h = ARM_H + 2);
+  }
+  if (!flach) translate([X(tx), Y(ty), 0]) cylinder(d = 2.5, h = ARM_H + TIEFE);
+}
+module stab(a, b, z, d = 2.4) {
+  hull() {
+    translate([a[0], a[1], z]) sphere(d = d, $fn = 16);
+    translate([b[0], b[1], z]) sphere(d = d, $fn = 16);
+  }
+}
+
+// Spitzenpositionen einer Platte i (in Platten-Koordinaten, mm)
+function tipTop(i) = [X(${G.top.px} + dx(v(i), ${G.top.A})), Y(${G.top.ty})];
+function tipUp(i, k) = [X([${G.upper.xs.join(',')}][k] + dx(v(i+1), ${G.upper.A})), Y(${G.upper.ty})];
+function tipLo(i, k) = [X([${G.lower.xs.join(',')}][k] + dx(v(i+2), ${G.lower.A})), Y(${G.lower.ty})];
+function off(i) = [i * (PW + SPALT), 0];
+function add(a, b) = [a[0] + b[0], a[1] + b[1]];
+
+ZA = DICKE - TIEFE + 0.4;          // Unterkante der Flipper
+ZS = DICKE + 1.5;                  // Höhe der Stangen über der Platte
+
+module bitplatte(i) {
+  color([0.13, 0.36, 0.85]) grundplatte();
+  // oberer Flipper (eigenes Bit)
+  color([0.08, 0.08, 0.09]) translate([0, 0, ZA]) flipper(${G.top.px}, ${G.top.py}, ${G.top.px} + dx(v(i), ${G.top.A}), ${G.top.ty});
+  // mittlere Reihe: liest Bit i+1
+  for (x = [${G.upper.xs.join(',')}]) color([0.92, 0.93, 0.94]) translate([0, 0, ZA]) flipper(x, ${G.upper.py}, x + dx(v(i+1), ${G.upper.A}), ${G.upper.ty});
+  // untere Reihe: liest Bit i+2
+  for (x = [${G.lower.xs.join(',')}]) color([0.08, 0.08, 0.09]) translate([0, 0, ZA]) flipper(x, ${G.lower.py}, x + dx(v(i+2), ${G.lower.A}), ${G.lower.ty});
+  // Querstäbe
+  color([0.05, 0.05, 0.05]) {
+    stab(tipUp(i, 0), tipUp(i, 3), ZS);
+    stab(tipLo(i, 0), tipLo(i, 2), ZS);
+  }
+  // Kugel in der Ruhemulde
+  color([0.75, 0.77, 0.8]) translate([X(${G.notch[0]}), Y(${G.notch[1]}), DICKE - TIEFE + KUGEL / 2]) sphere(d = KUGEL);
+}
+
+module baugruppe() {
+  for (i = [0 : N - 1]) translate([off(i)[0], 0, 0]) bitplatte(i);
+  // Verbindungsstangen zur rechten Nachbarplatte
+  color([0.05, 0.05, 0.05]) for (i = [0 : N - 2]) {
+    stab(add(off(i), tipUp(i, 3)), add(off(i + 1), tipTop(i + 1)), ZS);   // Mitte(i)  <-> oben(i+1)
+    stab(add(off(i), tipLo(i, 2)), add(off(i + 1), tipUp(i + 1, 0)), ZS); // unten(i) <-> Mitte(i+1)
+  }
+  // Ring: lange Rückführstangen hoch über der Reihe
+  if (RING && N > 1) color([0.83, 0.56, 0.04]) {
+    stab(add(off(N - 1), tipUp(N - 1, 3)), add(off(0), tipTop(0)), ZS + 12, 3);
+    stab(add(off(N - 1), tipLo(N - 1, 2)), add(off(0), tipUp(0, 0)), ZS + 8, 3);
+  }
+  // Anschläge bei offenem Rand (Wert RAND)
+  if (!RING) color([0.83, 0.56, 0.04]) {
+    translate(concat(add(off(N - 1), add(tipUp(N - 1, 3), [6, 0])), [ZA])) cylinder(d = 3, h = 6);
+    translate(concat(add(off(N - 1), add(tipLo(N - 1, 2), [6, 0])), [ZA])) cylinder(d = 3, h = 6);
+  }
+}
+
+module flipper_satz() {
+  flipper(${G.top.px}, ${G.top.py}, ${G.top.px}, ${G.top.ty}, true);
+  for (k = [0 : 3]) translate([(k + 1) * 8, 0, 0]) flipper(${G.top.px}, ${G.upper.py}, ${G.top.px}, ${G.upper.ty}, true);
+  for (k = [0 : 2]) translate([(k + 5) * 8, 0, 0]) flipper(${G.top.px}, ${G.lower.py}, ${G.top.px}, ${G.lower.ty}, true);
+}
+module stangen_satz() {
+  L1 = X(${G.upper.xs[3] - G.upper.xs[0]});
+  L2 = X(${G.lower.xs[2] - G.lower.xs[0]});
+  L3 = norm(add(add(off(1), tipTop(1)), -1 * tipUp(0, 3)));
+  for (k = [0 : 3]) translate([0, k * 5, 1.2]) rotate([0, 90, 0]) cylinder(d = 2.4, h = [L1, L2, L3, L3][k], $fn = 16);
+}
+
+if (TEIL == "baugruppe") baugruppe();
+else if (TEIL == "platte") grundplatte();
+else if (TEIL == "flipper") flipper_satz();
+else if (TEIL == "stangen") stangen_satz();
+`;
+}
+//SCAD-END
+
+// Start
+resize(); setBits(bits); requestAnimationFrame(tick);
+</script>
+</body>
+</html>
