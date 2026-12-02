@@ -1,0 +1,2157 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fredkin-Werkbank — Reversibles Rechnen, Billardkugeln, Replikator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Space+Grotesk:wght@300;400;500&display=swap');
+
+  :root {
+    --bg:       #0a0b08;
+    --surface:  #0f100c;
+    --border:   #1a1d14;
+    --border2:  #252a1c;
+    --cell-on:  #7ec845;
+    --cell-off: #111408;
+    --cell-glow:#4a7a28;
+    --dim:      #3d4a2a;
+    --text:     #c8d4a8;
+    --text2:    #7a9050;
+    --red:      #e05555;
+    --amber:    #d4900a;
+    --blue:     #5cb8d4;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Space Grotesk', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; display: flex; flex-direction: column; }
+
+  header { padding: 14px 28px; border-bottom: 1px solid var(--border2); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .badge { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--cell-on); letter-spacing: -0.02em; line-height: 1; }
+  .header-info h1 { font-size: 13px; font-weight: 500; color: var(--text2); letter-spacing: 0.03em; }
+  .header-info p  { font-family: var(--mono); font-size: 10px; color: var(--dim); margin-top: 2px; letter-spacing: 0.05em; }
+  nav.tabs { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+  nav.tabs button.active { background: var(--cell-glow); color: var(--cell-on); border-color: var(--cell-glow); }
+
+  main { flex: 1; min-height: 0; display: flex; }
+  .page { display: none; grid-template-columns: 320px 1fr; flex: 1; min-height: 0; }
+  .page.active { display: grid; }
+  .page > * { min-width: 0; }
+  .left-panel { border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow-y: auto; }
+  .right-panel { display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: 16px; gap: 14px; }
+  .section-label { font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px; }
+
+  button {
+    font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.07em; padding: 6px 12px;
+    border: 1px solid var(--border2); border-radius: 2px; cursor: pointer; text-transform: uppercase; transition: all 0.1s;
+    background: transparent; color: var(--dim);
+  }
+  button:hover { border-color: var(--dim); color: var(--text2); }
+  .btn-primary  { background: var(--cell-glow); color: var(--cell-on); border-color: var(--cell-glow); }
+  .btn-primary:hover { background: var(--cell-on); color: #000; }
+  .btn-step { color: var(--amber); border-color: #3a2a08; }
+  .btn-step:hover { background: #1a1408; color: var(--amber); }
+  .btn-danger { color: var(--red); border-color: #2a1010; }
+  .btn-danger:hover { background: #1a0808; color: var(--red); }
+  .btn-blue { color: var(--blue); border-color: #0e2a33; }
+  .btn-blue:hover { background: #08161a; color: var(--blue); }
+  button.sel { background: var(--cell-glow); color: var(--cell-on); border-color: var(--cell-glow); }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  select, input[type=number], input[type=text] {
+    background: var(--surface); border: 1px solid var(--border2); color: var(--text); font-family: var(--mono);
+    font-size: 11px; padding: 5px 6px; border-radius: 2px; outline: none; width: 100%;
+  }
+  input[type=range] { width: 100%; accent-color: var(--cell-on); }
+  label.chk { font-family: var(--mono); font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .divider { height: 1px; background: var(--border); margin: 0 -16px; flex-shrink: 0; }
+  .param-hint { font-family: var(--mono); font-size: 9.5px; color: var(--dim); line-height: 1.55; }
+  .status-bar { padding: 6px 10px; font-family: var(--mono); font-size: 10.5px; border-radius: 2px; border-left: 3px solid var(--cell-on); background: #080e04; color: var(--cell-on); line-height: 1.5; }
+  .status-warn { border-color: var(--amber); color: var(--amber); background: #120c02; }
+  .site-link { font-family: var(--mono); font-size: 10px; color: var(--text2); text-decoration: none; display: block; }
+  .site-link:hover { color: var(--cell-on); }
+  .stat { font-family: var(--mono); font-size: 11px; color: var(--text2); line-height: 1.7; }
+  .stat b { color: var(--cell-on); font-weight: 600; }
+  .box { border: 1px solid var(--border2); background: var(--surface); border-radius: 2px; padding: 12px 14px; }
+  .box h3 { font-family: var(--mono); font-size: 11px; color: var(--text2); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px; font-weight: 600; }
+  .box p, .box li { font-size: 13px; line-height: 1.6; color: var(--text); }
+  .box ul { padding-left: 18px; }
+  .box p + p { margin-top: 8px; }
+  code, .mono { font-family: var(--mono); font-size: 12px; color: var(--cell-on); }
+
+  /* Gatter */
+  #circSvg { width: 100%; background: var(--surface); border: 1px solid var(--border2); border-radius: 2px; user-select: none; }
+  .tt { border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+  .tt th, .tt td { padding: 2px 7px; text-align: center; border-bottom: 1px solid var(--border); }
+  .tt th { color: var(--text2); font-weight: 600; }
+  .tt td.sep, .tt th.sep { border-left: 2px solid var(--border2); }
+  .tt td.one { color: var(--cell-on); }
+  .tt td.zero { color: var(--dim); }
+  .tt tr.cur td { background: #14200a; }
+  .tt tr { cursor: pointer; }
+  .tt-wrap { max-height: 360px; overflow: auto; }
+  .two-col { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; }
+  @media (max-width: 1100px) { .two-col { grid-template-columns: 1fr; } }
+
+  canvas { display: block; background: var(--surface); border: 1px solid var(--border2); border-radius: 2px; }
+  .tape { display: flex; flex-wrap: wrap; gap: 1px; font-family: var(--mono); font-size: 12px; }
+  .tape span { min-width: 17px; height: 22px; line-height: 22px; text-align: center; background: #111408; color: var(--text2); border-bottom: 2px solid transparent; }
+  .tape span.hd { background: #2a3a14; color: var(--cell-on); border-bottom-color: var(--amber); font-weight: 700; }
+  .tape span.p { color: var(--blue); } .tape span.mk { color: var(--amber); } .tape span.bl { color: var(--dim); }
+  .rules { border-collapse: collapse; font-family: var(--mono); font-size: 10.5px; }
+  .rules th, .rules td { padding: 2px 5px; border: 1px solid var(--border); text-align: center; color: var(--text2); white-space: nowrap; }
+  .rules th { color: var(--text); }
+  .rules tr.cur td { background: #14200a; color: var(--cell-on); }
+  .rules td.curc { background: #2a3a14; color: var(--cell-on); outline: 1px solid var(--amber); }
+  #bbWrap, #repWrap, #bmWrap, #btWrap { flex: 1; min-height: 360px; position: relative; }
+  #bbCanvas, #repCanvas, #bmCanvas, #btCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  .info-page { grid-template-columns: 1fr !important; }
+  .info-page .right-panel { max-width: 980px; margin: 0 auto; }
+
+  @media (max-width: 820px) {
+    .page.active { grid-template-columns: 1fr; }
+    .left-panel { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="badge">FREDKIN</div>
+  <div class="header-info">
+    <h1>Fredkin-Werkbank — reversibles Rechnen nach Edward Fredkin</h1>
+    <p>FREDKIN-GATTER · TOFFOLI-GATTER · BILLARDKUGEL-COMPUTER · REPLIKATOR-AUTOMAT</p>
+  </div>
+  <nav class="tabs">
+    <button data-tab="gates" class="active">Gatter</button>
+    <button data-tab="billiard">Billardkugeln</button>
+    <button data-tab="rep">Replikator</button>
+    <button data-tab="turing">Turing</button>
+    <button data-tab="bbmca">BBMCA</button>
+    <button data-tab="btisch">Billardtisch</button>
+    <button data-tab="info">Hintergrund</button>
+  </nav>
+</header>
+
+<main>
+<!-- ===================== GATTER ===================== -->
+<section class="page active" id="page-gates">
+  <div class="left-panel">
+    <div>
+      <div class="section-label">Beispielschaltung</div>
+      <select id="gPreset"></select>
+    </div>
+    <div class="status-bar" id="gDesc"></div>
+    <div class="divider"></div>
+    <div>
+      <div class="section-label">Compiler: Ausdruck → Fredkin-Netz</div>
+      <select id="cExample">
+        <option value="">– Beispiel wählen –</option>
+        <option>a &amp; b</option>
+        <option>a | b</option>
+        <option>a ^ b ^ c</option>
+        <option>(a &amp; b) | (!a &amp; c)</option>
+        <option>a&amp;b | b&amp;c | a&amp;c</option>
+        <option>!(a | b)</option>
+      </select>
+      <input type="text" id="cExpr" value="(a &amp; b) | (!a &amp; c)" spellcheck="false" style="margin-top:6px">
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="cBennett" checked> Bennett-Aufräumen (keine Abfall-Bits)</label>
+      <div class="btn-row" style="margin-top:6px"><button id="cGo" class="btn-primary">Übersetzen</button></div>
+      <div class="param-hint" style="margin-top:6px">Variablen a–z, Operatoren <span class="mono">!</span> NICHT, <span class="mono">&amp;</span> UND, <span class="mono">^</span> XOR, <span class="mono">|</span> ODER, Klammern, Konstanten 0/1. Übersetzt wird ausschließlich in Fredkin-Gatter plus Konstanten-Leitungen.</div>
+      <div id="cMsg" class="param-hint" style="margin-top:4px;color:var(--amber)"></div>
+    </div>
+    <div>
+      <div class="section-label">… oder aus Wahrheitstabelle</div>
+      <div class="btn-row">
+        <select id="ttN" style="width:auto"><option value="2">2 Variablen</option><option value="3" selected>3 Variablen</option><option value="4">4 Variablen</option></select>
+        <button id="ttToExpr" class="btn-step">→ Ausdruck</button>
+      </div>
+      <div id="ttEdit" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:6px"></div>
+      <div class="param-hint" style="margin-top:4px">Felder anklicken = Ausgang 1 für diese Belegung (abc…). Erzeugt die disjunktive Normalform.</div>
+    </div>
+    <div class="divider"></div>
+    <div>
+      <div class="section-label">Werkzeug</div>
+      <div class="btn-row" id="gTools">
+        <button data-tool="NOT">NOT</button>
+        <button data-tool="CNOT">CNOT</button>
+        <button data-tool="TOF">Toffoli</button>
+        <button data-tool="FRED" class="sel">Fredkin</button>
+        <button data-tool="DEL" class="btn-danger">Löschen</button>
+      </div>
+      <div class="param-hint" id="gToolHint" style="margin-top:6px"></div>
+    </div>
+    <div>
+      <div class="section-label">Leitungen / Spalten</div>
+      <div class="btn-row">
+        <button id="gWMinus">− Leitung</button><button id="gWPlus">+ Leitung</button>
+        <button id="gCPlus">+ Spalte</button><button id="gClear" class="btn-danger">Leeren</button>
+      </div>
+    </div>
+    <div>
+      <div class="section-label">Richtung</div>
+      <div class="btn-row">
+        <button id="gFwd" class="sel">Vorwärts</button>
+        <button id="gBwd" class="btn-blue">Rückwärts</button>
+      </div>
+      <div class="param-hint" style="margin-top:6px">Rückwärts: Du setzt die Ausgänge, die Schaltung rechnet die Eingänge zurück. Das geht nur, weil jedes Gatter umkehrbar ist – hier sogar sein eigenes Inverses.</div>
+    </div>
+    <div class="divider"></div>
+    <div>
+      <div class="section-label">Prüfung</div>
+      <div class="stat" id="gChecks"></div>
+    </div>
+    <div class="divider"></div>
+    <div class="param-hint">Bits anklicken zum Umschalten. Gatter setzen: Werkzeug wählen, dann in einer Spalte nacheinander die Leitungen anklicken (zuerst Steuerleitungen, zuletzt Ziel). Esc bricht ab.</div>
+    <a class="site-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+    <a class="site-link" href="https://sky4walk.github.io/itzwieseltal/SmallHtml/regelwerk.html" target="_blank" rel="noopener">Regelwerk – 1D-Automaten ↗</a>
+    <a class="site-link" href="https://sky4walk.github.io/SmallCircuits/SmallHtml/game_of_life.html" target="_blank" rel="noopener">Game of Life ↗</a>
+  </div>
+  <div class="right-panel">
+    <div style="overflow:auto;max-height:70vh;flex-shrink:0"><svg id="circSvg"></svg></div>
+    <div class="two-col">
+      <div class="box">
+        <h3>Wahrheitstabelle</h3>
+        <div class="tt-wrap" id="gTable"></div>
+      </div>
+      <div class="box">
+        <h3>Was hier passiert</h3>
+        <div id="gExplain"></div>
+        <p style="margin-top:10px"><b style="color:var(--amber)">Landauer:</b> Jedes <i>gelöschte</i> Bit kostet mindestens <span class="mono">k·T·ln 2</span> Energie, bei 300 K etwa <span class="mono">2,9·10⁻²¹ J</span>. Ein gewöhnliches UND hat 2 Eingänge und 1 Ausgang – aus dem Ergebnis 0 lässt sich nicht mehr erschließen, welche der drei Eingangskombinationen vorlag. Diese Information geht verloren und wird zu Wärme. Ein reversibles Gatter löscht nichts: Es behält alle Information, notfalls in „Abfall-Bits“ (Garbage).</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== BILLARD ===================== -->
+<section class="page" id="page-billiard">
+  <div class="left-panel">
+    <div>
+      <div class="section-label">Aufbau</div>
+      <select id="bbPreset"></select>
+    </div>
+    <div class="status-bar" id="bbDesc"></div>
+    <div id="bbInputs">
+      <div class="section-label">Eingänge</div>
+      <div class="btn-row">
+        <button id="bbA" class="sel">A = 1</button>
+        <button id="bbB" class="sel">B = 1</button>
+      </div>
+    </div>
+    <div>
+      <div class="section-label">Ablauf</div>
+      <div class="btn-row">
+        <button id="bbRun" class="btn-primary">Start</button>
+        <button id="bbRev" class="btn-blue">Zeit umkehren</button>
+        <button id="bbReset" class="btn-step">Zurück</button>
+      </div>
+    </div>
+    <div>
+      <div class="section-label">Tempo <span id="bbSpeedV"></span></div>
+      <input type="range" id="bbSpeed" min="1" max="20" value="6">
+    </div>
+    <label class="chk"><input type="checkbox" id="bbTrails" checked> Spuren zeichnen</label>
+    <div class="divider"></div>
+    <div>
+      <div class="section-label">Eigener Aufbau</div>
+      <div class="btn-row" id="bbTools">
+        <button data-bt="none" class="sel">Ansehen</button>
+        <button data-bt="b11">Kugel ↘</button>
+        <button data-bt="b1-1">Kugel ↗</button>
+        <button data-bt="b-11">Kugel ↙</button>
+        <button data-bt="b-1-1">Kugel ↖</button>
+        <button data-bt="mh">Spiegel ─</button>
+        <button data-bt="mv">Spiegel │</button>
+        <button data-bt="del" class="btn-danger">Löschen</button>
+      </div>
+      <div class="param-hint" style="margin-top:6px">Klick in die Fläche setzt Kugeln bzw. Spiegel (Länge 4) auf das Raster. Änderungen werden zum neuen Startzustand.</div>
+    </div>
+    <div class="divider"></div>
+    <div class="stat" id="bbStat"></div>
+    <a class="site-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+  </div>
+  <div class="right-panel">
+    <div id="bbWrap"><canvas id="bbCanvas"></canvas></div>
+  </div>
+</section>
+
+<!-- ===================== REPLIKATOR ===================== -->
+<section class="page" id="page-rep">
+  <div class="left-panel">
+    <div>
+      <div class="section-label">Startmuster</div>
+      <select id="repPreset">
+        <option value="F">Buchstabe F</option>
+        <option value="dot">Einzelne Zelle</option>
+        <option value="glider">Gleiter (aus Life)</option>
+        <option value="rand">Zufall 7×7</option>
+        <option value="empty">Leer (selbst zeichnen)</option>
+      </select>
+    </div>
+    <div>
+      <div class="section-label">Nachbarschaft</div>
+      <select id="repNb">
+        <option value="vn">von Neumann (4 Nachbarn)</option>
+        <option value="moore">Moore (8 Nachbarn)</option>
+      </select>
+    </div>
+    <label class="chk"><input type="checkbox" id="repSelf"> eigene Zelle mitzählen</label>
+    <div>
+      <div class="section-label">Regel</div>
+      <select id="repRule">
+        <option value="xor">Fredkin: Parität (XOR) der Nachbarn</option>
+        <option value="life">Conways Life B3/S23</option>
+      </select>
+    </div>
+    <label class="chk"><input type="checkbox" id="repRev"> reversibel machen (2. Ordnung, Fredkin-Trick)</label>
+    <div>
+      <div class="section-label">Gittergröße</div>
+      <select id="repSize">
+        <option value="128" selected>128 × 128</option>
+        <option value="192">192 × 192</option>
+        <option value="256">256 × 256</option>
+      </select>
+    </div>
+    <div class="divider"></div>
+    <div class="btn-row">
+      <button id="repRun" class="btn-primary">Laufen</button>
+      <button id="repStep" class="btn-step">Schritt</button>
+      <button id="repBack" class="btn-blue">Rückwärts</button>
+      <button id="repToPow" class="btn-step">→ 2ᵏ</button>
+      <button id="repReset">Zurück</button>
+      <button id="repClear" class="btn-danger">Leeren</button>
+    </div>
+    <div>
+      <div class="section-label">Tempo <span id="repSpeedV"></span></div>
+      <input type="range" id="repSpeed" min="1" max="60" value="10">
+    </div>
+    <div class="status-bar" id="repStatus"></div>
+    <div class="stat" id="repStat"></div>
+    <div class="param-hint">Maus: Zellen zeichnen (Rechtsklick/Strg löscht). „→ 2ᵏ“ springt zur nächsten Zweierpotenz-Generation, wo die Kopien sauber getrennt sind. „Rückwärts“ geht nur im reversiblen Modus.</div>
+    <a class="site-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+  </div>
+  <div class="right-panel">
+    <div id="repWrap"><canvas id="repCanvas"></canvas></div>
+  </div>
+</section>
+
+<!-- ===================== TURING ===================== -->
+<section class="page" id="page-turing">
+  <div class="left-panel">
+    <div>
+      <div class="section-label">Maschine</div>
+      <select id="tmSel">
+        <option value="add">Unäre Addition 3 + 2</option>
+        <option value="bb2">Fleißiger Biber, 2 Zustände</option>
+        <option value="bb3">Fleißiger Biber, 3 Zustände</option>
+        <option value="utm-add">UTM simuliert: Unäre Addition</option>
+        <option value="utm-bb2">UTM simuliert: Biber, 2 Zustände</option>
+        <option value="utm-bb3" selected>UTM simuliert: Biber, 3 Zustände</option>
+      </select>
+    </div>
+    <div>
+      <div class="section-label">Betriebsart</div>
+      <select id="tmMode">
+        <option value="bennett" selected>Reversibel nach Bennett (mit Protokollband)</option>
+        <option value="normal">Gewöhnlich (irreversibel)</option>
+      </select>
+    </div>
+    <div class="status-bar" id="tmDesc"></div>
+    <div class="btn-row">
+      <button id="tmRun" class="btn-primary">Laufen</button>
+      <button id="tmStepB" class="btn-step">Schritt</button>
+      <button id="tmBack" class="btn-blue">Rückwärts</button>
+      <button id="tmRevRun" class="btn-blue">◀◀ Laufen</button>
+      <button id="tmReset">Zurück</button>
+    </div>
+    <div>
+      <div class="section-label">Tempo <span id="tmSpeedV"></span></div>
+      <input type="range" id="tmSpeed" min="0" max="110" value="64">
+    </div>
+    <div class="divider"></div>
+    <div class="stat" id="tmStat"></div>
+    <div class="divider"></div>
+    <div class="param-hint">Bennetts Verfahren (1973): (1) rechnen und jeden Schritt auf dem Protokollband notieren, (2) das Ergebnis auf ein leeres Ausgabeband kopieren, (3) mit Hilfe des Protokolls alles rückwärts rechnen. Am Ende stehen Eingabe und Ergebnis da, das Protokoll ist wieder leer – es wurde nichts gelöscht.</div>
+    <a class="site-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+  </div>
+  <div class="right-panel">
+    <div class="box">
+      <h3 id="tmWorkTitle">Arbeitsband</h3>
+      <div class="tape" id="tmTape"></div>
+    </div>
+    <div class="box" id="tmSimBox">
+      <h3>Was die UTM gerade simuliert</h3>
+      <div class="stat" id="tmSimInfo"></div>
+      <div class="tape" id="tmSimTape" style="margin-top:6px"></div>
+    </div>
+    <div class="two-col">
+      <div class="box">
+        <h3>Protokollband (Bennett)</h3>
+        <div class="stat" id="tmHist"></div>
+      </div>
+      <div class="box">
+        <h3>Ausgabeband</h3>
+        <div class="tape" id="tmOut"></div>
+      </div>
+    </div>
+    <div class="box">
+      <h3>Regeln</h3>
+      <div id="tmRules"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== BBMCA ===================== -->
+<section class="page" id="page-bbmca">
+  <div class="left-panel">
+    <div>
+      <div class="section-label">Aufbau</div>
+      <select id="bmPreset">
+        <option value="gate">Interaktionsgatter</option>
+        <option value="box">Kugeln im Kasten</option>
+        <option value="gas">Gas im Kasten (Umkehr-Test)</option>
+        <option value="empty">Leer – selbst bauen</option>
+      </select>
+    </div>
+    <div class="status-bar" id="bmDesc"></div>
+    <div id="bmInputs">
+      <div class="section-label">Eingänge</div>
+      <div class="btn-row"><button id="bmA" class="sel">A = 1</button><button id="bmB" class="sel">B = 1</button></div>
+    </div>
+    <div class="btn-row">
+      <button id="bmRun" class="btn-primary">Laufen</button>
+      <button id="bmStep" class="btn-step">Schritt</button>
+      <button id="bmBack" class="btn-blue">Schritt zurück</button>
+      <button id="bmRev" class="btn-blue">Zeit umkehren</button>
+      <button id="bmReset">Zurück</button>
+    </div>
+    <div>
+      <div class="section-label">Tempo <span id="bmSpeedV"></span></div>
+      <input type="range" id="bmSpeed" min="1" max="60" value="12">
+    </div>
+    <label class="chk"><input type="checkbox" id="bmTrails" checked> Spuren zeichnen</label>
+    <div class="divider"></div>
+    <div>
+      <div class="section-label">Werkzeug</div>
+      <div class="btn-row" id="bmTools">
+        <button data-mt="cell" class="sel">Teilchen</button>
+        <button data-mt="b1,1">Kugel ↘</button>
+        <button data-mt="b-1,1">Kugel ↗</button>
+        <button data-mt="b1,-1">Kugel ↙</button>
+        <button data-mt="b-1,-1">Kugel ↖</button>
+        <button data-mt="row">Wand ─</button>
+        <button data-mt="col">Wand │</button>
+        <button data-mt="del" class="btn-danger">Löschen</button>
+      </div>
+      <div class="param-hint" style="margin-top:6px">Eine Kugel besteht aus zwei Teilchen (Vorder- und Hinterkante). Wände laufen über das ganze (ringförmig geschlossene) Feld – kurze Wandstücke würden an ihren Enden zerfallen.</div>
+    </div>
+    <div class="divider"></div>
+    <div class="stat" id="bmStat"></div>
+    <div class="param-hint">Regel im 2×2-Block (Margolus-Nachbarschaft, abwechselnd versetzt): ein einzelnes Teilchen springt in die gegenüberliegende Ecke; zwei diagonal gegenüberliegende Teilchen drehen sich auf die andere Diagonale; alles andere bleibt stehen. Die Regel ist ihre eigene Umkehrung.</div>
+    <a class="site-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+  </div>
+  <div class="right-panel">
+    <div id="bmWrap"><canvas id="bmCanvas"></canvas></div>
+  </div>
+</section>
+
+<!-- ===================== BILLARDTISCH (diskret) ===================== -->
+<section class="page" id="page-btisch">
+  <div class="left-panel">
+    <div>
+      <div class="section-label">Aufbau</div>
+      <select id="btPreset">
+        <option value="ig">Interaktionsgatter (freier Tisch)</option>
+        <option value="swap">Kreuzung: Lücke zwischen zwei Bahnen</option>
+        <option value="S">Schaltgatter</option>
+        <option value="I">Inverses Schaltgatter</option>
+        <option value="F" selected>Fredkin-Gatter aus Billardkugeln</option>
+        <option value="C">Compiler: Ausdruck → Billardtisch</option>
+      </select>
+    </div>
+    <div id="btCompBox" style="display:none">
+      <div class="section-label">Ausdruck</div>
+      <input type="text" id="btExpr" value="a &amp; b" spellcheck="false">
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="btBennett"> Bennett-Aufräumen</label>
+      <div class="btn-row" style="margin-top:6px"><button id="btGo" class="btn-primary">Übersetzen</button></div>
+      <div id="btMsg" class="param-hint" style="margin-top:4px;color:var(--amber)"></div>
+    </div>
+    <div class="status-bar" id="btDesc"></div>
+    <div>
+      <div class="section-label">Eingänge</div>
+      <div class="btn-row" id="btInputs"></div>
+    </div>
+    <div class="btn-row">
+      <button id="btRun" class="btn-primary">Laufen</button>
+      <button id="btStep" class="btn-step">Schritt</button>
+      <button id="btBack" class="btn-blue">Schritt zurück</button>
+      <button id="btRev" class="btn-blue">Zeit umkehren</button>
+      <button id="btReset">Zurück</button>
+    </div>
+    <div>
+      <div class="section-label">Tempo <span id="btSpeedV"></span></div>
+      <input type="range" id="btSpeed" min="1" max="120" value="15">
+    </div>
+    <label class="chk"><input type="checkbox" id="btFollow" checked> Ansicht folgt den Kugeln</label>
+    <div class="divider"></div>
+    <div class="stat" id="btStat"></div>
+    <div class="stat" id="btCheck"></div>
+    <div class="divider"></div>
+    <div class="param-hint">Regeln: Alle Kugeln laufen diagonal eine Spalte pro Takt nach rechts. Wollen zwei Kugeln in dieselbe Zelle, prallen sie ab (senkrechte Geschwindigkeit wird getauscht). Ist die Zielzelle ein Spiegel, wird die Kugel gespiegelt. Bahnen sind Kanäle zwischen durchgehenden Spiegelzeilen; eine Lücke in der Wand vertauscht zwei Bahnen. Die Bausteine wurden per Rechnersuche gefunden und für alle Eingänge vorwärts und rückwärts geprüft.</div>
+    <a class="site-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+  </div>
+  <div class="right-panel">
+    <div id="btWrap"><canvas id="btCanvas"></canvas></div>
+  </div>
+</section>
+
+<!-- ===================== INFO ===================== -->
+<section class="page info-page" id="page-info">
+  <div class="right-panel">
+    <div class="box">
+      <h3>Edward Fredkin (1934–2023)</h3>
+      <p>Fredkin war eine der eigenwilligsten Figuren der frühen Informatik: Studienabbrecher, Jetpilot der US Air Force, früher Programmierer bei BBN, Professor am MIT und von 1971 bis 1974 Leiter des Project MAC. Er stiftete den Fredkin-Preis für das erste Schachprogramm, das einen Weltmeister schlägt – 1997 ging er an das Deep-Blue-Team. Sein Lebensthema aber war eine Frage, die damals wie Philosophie klang: Muss Rechnen überhaupt Energie verbrauchen?</p>
+    </div>
+    <div class="box">
+      <h3>Landauer, Bennett und die verlorene Information</h3>
+      <p>Rolf Landauer zeigte 1961 bei IBM: Nicht das Rechnen selbst kostet zwingend Energie, sondern das <i>Vergessen</i>. Wer ein Bit löscht, muss mindestens <span class="mono">k·T·ln 2</span> als Wärme abgeben. Charles Bennett bewies 1973, dass sich jede Berechnung so umbauen lässt, dass nichts gelöscht wird: Man rechnet vorwärts, kopiert das Ergebnis und rechnet die Zwischenschritte wieder rückwärts weg.</p>
+      <p>Fredkin und Tommaso Toffoli zeigten 1982 in „Conservative Logic“, wie die Hardware dazu aussehen kann. Ihr Grundbaustein ist das <b>Fredkin-Gatter</b>, ein gesteuerter Tausch: Ist die Steuerleitung c = 1, werden die beiden anderen Leitungen vertauscht, sonst laufen sie geradeaus durch. Das Gatter ist umkehrbar (zweimal angewendet ergibt es die Identität), universell (UND, NICHT und Verzweigung lassen sich damit bauen) und <i>konservativ</i>: Die Zahl der Einsen bleibt erhalten – wie Teilchen, die weder entstehen noch verschwinden.</p>
+      <p>Das <b>Toffoli-Gatter</b> (gesteuertes-gesteuertes NICHT) ist ebenfalls umkehrbar und universell, aber nicht konservativ. Beide Gatter sind heute Standardbausteine der Quanteninformatik, denn Quantenrechnungen müssen grundsätzlich reversibel sein.</p>
+    </div>
+    <div class="box">
+      <h3>Der Billardkugel-Computer</h3>
+      <p>Um zu zeigen, dass konservative Logik physikalisch möglich ist, ersannen Fredkin und Toffoli einen Rechner aus idealen Billardkugeln: Eine Kugel an einer Stelle bedeutet 1, keine Kugel bedeutet 0. Kugeln rollen diagonal, prallen elastisch aneinander und an festen Spiegeln ab. Das <b>Interaktionsgatter</b> ist der Kern: Kommen A und B gleichzeitig, stoßen sie sich ab und verlassen das Gatter auf eigenen Bahnen (A·B). Kommt nur eine, rollt sie geradeaus durch (A·¬B bzw. ¬A·B). Da die Mechanik zeitsymmetrisch ist, läuft jede Rechnung bei umgekehrten Geschwindigkeiten exakt zurück – probier den Knopf „Zeit umkehren“.</p>
+      <p>Der Haken ist die Empfindlichkeit: Schon winzige Abweichungen in Ort oder Tempo wachsen bei jedem Stoß exponentiell. Ein echter Billardkugel-Computer wäre chaotisch. Norman Margolus übertrug das Modell deshalb 1984 in einen zellulären Automaten (BBMCA), wo die Kugeln in einem diskreten Gitter exakt laufen.</p>
+    </div>
+    <div class="box">
+      <h3>Fredkins Replikator und die digitale Physik</h3>
+      <p>Fredkins einfachste Entdeckung ist vielleicht die verblüffendste: Setzt man jede Zelle auf die Parität (XOR) ihrer Nachbarn, so taucht <i>jedes</i> Startmuster nach 2ᵏ Generationen als mehrfache Kopie wieder auf – 4 Kopien bei von-Neumann-, 8 bei Moore-Nachbarschaft. Der Grund: Die Regel ist linear über dem Körper mit zwei Elementen, und (a+b)² = a²+b², weil der Mischterm 2ab modulo 2 verschwindet. Nach 2ᵏ Schritten wirkt der Automat wie ein einziger Schritt mit Abstand 2ᵏ.</p>
+      <p>Der zweite Trick macht jeden Automaten umkehrbar: Man rechnet <span class="mono">s(t+1) = f(s(t)) XOR s(t−1)</span>. Dann ist auch <span class="mono">s(t−1) = f(s(t)) XOR s(t+1)</span> – die Vergangenheit ist aus Gegenwart und Zukunft eindeutig bestimmt. Im Replikator-Reiter lässt sich so sogar Conways Life rückwärts laufen lassen.</p>
+      <p>Daraus erwuchs Fredkins „digitale Philosophie“: die Vermutung, das Universum selbst sei ein reversibler zellulärer Automat, und Information – nicht Materie oder Energie – sei das Grundlegende.</p>
+    </div>
+    <div class="box">
+      <h3>Universalität – drei Ebenen</h3>
+      <p><b>Logisch universell</b> heißt: Jede Boolesche Funktion lässt sich bauen. Der Compiler im Reiter „Gatter“ beweist das für das Fredkin-Gatter konstruktiv – er übersetzt jeden Ausdruck ausschließlich in Fredkin-Gatter und Konstanten. Mit Bennetts Trick (rechnen, Ergebnis kopieren, rückwärts aufräumen) bleibt dabei kein Abfall übrig; nur f und ¬f kommen hinzu, weil das Gatter die Zahl der Einsen erhält.</p>
+      <p><b>Turing-universell</b> ist mehr: Dazu braucht es einen unbegrenzten Speicher und eine Schleife, die beliebig lange läuft. Der Reiter „Turing“ zeigt eine universelle Turingmaschine, die das Programm einer anderen Maschine als Text vom eigenen Band liest und ausführt. Sie ist eine eigene Konstruktion für diese Seite – kein Nachbau von Minskys berühmter Maschine mit 7 Zuständen und 4 Symbolen, die den Umweg über Tag-Systeme geht. Bennett zeigte 1973, dass jede solche Maschine reversibel laufen kann: Mit Protokollband läuft auch die UTM Schritt für Schritt zurück.</p>
+      <p><b>Physikalisch universell</b> wird es im Reiter „BBMCA“: Margolus' Billardkugel-Automat ist reversibel, erhält die Teilchenzahl und kann das Interaktionsgatter exakt nachbilden. Weil sich daraus Fredkin-Gatter zusammensetzen lassen und das Gitter beliebig groß sein darf, kann der Automat jeden Rechner simulieren – Fredkins Traum vom rechnenden Universum im Kleinen.</p>
+      <p>Fredkins Replikator dagegen ist <i>nicht</i> universell: Seine XOR-Regel ist linear, jedes Ergebnis lässt sich in einem Zug ausrechnen – nichts darin ist unvorhersagbar.</p>
+    </div>
+    <div class="box">
+      <h3>Quellen zum Weiterlesen</h3>
+      <ul>
+        <li>E. Fredkin, T. Toffoli: Conservative Logic. International Journal of Theoretical Physics 21 (1982)</li>
+        <li>R. Landauer: Irreversibility and Heat Generation in the Computing Process. IBM Journal (1961)</li>
+        <li>C. H. Bennett: Logical Reversibility of Computation. IBM Journal (1973)</li>
+        <li>N. Margolus: Physics-like Models of Computation. Physica D 10 (1984)</li>
+        <li>T. Toffoli, N. Margolus: Cellular Automata Machines. MIT Press (1987)</li>
+        <li>N. Margolus: Universal Cellular Automata Based on the Collisions of Soft Spheres (2002, arXiv:0806.0127)</li>
+        <li>M. Minsky: Computation – Finite and Infinite Machines. Prentice-Hall (1967)</li>
+      </ul>
+      <p style="margin-top:10px"><a class="site-link" style="display:inline" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   Tabs
+   ============================================================ */
+const tabs = document.querySelectorAll('nav.tabs button');
+let activeTab = 'gates';
+tabs.forEach(b => b.addEventListener('click', () => {
+  tabs.forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + b.dataset.tab));
+  activeTab = b.dataset.tab;
+  if (activeTab === 'billiard') { bbResize(); }
+  if (activeTab === 'rep') { repResize(); }
+  if (activeTab === 'gates') { gRender(); }
+  if (activeTab === 'turing') { tmRender(); }
+  if (activeTab === 'bbmca') { bmResize(); }
+  if (activeTab === 'btisch') { btResize(); }
+}));
+
+/* ============================================================
+   1. REVERSIBLE GATTER
+   ============================================================ */
+const ARITY = { NOT: 1, CNOT: 2, TOF: 3, FRED: 3 };
+const ROLE_NAMES = {
+  NOT: ['Zielleitung'],
+  CNOT: ['Steuerleitung', 'Zielleitung'],
+  TOF: ['1. Steuerleitung', '2. Steuerleitung', 'Zielleitung'],
+  FRED: ['Steuerleitung', '1. Tauschleitung', '2. Tauschleitung'],
+};
+
+const G_PRESETS = {
+  fredkin: {
+    name: 'Fredkin-Gatter (CSWAP)', n: 3, in: ['c', 'x', 'y'], out: ['c', 'c?y:x', 'c?x:y'], bits: [1, 1, 0],
+    gates: [[2, 'FRED', [0, 1, 2]]],
+    desc: 'Gesteuerter Tausch: c = 1 vertauscht x und y.',
+    explain: '<p>Das Fredkin-Gatter lässt die Steuerleitung c unverändert. Ist c = 1, tauschen x und y die Plätze. Die Zahl der Einsen bleibt immer gleich – das Gatter ist <b>konservativ</b>. Zweimal hintereinander ergibt es wieder den Ausgangszustand.</p>'
+  },
+  toffoli: {
+    name: 'Toffoli-Gatter (CCNOT)', n: 3, in: ['a', 'b', 't'], out: ['a', 'b', 't⊕a·b'], bits: [1, 1, 0],
+    gates: [[2, 'TOF', [0, 1, 2]]],
+    desc: 'Gesteuert-gesteuertes NICHT: t kippt, wenn a und b beide 1 sind.',
+    explain: '<p>Mit t = 0 liefert das Toffoli-Gatter das UND von a und b, mit t = 1 das NAND. Weil a und b mit herausgeführt werden, geht keine Information verloren. Das Gatter ist umkehrbar und universell, aber nicht konservativ: Die Zahl der Einsen kann sich ändern.</p>'
+  },
+  and: {
+    name: 'UND aus einem Fredkin-Gatter', n: 3, in: ['a', 'b', '0'], out: ['a', '¬a·b', 'a·b'], bits: [1, 1, 0],
+    gates: [[2, 'FRED', [0, 1, 2]]],
+    desc: 'Konstante 0 auf der dritten Leitung → dort erscheint a·b.',
+    explain: '<p>Die dritte Leitung ist eine <b>Hilfsleitung</b> (Ancilla) mit festem Wert 0. Am Ausgang steht dort a·b. Die beiden anderen Ausgänge (a und ¬a·b) sind „Abfall“ – sie werden nicht gebraucht, aber sie tragen genau die Information, die ein normales UND vernichten würde.</p>'
+  },
+  notfan: {
+    name: 'NICHT + Verzweigung (Fredkin)', n: 3, in: ['a', '1', '0'], out: ['a', '¬a', 'a'], bits: [1, 1, 0],
+    gates: [[2, 'FRED', [0, 1, 2]]],
+    desc: 'Konstanten 1 und 0 → ¬a und eine Kopie von a.',
+    explain: '<p>Mit den Konstanten 1 und 0 liefert ein einziges Fredkin-Gatter gleichzeitig die Negation und eine Kopie (Fan-out) von a. Zusammen mit dem UND ist das Gatter damit <b>universell</b>: Jede Boolesche Funktion lässt sich aus Fredkin-Gattern und Konstanten bauen.</p>'
+  },
+  half: {
+    name: 'Halbaddierer (Toffoli + CNOT)', n: 3, in: ['a', 'b', '0'], out: ['a', 's = a⊕b', 'ü = a·b'], bits: [1, 1, 0],
+    gates: [[1, 'TOF', [0, 1, 2]], [3, 'CNOT', [0, 1]]],
+    desc: 'Summe auf Leitung 2, Übertrag auf Leitung 3.',
+    explain: '<p>Zuerst schreibt das Toffoli-Gatter das UND (den Übertrag) auf die Hilfsleitung, danach macht das CNOT aus b die Summe a XOR b. Rückwärts gerechnet erhält man aus (a, s, ü) wieder (a, b, 0).</p>'
+  },
+  full: {
+    name: 'Volladdierer (2× Toffoli, 2× CNOT)', n: 4, in: ['a', 'b', 'üₑ', '0'], out: ['a', 'a⊕b', 's', 'üₐ'], bits: [1, 1, 1, 0],
+    gates: [[1, 'TOF', [0, 1, 3]], [2, 'CNOT', [0, 1]], [3, 'TOF', [1, 2, 3]], [4, 'CNOT', [1, 2]]],
+    desc: 'Klassischer reversibler Volladdierer mit einer Hilfsleitung.',
+    explain: '<p>Der Volladdierer braucht nur eine Hilfsleitung mit 0. Am Ende steht auf Leitung 3 die Summe a XOR b XOR üₑ und auf Leitung 4 der Übertrag. Leitung 2 (a XOR b) und Leitung 1 sind der Abfall, mit dem sich alles zurückrechnen lässt.</p>'
+  },
+  fredtof: {
+    name: 'Fredkin aus Toffoli + 2× CNOT', n: 3, in: ['c', 'x', 'y'], out: ['c', 'c?y:x', 'c?x:y'], bits: [1, 1, 0],
+    gates: [[1, 'CNOT', [2, 1]], [2, 'TOF', [0, 1, 2]], [3, 'CNOT', [2, 1]]],
+    desc: 'Tausch = drei XOR-Schritte; der mittlere wird von c gesteuert.',
+    explain: '<p>Ein Tausch zweier Bits lässt sich mit drei XOR-Operationen ausführen (x⊕=y, y⊕=x, x⊕=y). Wird nur der mittlere Schritt von c gesteuert, heben sich die beiden äußeren CNOTs bei c = 0 auf – das Ergebnis ist exakt das Fredkin-Gatter. Vergleiche die Wahrheitstabelle mit der ersten Beispielschaltung.</p>'
+  },
+  empty: {
+    name: 'Leer – selbst bauen', n: 4, in: null, out: null, bits: [0, 0, 0, 0], gates: [],
+    desc: 'Wähle ein Werkzeug und setze Gatter.',
+    explain: '<p>Baue eine eigene Schaltung. Alle hier verfügbaren Gatter sind ihr eigenes Inverses – die ganze Schaltung rückwärts ist einfach dieselbe Gatterfolge in umgekehrter Reihenfolge.</p>'
+  },
+};
+
+const g = { n: 3, nCols: 8, cols: [], inLabels: null, outLabels: null, bits: [], outBits: [], dir: 'fwd',
+  tool: 'FRED', pending: null, preset: 'fredkin', consts: [null, null, null], outShow: null, compiled: null };
+
+const gPresetSel = document.getElementById('gPreset');
+for (const k in G_PRESETS) { const o = document.createElement('option'); o.value = k; o.textContent = G_PRESETS[k].name; gPresetSel.appendChild(o); }
+gPresetSel.addEventListener('change', () => gLoad(gPresetSel.value));
+
+function gLoad(key) {
+  const p = G_PRESETS[key];
+  g.preset = key; g.n = p.n; g.nCols = 6;
+  g.cols = new Array(g.nCols).fill(null);
+  for (const [c, t, w] of p.gates) g.cols[c] = { type: t, wires: w.slice() };
+  g.inLabels = p.in; g.outLabels = p.out;
+  g.bits = p.bits.slice(); g.pending = null;
+  g.consts = new Array(g.n).fill(null); g.outShow = null; g.compiled = null;
+  if (p.in) p.in.forEach((l, i) => { if (l === '0') g.consts[i] = 0; if (l === '1') g.consts[i] = 1; });
+  g.outBits = gRun(g.bits);
+  document.getElementById('gDesc').textContent = p.desc;
+  document.getElementById('gExplain').innerHTML = p.explain;
+  gRender();
+}
+
+function applyGate(gt, b) {
+  const w = gt.wires;
+  switch (gt.type) {
+    case 'NOT': b[w[0]] ^= 1; break;
+    case 'CNOT': if (b[w[0]]) b[w[1]] ^= 1; break;
+    case 'TOF': if (b[w[0]] && b[w[1]]) b[w[2]] ^= 1; break;
+    case 'FRED': if (b[w[0]]) { const t = b[w[1]]; b[w[1]] = b[w[2]]; b[w[2]] = t; } break;
+  }
+}
+function gTrace(input) {
+  const states = [input.slice()];
+  let b = input.slice();
+  for (let c = 0; c < g.nCols; c++) { if (g.cols[c]) applyGate(g.cols[c], b); states.push(b.slice()); }
+  return states;
+}
+function gRun(input) { const b = input.slice(); for (let c = 0; c < g.nCols; c++) if (g.cols[c]) applyGate(g.cols[c], b); return b; }
+function gRunBack(output) {
+  const b = output.slice();
+  for (let c = g.nCols - 1; c >= 0; c--) if (g.cols[c]) applyGate(g.cols[c], b);
+  return b;
+}
+function gEdited() { g.inLabels = null; g.outLabels = null; g.outShow = null; g.compiled = null; }
+function gStates() {
+  if (g.dir === 'bwd') { const inp = gRunBack(g.outBits); return gTrace(inp); }
+  return gTrace(g.bits);
+}
+const freeWires = () => { const f = []; for (let i = 0; i < g.n; i++) if (g.consts[i] === null) f.push(i); return f; };
+function inputFromFree(r, free) {
+  const b = g.consts.map(c => c === null ? 0 : c);
+  free.forEach((w, k) => { b[w] = (r >> (free.length - 1 - k)) & 1; });
+  return b;
+}
+
+const svgNS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(svgNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function gRender() {
+  const svg = document.getElementById('circSvg');
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const big = g.n > 8 || g.nCols > 16;
+  const X0 = 120, CW = big ? 40 : 64, Y0 = 40, WH = g.n > 10 ? 32 : 54;
+  const W = X0 + g.nCols * CW + 130, H = Y0 + (g.n - 1) * WH + 40;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (W > 1100) { svg.style.width = W + 'px'; svg.style.maxHeight = 'none'; svg.style.height = H + 'px'; }
+  else { svg.style.width = '100%'; svg.style.height = ''; svg.style.maxHeight = Math.max(200, H * 1.3) + 'px'; }
+  const states = gStates();
+  const colOn = '#7ec845', colOff = '#3d4a2a';
+  const wy = i => Y0 + i * WH;
+  const cx = c => X0 + c * CW + CW / 2;
+  const R1 = Math.min(11, WH * 0.3), RB = Math.min(13, WH * 0.36);
+
+  for (let c = 0; c < g.nCols; c++) {
+    el('rect', { x: X0 + c * CW + 2, y: Y0 - 26, width: CW - 4, height: (g.n - 1) * WH + 52, fill: g.pending && g.pending.col === c ? '#14200a' : 'transparent', stroke: '#1a1d14', 'stroke-dasharray': '2 4' }, svg);
+  }
+  for (let i = 0; i < g.n; i++) {
+    for (let c = 0; c <= g.nCols; c++) {
+      const xa = c === 0 ? X0 - 30 : cx(c - 1), xb = c === g.nCols ? X0 + g.nCols * CW + 30 : cx(c);
+      const v = states[c][i];
+      el('line', { x1: xa, y1: wy(i), x2: xb, y2: wy(i), stroke: v ? colOn : colOff, 'stroke-width': v ? 3 : 2 }, svg);
+    }
+  }
+  for (let c = 0; c < g.nCols; c++) {
+    const gt = g.cols[c]; if (!gt) continue;
+    const x = cx(c), ys = gt.wires.map(wy);
+    el('line', { x1: x, y1: Math.min(...ys), x2: x, y2: Math.max(...ys), stroke: '#c8d4a8', 'stroke-width': 2 }, svg);
+    const dot = y => el('circle', { cx: x, cy: y, r: Math.min(6, R1 * 0.6), fill: '#c8d4a8' }, svg);
+    const oplus = y => { el('circle', { cx: x, cy: y, r: R1, fill: '#0f100c', stroke: '#c8d4a8', 'stroke-width': 2 }, svg);
+      el('line', { x1: x - R1, y1: y, x2: x + R1, y2: y, stroke: '#c8d4a8', 'stroke-width': 2 }, svg);
+      el('line', { x1: x, y1: y - R1, x2: x, y2: y + R1, stroke: '#c8d4a8', 'stroke-width': 2 }, svg); };
+    const k = R1 * 0.75;
+    const cross = y => { el('line', { x1: x - k, y1: y - k, x2: x + k, y2: y + k, stroke: '#d4900a', 'stroke-width': 3 }, svg);
+      el('line', { x1: x - k, y1: y + k, x2: x + k, y2: y - k, stroke: '#d4900a', 'stroke-width': 3 }, svg); };
+    if (gt.type === 'NOT') oplus(ys[0]);
+    if (gt.type === 'CNOT') { dot(ys[0]); oplus(ys[1]); }
+    if (gt.type === 'TOF') { dot(ys[0]); dot(ys[1]); oplus(ys[2]); }
+    if (gt.type === 'FRED') { dot(ys[0]); cross(ys[1]); cross(ys[2]); }
+    if (!big) {
+      const lbl = { NOT: 'NOT', CNOT: 'CNOT', TOF: 'TOFFOLI', FRED: 'FREDKIN' }[gt.type];
+      el('text', { x, y: Y0 - 30, 'text-anchor': 'middle', fill: '#7a9050', 'font-family': 'JetBrains Mono, monospace', 'font-size': 9 }, svg).textContent = lbl;
+    }
+  }
+  if (g.compiled && g.compiled.bennett) {
+    const xm = X0 + g.compiled.mid * CW;
+    el('line', { x1: xm, y1: Y0 - 30, x2: xm, y2: wy(g.n - 1) + 24, stroke: '#5cb8d4', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }, svg);
+    el('text', { x: xm - 6, y: Y0 - 30, 'text-anchor': 'end', fill: '#5cb8d4', 'font-family': 'JetBrains Mono, monospace', 'font-size': 10 }, svg).textContent = 'berechnen';
+    el('text', { x: xm + 6, y: Y0 - 30, 'text-anchor': 'start', fill: '#5cb8d4', 'font-family': 'JetBrains Mono, monospace', 'font-size': 10 }, svg).textContent = 'kopieren + rückwärts aufräumen';
+  }
+  if (g.pending) for (const w of g.pending.wires) el('circle', { cx: cx(g.pending.col), cy: wy(w), r: RB, fill: 'none', stroke: '#5cb8d4', 'stroke-width': 2, 'stroke-dasharray': '3 3' }, svg);
+
+  const inp = states[0], out = states[states.length - 1];
+  const bs = Math.min(26, WH * 0.75), fs = Math.min(14, WH * 0.4);
+  for (let i = 0; i < g.n; i++) {
+    const y = wy(i);
+    const isConst = g.consts[i] !== null;
+    const editIn = g.dir === 'fwd' && !isConst, editOut = g.dir === 'bwd';
+    const mk = (x, v, editable, side) => {
+      const grp = el('g', { style: editable ? 'cursor:pointer' : '' }, svg);
+      el('rect', { x: x - bs / 2, y: y - bs / 2, width: bs, height: bs, rx: 3, fill: v ? '#4a7a28' : '#111408', stroke: editable ? '#7ec845' : '#252a1c', 'stroke-width': editable ? 1.5 : 1, 'stroke-dasharray': side === 'in' && isConst ? '2 2' : '' }, grp);
+      el('text', { x, y: y + fs * 0.36, 'text-anchor': 'middle', fill: v ? '#7ec845' : '#3d4a2a', 'font-family': 'JetBrains Mono, monospace', 'font-size': fs, 'font-weight': 700 }, grp).textContent = v;
+      if (editable) grp.addEventListener('click', () => {
+        if (side === 'in') { g.bits[i] ^= 1; g.outBits = gRun(g.bits); }
+        else { g.outBits[i] ^= 1; g.bits = gRunBack(g.outBits); }
+        gRender();
+      });
+    };
+    mk(X0 - 44, inp[i], editIn, 'in');
+    mk(X0 + g.nCols * CW + 44, out[i], editOut, 'out');
+    const il = g.inLabels ? g.inLabels[i] : (isConst ? String(g.consts[i]) : 'x' + (i + 1));
+    const ol = g.outLabels ? g.outLabels[i] : 'y' + (i + 1);
+    const hl = g.outShow && g.outShow.includes(i);
+    el('text', { x: X0 - 64, y: y + 4, 'text-anchor': 'end', fill: isConst ? '#3d4a2a' : '#7a9050', 'font-family': 'JetBrains Mono, monospace', 'font-size': 12 }, svg).textContent = il;
+    el('text', { x: X0 + g.nCols * CW + 64, y: y + 4, 'text-anchor': 'start', fill: hl ? '#d4900a' : '#7a9050', 'font-weight': hl ? 700 : 400, 'font-family': 'JetBrains Mono, monospace', 'font-size': 12 }, svg).textContent = ol;
+  }
+  for (let c = 0; c < g.nCols; c++) for (let i = 0; i < g.n; i++) {
+    const r = el('rect', { x: X0 + c * CW, y: wy(i) - WH / 2, width: CW, height: WH, fill: 'transparent', style: 'cursor:crosshair' }, svg);
+    r.addEventListener('click', () => gClickCell(c, i));
+  }
+  el('text', { x: X0 - 44, y: H - 8, 'text-anchor': 'middle', fill: '#3d4a2a', 'font-family': 'JetBrains Mono, monospace', 'font-size': 9 }, svg).textContent = g.dir === 'fwd' ? 'EINGANG ✎' : 'EINGANG ←';
+  el('text', { x: X0 + g.nCols * CW + 44, y: H - 8, 'text-anchor': 'middle', fill: '#3d4a2a', 'font-family': 'JetBrains Mono, monospace', 'font-size': 9 }, svg).textContent = g.dir === 'bwd' ? 'AUSGANG ✎' : 'AUSGANG →';
+
+  gToolHint(); gTable(); gChecks();
+}
+
+function gClickCell(c, i) {
+  if (g.tool === 'DEL') { if (g.cols[c]) { g.cols[c] = null; gEdited(); gSync(); } return; }
+  const k = ARITY[g.tool];
+  if (!g.pending || g.pending.col !== c || g.pending.type !== g.tool) g.pending = { col: c, type: g.tool, wires: [] };
+  if (g.pending.wires.includes(i)) { gRender(); return; }
+  g.pending.wires.push(i);
+  if (g.pending.wires.length === k) {
+    g.cols[c] = { type: g.tool, wires: g.pending.wires.slice() };
+    g.pending = null; gEdited(); gSync(); return;
+  }
+  gRender();
+}
+function gSync() { if (g.dir === 'fwd') g.outBits = gRun(g.bits); else g.bits = gRunBack(g.outBits); gRender(); }
+
+function gToolHint() {
+  const h = document.getElementById('gToolHint');
+  if (g.tool === 'DEL') { h.textContent = 'Spalte anklicken, um ihr Gatter zu entfernen.'; return; }
+  const n = g.pending ? g.pending.wires.length : 0;
+  h.textContent = `${{ NOT: 'NOT', CNOT: 'CNOT', TOF: 'Toffoli', FRED: 'Fredkin' }[g.tool]}: als Nächstes ${ROLE_NAMES[g.tool][n]} anklicken.`;
+}
+
+function gTable() {
+  const wrap = document.getElementById('gTable');
+  const free = freeWires();
+  const outIdx = g.outShow || (g.n <= 8 ? [...Array(g.n).keys()] : null);
+  if (free.length > 7 || !outIdx) { wrap.innerHTML = '<p class="param-hint">Zu viele freie Leitungen für eine Tabelle.</p>'; return; }
+  const N = 1 << free.length;
+  const curIn = g.dir === 'fwd' ? g.bits : gRunBack(g.outBits);
+  let curIdx = 0; for (const w of free) curIdx = curIdx * 2 + curIn[w];
+  const lblIn = i => g.inLabels ? g.inLabels[i] : 'x' + (i + 1);
+  const lblOut = i => g.outLabels ? g.outLabels[i] : 'y' + (i + 1);
+  let h = '<table class="tt"><tr>';
+  free.forEach(i => h += `<th>${lblIn(i)}</th>`);
+  outIdx.forEach((i, k) => h += `<th class="${k === 0 ? 'sep' : ''}">${lblOut(i)}</th>`);
+  h += '</tr>';
+  for (let r = 0; r < N; r++) {
+    const b = inputFromFree(r, free);
+    const o = gRun(b);
+    h += `<tr data-r="${r}" class="${r === curIdx ? 'cur' : ''}">`;
+    free.forEach(i => h += `<td class="${b[i] ? 'one' : 'zero'}">${b[i]}</td>`);
+    outIdx.forEach((i, k) => h += `<td class="${o[i] ? 'one' : 'zero'} ${k === 0 ? 'sep' : ''}">${o[i]}</td>`);
+    h += '</tr>';
+  }
+  let note = '';
+  if (g.consts.some(c => c !== null)) note = `<p class="param-hint" style="margin-top:6px">Konstanten-Leitungen sind fest; gezeigt ${g.outShow ? 'werden die Ergebnis-Leitungen' : 'wird jede Leitung'}.</p>`;
+  wrap.innerHTML = h + '</table>' + note;
+  wrap.querySelectorAll('tr[data-r]').forEach(tr => tr.addEventListener('click', () => {
+    const b = inputFromFree(+tr.dataset.r, free);
+    g.bits = b; g.outBits = gRun(b); gRender();
+  }));
+}
+
+function gChecks() {
+  const free = freeWires(), ones = a => a.reduce((s, x) => s + x, 0);
+  let count = 0; g.cols.forEach(x => { if (x) count++; });
+  let html = `Gatter: <b>${count}</b> · Leitungen: <b>${g.n}</b> (${g.n - free.length} Konstanten)<br>`;
+  if (free.length === g.n && g.n <= 12) {
+    const N = 1 << g.n, seen = new Set();
+    for (let r = 0; r < N; r++) seen.add(gRun(inputFromFree(r, free)).join(''));
+    html += `Bijektiv (umkehrbar): <b>${seen.size === N ? 'ja ✓' : 'nein'}</b> (${seen.size}/${N} verschiedene Ausgänge)<br>`;
+  } else html += `Umkehrbar: <b>ja ✓</b> (jedes Gatter ist sein eigenes Inverses)<br>`;
+  let conservative = true;
+  if (free.length <= 12) for (let r = 0; r < (1 << free.length); r++) { const b = inputFromFree(r, free); if (ones(b) !== ones(gRun(b))) { conservative = false; break; } }
+  html += `Konservativ (Einsen erhalten): <b>${conservative ? 'ja ✓' : 'nein'}</b><br>`;
+  if (g.compiled) {
+    const C = g.compiled; let okF = true, clean = true;
+    for (let r = 0; r < (1 << C.vars.length); r++) {
+      const b = inputFromFree(r, free), o = gRun(b), env = {};
+      C.vars.forEach((v, k) => env[v] = b[free[k]]);
+      const f = evalExpr(C.ast, env);
+      if (o[C.res] !== f) okF = false;
+      if (C.bennett) {
+        if (o[C.neg] !== 1 - f) okF = false;
+        for (let i = 0; i < g.n; i++) if (i !== C.res && i !== C.neg && o[i] !== b[i]) clean = false;
+      }
+    }
+    html += `Ergebnis f für alle ${1 << C.vars.length} Belegungen: <b>${okF ? 'richtig ✓' : 'FALSCH'}</b><br>`;
+    html += C.bennett ? `Hilfsleitungen wiederhergestellt: <b>${clean ? 'ja ✓' : 'nein'}</b><br>`
+                      : `Abfall-Bits (Garbage): <b>${C.garbage}</b><br>`;
+  }
+  const inp = g.dir === 'fwd' ? g.bits : gRunBack(g.outBits);
+  html += `Einsen jetzt: Eingang <b>${ones(inp)}</b> → Ausgang <b>${ones(gRun(inp))}</b><br>Gelöschte Bits: <b>0</b>`;
+  document.getElementById('gChecks').innerHTML = html;
+}
+
+document.querySelectorAll('#gTools button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#gTools button').forEach(x => x.classList.toggle('sel', x === b));
+  g.tool = b.dataset.tool; g.pending = null; gRender();
+}));
+document.getElementById('gWPlus').addEventListener('click', () => { if (g.n >= 12) return; g.n++; g.bits.push(0); g.outBits.push(0); g.consts.push(null); gEdited(); gSync(); });
+document.getElementById('gWMinus').addEventListener('click', () => {
+  if (g.n <= 1) return; g.n--; g.bits.pop(); g.outBits.pop(); g.consts.pop();
+  for (let c = 0; c < g.nCols; c++) if (g.cols[c] && g.cols[c].wires.some(w => w >= g.n)) g.cols[c] = null;
+  g.pending = null; gEdited(); gSync();
+});
+document.getElementById('gCPlus').addEventListener('click', () => { if (g.nCols >= 80) return; g.nCols++; g.cols.push(null); gSync(); });
+document.getElementById('gClear').addEventListener('click', () => { g.cols = new Array(g.nCols).fill(null); g.pending = null; gEdited(); gSync(); });
+document.getElementById('gFwd').addEventListener('click', () => { g.dir = 'fwd'; document.getElementById('gFwd').classList.add('sel'); document.getElementById('gBwd').classList.remove('sel'); gRender(); });
+document.getElementById('gBwd').addEventListener('click', () => { g.dir = 'bwd'; g.outBits = gRun(g.bits); document.getElementById('gBwd').classList.add('sel'); document.getElementById('gFwd').classList.remove('sel'); gRender(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && g.pending) { g.pending = null; gRender(); } });
+
+/* ---------- Compiler: Boolescher Ausdruck → Fredkin-Netz ---------- */
+function parseExpr(src) {
+  const toks = []; let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (/[a-z]/.test(ch)) { toks.push({ t: 'var', v: ch }); i++; continue; }
+    if (ch === '0' || ch === '1') { toks.push({ t: 'const', v: +ch }); i++; continue; }
+    const map = { '!': 'not', '~': 'not', '¬': 'not', '&': 'and', '*': 'and', '·': 'and', '|': 'or', '+': 'or', '∨': 'or', '^': 'xor', '⊕': 'xor', '(': '(', ')': ')' };
+    if (map[ch]) { toks.push({ t: map[ch] }); i++; continue; }
+    throw new Error(`Unbekanntes Zeichen „${ch}“`);
+  }
+  let p = 0;
+  const peek = () => toks[p] && toks[p].t;
+  function orE() { let a = xorE(); while (peek() === 'or') { p++; a = { t: 'or', a, b: xorE() }; } return a; }
+  function xorE() { let a = andE(); while (peek() === 'xor') { p++; a = { t: 'xor', a, b: andE() }; } return a; }
+  function andE() { let a = notE(); while (peek() === 'and') { p++; a = { t: 'and', a, b: notE() }; } return a; }
+  function notE() {
+    const k = peek();
+    if (k === 'not') { p++; return { t: 'not', a: notE() }; }
+    if (k === '(') { p++; const e = orE(); if (peek() !== ')') throw new Error('Schließende Klammer fehlt'); p++; return e; }
+    if (k === 'var' || k === 'const') return toks[p++];
+    throw new Error('Ausdruck unvollständig');
+  }
+  const e = orE();
+  if (p !== toks.length) throw new Error('Unerwartetes Zeichen nach dem Ausdruck');
+  return e;
+}
+function evalExpr(e, env) {
+  switch (e.t) {
+    case 'var': return env[e.v]; case 'const': return e.v;
+    case 'not': return 1 - evalExpr(e.a, env);
+    case 'and': return evalExpr(e.a, env) & evalExpr(e.b, env);
+    case 'or': return evalExpr(e.a, env) | evalExpr(e.b, env);
+    case 'xor': return evalExpr(e.a, env) ^ evalExpr(e.b, env);
+  }
+}
+function collectVars(e, s) { if (e.t === 'var') s.add(e.v); if (e.a) collectVars(e.a, s); if (e.b) collectVars(e.b, s); return s; }
+
+function compileExpr(src, bennett) {
+  const ast = parseExpr(src);
+  const vars = [...collectVars(ast, new Set())].sort();
+  if (vars.length === 0) throw new Error('Mindestens eine Variable nötig');
+  if (vars.length > 6) throw new Error('Höchstens 6 Variablen');
+  const consts = [], labels = [], gates = [];
+  const varW = {};
+  vars.forEach(v => { varW[v] = consts.length; consts.push(null); labels.push(v); });
+  const newC = v => { consts.push(v); labels.push(String(v)); return consts.length - 1; };
+  const fred = (c, x, y) => gates.push({ type: 'FRED', wires: [c, x, y] });
+  // Kopie: p=1, q=0, FRED(w; p, q) → q = w, p = ¬w
+  const copy = w => { const p = newC(1), q = newC(0); fred(w, p, q); return { pos: q, neg: p }; };
+  function comp(e) {
+    switch (e.t) {
+      case 'var': return { w: varW[e.v], owned: false };
+      case 'const': return { w: newC(e.v), owned: true };
+      case 'not': { const r = comp(e.a); return { w: copy(r.w).neg, owned: true }; }
+      case 'and': { const a = comp(e.a), b = comp(e.b); const y = b.owned ? b.w : copy(b.w).pos; const z = newC(0); fred(a.w, y, z); return { w: z, owned: true }; }
+      case 'or': { const a = comp(e.a), b = comp(e.b); const y = b.owned ? b.w : copy(b.w).pos; const z = newC(1); fred(a.w, y, z); return { w: y, owned: true }; }
+      case 'xor': { const a = comp(e.a), b = comp(e.b); const c = copy(b.w); fred(a.w, c.pos, c.neg); return { w: c.pos, owned: true }; }
+    }
+  }
+  let r = comp(ast);
+  if (!r.owned) { r = { w: copy(r.w).pos, owned: true }; }  // reine Variable: Kopie als Ergebnis
+  const nCompute = gates.length;
+  let res = r.w, neg = -1;
+  if (bennett) {
+    const o0 = newC(1), o1 = newC(0);           // FRED(r; 1, 0) → o1 = f, o0 = ¬f
+    fred(r.w, o0, o1);
+    for (let k = nCompute - 1; k >= 0; k--) gates.push({ type: 'FRED', wires: gates[k].wires.slice() });
+    res = o1; neg = o0;
+  }
+  if (consts.length > 48) throw new Error(`Zu groß (${consts.length} Leitungen) – bitte einfacheren Ausdruck`);
+  const outLabels = labels.map((l, i) => {
+    if (i === res) return 'f'; if (i === neg) return '¬f';
+    if (consts[i] === null) return l;
+    return bennett ? l : 'g';
+  });
+  const garbage = bennett ? 0 : consts.filter((c, i) => c !== null && i !== res).length;
+  return { ast, vars, consts, inLabels: labels, outLabels, gates, res, neg, bennett, mid: nCompute + (bennett ? 0.5 : 0), garbage };
+}
+
+document.getElementById('cExample').addEventListener('change', e => { if (e.target.value) { document.getElementById('cExpr').value = e.target.value; cCompile(); } });
+document.getElementById('cGo').addEventListener('click', cCompile);
+document.getElementById('cExpr').addEventListener('keydown', e => { if (e.key === 'Enter') cCompile(); });
+function cCompile() {
+  const msg = document.getElementById('cMsg');
+  try {
+    const C = compileExpr(document.getElementById('cExpr').value, document.getElementById('cBennett').checked);
+    g.n = C.consts.length; g.nCols = C.gates.length + 1;
+    g.cols = C.gates.map(x => ({ type: x.type, wires: x.wires })); g.cols.push(null);
+    g.consts = C.consts; g.inLabels = C.inLabels; g.outLabels = C.outLabels;
+    g.outShow = C.bennett ? [C.res, C.neg] : [C.res];
+    g.compiled = C; g.pending = null; g.dir = 'fwd';
+    document.getElementById('gFwd').classList.add('sel'); document.getElementById('gBwd').classList.remove('sel');
+    g.bits = C.consts.map(c => c === null ? 1 : c); g.outBits = gRun(g.bits);
+    msg.textContent = '';
+    document.getElementById('gDesc').textContent = `f = ${document.getElementById('cExpr').value} → ${C.gates.length} Fredkin-Gatter, ${C.consts.length} Leitungen.`;
+    document.getElementById('gExplain').innerHTML =
+      '<p>Der Compiler zerlegt den Ausdruck und ersetzt jeden Operator durch Fredkin-Gatter mit Konstanten: <b>Kopie/NICHT</b> = FRED(x; 1, 0), <b>UND</b> = FRED(x; y, 0), <b>ODER</b> = FRED(x; y, 1), <b>XOR</b> = FRED(x; y, ¬y). Variablen werden vor jeder Verwendung kopiert, damit sie unverändert bleiben.</p>' +
+      (C.bennett ? '<p><b>Bennett-Aufräumen:</b> Nach der Mitte (blaue Linie) wird das Ergebnis auf zwei frische Leitungen kopiert und die ganze Berechnung rückwärts wiederholt. Alle Hilfsleitungen kehren zu ihren Konstanten zurück – übrig bleiben nur die Eingänge, f und ¬f. Dass zusätzlich ¬f entsteht, ist kein Zufall: Das Fredkin-Gatter erhält die Zahl der Einsen, also muss jede neue 1 bei f irgendwo eine 0 „bezahlen“.</p>'
+                 : `<p>Ohne Aufräumen bleiben <b>${C.garbage}</b> Hilfsleitungen in einem veränderten Zustand zurück – der Abfall. Er trägt genau die Information, die ein gewöhnliches Gatter löschen würde. Schalte „Bennett-Aufräumen“ ein, um ihn loszuwerden.</p>`);
+    gRender();
+  } catch (err) { msg.textContent = err.message; }
+}
+
+/* Wahrheitstabellen-Editor */
+const ttState = { n: 3, bits: [0, 0, 0, 1, 0, 1, 1, 1] };
+function ttRender() {
+  const box = document.getElementById('ttEdit'); box.innerHTML = '';
+  const names = 'abcd'.slice(0, ttState.n);
+  for (let r = 0; r < (1 << ttState.n); r++) {
+    const b = document.createElement('button');
+    b.style.padding = '3px 5px'; b.style.textTransform = 'none';
+    b.textContent = r.toString(2).padStart(ttState.n, '0') + '→' + ttState.bits[r];
+    b.title = [...names].map((v, k) => v + '=' + ((r >> (ttState.n - 1 - k)) & 1)).join(' ');
+    if (ttState.bits[r]) b.classList.add('sel');
+    b.addEventListener('click', () => { ttState.bits[r] ^= 1; ttRender(); });
+    box.appendChild(b);
+  }
+}
+document.getElementById('ttN').addEventListener('change', e => { ttState.n = +e.target.value; ttState.bits = new Array(1 << ttState.n).fill(0); ttRender(); });
+document.getElementById('ttToExpr').addEventListener('click', () => {
+  const names = 'abcd'.slice(0, ttState.n), terms = [];
+  for (let r = 0; r < (1 << ttState.n); r++) if (ttState.bits[r])
+    terms.push([...names].map((v, k) => ((r >> (ttState.n - 1 - k)) & 1) ? v : '!' + v).join('&'));
+  document.getElementById('cExpr').value = terms.length ? terms.map(t => '(' + t + ')').join(' | ') : names[0] + ' & !' + names[0];
+  cCompile();
+});
+ttRender();
+
+
+/* ============================================================
+   2. BILLARDKUGEL-COMPUTER
+   ============================================================ */
+const R = 1; // Kugelradius (Durchmesser 2 Rastereinheiten)
+const bb = { W: 30, H: 32, balls: [], mirrors: [], dets: [], init: null, running: false, t: 0, A: 1, B: 1,
+  tool: 'none', preset: 'gate', trails: true, speed: 6, hasInputs: true };
+
+// Interaktionsgatter-Bausteine: A startet oben links (↘), B unten links (↗)
+function igBalls(x0, yA, yB) {
+  const out = [];
+  if (bb.A) out.push({ x: x0, y: yA, vx: 1, vy: 1, col: '#7ec845', name: 'A' });
+  if (bb.B) out.push({ x: x0, y: yB, vx: 1, vy: -1, col: '#5cb8d4', name: 'B' });
+  return out;
+}
+
+const BB_PRESETS = {
+  gate: {
+    name: 'Interaktionsgatter', inputs: true,
+    desc: 'Kommen A und B gleichzeitig, stoßen sie sich ab (A·B). Allein rollen sie geradeaus durch.',
+    build() {
+      return { W: 30, H: 32, balls: igBalls(2, 8, 24), mirrors: [],
+        dets: [ { x: 22, y: 2, label: 'A·B' }, { x: 22, y: 4, label: '¬A·B' }, { x: 22, y: 28, label: 'A·¬B' }, { x: 22, y: 30, label: 'A·B' } ] };
+    }
+  },
+  mirror: {
+    name: 'Umlenkung mit Spiegeln', inputs: false,
+    desc: 'Vier Spiegel lenken eine Kugel im Kreis – so verzögert oder verlegt man Signale.',
+    build() {
+      return { W: 32, H: 24, balls: [ { x: 10, y: 18, vx: 1, vy: 1, col: '#7ec845', name: 'A' } ],
+        mirrors: [ { x1: 11, y1: 22, x2: 15, y2: 22 }, { x1: 26, y1: 7, x2: 26, y2: 11 }, { x1: 17, y1: 2, x2: 21, y2: 2 }, { x1: 6, y1: 13, x2: 6, y2: 17 } ],
+        dets: [] };
+    }
+  },
+  cross: {
+    name: 'Kreuzung ohne Stoß', inputs: true,
+    desc: 'Bahnen dürfen sich kreuzen, solange die Kugeln zu verschiedenen Zeiten am Kreuzungspunkt sind.',
+    build() {
+      const out = [];
+      if (bb.A) out.push({ x: 2, y: 4, vx: 1, vy: 1, col: '#7ec845', name: 'A' });
+      if (bb.B) out.push({ x: 8, y: 26, vx: 1, vy: -1, col: '#5cb8d4', name: 'B' });
+      return { W: 34, H: 30, balls: out, mirrors: [], dets: [ { x: 24, y: 26, label: 'A' }, { x: 30, y: 4, label: 'B' } ] };
+    }
+  },
+  newton: {
+    name: 'Kette: Stoß überträgt sich', inputs: false,
+    desc: 'Eine Kugel stößt eine ruhende Reihe an. Elastischer Stoß gleicher Massen: Die Bewegung wandert durch die Kette.',
+    build() {
+      const balls = [ { x: 2, y: 12, vx: 1.4142, vy: 0, col: '#7ec845', name: 'A' } ];
+      for (let i = 0; i < 4; i++) balls.push({ x: 14 + i * 2, y: 12, vx: 0, vy: 0, col: '#c8d4a8', name: '' });
+      return { W: 34, H: 24, balls, mirrors: [], dets: [] };
+    }
+  },
+  free: {
+    name: 'Leer – selbst bauen', inputs: false,
+    desc: 'Setze Kugeln und Spiegel mit den Werkzeugen unten.',
+    build() { return { W: 40, H: 30, balls: [], mirrors: [], dets: [] }; }
+  },
+};
+
+const bbPresetSel = document.getElementById('bbPreset');
+for (const k in BB_PRESETS) { const o = document.createElement('option'); o.value = k; o.textContent = BB_PRESETS[k].name; bbPresetSel.appendChild(o); }
+bbPresetSel.addEventListener('change', () => bbLoad(bbPresetSel.value));
+
+function bbLoad(key) {
+  bb.preset = key;
+  const p = BB_PRESETS[key];
+  const s = p.build();
+  bb.W = s.W; bb.H = s.H; bb.mirrors = s.mirrors; bb.dets = s.dets.map(d => ({ ...d, hit: false }));
+  bb.balls = s.balls.map(b => ({ ...b, trail: [] }));
+  bb.init = bbSnapshot(); bb.t = 0; bb.running = false; bb.reversed = false;
+  document.getElementById('bbDesc').textContent = p.desc;
+  document.getElementById('bbInputs').style.display = p.inputs ? '' : 'none';
+  document.getElementById('bbRun').textContent = 'Start';
+  bbResize();
+}
+function bbSnapshot() {
+  return { W: bb.W, H: bb.H, mirrors: bb.mirrors.map(m => ({ ...m })), dets: bb.dets.map(d => ({ ...d, hit: false })),
+    balls: bb.balls.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, col: b.col, name: b.name })) };
+}
+function bbRestore(s) {
+  bb.W = s.W; bb.H = s.H; bb.mirrors = s.mirrors.map(m => ({ ...m })); bb.dets = s.dets.map(d => ({ ...d, hit: false }));
+  bb.balls = s.balls.map(b => ({ ...b, trail: [] })); bb.t = 0; bb.reversed = false;
+}
+
+function bbPhysStep(dt) {
+  const balls = bb.balls;
+  for (const b of balls) { b.x += b.vx * dt; b.y += b.vy * dt; }
+  // Kugel-Kugel (gleiche Masse, elastisch)
+  for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+    const a = balls[i], c = balls[j];
+    const dx = c.x - a.x, dy = c.y - a.y, d2 = dx * dx + dy * dy;
+    if (d2 < 4 * R * R && d2 > 1e-12) {
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+      const rel = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny;
+      if (rel > 0) {
+        // exakten Berührzeitpunkt zurückrechnen, stoßen, wieder vorrechnen
+        const rvx = a.vx - c.vx, rvy = a.vy - c.vy;
+        const A2 = rvx * rvx + rvy * rvy, B2 = 2 * (dx * rvx + dy * rvy), C2 = d2 - 4 * R * R;
+        // Rückschritt s ≥ 0: Abstand (dx,dy) + rv·s, gesucht |..|² = 4R²
+        let back = 0;
+        const disc = B2 * B2 - 4 * A2 * C2;
+        if (A2 > 1e-12 && disc >= 0) { const s1 = (-B2 + Math.sqrt(disc)) / (2 * A2); const s2 = (-B2 - Math.sqrt(disc)) / (2 * A2);
+          back = [s1, s2].filter(s => s >= 0 && s <= dt * 1.0001).sort((p, q) => p - q)[0] || 0; }
+        a.x -= a.vx * back; a.y -= a.vy * back; c.x -= c.vx * back; c.y -= c.vy * back;
+        const ex = c.x - a.x, ey = c.y - a.y, e = Math.hypot(ex, ey) || 1, mx = ex / e, my = ey / e;
+        const r2 = (a.vx - c.vx) * mx + (a.vy - c.vy) * my;
+        a.vx -= r2 * mx; a.vy -= r2 * my; c.vx += r2 * mx; c.vy += r2 * my;
+        a.x += a.vx * back; a.y += a.vy * back; c.x += c.vx * back; c.y += c.vy * back;
+      }
+    }
+  }
+  // Kugel-Spiegel (achsparallele Strecken)
+  for (const b of balls) for (const m of bb.mirrors) {
+    const horiz = m.y1 === m.y2;
+    const lo = horiz ? Math.min(m.x1, m.x2) : Math.min(m.y1, m.y2), hi = horiz ? Math.max(m.x1, m.x2) : Math.max(m.y1, m.y2);
+    const along = horiz ? b.x : b.y;
+    let px, py;
+    if (along >= lo && along <= hi) { px = horiz ? b.x : m.x1; py = horiz ? m.y1 : b.y; }
+    else { const endA = along < lo ? lo : hi; px = horiz ? endA : m.x1; py = horiz ? m.y1 : endA; }
+    const dx = b.x - px, dy = b.y - py, d2 = dx * dx + dy * dy;
+    if (d2 < R * R && d2 > 1e-12) {
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, vn = b.vx * nx + b.vy * ny;
+      if (vn < 0) { b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
+    }
+  }
+  // Detektoren
+  for (const d of bb.dets) for (const b of balls) if (Math.hypot(b.x - d.x, b.y - d.y) < 0.6) d.hit = true;
+}
+
+function bbAdvance(T) {
+  const sub = 0.002; let n = Math.ceil(T / sub); const dt = T / n;
+  while (n--) bbPhysStep(dt);
+  bb.t += bb.reversed ? -T : T;
+  // Kugeln außerhalb entfernen (weit draußen)
+  bb.balls = bb.balls.filter(b => b.x > -6 && b.x < bb.W + 6 && b.y > -6 && b.y < bb.H + 6);
+  if (bb.trails) for (const b of bb.balls) { b.trail.push(b.x, b.y); if (b.trail.length > 4000) b.trail.splice(0, 2); }
+}
+
+const bbCanvas = document.getElementById('bbCanvas'), bbCtx = bbCanvas.getContext('2d');
+let bbScale = 20, bbOX = 0, bbOY = 0;
+function bbResize() {
+  const wrap = document.getElementById('bbWrap');
+  const dpr = window.devicePixelRatio || 1;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return;
+  bbCanvas.width = w * dpr; bbCanvas.height = h * dpr;
+  bbCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  bbScale = Math.min((w - 40) / bb.W, (h - 40) / bb.H);
+  bbOX = (w - bb.W * bbScale) / 2; bbOY = (h - bb.H * bbScale) / 2;
+  bbDraw();
+}
+const wx = x => bbOX + x * bbScale, wy2 = y => bbOY + y * bbScale;
+
+function bbDraw() {
+  const ctx = bbCtx, w = bbCanvas.clientWidth, h = bbCanvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  // Raster
+  ctx.strokeStyle = '#151810'; ctx.lineWidth = 1;
+  for (let x = 0; x <= bb.W; x += 2) { ctx.beginPath(); ctx.moveTo(wx(x), wy2(0)); ctx.lineTo(wx(x), wy2(bb.H)); ctx.stroke(); }
+  for (let y = 0; y <= bb.H; y += 2) { ctx.beginPath(); ctx.moveTo(wx(0), wy2(y)); ctx.lineTo(wx(bb.W), wy2(y)); ctx.stroke(); }
+  ctx.strokeStyle = '#252a1c'; ctx.strokeRect(wx(0), wy2(0), bb.W * bbScale, bb.H * bbScale);
+  // Detektoren
+  ctx.font = '11px JetBrains Mono, monospace';
+  for (const d of bb.dets) {
+    ctx.beginPath(); ctx.arc(wx(d.x), wy2(d.y), R * bbScale * 1.05, 0, Math.PI * 2);
+    ctx.strokeStyle = d.hit ? '#d4900a' : '#3d4a2a'; ctx.setLineDash([3, 3]); ctx.lineWidth = d.hit ? 2 : 1; ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = d.hit ? '#d4900a' : '#3d4a2a'; ctx.fillText(d.label + (d.hit ? ' = 1' : ''), wx(d.x) + R * bbScale + 6, wy2(d.y) + 4);
+  }
+  // Spuren
+  if (bb.trails) for (const b of bb.balls) {
+    if (b.trail.length < 4) continue;
+    ctx.strokeStyle = b.col + '55'; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.moveTo(wx(b.trail[0]), wy2(b.trail[1]));
+    for (let i = 2; i < b.trail.length; i += 2) ctx.lineTo(wx(b.trail[i]), wy2(b.trail[i + 1]));
+    ctx.stroke();
+  }
+  // Spiegel
+  ctx.strokeStyle = '#c8d4a8'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  for (const m of bb.mirrors) { ctx.beginPath(); ctx.moveTo(wx(m.x1), wy2(m.y1)); ctx.lineTo(wx(m.x2), wy2(m.y2)); ctx.stroke(); }
+  ctx.lineCap = 'butt';
+  // Kugeln
+  for (const b of bb.balls) {
+    ctx.beginPath(); ctx.arc(wx(b.x), wy2(b.y), R * bbScale, 0, Math.PI * 2);
+    ctx.fillStyle = b.col + '33'; ctx.fill(); ctx.strokeStyle = b.col; ctx.lineWidth = 2; ctx.stroke();
+    if (b.name) { ctx.fillStyle = b.col; ctx.font = 'bold 12px JetBrains Mono, monospace'; ctx.textAlign = 'center'; ctx.fillText(b.name, wx(b.x), wy2(b.y) + 4); ctx.textAlign = 'left'; }
+    // Richtungspfeil
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 0) { ctx.strokeStyle = b.col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(wx(b.x + b.vx / sp * R), wy2(b.y + b.vy / sp * R)); ctx.lineTo(wx(b.x + b.vx / sp * R * 1.7), wy2(b.y + b.vy / sp * R * 1.7)); ctx.stroke(); }
+  }
+  // Status
+  const energy = bb.balls.reduce((s, b) => s + 0.5 * (b.vx * b.vx + b.vy * b.vy), 0);
+  const px = bb.balls.reduce((s, b) => s + b.vx, 0);
+  document.getElementById('bbStat').innerHTML =
+    `Zeit: <b>${bb.t.toFixed(2)}</b>${bb.reversed ? ' <span style="color:var(--blue)">(rückwärts)</span>' : ''}<br>` +
+    `Kugeln: <b>${bb.balls.length}</b> · Spiegel: <b>${bb.mirrors.length}</b><br>` +
+    `Bewegungsenergie: <b>${energy.toFixed(3)}</b> (bleibt erhalten)<br>` +
+    `Ausgänge: <b>${bb.dets.length ? bb.dets.filter(d => d.hit).map(d => d.label).join(', ') || '–' : '–'}</b>`;
+  document.getElementById('bbSpeedV').textContent = '· ' + bb.speed;
+}
+
+let bbLast = 0;
+function bbLoop(ts) {
+  if (activeTab === 'billiard' && bb.running) {
+    const dtReal = Math.min(0.05, (ts - bbLast) / 1000 || 0);
+    bbAdvance(dtReal * bb.speed * 0.5);
+    bbDraw();
+  }
+  bbLast = ts;
+  requestAnimationFrame(bbLoop);
+}
+
+document.getElementById('bbRun').addEventListener('click', () => {
+  bb.running = !bb.running;
+  document.getElementById('bbRun').textContent = bb.running ? 'Pause' : 'Start';
+});
+document.getElementById('bbRev').addEventListener('click', () => {
+  for (const b of bb.balls) { b.vx = -b.vx; b.vy = -b.vy; }
+  bb.reversed = !bb.reversed; bbDraw();
+});
+document.getElementById('bbReset').addEventListener('click', () => {
+  bbRestore(bb.init); bb.running = false; document.getElementById('bbRun').textContent = 'Start'; bbDraw();
+});
+document.getElementById('bbSpeed').addEventListener('input', e => { bb.speed = +e.target.value; bbDraw(); });
+document.getElementById('bbTrails').addEventListener('change', e => { bb.trails = e.target.checked; if (!bb.trails) bb.balls.forEach(b => b.trail = []); bbDraw(); });
+const bbABtn = document.getElementById('bbA'), bbBBtn = document.getElementById('bbB');
+bbABtn.addEventListener('click', () => { bb.A ^= 1; bbABtn.textContent = 'A = ' + bb.A; bbABtn.classList.toggle('sel', !!bb.A); bbLoad(bb.preset); });
+bbBBtn.addEventListener('click', () => { bb.B ^= 1; bbBBtn.textContent = 'B = ' + bb.B; bbBBtn.classList.toggle('sel', !!bb.B); bbLoad(bb.preset); });
+document.querySelectorAll('#bbTools button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#bbTools button').forEach(x => x.classList.toggle('sel', x === b));
+  bb.tool = b.dataset.bt; bbCanvas.style.cursor = bb.tool === 'none' ? 'default' : 'crosshair';
+}));
+bbCanvas.addEventListener('click', e => {
+  if (bb.tool === 'none') return;
+  const r = bbCanvas.getBoundingClientRect();
+  const x = Math.round((e.clientX - r.left - bbOX) / bbScale), y = Math.round((e.clientY - r.top - bbOY) / bbScale);
+  if (x < 0 || y < 0 || x > bb.W || y > bb.H) return;
+  if (bb.tool[0] === 'b') {
+    const m = bb.tool.slice(1).match(/(-?1)(-?1)/);
+    const cols = ['#7ec845', '#5cb8d4', '#d4900a', '#e05555', '#c8d4a8'];
+    const name = String.fromCharCode(65 + bb.balls.length % 26);
+    bb.balls.push({ x, y, vx: +m[1], vy: +m[2], col: cols[bb.balls.length % cols.length], name, trail: [] });
+  } else if (bb.tool === 'mh') bb.mirrors.push({ x1: x - 2, y1: y, x2: x + 2, y2: y });
+  else if (bb.tool === 'mv') bb.mirrors.push({ x1: x, y1: y - 2, x2: x, y2: y + 2 });
+  else if (bb.tool === 'del') {
+    let bi = bb.balls.findIndex(b => Math.hypot(b.x - x, b.y - y) < 1.5);
+    if (bi >= 0) bb.balls.splice(bi, 1);
+    else {
+      const mi = bb.mirrors.findIndex(m => Math.hypot((m.x1 + m.x2) / 2 - x, (m.y1 + m.y2) / 2 - y) < 2.5);
+      if (mi >= 0) bb.mirrors.splice(mi, 1);
+    }
+  }
+  bb.init = bbSnapshot(); bb.t = 0; bb.reversed = false; bb.balls.forEach(b => b.trail = []);
+  bbDraw();
+});
+
+/* ============================================================
+   3. REPLIKATOR (Fredkins Paritätsautomat) + 2.-Ordnung-Trick
+   ============================================================ */
+const rep = { N: 128, cur: null, prev: null, init: null, initPrev: null, gen: 0, running: false, nb: 'vn', self: false,
+  rule: 'xor', rev: false, speed: 10, patW: 0 };
+const repCanvas = document.getElementById('repCanvas'), repCtx = repCanvas.getContext('2d');
+let repImg = null, repOff = null, repOffCtx = null;
+
+function repAlloc() {
+  const N = rep.N;
+  rep.cur = new Uint8Array(N * N); rep.prev = new Uint8Array(N * N);
+  repOff = document.createElement('canvas'); repOff.width = N; repOff.height = N;
+  repOffCtx = repOff.getContext('2d'); repImg = repOffCtx.createImageData(N, N);
+}
+function repPattern(key) {
+  const N = rep.N, c = N >> 1;
+  rep.cur.fill(0); rep.prev.fill(0); rep.gen = 0;
+  let pts = [];
+  if (key === 'F') {
+    const rows = ['#####', '#....', '####.', '#....', '#....'];
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') pts.push([x - 2, y - 2]); }));
+  } else if (key === 'dot') pts = [[0, 0]];
+  else if (key === 'glider') pts = [[0, -1], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  else if (key === 'rand') { for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (Math.random() < 0.45) pts.push([x, y]); }
+  for (const [x, y] of pts) rep.cur[(c + y) * N + c + x] = 1;
+  rep.patW = key === 'dot' ? 1 : key === 'empty' ? 0 : 7;
+  repSaveInit();
+}
+function repSaveInit() { rep.init = rep.cur.slice(); rep.initPrev = rep.prev.slice(); rep.gen = 0; }
+
+function repF(src, out) {
+  // out[i] = f(Nachbarschaft von src)
+  const N = rep.N, moore = rep.nb === 'moore', self = rep.self, life = rep.rule === 'life';
+  for (let y = 0; y < N; y++) {
+    const ym = ((y - 1 + N) % N) * N, y0 = y * N, yp = ((y + 1) % N) * N;
+    for (let x = 0; x < N; x++) {
+      const xm = (x - 1 + N) % N, xp = (x + 1) % N;
+      let s = src[ym + x] + src[yp + x] + src[y0 + xm] + src[y0 + xp];
+      if (moore) s += src[ym + xm] + src[ym + xp] + src[yp + xm] + src[yp + xp];
+      const me = src[y0 + x];
+      let v;
+      if (life) { // Life zählt stets Moore-Nachbarn
+        const m = src[ym + x] + src[yp + x] + src[y0 + xm] + src[y0 + xp] + src[ym + xm] + src[ym + xp] + src[yp + xm] + src[yp + xp];
+        v = (m === 3 || (me && m === 2)) ? 1 : 0;
+      } else { if (self) s += me; v = s & 1; }
+      out[y0 + x] = v;
+    }
+  }
+}
+let repTmp = null;
+function repStep() {
+  if (!repTmp || repTmp.length !== rep.cur.length) repTmp = new Uint8Array(rep.cur.length);
+  repF(rep.cur, repTmp);
+  if (rep.rev) { for (let i = 0; i < repTmp.length; i++) repTmp[i] ^= rep.prev[i]; rep.prev.set(rep.cur); }
+  rep.cur.set(repTmp); rep.gen++;
+}
+function repStepBack() {
+  if (!rep.rev) return false;
+  if (!repTmp || repTmp.length !== rep.cur.length) repTmp = new Uint8Array(rep.cur.length);
+  // s(t-2) = f(s(t-1)) XOR s(t)
+  repF(rep.prev, repTmp);
+  for (let i = 0; i < repTmp.length; i++) repTmp[i] ^= rep.cur[i];
+  rep.cur.set(rep.prev); rep.prev.set(repTmp); rep.gen--;
+  return true;
+}
+
+let repScale = 2, repOX = 0, repOY = 0;
+function repResize() {
+  const wrap = document.getElementById('repWrap'), dpr = window.devicePixelRatio || 1;
+  const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
+  repCanvas.width = w * dpr; repCanvas.height = h * dpr; repCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  repScale = Math.min(w, h) / rep.N; repOX = (w - rep.N * repScale) / 2; repOY = (h - rep.N * repScale) / 2;
+  repDraw();
+}
+function repDraw() {
+  const N = rep.N, d = repImg.data; let live = 0;
+  for (let i = 0; i < N * N; i++) {
+    const v = rep.cur[i], p = rep.rev ? rep.prev[i] : 0, o = i * 4;
+    if (v) { live++; d[o] = 126; d[o + 1] = 200; d[o + 2] = 69; }
+    else if (p) { d[o] = 26; d[o + 1] = 52; d[o + 2] = 62; }
+    else { d[o] = 15; d[o + 1] = 16; d[o + 2] = 12; }
+    d[o + 3] = 255;
+  }
+  repOffCtx.putImageData(repImg, 0, 0);
+  const ctx = repCtx, w = repCanvas.clientWidth, h = repCanvas.clientHeight;
+  ctx.clearRect(0, 0, w, h); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(repOff, repOX, repOY, N * repScale, N * repScale);
+  ctx.strokeStyle = '#252a1c'; ctx.strokeRect(repOX, repOY, N * repScale, N * repScale);
+
+  const g0 = rep.gen, isPow = g0 > 0 && (g0 & (g0 - 1)) === 0;
+  const copies = rep.rule === 'xor' ? (rep.nb === 'vn' ? 4 : 8) + (rep.self ? 1 : 0) : null;
+  let msg;
+  if (rep.rule === 'life') msg = rep.rev ? 'Conways Life, durch den Fredkin-Trick umkehrbar gemacht – „Rückwärts“ führt exakt zum Start zurück.' : 'Conways Life (nicht umkehrbar). Schalte „reversibel“ ein, um es umkehrbar zu machen.';
+  else if (rep.rev) msg = 'Reversible Parität 2. Ordnung: s(t+1) = f(s(t)) ⊕ s(t−1). Blau = vorheriger Zustand.';
+  else if (isPow) msg = `Generation ${g0} = 2^${Math.log2(g0)}: Das Startmuster erscheint als ${copies} Kopien im Abstand ${g0}${rep.self ? ' (eine davon in der Mitte)' : ''}.`;
+  else msg = `Fredkins Replikator: Bei jeder Generation 2ᵏ (≥ Mustergröße) entstehen ${copies} Kopien.`;
+  const st = document.getElementById('repStatus'); st.textContent = msg; st.classList.toggle('status-warn', !rep.rev && rep.rule === 'life');
+  const nextPow = 2 ** Math.ceil(Math.log2(Math.max(rep.gen + 1, 1)));
+  document.getElementById('repStat').innerHTML = `Generation: <b>${rep.gen}</b> · lebende Zellen: <b>${live}</b><br>Nächste Zweierpotenz: <b>${nextPow}</b>`;
+  document.getElementById('repSpeedV').textContent = '· ' + rep.speed + ' Gen/s';
+  document.getElementById('repBack').disabled = !rep.rev;
+  document.getElementById('repBack').style.opacity = rep.rev ? 1 : 0.4;
+}
+
+let repAcc = 0, repLastT = 0;
+function repLoop(ts) {
+  if (activeTab === 'rep' && rep.running) {
+    repAcc += Math.min(0.2, (ts - repLastT) / 1000 || 0) * rep.speed;
+    let n = 0; while (repAcc >= 1 && n < 8) { repStep(); repAcc -= 1; n++; }
+    if (n) repDraw();
+  }
+  repLastT = ts; requestAnimationFrame(repLoop);
+}
+
+function repRebuild(keepPattern) {
+  rep.running = false; document.getElementById('repRun').textContent = 'Laufen';
+  if (keepPattern && rep.init) { rep.cur.set(rep.init); rep.prev.set(rep.initPrev); rep.gen = 0; }
+  repDraw();
+}
+document.getElementById('repPreset').addEventListener('change', e => { repPattern(e.target.value); repRebuild(false); });
+document.getElementById('repNb').addEventListener('change', e => { rep.nb = e.target.value; repRebuild(true); });
+document.getElementById('repSelf').addEventListener('change', e => { rep.self = e.target.checked; repRebuild(true); });
+document.getElementById('repRule').addEventListener('change', e => { rep.rule = e.target.value; repRebuild(true); });
+document.getElementById('repRev').addEventListener('change', e => { rep.rev = e.target.checked; if (rep.init) rep.initPrev.fill(0); repRebuild(true); });
+document.getElementById('repSize').addEventListener('change', e => {
+  rep.N = +e.target.value; repAlloc(); repPattern(document.getElementById('repPreset').value); repResize(); repRebuild(false);
+});
+document.getElementById('repRun').addEventListener('click', () => { rep.running = !rep.running; document.getElementById('repRun').textContent = rep.running ? 'Pause' : 'Laufen'; });
+document.getElementById('repStep').addEventListener('click', () => { repStep(); repDraw(); });
+document.getElementById('repBack').addEventListener('click', () => { if (repStepBack()) repDraw(); });
+document.getElementById('repToPow').addEventListener('click', () => {
+  const target = 2 ** Math.ceil(Math.log2(rep.gen + 1));
+  while (rep.gen < target) repStep();
+  repDraw();
+});
+document.getElementById('repReset').addEventListener('click', () => repRebuild(true));
+document.getElementById('repClear').addEventListener('click', () => { rep.cur.fill(0); rep.prev.fill(0); repSaveInit(); repRebuild(true); });
+document.getElementById('repSpeed').addEventListener('input', e => { rep.speed = +e.target.value; repDraw(); });
+
+let repPaint = -1;
+function repCell(e) {
+  const r = repCanvas.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left - repOX) / repScale), y = Math.floor((e.clientY - r.top - repOY) / repScale);
+  if (x < 0 || y < 0 || x >= rep.N || y >= rep.N) return -1;
+  return y * rep.N + x;
+}
+repCanvas.addEventListener('contextmenu', e => e.preventDefault());
+repCanvas.addEventListener('mousedown', e => {
+  const i = repCell(e); if (i < 0) return;
+  repPaint = (e.button === 2 || e.ctrlKey) ? 0 : 1;
+  rep.cur[i] = repPaint; if (rep.gen === 0) repSaveInit(); repDraw();
+});
+window.addEventListener('mousemove', e => {
+  if (repPaint < 0) return; const i = repCell(e); if (i < 0) return;
+  rep.cur[i] = repPaint; if (rep.gen === 0) repSaveInit(); repDraw();
+});
+window.addEventListener('mouseup', () => { repPaint = -1; });
+
+/* ============================================================
+   4. TURINGMASCHINEN: Bennett-Umkehrung + eigene UTM
+   ============================================================ */
+function makeTM(def) {
+  // def: {name, blank, start, halt:[...], rules: {"q|s": [w, d, q2]}, tape: string, head: int}
+  return def;
+}
+function tmStep(M, c) { // c: {q, pos, tape:Map, halted}
+  if (c.halted) return null;
+  const s = c.tape.has(c.pos) ? c.tape.get(c.pos) : M.blank;
+  const r = M.rules[c.q + '|' + s];
+  if (!r) { c.halted = true; c.err = `keine Regel für (${c.q}, ${s})`; return null; }
+  const rec = { q: c.q, pos: c.pos, sym: s };
+  const [w, d, q2] = r;
+  if (w === M.blank) c.tape.delete(c.pos); else c.tape.set(c.pos, w);
+  c.pos += d; c.q = q2;
+  if (M.halt.includes(q2)) c.halted = true;
+  return rec;
+}
+function tmUndo(M, c, rec) {
+  c.q = rec.q; c.pos = rec.pos; c.halted = false; c.err = null;
+  if (rec.sym === M.blank) c.tape.delete(rec.pos); else c.tape.set(rec.pos, rec.sym);
+}
+function tmInit(M, tapeStr, head) {
+  const tape = new Map();
+  [...tapeStr].forEach((ch, i) => { if (ch !== M.blank) tape.set(i, ch); });
+  return { q: M.start, pos: head || 0, tape, halted: M.halt.includes(M.start), err: null };
+}
+
+// ---- Universelle Maschine (eigene Konstruktion) ----
+// Band: Y [Programm: Blöcke S|T E w d n* E w d n*] Z [simuliertes Band, Kopf als a/b]
+function buildUTM() {
+  const SYM = ['Y', 'S', 'T', 'E', 'F', '0', '1', 'L', 'R', 'n', 'm', 'Z', 'a', 'b', '_'];
+  const rules = {};
+  const R = 1, L = -1;
+  // scan(q, dir, stopMap): alle Symbole außer den Stop-Symbolen: unverändert weiterlaufen
+  function scan(q, dir, stops) {
+    for (const s of SYM) {
+      if (s in stops) { const [w, d, q2] = stops[s]; rules[q + '|' + s] = [w === null ? s : w, d, q2]; }
+      else rules[q + '|' + s] = [s, dir, q];
+    }
+  }
+  function only(q, map) { for (const s in map) { const [w, d, q2] = map[s]; rules[q + '|' + s] = [w === null ? s : w, d, q2]; } }
+  scan('SEEK', R, { a: [null, L, 'BACK0'], b: [null, L, 'BACK1'] });
+  scan('BACK0', L, { T: [null, R, 'SEL0'] });
+  scan('BACK1', L, { T: [null, R, 'SEL1'] });
+  only('SEL0', { E: ['F', R, 'RW'] });
+  only('SEL1', { E: [null, R, 'SEL1b'] });
+  scan('SEL1b', R, { E: ['F', R, 'RW'] });
+  only('RW', { '0': [null, R, 'RD0'], '1': [null, R, 'RD1'] });
+  only('RD0', { L: [null, R, 'GO0L'], R: [null, R, 'GO0R'] });
+  only('RD1', { L: [null, R, 'GO1L'], R: [null, R, 'GO1R'] });
+  scan('GO0L', R, { a: ['0', L, 'MARK'], b: ['0', L, 'MARK'] });
+  scan('GO0R', R, { a: ['0', R, 'MARK'], b: ['0', R, 'MARK'] });
+  scan('GO1L', R, { a: ['1', L, 'MARK'], b: ['1', L, 'MARK'] });
+  scan('GO1R', R, { a: ['1', R, 'MARK'], b: ['1', R, 'MARK'] });
+  only('MARK', { '0': ['a', L, 'TOF'], '1': ['b', L, 'TOF'], '_': ['a', L, 'TOF'], Z: [null, 0, 'ERR_LINKS'] });
+  scan('TOF', L, { F: [null, L, 'UNT'] });
+  scan('UNT', L, { T: ['S', R, 'TOF2'] });
+  scan('TOF2', R, { F: [null, R, 'CNT0'] });
+  for (const q of ['CNT0', 'CNT']) {
+    only(q, { '0': [null, R, q], '1': [null, R, q], L: [null, R, q], R: [null, R, q], m: [null, R, q],
+      n: ['m', L, 'HOME'],
+      E: [null, L, q === 'CNT0' ? 'HALT' : 'REST'], T: [null, L, q === 'CNT0' ? 'HALT' : 'REST'], S: [null, L, q === 'CNT0' ? 'HALT' : 'REST'], Z: [null, L, q === 'CNT0' ? 'HALT' : 'REST'] });
+  }
+  scan('REST', L, { m: ['n', L, 'REST'], F: ['E', R, 'SEEK'] });
+  scan('HOME', L, { Y: [null, R, 'FINDT'] });
+  scan('FINDT', R, { T: ['S', R, 'NEXTS'], Z: [null, L, 'HOME2'] });
+  scan('NEXTS', R, { S: ['T', L, 'RET'], Z: [null, 0, 'ERR_PROG'] });
+  scan('HOME2', L, { Y: [null, R, 'FIRSTS'] });
+  scan('FIRSTS', R, { S: ['T', L, 'RET'] });
+  scan('RET', L, { Y: [null, R, 'RETF'] });
+  scan('RETF', R, { F: [null, R, 'CNT'] });
+  const states = [...new Set(Object.keys(rules).map(k => k.split('|')[0]))];
+  return { name: 'UTM', blank: '_', start: 'SEEK', halt: ['HALT', 'ERR_LINKS', 'ERR_PROG'], rules, symbols: SYM, states };
+}
+// kodiert eine binäre TM M (Zustände als Liste, Startzustand zuerst, Halt = 'H')
+function encodeForUTM(M, simTape, simHead) {
+  const order = M.order; // z. B. ['A','B','C']
+  const idx = q => (q === 'H' || M.halt.includes(q)) ? 0 : order.indexOf(q) + 1;
+  let prog = 'Y';
+  order.forEach((q, i) => {
+    prog += (q === M.start ? 'T' : 'S');
+    for (const s of ['0', '1']) {
+      const r = M.rules[q + '|' + s];
+      if (!r) throw new Error('Regel fehlt ' + q + s);
+      prog += 'E' + r[0] + (r[1] < 0 ? 'L' : 'R') + 'n'.repeat(idx(r[2]));
+    }
+  });
+  prog += 'Z';
+  let sim = '';
+  [...simTape].forEach((ch, i) => { sim += i === simHead ? (ch === '1' ? 'b' : 'a') : ch; });
+  return { tape: prog + sim, head: 0, simStart: prog.length };
+}
+function decodeUTM(c, simStart) {
+  // liefert {state index, cells string, head}
+  let blk = 0, cur = -1;
+  for (let i = 1; i < simStart - 1; i++) { const s = c.tape.get(i); if (s === 'S' || s === 'T') { blk++; if (s === 'T') cur = blk; } }
+  let maxI = simStart; for (const k of c.tape.keys()) if (k > maxI) maxI = k;
+  let cells = '', head = -1;
+  for (let i = simStart; i <= maxI; i++) {
+    let s = c.tape.get(i) || '_';
+    if (s === 'a' || s === 'b') { head = i - simStart; s = s === 'a' ? '0' : '1'; }
+    else if (s === '_') s = '0';
+    cells += s;
+  }
+  return { state: cur, cells, head };
+}
+
+const TR = 1, TL = -1;
+const binTM = (rules, order, start) => ({ blank: '0', start, halt: ['H'], order, rules });
+const TM_DEFS = {
+  add: { name: 'Unäre Addition', M: binTM({ '1|1': ['1', TR, '1'], '1|0': ['1', TR, '2'], '2|1': ['1', TR, '2'], '2|0': ['0', TL, '3'], '3|1': ['0', TR, 'H'], '3|0': ['0', TR, 'H'] }, ['1', '2', '3'], '1'),
+    tape: '1110110', head: 0, desc: '111 0 11 steht für 3 + 2. Die Maschine füllt die Lücke mit einer 1 und löscht am Ende die letzte 1: Ergebnis 11111.' },
+  bb2: { name: 'Fleißiger Biber 2', M: binTM({ 'A|0': ['1', TR, 'B'], 'A|1': ['1', TL, 'B'], 'B|0': ['1', TL, 'A'], 'B|1': ['1', TR, 'H'] }, ['A', 'B'], 'A'),
+    tape: '00000000', head: 4, desc: 'Der Biber mit 2 Zuständen schreibt auf leerem Band so viele Einsen wie möglich und hält dann.' },
+  bb3: { name: 'Fleißiger Biber 3', M: binTM({ 'A|0': ['1', TR, 'B'], 'A|1': ['1', TR, 'H'], 'B|0': ['0', TR, 'C'], 'B|1': ['1', TR, 'B'], 'C|0': ['1', TL, 'C'], 'C|1': ['1', TL, 'A'] }, ['A', 'B', 'C'], 'A'),
+    tape: '0000000000', head: 5, desc: 'Ein Biber mit 3 Zuständen: 14 Schritte, danach stehen 6 Einsen auf dem Band.' },
+};
+const UTM = buildUTM();
+const tm = { key: '', M: null, c: null, init: null, hist: [], phase: 'compute', out: new Map(), copyLo: 0, copyHi: -1, copyPos: 0,
+  t: 0, mode: 'bennett', running: 0, utm: false, simStart: 0, simDef: null, speed: 64, acc: 0, lastRule: null };
+
+function tmLoad() {
+  const key = document.getElementById('tmSel').value; tm.key = key;
+  tm.mode = document.getElementById('tmMode').value;
+  tm.utm = key.startsWith('utm-');
+  const def = TM_DEFS[tm.utm ? key.slice(4) : key]; tm.simDef = def;
+  if (tm.utm) {
+    const enc = encodeForUTM(def.M, def.tape, def.head);
+    tm.M = UTM; tm.simStart = enc.simStart; tm.init = { tape: enc.tape, head: 0 };
+  } else { tm.M = def.M; tm.init = { tape: def.tape, head: def.head }; }
+  tm.c = tmInit(tm.M, tm.init.tape, tm.init.head);
+  tm.hist = []; tm.phase = 'compute'; tm.out = new Map(); tm.copyLo = 0; tm.copyHi = -1; tm.copyPos = 0; tm.t = 0; tm.running = 0; tm.lastRule = null;
+  document.getElementById('tmDesc').innerHTML = tm.utm
+    ? `Eine <b>universelle Turingmaschine</b> (eigene Konstruktion: ${UTM.states.length} Zustände, ${UTM.symbols.length} Symbole) liest die Regeln von „${def.name}“ als Text vom eigenen Band und führt sie aus. Links das Programm (S/T = Zustandsblock, T = aktueller Zustand; E w d n… = Regel „schreibe w, gehe d, Folgezustand = Anzahl n“), rechts nach Z das simulierte Band mit Kopf a/b.`
+    : def.desc;
+  document.getElementById('tmSimBox').style.display = tm.utm ? '' : 'none';
+  document.getElementById('tmWorkTitle').textContent = tm.utm ? 'Arbeitsband der UTM' : 'Arbeitsband';
+  tmRules(); tmRender();
+}
+function tmFwd() {
+  if (tm.mode === 'normal') { if (tm.c.halted) return false; tm.lastRule = tm.c.q + '|' + (tm.c.tape.get(tm.c.pos) || tm.M.blank); tmStep(tm.M, tm.c); tm.t++; return true; }
+  switch (tm.phase) {
+    case 'compute':
+      if (tm.c.halted) {
+        let lo = Infinity, hi = -Infinity; for (const k of tm.c.tape.keys()) { lo = Math.min(lo, k); hi = Math.max(hi, k); }
+        if (lo === Infinity) { lo = 0; hi = -1; }
+        tm.copyLo = lo; tm.copyHi = hi; tm.copyPos = lo; tm.phase = 'copy'; tm.t++; return true;
+      }
+      tm.lastRule = tm.c.q + '|' + (tm.c.tape.get(tm.c.pos) || tm.M.blank);
+      tm.hist.push(tmStep(tm.M, tm.c)); tm.t++; return true;
+    case 'copy':
+      if (tm.copyPos > tm.copyHi) { tm.phase = 'uncompute'; tm.t++; return true; }
+      { const v = tm.c.tape.get(tm.copyPos); if (v !== undefined) tm.out.set(tm.copyPos, v); }
+      tm.copyPos++; tm.t++; return true;
+    case 'uncompute':
+      if (!tm.hist.length) { tm.phase = 'done'; tm.t++; return true; }
+      { const rec = tm.hist.pop(); tm.lastRule = rec.q + '|' + rec.sym; tmUndo(tm.M, tm.c, rec); } tm.t++; return true;
+    default: return false;
+  }
+}
+function tmBwd() {
+  if (tm.mode === 'normal') return false;
+  switch (tm.phase) {
+    case 'done': tm.phase = 'uncompute'; tm.t--; return true;
+    case 'uncompute':
+      if (tm.c.halted) { tm.phase = 'copy'; tm.t--; return true; }
+      tm.lastRule = tm.c.q + '|' + (tm.c.tape.get(tm.c.pos) || tm.M.blank);
+      tm.hist.push(tmStep(tm.M, tm.c)); tm.t--; return true;
+    case 'copy':
+      if (tm.copyPos === tm.copyLo) { tm.phase = 'compute'; tm.t--; return true; }
+      tm.copyPos--; tm.out.delete(tm.copyPos); tm.t--; return true;
+    case 'compute':
+      if (!tm.hist.length) return false;
+      { const rec = tm.hist.pop(); tm.lastRule = rec.q + '|' + rec.sym; tmUndo(tm.M, tm.c, rec); } tm.t--; return true;
+  }
+  return false;
+}
+
+function tapeHTML(map, head, blank, lo, hi, cls) {
+  let h = '';
+  for (let i = lo; i <= hi; i++) {
+    const s = map.has(i) ? map.get(i) : blank;
+    let c = i === head ? 'hd' : '';
+    if (cls) c += ' ' + cls(s); else if (s === blank) c += ' bl';
+    h += `<span class="${c}" title="${i}">${s}</span>`;
+  }
+  return h;
+}
+const utmCls = s => ('YSTEFZLRn'.includes(s) ? 'p' : (s === 'm' || s === 'a' || s === 'b') ? 'mk' : s === '_' ? 'bl' : '');
+function tmRender() {
+  const c = tm.c;
+  let lo = Math.min(0, c.pos), hi = c.pos;
+  for (const k of c.tape.keys()) { lo = Math.min(lo, k); hi = Math.max(hi, k); }
+  if (!tm.utm) { lo = Math.min(lo, 0); hi = Math.max(hi, tm.init.tape.length - 1); }
+  document.getElementById('tmTape').innerHTML = tapeHTML(c.tape, c.pos, tm.M.blank, lo - 1, hi + 2, tm.utm ? utmCls : null);
+  const phaseName = { compute: '1 · rechnen', copy: '2 · Ergebnis kopieren', uncompute: '3 · rückwärts aufräumen', done: 'fertig' }[tm.phase];
+  let simLine = '';
+  if (tm.utm) {
+    const d = decodeUTM(c, tm.simStart), order = tm.simDef.M.order;
+    const st = d.state > 0 ? order[d.state - 1] : (c.q === 'HALT' ? 'H (Halt)' : '– (wird gerade umgestellt)');
+    const simMap = new Map(); [...d.cells].forEach((ch, i) => { if (ch !== '0') simMap.set(i, ch); });
+    document.getElementById('tmSimInfo').innerHTML = `Simulierter Zustand: <b>${st}</b> · simulierte Kopfposition: <b>${d.head}</b> · UTM-Zustand: <b>${c.q}</b>`;
+    document.getElementById('tmSimTape').innerHTML = tapeHTML(simMap, d.head, '0', 0, Math.max(d.cells.length - 1, 8), null);
+  }
+  const ones = [...c.tape.values()].filter(v => v === '1').length;
+  document.getElementById('tmStat').innerHTML =
+    `Takt: <b>${tm.t}</b>${tm.mode === 'bennett' ? ` · Phase: <b>${phaseName}</b>` : ''}<br>` +
+    `Zustand: <b>${c.q}</b>${c.halted ? ' <span style="color:var(--amber)">(Halt)</span>' : ''} · Kopf: <b>${c.pos}</b><br>` +
+    (tm.utm ? '' : `Einsen auf dem Band: <b>${ones}</b><br>`) +
+    (tm.mode === 'bennett' ? `Protokolleinträge: <b>${tm.hist.length}</b>` : `Rückwärts: <b style="color:var(--red)">nicht möglich</b> – überschriebene Symbole sind verloren`);
+  // Protokoll
+  if (tm.mode === 'bennett') {
+    const last = tm.hist.slice(-10).reverse().map(r => `(${r.q}, ${r.sym}, @${r.pos})`).join(' ');
+    document.getElementById('tmHist').innerHTML = `Einträge: <b>${tm.hist.length}</b><br><span style="color:var(--dim)">jüngste zuerst:</span> ${last || '–'}` +
+      `<br><span class="param-hint">Jeder Eintrag merkt sich Zustand, gelesenes Symbol und Position vor dem Schritt – genug, um ihn exakt rückgängig zu machen.</span>`;
+    let olo = tm.copyLo, ohi = Math.max(tm.copyHi, tm.copyLo + 8);
+    document.getElementById('tmOut').innerHTML = tm.out.size || tm.phase !== 'compute' ? tapeHTML(tm.out, tm.phase === 'copy' ? tm.copyPos : null, tm.M.blank, olo, ohi, tm.utm ? utmCls : null) : '<span class="param-hint" style="background:none">noch leer</span>';
+  } else {
+    document.getElementById('tmHist').innerHTML = '<span class="param-hint">Im gewöhnlichen Betrieb wird nichts protokolliert.</span>';
+    document.getElementById('tmOut').innerHTML = '<span class="param-hint" style="background:none">nicht benutzt</span>';
+  }
+  if (tm.utm) { const old = document.querySelector('#tmRules td.curc'); if (old) old.classList.remove('curc'); const td = tm.lastRule && document.querySelector(`#tmRules td[data-u="${tm.lastRule}"]`); if (td) td.classList.add('curc'); }
+  else document.querySelectorAll('#tmRules tr[data-k]').forEach(tr => tr.classList.toggle('cur', tr.dataset.k === tm.lastRule));
+  document.getElementById('tmBack').disabled = tm.mode === 'normal';
+  document.getElementById('tmRevRun').disabled = tm.mode === 'normal';
+  document.getElementById('tmSpeedV').textContent = '· ' + Math.round(2 ** (tm.speed / 8)) + ' Takte/s';
+}
+function tmRules() {
+  const box = document.getElementById('tmRules');
+  const simM = tm.simDef.M;
+  let h = `<p class="stat">${tm.utm ? 'Simulierte Maschine' : 'Maschine'} „${tm.simDef.name}“ (Halt = H):</p><table class="rules"><tr><th>Zustand</th><th>liest 0</th><th>liest 1</th></tr>`;
+  for (const q of simM.order) {
+    h += `<tr><th>${q}</th>`;
+    for (const s of ['0', '1']) { const r = simM.rules[q + '|' + s]; const k = q + '|' + s; h += `<td data-k2="${k}">${r[0]} ${r[1] < 0 ? 'L' : 'R'} ${r[2]}</td>`; }
+    h += '</tr>';
+  }
+  h += '</table>';
+  if (!tm.utm) {
+    // Zeilen-Markierung pro Regel
+    h = `<p class="stat">Maschine „${tm.simDef.name}“ (Halt = H):</p><table class="rules"><tr><th>Regel</th><th>schreibe</th><th>Richtung</th><th>Folgezustand</th></tr>`;
+    for (const q of simM.order) for (const s of ['0', '1']) { const r = simM.rules[q + '|' + s]; h += `<tr data-k="${q}|${s}"><td>${q}, liest ${s}</td><td>${r[0]}</td><td>${r[1] < 0 ? 'L' : 'R'}</td><td>${r[2]}</td></tr>`; }
+    h += '</table>';
+  } else {
+    const enc = encodeForUTM(simM, tm.simDef.tape, tm.simDef.head);
+    h += `<p class="stat" style="margin-top:8px">Kodiert als Bandinhalt: <span class="mono" style="word-break:break-all">${enc.tape}</span></p>`;
+    h += `<details style="margin-top:8px"><summary class="stat" style="cursor:pointer">Vollständige Regeltabelle der UTM (${UTM.states.length} Zustände × ${UTM.symbols.length} Symbole)</summary><div style="overflow:auto;margin-top:6px"><table class="rules"><tr><th></th>${UTM.symbols.map(s => `<th>${s}</th>`).join('')}</tr>`;
+    for (const q of UTM.states) {
+      h += `<tr><th style="text-align:left">${q}</th>`;
+      for (const s of UTM.symbols) {
+        const r = UTM.rules[q + '|' + s];
+        h += `<td data-u="${q}|${s}">${r ? ((r[0] !== s ? r[0] : '·') + (r[1] < 0 ? 'L' : r[1] > 0 ? 'R' : '–') + (r[2] !== q ? ' ' + r[2] : '')) : ''}</td>`;
+      }
+      h += '</tr>';
+    }
+    h += '</table></div><p class="param-hint" style="margin-top:4px">Lesart: geschriebenes Symbol (· = unverändert), Richtung, Folgezustand (leer = bleibt). Getestet: Für 300 zufällige haltende Zwei-Symbol-Maschinen liefert die UTM exakt dasselbe Band wie die direkte Simulation.</p></details>';
+  }
+  box.innerHTML = h;
+}
+
+let tmLast = 0;
+function tmLoop(ts) {
+  if (activeTab === 'turing' && tm.running) {
+    tm.acc += Math.min(0.1, (ts - tmLast) / 1000 || 0) * 2 ** (tm.speed / 8);
+    let n = Math.floor(tm.acc); tm.acc -= n; let moved = false;
+    while (n-- > 0) { const ok = tm.running > 0 ? tmFwd() : tmBwd(); if (!ok) { tm.running = 0; tmBtns(); break; } moved = true; }
+    if (moved) tmRender();
+  }
+  tmLast = ts; requestAnimationFrame(tmLoop);
+}
+function tmBtns() {
+  document.getElementById('tmRun').textContent = tm.running > 0 ? 'Pause' : 'Laufen';
+  document.getElementById('tmRevRun').textContent = tm.running < 0 ? 'Pause' : '◀◀ Laufen';
+}
+document.getElementById('tmSel').addEventListener('change', tmLoad);
+document.getElementById('tmMode').addEventListener('change', tmLoad);
+document.getElementById('tmRun').addEventListener('click', () => { tm.running = tm.running > 0 ? 0 : 1; tmBtns(); });
+document.getElementById('tmRevRun').addEventListener('click', () => { tm.running = tm.running < 0 ? 0 : -1; tmBtns(); });
+document.getElementById('tmStepB').addEventListener('click', () => { tmFwd(); tmRender(); });
+document.getElementById('tmBack').addEventListener('click', () => { tmBwd(); tmRender(); });
+document.getElementById('tmReset').addEventListener('click', tmLoad);
+document.getElementById('tmSpeed').addEventListener('input', e => { tm.speed = +e.target.value; tmRender(); });
+
+/* ============================================================
+   5. BBMCA – Margolus' Billardkugel-Automat
+   ============================================================ */
+const bm = { W: 96, H: 64, g: null, wall: null, trail: null, t: 0, dir: 1, running: false, init: null, speed: 12, acc: 0,
+  trails: true, tool: 'cell', preset: 'gate', A: 1, B: 1, labels: [] };
+function bmAlloc() { const N = bm.W * bm.H; bm.g = new Uint8Array(N); bm.wall = new Uint8Array(N); bm.trail = new Float32Array(N); }
+function bmApply(g, W, H, o) {
+  for (let y = o; y < H + o; y += 2) {
+    const y0 = (y % H) * W, y1 = ((y + 1) % H) * W;
+    for (let x = o; x < W + o; x += 2) {
+      const x0 = x % W, x1 = (x + 1) % W;
+      const i0 = y0 + x0, i1 = y0 + x1, i2 = y1 + x0, i3 = y1 + x1;   // TL TR BL BR
+      const a = g[i0], b = g[i1], c = g[i2], d = g[i3], s = a + b + c + d;
+      if (s === 1) { g[i0] = d; g[i1] = c; g[i2] = b; g[i3] = a; }
+      else if (s === 2 && a === d && b === c) { g[i0] = b; g[i1] = a; g[i2] = d; g[i3] = c; }
+    }
+  }
+}
+function bmFwd() { bmApply(bm.g, bm.W, bm.H, bm.t & 1); bm.t++; bmTrail(); }
+function bmBwd() { bm.t--; bmApply(bm.g, bm.W, bm.H, bm.t & 1); bmTrail(); }
+function bmTrail() { if (!bm.trails) return; const g = bm.g, tr = bm.trail, w = bm.wall; for (let i = 0; i < g.length; i++) { tr[i] *= 0.985; if (g[i] && !w[i]) tr[i] = 1; } }
+const bmIdx = (y, x) => (((y % bm.H) + bm.H) % bm.H) * bm.W + (((x % bm.W) + bm.W) % bm.W);
+function bmBall(y, x, dy, dx, g) { g = g || bm.g; g[bmIdx(y, x)] = 1; g[bmIdx(y - 2 * dy, x - 2 * dx)] = 1; }
+function bmRow(y) { for (let x = 0; x < bm.W; x++) { bm.g[bmIdx(y, x)] = 1; bm.wall[bmIdx(y, x)] = 1; } }
+function bmCol(x) { for (let y = 0; y < bm.H; y++) { bm.g[bmIdx(y, x)] = 1; bm.wall[bmIdx(y, x)] = 1; } }
+// Interaktionsgatter: A ↘ (Vorderkante 26,10), B ↗ (Vorderkante 37,10)
+const GATE_A = [26, 10, 1, 1], GATE_B = [37, 10, -1, 1], GATE_T = 24;
+function bmGateLabels() {
+  const run = (useA, useB) => {
+    const g = new Uint8Array(bm.W * bm.H);
+    if (useA) bmBall(...GATE_A, g); if (useB) bmBall(...GATE_B, g);
+    for (let t = 0; t < GATE_T; t++) bmApply(g, bm.W, bm.H, t & 1);
+    const pts = []; for (let i = 0; i < g.length; i++) if (g[i]) pts.push([Math.floor(i / bm.W), i % bm.W]);
+    // Paare (je Kugel 2 Teilchen) bilden: nach Nähe gruppieren
+    const groups = [];
+    for (const p of pts) { const gq = groups.find(q => Math.abs(q[0][0] - p[0]) <= 3 && Math.abs(q[0][1] - p[1]) <= 3); if (gq) gq.push(p); else groups.push([p]); }
+    return groups.map(q => [q.reduce((s, p) => s + p[0], 0) / q.length, q.reduce((s, p) => s + p[1], 0) / q.length]);
+  };
+  const L = [];
+  run(1, 0).forEach(p => L.push({ y: p[0], x: p[1], label: 'A·¬B' }));
+  run(0, 1).forEach(p => L.push({ y: p[0], x: p[1], label: '¬A·B' }));
+  run(1, 1).forEach(p => L.push({ y: p[0], x: p[1], label: 'A·B' }));
+  return L;
+}
+const BM_DESC = {
+  gate: 'Zwei Kugeln aus je zwei Teilchen. Kommen beide, prallen sie im Gitter exakt so ab wie im Billardkugel-Modell; allein laufen sie geradeaus. Die Ringe zeigen, wo die Kugeln nach 24 Takten stehen: orange ohne Stoß, blau nach dem Stoß (A·B). Der Stoß kostet zwei Takte – die A·B-Kugeln liegen zwei Zellen zurück.',
+  box: 'Wände über das ganze Feld bilden einen Kasten. Die Kugeln werden reflektiert und stoßen aneinander – ohne dass je ein Teilchen verloren geht.',
+  gas: '200 zufällige Teilchen im Kasten wirken nach wenigen Takten völlig chaotisch. Lass es laufen, dann „Zeit umkehren“: Der Automat findet exakt zum Ausgangsbild zurück. Anders als echte Billardkugeln kennt er keine Rundungsfehler.',
+  empty: 'Leeres Feld. Setze Kugeln, Teilchen und Wände mit den Werkzeugen.',
+};
+function bmLoad(key) {
+  bm.preset = key; bmAlloc(); bm.t = 0; bm.dir = 1; bm.running = false; bm.labels = [];
+  if (key === 'gate') { if (bm.A) bmBall(...GATE_A); if (bm.B) bmBall(...GATE_B); bm.labels = bmGateLabels(); }
+  if (key === 'box' || key === 'gas') { bmRow(4); bmRow(bm.H - 5); bmCol(4); bmCol(bm.W - 5); }
+  if (key === 'box') { bmBall(20, 20, 1, 1); bmBall(41, 30, -1, 1); bmBall(30, 60, 1, -1); }
+  if (key === 'gas') { let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let n = 0; while (n < 200) { const y = 8 + Math.floor(rnd() * (bm.H - 16)), x = 8 + Math.floor(rnd() * (bm.W - 16)); const i = bmIdx(y, x); if (!bm.g[i]) { bm.g[i] = 1; n++; } } }
+  bm.init = { g: bm.g.slice(), wall: bm.wall.slice(), t: 0 };
+  document.getElementById('bmDesc').textContent = BM_DESC[key];
+  document.getElementById('bmInputs').style.display = key === 'gate' ? '' : 'none';
+  bmBtns(); bmResize();
+}
+function bmBtns() { document.getElementById('bmRun').textContent = bm.running ? 'Pause' : 'Laufen'; document.getElementById('bmRev').textContent = bm.dir > 0 ? 'Zeit umkehren' : 'Zeit vorwärts'; }
+
+const bmCanvas = document.getElementById('bmCanvas'), bmCtx = bmCanvas.getContext('2d');
+let bmS = 8, bmOX = 0, bmOY = 0;
+function bmResize() {
+  const wrap = document.getElementById('bmWrap'), dpr = window.devicePixelRatio || 1;
+  const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
+  bmCanvas.width = w * dpr; bmCanvas.height = h * dpr; bmCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  bmS = Math.min((w - 20) / bm.W, (h - 20) / bm.H); bmOX = (w - bm.W * bmS) / 2; bmOY = (h - bm.H * bmS) / 2;
+  bmDraw();
+}
+function bmDraw() {
+  const ctx = bmCtx, w = bmCanvas.clientWidth, h = bmCanvas.clientHeight, S = bmS;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0f100c'; ctx.fillRect(bmOX, bmOY, bm.W * S, bm.H * S);
+  // Blockgitter der aktuellen Partition
+  ctx.strokeStyle = '#161a10'; ctx.lineWidth = 1; const o = bm.t & 1;
+  for (let x = o; x <= bm.W; x += 2) { ctx.beginPath(); ctx.moveTo(bmOX + x * S, bmOY); ctx.lineTo(bmOX + x * S, bmOY + bm.H * S); ctx.stroke(); }
+  for (let y = o; y <= bm.H; y += 2) { ctx.beginPath(); ctx.moveTo(bmOX, bmOY + y * S); ctx.lineTo(bmOX + bm.W * S, bmOY + y * S); ctx.stroke(); }
+  let parts = 0, diff = 0;
+  for (let y = 0; y < bm.H; y++) for (let x = 0; x < bm.W; x++) {
+    const i = y * bm.W + x;
+    if (bm.trails && bm.trail[i] > 0.02 && !bm.g[i]) { ctx.fillStyle = `rgba(92,184,212,${bm.trail[i] * 0.35})`; ctx.fillRect(bmOX + x * S, bmOY + y * S, S, S); }
+    if (bm.g[i]) {
+      if (!bm.wall[i]) parts++;
+      ctx.fillStyle = bm.wall[i] ? '#6b7458' : '#7ec845';
+      ctx.fillRect(bmOX + x * S + 0.5, bmOY + y * S + 0.5, S - 1, S - 1);
+    }
+    if (bm.g[i] !== bm.init.g[i]) diff++;
+  }
+  ctx.font = '11px JetBrains Mono, monospace';
+  for (const L of bm.labels) {
+    const cx = bmOX + (L.x + 0.5) * S, cy = bmOY + (L.y + 0.5) * S;
+    const both = L.label === 'A·B';
+    ctx.strokeStyle = both ? '#5cb8d4' : '#d4900a'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(cx, cy, S * 1.6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = both ? '#5cb8d4' : '#d4900a'; ctx.textAlign = both ? 'right' : 'left';
+    ctx.fillText(L.label, both ? cx - S * 2 : cx + S * 2, cy + 4); ctx.textAlign = 'left';
+  }
+  document.getElementById('bmStat').innerHTML =
+    `Takt: <b>${bm.t}</b> · Richtung: <b>${bm.dir > 0 ? 'vorwärts' : 'rückwärts'}</b><br>` +
+    `Bewegliche Teilchen: <b>${parts}</b> (bleibt konstant)<br>` +
+    `Zellen anders als am Start: <b>${diff}</b>${diff === 0 ? ' ✓' : ''}`;
+  document.getElementById('bmSpeedV').textContent = '· ' + bm.speed + ' Takte/s';
+}
+let bmLast = 0;
+function bmLoop(ts) {
+  if (activeTab === 'bbmca' && bm.running) {
+    bm.acc += Math.min(0.1, (ts - bmLast) / 1000 || 0) * bm.speed;
+    let n = 0; while (bm.acc >= 1 && n < 30) { if (bm.dir > 0) bmFwd(); else { if (bm.t <= 0 && bm.preset !== 'empty') { bm.running = false; bmBtns(); break; } bmBwd(); } bm.acc -= 1; n++; }
+    if (n) bmDraw();
+  }
+  bmLast = ts; requestAnimationFrame(bmLoop); requestAnimationFrame(btLoop);
+}
+document.getElementById('bmPreset').addEventListener('change', e => bmLoad(e.target.value));
+document.getElementById('bmRun').addEventListener('click', () => { bm.running = !bm.running; bmBtns(); });
+document.getElementById('bmStep').addEventListener('click', () => { bmFwd(); bmDraw(); });
+document.getElementById('bmBack').addEventListener('click', () => { bmBwd(); bmDraw(); });
+document.getElementById('bmRev').addEventListener('click', () => { bm.dir = -bm.dir; bmBtns(); bmDraw(); });
+document.getElementById('bmReset').addEventListener('click', () => { bm.g.set(bm.init.g); bm.wall.set(bm.init.wall); bm.t = 0; bm.dir = 1; bm.trail.fill(0); bm.running = false; bmBtns(); bmDraw(); });
+document.getElementById('bmSpeed').addEventListener('input', e => { bm.speed = +e.target.value; bmDraw(); });
+document.getElementById('bmTrails').addEventListener('change', e => { bm.trails = e.target.checked; bm.trail.fill(0); bmDraw(); });
+const bmABtn = document.getElementById('bmA'), bmBBtn = document.getElementById('bmB');
+bmABtn.addEventListener('click', () => { bm.A ^= 1; bmABtn.textContent = 'A = ' + bm.A; bmABtn.classList.toggle('sel', !!bm.A); bmLoad('gate'); });
+bmBBtn.addEventListener('click', () => { bm.B ^= 1; bmBBtn.textContent = 'B = ' + bm.B; bmBBtn.classList.toggle('sel', !!bm.B); bmLoad('gate'); });
+document.querySelectorAll('#bmTools button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#bmTools button').forEach(x => x.classList.toggle('sel', x === b)); bm.tool = b.dataset.mt;
+}));
+bmCanvas.addEventListener('click', e => {
+  const r = bmCanvas.getBoundingClientRect();
+  let x = Math.floor((e.clientX - r.left - bmOX) / bmS), y = Math.floor((e.clientY - r.top - bmOY) / bmS);
+  if (x < 0 || y < 0 || x >= bm.W || y >= bm.H) return;
+  const i = bmIdx(y, x);
+  if (bm.tool === 'cell') { bm.g[i] ^= 1; bm.wall[i] = 0; }
+  else if (bm.tool === 'del') { bm.g[i] = 0; bm.wall[i] = 0; }
+  else if (bm.tool === 'row') bmRow(y);
+  else if (bm.tool === 'col') bmCol(x);
+  else {
+    const [dy, dx] = bm.tool.slice(1).split(',').map(Number), o = bm.t & 1;
+    // Teilchen muss in der Blockecke liegen, aus der es in Richtung (dy,dx) springt
+    const wantY = dy > 0 ? 0 : 1, wantX = dx > 0 ? 0 : 1;
+    if ((((y - o) % 2) + 2) % 2 !== wantY) y -= 1;
+    if ((((x - o) % 2) + 2) % 2 !== wantX) x -= 1;
+    bmBall(y, x, dy, dx);
+  }
+  bm.labels = []; bm.init = { g: bm.g.slice(), wall: bm.wall.slice(), t: bm.t }; bm.trail.fill(0); bmDraw();
+});
+
+/* ============================================================
+   6. BILLARDTISCH – diskretes, synchrones Billardkugel-Modell
+   ============================================================ */
+// Bausteine (per Rechnersuche gefunden, für alle Eingänge vorwärts/rückwärts geprüft).
+// Koordinaten relativ zum Blockanfang: (Spalte, Zeile); Zeilen 3k = Wand (wird entfernt), sonst Spiegel (wird gesetzt).
+const BT_S = { mods: [[2,8],[3,3],[4,6],[4,8],[5,7],[6,4],[6,6],[7,3],[7,7],[8,6],[8,8],[9,3]], p: [0, 2, 1] }; // (c,x,0) → c, c·x, ¬c·x
+const BT_I = { mods: [[2,6],[3,7],[4,6],[5,3],[8,6],[9,1],[9,3]], p: [2, 1, 0] };                                // (c,c·x,¬c·x) → c, x, 0
+function btLaneBall(j, t) { const y = ((3 * j + 1) % 2 === t % 2) ? 3 * j + 1 : 3 * j + 2; return { y, vy: y === 3 * j + 1 ? -1 : 1 }; }
+
+class BtLayout {
+  constructor(NL) { this.NL = NL; this.x = 3; this.removed = new Set(); this.added = new Set(); this.annos = []; }
+  align(dy) { if (((this.x - dy) % 2 + 2) % 2) this.x++; }
+  gate(B, k, label) {
+    const dy = 3 * k; this.align(dy); const x0 = this.x;
+    for (const [x, y] of B.mods) { const key = (x + x0) + ',' + (y + dy); if (y % 3 === 0) this.removed.add(key); else this.added.add(key); }
+    const len = Math.max(...B.mods.map(m => m[0])) + 3;
+    this.annos.push({ x0, x1: x0 + len, k0: k, k1: k + 2, label });
+    this.x += len;
+  }
+  swaps(pairs) {
+    const x0 = this.x;
+    for (const l of pairs) { const w = 3 * (l + 1), x = ((w - x0) % 2 === 0) ? x0 : x0 + 1; this.removed.add(x + ',' + w); }
+    if (pairs.length) this.annos.push({ x0, x1: x0 + 3, swaps: pairs.slice(), label: '×' });
+    this.x += 3;
+  }
+}
+// Fredkin-Netz (Liste [c,a,b]) auf Bahnen legen; zwei Reservebahnen z1, z2
+function btCompileNet(nw, gates) {
+  const NL = nw + 2, lay = new BtLayout(NL);
+  const order = [...Array(nw).keys(), 'z1', 'z2'];
+  const same = (p, q) => p === q || (Array.isArray(p) && Array.isArray(q) && p[0] === q[0] && p[1] === q[1]);
+  const idx = t => order.findIndex(o => same(o, t));
+  function arrange(triple) {
+    let k = Math.min(...triple.map(idx)); k = Math.min(k, NL - 3);
+    const rest = order.filter(o => !triple.some(t => same(t, o)));
+    const target = rest.slice(0, k).concat(triple, rest.slice(k));
+    const pos = o => target.findIndex(t => same(t, o));
+    let layer = 0, guard = 0;
+    while (order.some((o, i) => !same(o, target[i])) && guard++ < 4 * NL) {
+      const pairs = [];
+      for (let l = layer % 2; l < NL - 1; l += 2) if (pos(order[l]) > pos(order[l + 1])) { pairs.push(l); const t = order[l]; order[l] = order[l + 1]; order[l + 1] = t; }
+      if (pairs.length) lay.swaps(pairs);
+      layer++;
+    }
+    return k;
+  }
+  function apply(B, triple, outs, label) { const k = arrange(triple); lay.gate(B, k, label); outs.forEach((nm, i) => { order[k + B.p[i]] = nm; }); }
+  gates.forEach(([c, a, b], gi) => {
+    const ca = ['ca', gi], nca = ['nca', gi], cb = ['cb', gi], ncb = ['ncb', gi];
+    apply(BT_S, [c, a, 'z1'], [c, ca, nca], 'S');
+    apply(BT_S, [c, b, 'z2'], [c, cb, ncb], 'S');
+    apply(BT_I, [c, cb, nca], [c, a, 'z1'], 'S⁻¹');
+    apply(BT_I, [c, ca, ncb], [c, b, 'z2'], 'S⁻¹');
+    lay.annos.push({ fred: gi + 1 });
+  });
+  lay.x += 4;
+  return { lay, order };
+}
+
+// Dynamik
+function btStep(balls, t, M) {
+  const nb = balls.map(b => ({ y: b.y, vy: b.vy }));
+  const ny = nb.map(b => b.y + b.vy), seen = new Map();
+  for (let i = 0; i < nb.length; i++) {
+    if (seen.has(ny[i])) { const j = seen.get(ny[i]); const v = nb[i].vy; nb[i].vy = nb[j].vy; nb[j].vy = v; ny[i] = nb[i].y + nb[i].vy; ny[j] = nb[j].y + nb[j].vy; }
+    else seen.set(ny[i], i);
+  }
+  for (let i = 0; i < nb.length; i++) if (M(t + 1, ny[i])) { nb[i].vy = -nb[i].vy; ny[i] = nb[i].y + nb[i].vy; if (M(t + 1, ny[i])) return null; }
+  if (new Set(ny).size !== ny.length) return null;
+  return nb.map((b, i) => ({ y: ny[i], vy: b.vy })).sort((p, q) => p.y - q.y);
+}
+function btStepBack(balls, t, M) {
+  const r = btStep(balls.map(b => ({ y: b.y, vy: -b.vy })), t - 2, (x, y) => M(x, y)); // gespiegelte Zeit: Zielspalte t-1
+  return r && r.map(b => ({ y: b.y, vy: -b.vy }));
+}
+
+const bt = { preset: 'F', NL: 3, R: 10, X: 20, M: null, lanes: true, balls: [], t: 0, dir: 1, running: false, speed: 15, acc: 0,
+  hist: [], inputs: [], bits: [], initNames: [], finalNames: [], annos: [], expect: null, laneVals: null, out: null, follow: true, check: '', added: new Set() };
+
+function btMakeM(lay, R, X) {
+  const g = new Uint8Array((X + 4) * R);
+  if (lay) {
+    for (let x = 0; x < X + 4; x++) for (let j = 0; j <= lay.NL; j++) g[x * R + 3 * j] = 1;
+    for (const k of lay.removed) { const [x, y] = k.split(',').map(Number); g[x * R + y] = 0; }
+    for (const k of lay.added) { const [x, y] = k.split(',').map(Number); g[x * R + y] = 2; }
+  }
+  bt.grid = g;
+  return (x, y) => x >= 0 && x < X + 4 && y >= 0 && y < R && g[x * R + y] > 0;
+}
+function btRunAll(vals) { // vals: Bahnbelegung → Endzustand
+  let s = vals.map((v, j) => v ? btLaneBall(j, 0) : null).filter(Boolean);
+  for (let t = 0; t < bt.X; t++) { s = btStep(s, t, bt.M); if (!s) return null; }
+  return s;
+}
+function btOcc(balls) { const o = new Array(bt.NL).fill(0); for (const b of balls) { const j = Math.floor((b.y - 1) / 3); if (j >= 0 && j < bt.NL && b.y % 3) o[j]++; } return o; }
+
+function btPreset(key) {
+  bt.preset = key; bt.lanes = key !== 'ig';
+  document.getElementById('btCompBox').style.display = key === 'C' ? '' : 'none';
+  const desc = {
+    ig: 'Zwei Kugeln auf freiem Tisch. Kommen beide, prallen sie ab und verlassen den Stoßpunkt auf versetzten Bahnen (A·B); allein laufen sie geradeaus (A·¬B, ¬A·B).',
+    swap: 'Zwei Bahnen, getrennt durch eine Spiegelwand mit einer einzigen Lücke. Eine einzelne Kugel schlüpft hindurch; zwei Kugeln prallen in der Lücke aneinander ab wie an der Wand. Weil Kugeln gleich sind, heißt das in beiden Fällen: Die Bahnen tauschen ihren Inhalt. Eine Kreuzung ohne Zeitversatz!',
+    S: 'Schaltgatter: Bahn 1 = Steuerkugel c, Bahn 2 = x, Bahn 3 leer. Danach liegt c in Bahn 1, c·x in Bahn 3 und ¬c·x in Bahn 2. Die Kugel x wird also abhängig von c umgeleitet.',
+    I: 'Inverses Schaltgatter: führt (c, c·x, ¬c·x) wieder zu (c, x) zusammen. Die frei werdende Bahn ist danach leer und kann wiederverwendet werden.',
+    F: 'Fredkin-Gatter aus zwei Schaltgattern und zwei inversen Schaltgattern, verbunden durch Kreuzungen. c = 1 vertauscht a und b. Zwei Reservebahnen (z) sind am Anfang und am Ende leer.',
+    C: 'Der Compiler übersetzt den Ausdruck zuerst in Fredkin-Gatter (wie im Reiter „Gatter“), ersetzt jedes durch S, S, S⁻¹, S⁻¹ und verlegt die Bahnen mit Kreuzungen so, dass die drei beteiligten Signale nebeneinander liegen.',
+  }[key];
+  document.getElementById('btDesc').textContent = desc;
+  let lay = null, inputs = [], laneVals, expect, initNames, finalNames;
+  if (key === 'ig') {
+    bt.NL = 0; bt.R = 17; bt.X = 7; bt.annos = [];
+    inputs = [{ name: 'A' }, { name: 'B' }];
+    bt.makeBalls = bits => [bits[0] ? { y: 6, vy: 1 } : null, bits[1] ? { y: 10, vy: -1 } : null].filter(Boolean);
+    initNames = []; finalNames = [];
+  } else if (key === 'swap') {
+    lay = new BtLayout(2); lay.swaps([0]); lay.x += 4;
+    inputs = [{ name: 'p' }, { name: 'q' }]; laneVals = b => [b[0], b[1]];
+    initNames = ['p', 'q']; finalNames = ['q', 'p']; expect = b => ({ 0: b[1], 1: b[0] });
+  } else if (key === 'S') {
+    lay = new BtLayout(3); lay.gate(BT_S, 0, 'S'); lay.x += 4;
+    inputs = [{ name: 'c' }, { name: 'x' }]; laneVals = b => [b[0], b[1], 0];
+    initNames = ['c', 'x', '0']; finalNames = ['c', '¬c·x', 'c·x'];
+    expect = b => ({ 0: b[0], 1: (1 - b[0]) & b[1], 2: b[0] & b[1] });
+  } else if (key === 'I') {
+    lay = new BtLayout(3); lay.gate(BT_I, 0, 'S⁻¹'); lay.x += 4;
+    inputs = [{ name: 'c' }, { name: 'x' }]; laneVals = b => [b[0], b[0] & b[1], (1 - b[0]) & b[1]];
+    initNames = ['c', 'c·x', '¬c·x']; finalNames = ['0', 'x', 'c'];
+    expect = b => ({ 0: 0, 1: b[1], 2: b[0] });
+  } else {
+    let nw, gates, consts, labels, outLabels, C = null;
+    if (key === 'F') { nw = 3; gates = [[0, 1, 2]]; consts = [null, null, null]; labels = ['c', 'a', 'b']; outLabels = ['c', 'c?b:a', 'c?a:b']; }
+    else {
+      try { C = compileExpr(document.getElementById('btExpr').value, document.getElementById('btBennett').checked); }
+      catch (e) { document.getElementById('btMsg').textContent = e.message; return; }
+      if (C.consts.length > 30) { document.getElementById('btMsg').textContent = `Zu groß für den Tisch (${C.consts.length} Leitungen, höchstens 30).`; return; }
+      document.getElementById('btMsg').textContent = '';
+      nw = C.consts.length; gates = C.gates.map(g2 => g2.wires); consts = C.consts; labels = C.inLabels; outLabels = C.outLabels;
+    }
+    const res = btCompileNet(nw, gates); lay = res.lay;
+    const free = consts.map((c, i) => c === null ? i : -1).filter(i => i >= 0);
+    inputs = free.map(i => ({ name: labels[i] }));
+    laneVals = b => { const v = consts.map(c => c === null ? 0 : c); free.forEach((w, k) => v[w] = b[k]); return v.concat([0, 0]); };
+    initNames = labels.concat(['z', 'z']);
+    finalNames = res.order.map(o => typeof o === 'number' ? outLabels[o] : (o === 'z1' || o === 'z2') ? 'z' : '?');
+    expect = b => {
+      const v = laneVals(b), o = {};
+      // Erwartung: Fredkin-Netz logisch auswerten
+      const w = v.slice(0, nw); for (const [c, a, bb] of gates) if (w[c]) { const t = w[a]; w[a] = w[bb]; w[bb] = t; }
+      res.order.forEach((nm, lane) => { o[lane] = typeof nm === 'number' ? w[nm] : 0; });
+      if (C) { const env = {}; C.vars.forEach((vn, k) => env[vn] = b[k]); const f = evalExpr(C.ast, env); const lf = res.order.indexOf(C.res); if (w[C.res] !== f) o.__bad = 1; o.__f = { lane: lf, f }; }
+      return o;
+    };
+    document.getElementById('btDesc').textContent = desc + ` → ${gates.length} Fredkin-Gatter = ${4 * gates.length} Schaltgatter, ${nw + 2} Bahnen, ${lay.x} Spalten.`;
+  }
+  if (lay) { bt.NL = lay.NL; bt.R = 3 * lay.NL + 1; bt.X = lay.x; bt.annos = lay.annos; }
+  bt.M = btMakeM(lay, bt.R, bt.X);
+  bt.inputs = inputs; bt.laneVals = laneVals; bt.expect = expect; bt.initNames = initNames; bt.finalNames = finalNames;
+  bt.bits = inputs.map(() => 1);
+  if (!bt.makeBalls || key !== 'ig') bt.makeBalls = bits => laneVals(bits).map((v, j) => v ? btLaneBall(j, 0) : null).filter(Boolean);
+  btVerify(); btInputsUI(); btReset();
+}
+function btVerify() {
+  const n = bt.inputs.length; let okAll = true, revAll = true;
+  for (let r = 0; r < (1 << n); r++) {
+    const bits = []; for (let k = 0; k < n; k++) bits.push((r >> (n - 1 - k)) & 1);
+    const start = bt.makeBalls(bits);
+    let s = start.map(b => ({ ...b }));
+    for (let t = 0; t < bt.X && s; t++) s = btStep(s, t, bt.M);
+    if (!s) { okAll = false; continue; }
+    if (bt.expect) { const o = btOcc(s), e = bt.expect(bits); for (let j = 0; j < bt.NL; j++) if (o[j] !== e[j]) okAll = false; if (e.__bad) okAll = false; }
+    let b = s; for (let t = bt.X; t > 0 && b; t--) b = btStepBack(b, t, bt.M);
+    if (!b || b.map(q => q.y).join() !== start.map(q => q.y).sort((p, q) => p - q).join()) revAll = false;
+  }
+  bt.check = `Geprüft für alle ${1 << n} Eingangsbelegungen:<br>` +
+    (bt.expect ? `Ergebnis: <b>${okAll ? 'richtig ✓' : 'FALSCH'}</b><br>` : '') +
+    `Rückwärts exakt zum Start: <b>${revAll ? 'ja ✓' : 'NEIN'}</b>`;
+}
+function btInputsUI() {
+  const box = document.getElementById('btInputs'); box.innerHTML = '';
+  bt.inputs.forEach((inp, k) => {
+    const b = document.createElement('button'); b.textContent = `${inp.name} = ${bt.bits[k]}`; b.style.textTransform = 'none';
+    b.classList.toggle('sel', !!bt.bits[k]);
+    b.addEventListener('click', () => { bt.bits[k] ^= 1; btInputsUI(); btReset(); });
+    box.appendChild(b);
+  });
+}
+function btReset() {
+  bt.balls = bt.makeBalls(bt.bits).sort((p, q) => p.y - q.y); bt.t = 0; bt.dir = 1; bt.running = false;
+  bt.hist = [bt.balls.map(b => b.y)]; btBtns(); btResize();
+}
+function btFwd() { if (bt.t >= bt.X + 2) return false; const n = btStep(bt.balls, bt.t, bt.M); if (!n) return false; bt.balls = n; bt.t++; bt.hist[bt.t] = n.map(b => b.y); return true; }
+function btBwd() { if (bt.t <= 0) return false; const n = btStepBack(bt.balls, bt.t, bt.M); if (!n) return false; bt.balls = n; bt.t--; bt.hist.length = bt.t + 1; return true; }
+function btBtns() { document.getElementById('btRun').textContent = bt.running ? 'Pause' : 'Laufen'; document.getElementById('btRev').textContent = bt.dir > 0 ? 'Zeit umkehren' : 'Zeit vorwärts'; }
+
+const btCanvas = document.getElementById('btCanvas'), btCtx = btCanvas.getContext('2d');
+let btS = 10, btW = 0, btH = 0, btCam = 0;
+function btResize() {
+  const wrap = document.getElementById('btWrap'), dpr = window.devicePixelRatio || 1;
+  btW = wrap.clientWidth; btH = wrap.clientHeight; if (!btW || !btH) return;
+  btCanvas.width = btW * dpr; btCanvas.height = btH * dpr; btCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  btS = Math.max(5, Math.min(26, (btH - 60) / bt.R));
+  btDraw();
+}
+function btDraw() {
+  const ctx = btCtx, S = btS, LM = 90, TM = 30;
+  ctx.clearRect(0, 0, btW, btH);
+  const visCols = Math.floor((btW - LM - 60) / S);
+  if (bt.follow) btCam = Math.max(0, Math.min(bt.t - Math.floor(visCols * 0.4), bt.X + 4 - visCols));
+  const x0 = Math.max(0, btCam), x1 = Math.min(bt.X + 4, x0 + visCols);
+  const X = x => LM + (x - x0) * S, Y = y => TM + y * S;
+  ctx.fillStyle = '#0f100c'; ctx.fillRect(LM, TM - S * 0.5, (x1 - x0) * S, bt.R * S);
+  ctx.save(); ctx.beginPath(); ctx.rect(LM - S * 0.5, 0, (x1 - x0) * S + S, btH); ctx.clip();
+  // Bausteine
+  ctx.font = '11px JetBrains Mono, monospace';
+  for (const a of bt.annos) {
+    if (a.fred) continue;
+    if (a.x1 < x0 || a.x0 > x1) continue;
+    if (a.swaps) { ctx.fillStyle = 'rgba(92,184,212,0.07)'; for (const l of a.swaps) ctx.fillRect(X(a.x0), Y(3 * l + 0.5), 3 * S, 5 * S); continue; }
+    ctx.fillStyle = 'rgba(212,144,10,0.08)'; ctx.fillRect(X(a.x0), Y(3 * a.k0 + 0.5), (a.x1 - a.x0) * S, 8 * S);
+    ctx.fillStyle = '#d4900a'; ctx.fillText(a.label, X(a.x0) + 2, Y(3 * a.k0 + 0.5) - 3);
+  }
+  // Spiegel
+  for (let x = x0; x < x1; x++) for (let y = 0; y < bt.R; y++) {
+    const v = bt.grid[x * bt.R + y]; if (!v) continue;
+    ctx.fillStyle = v === 2 ? '#d4900a' : '#5a6248';
+    ctx.fillRect(X(x) - S * 0.5 + 1, Y(y) - S * 0.5 + 1, S - 2, S - 2);
+  }
+  // Spuren
+  ctx.fillStyle = 'rgba(126,200,69,0.28)';
+  for (let t = Math.max(x0, 0); t < Math.min(bt.t, x1); t++) { const h = bt.hist[t]; if (h) for (const y of h) { ctx.beginPath(); ctx.arc(X(t), Y(y), S * 0.18, 0, 7); ctx.fill(); } }
+  // Kugeln
+  for (const b of bt.balls) {
+    ctx.beginPath(); ctx.arc(X(bt.t), Y(b.y), S * 0.62, 0, 7); ctx.fillStyle = '#7ec84555'; ctx.fill();
+    ctx.strokeStyle = '#7ec845'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(bt.t) + S * 0.62, Y(b.y) + b.vy * S * 0.62); ctx.lineTo(X(bt.t) + S * 1.2, Y(b.y) + b.vy * S * 1.2); ctx.stroke();
+  }
+  ctx.restore();
+  // Beschriftung
+  ctx.fillStyle = '#7a9050'; ctx.textAlign = 'right';
+  if (bt.lanes && x0 > 0) { ctx.fillStyle = '#3d4a2a'; ctx.fillText('◀', LM - 8, TM + 4); }
+  else if (bt.lanes) for (let j = 0; j < bt.NL; j++) ctx.fillText(bt.initNames[j] || '', LM - 8, Y(3 * j + 1.5) + 4);
+  else { ctx.fillText('A ↘', LM - 8, Y(6) + 4); ctx.fillText('B ↗', LM - 8, Y(10) + 4); }
+  ctx.textAlign = 'left';
+  if (bt.lanes && x1 >= bt.X) for (let j = 0; j < bt.NL; j++) { ctx.fillStyle = '#d4900a'; ctx.fillText(bt.finalNames[j] || '', X(bt.X + 3), Y(3 * j + 1.5) + 4); }
+  ctx.fillStyle = '#3d4a2a'; ctx.fillText(`Spalten ${x0}–${x1 - 1} von ${bt.X}`, LM, btH - 8);
+  // Status
+  let readout = '';
+  if (bt.lanes && bt.t >= bt.X) {
+    const o = btOcc(bt.balls);
+    const want = bt.preset === 'C' ? bt.finalNames.map((n, j) => [n, j]).filter(([n]) => n === 'f' || n === '¬f') : bt.finalNames.map((n, j) => [n, j]);
+    readout = 'Ausgänge: ' + want.map(([n, j]) => `<b>${n} = ${o[j]}</b>`).join(' · ');
+  } else if (!bt.lanes && bt.t >= bt.X) {
+    readout = 'Ausgänge: ' + bt.balls.map(b => `<b>${b.vy < 0 ? '↗' : '↘'} Zeile ${b.y}</b>`).join(' · ');
+  }
+  document.getElementById('btStat').innerHTML = `Takt/Spalte: <b>${bt.t}</b> von ${bt.X} · ${bt.dir > 0 ? 'vorwärts' : 'rückwärts'}<br>Kugeln: <b>${bt.balls.length}</b>${bt.lanes ? ` · Bahnen: <b>${bt.NL}</b>` : ''}<br>${readout}`;
+  document.getElementById('btCheck').innerHTML = bt.check;
+  document.getElementById('btSpeedV').textContent = '· ' + bt.speed + ' Spalten/s';
+}
+let btLast = 0;
+function btLoop(ts) {
+  if (activeTab === 'btisch' && bt.running) {
+    bt.acc += Math.min(0.1, (ts - btLast) / 1000 || 0) * bt.speed;
+    let n = 0; while (bt.acc >= 1 && n < 60) { const ok = bt.dir > 0 ? btFwd() : btBwd(); bt.acc -= 1; n++; if (!ok) { bt.running = false; btBtns(); break; } }
+    if (n) btDraw();
+  }
+  btLast = ts; requestAnimationFrame(btLoop);
+}
+document.getElementById('btPreset').addEventListener('change', e => btPreset(e.target.value));
+document.getElementById('btGo').addEventListener('click', () => btPreset('C'));
+document.getElementById('btExpr').addEventListener('keydown', e => { if (e.key === 'Enter') btPreset('C'); });
+document.getElementById('btBennett').addEventListener('change', () => btPreset('C'));
+document.getElementById('btRun').addEventListener('click', () => { bt.running = !bt.running; btBtns(); });
+document.getElementById('btStep').addEventListener('click', () => { btFwd(); btDraw(); });
+document.getElementById('btBack').addEventListener('click', () => { btBwd(); btDraw(); });
+document.getElementById('btRev').addEventListener('click', () => { bt.dir = -bt.dir; btBtns(); btDraw(); });
+document.getElementById('btReset').addEventListener('click', btReset);
+document.getElementById('btSpeed').addEventListener('input', e => { bt.speed = +e.target.value; btDraw(); });
+document.getElementById('btFollow').addEventListener('change', e => { bt.follow = e.target.checked; btDraw(); });
+btCanvas.addEventListener('wheel', e => { if (bt.follow) return; e.preventDefault(); btCam = Math.max(0, btCam + Math.sign(e.deltaY) * 8); btDraw(); }, { passive: false });
+
+/* ============================================================
+   Start
+   ============================================================ */
+window.addEventListener('resize', () => { if (activeTab === 'billiard') bbResize(); if (activeTab === 'rep') repResize(); if (activeTab === 'bbmca') bmResize(); if (activeTab === 'btisch') btResize(); });
+gLoad('fredkin');
+bbLoad('gate');
+repAlloc(); repPattern('F');
+tmLoad(); bmLoad('gate'); btPreset('F');
+requestAnimationFrame(bbLoop); requestAnimationFrame(repLoop); requestAnimationFrame(tmLoop); requestAnimationFrame(bmLoop); requestAnimationFrame(btLoop);
+</script>
+</body>
+</html>
