@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Regelwerk — Elementare 1D-Automaten (Rule 0–255)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Space+Grotesk:wght@300;400;500&display=swap');
+
+  :root {
+    --bg:       #0a0b08;
+    --surface:  #0f100c;
+    --border:   #1a1d14;
+    --border2:  #252a1c;
+    --cell-on:  #7ec845;
+    --cell-off: #111408;
+    --cell-glow:#4a7a28;
+    --dim:      #3d4a2a;
+    --text:     #c8d4a8;
+    --text2:    #7a9050;
+    --red:      #e05555;
+    --amber:    #d4900a;
+    --blue:     #5cb8d4;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Space Grotesk', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    padding: 14px 28px; border-bottom: 1px solid var(--border2);
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .rule-badge { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--cell-on); letter-spacing: -0.02em; line-height: 1; min-width: 92px; }
+  .rule-badge sub { font-size: 11px; font-weight: 400; color: var(--dim); letter-spacing: 0.05em; vertical-align: baseline; }
+  .header-info h1 { font-size: 13px; font-weight: 500; color: var(--text2); letter-spacing: 0.03em; }
+  .header-info p  { font-family: var(--mono); font-size: 10px; color: var(--dim); margin-top: 2px; letter-spacing: 0.05em; }
+  .rule-bits { font-family: var(--mono); font-size: 11px; color: var(--dim); display: flex; gap: 2px; align-items: center; margin-left: auto; }
+  .rule-bits span { display: inline-block; width: 17px; height: 17px; line-height: 17px; text-align: center; border-radius: 2px; font-size: 10px; cursor: pointer; }
+  .rule-bits span.b1 { background: var(--cell-on); color: #000; font-weight: 700; }
+  .rule-bits span.b0 { background: var(--border2); color: var(--dim); }
+
+  main { display: grid; grid-template-columns: 320px 1fr; flex: 1; min-height: 0; }
+  main > * { min-width: 0; }
+
+  .left-panel { border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 16px; gap: 14px; overflow-y: auto; }
+  .section-label { font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px; }
+
+  textarea {
+    width: 100%; background: var(--surface); border: 1px solid var(--border2);
+    color: var(--cell-on); font-family: var(--mono); font-size: 11px; line-height: 1.6;
+    padding: 10px; resize: vertical; border-radius: 2px; outline: none; min-height: 64px;
+    transition: border-color 0.15s; word-break: break-all;
+  }
+  textarea:focus { border-color: var(--cell-glow); }
+
+  button {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    letter-spacing: 0.07em; padding: 6px 12px; border: 1px solid var(--border2);
+    border-radius: 2px; cursor: pointer; text-transform: uppercase; transition: all 0.1s;
+  }
+  .btn-primary  { background: var(--cell-glow); color: var(--cell-on); border-color: var(--cell-glow); }
+  .btn-primary:hover { background: var(--cell-on); color: #000; }
+  .btn-secondary { background: transparent; color: var(--dim); border-color: var(--border2); }
+  .btn-secondary:hover { border-color: var(--dim); color: var(--text2); }
+  .btn-danger { background: transparent; color: var(--red); border-color: #2a1010; }
+  .btn-danger:hover { background: #1a0808; }
+  .btn-step { background: transparent; color: var(--amber); border-color: #3a2a08; }
+  .btn-step:hover { background: #1a1408; }
+  button:disabled { opacity: 0.3; cursor: default; }
+
+  input[type=file] { display: none; }
+  .file-label {
+    display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 600;
+    letter-spacing: 0.07em; padding: 6px 12px; border: 1px solid var(--border2);
+    border-radius: 2px; cursor: pointer; text-transform: uppercase; color: var(--dim); transition: all 0.1s;
+  }
+  .file-label:hover { border-color: var(--dim); color: var(--text2); }
+
+  .ctrl-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+  .param-row { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  .param-row > span:first-child { min-width: 92px; }
+  .param-row input[type=range] { accent-color: var(--cell-on); flex: 1; min-width: 0; }
+  .param-row input[type=number], .rule-num {
+    background: var(--surface); border: 1px solid var(--border2); color: var(--text2);
+    font-family: var(--mono); font-size: 11px; padding: 3px 6px; border-radius: 2px; width: 64px; outline: none;
+  }
+  .param-row select {
+    background: var(--surface); border: 1px solid var(--border2); color: var(--text2);
+    font-family: var(--mono); font-size: 11px; padding: 3px 6px; border-radius: 2px; outline: none; flex: 1; min-width: 0;
+  }
+  .param-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text2); font-size: 10px; }
+  .param-row input[type=checkbox] { accent-color: var(--cell-on); width: 13px; height: 13px; cursor: pointer; }
+  .param-val { color: var(--text2); min-width: 40px; text-align: right; }
+  .param-hint { font-family: var(--mono); font-size: 9px; color: var(--dim); line-height: 1.5; }
+
+  .status-bar { padding: 6px 10px; font-family: var(--mono); font-size: 10px; border-radius: 2px; border-left: 3px solid transparent; line-height: 1.5; }
+  .status-ok   { background: #080e04; border-color: var(--cell-on); color: var(--cell-on); }
+  .status-err  { background: #100505; border-color: var(--red);     color: var(--red); }
+  .status-info { background: #04080e; border-color: var(--blue);    color: var(--blue); }
+
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: 2px; padding: 6px 10px; }
+  .stat-label { font-family: var(--mono); font-size: 9px; color: var(--dim); letter-spacing: 0.08em; text-transform: uppercase; }
+  .stat-value { font-family: var(--mono); font-size: 15px; font-weight: 600; color: var(--cell-on); margin-top: 2px; }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 5px; }
+  .preset-btn {
+    font-family: var(--mono); font-size: 10px; padding: 3px 9px; border: 1px solid var(--border2);
+    border-radius: 2px; background: transparent; color: var(--dim); cursor: pointer; transition: all 0.1s; text-transform: none; letter-spacing: 0.03em; font-weight: 400;
+  }
+  .preset-btn:hover, .preset-btn.active { border-color: var(--cell-glow); color: var(--cell-on); }
+
+  .divider { height: 1px; background: var(--border); margin: 0 -16px; flex-shrink: 0; }
+
+  /* Regeltabelle */
+  .rule-table { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+  .rt-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 0 4px; border: 1px solid var(--border2); border-radius: 2px; cursor: pointer; background: var(--surface); }
+  .rt-cell:hover { border-color: var(--cell-glow); }
+  .rt-nb { display: flex; gap: 1px; }
+  .rt-nb i, .rt-out { display: block; width: 8px; height: 8px; border: 1px solid var(--border2); }
+  .rt-nb i.on, .rt-out.on { background: var(--cell-on); border-color: var(--cell-on); }
+  .rt-out { width: 8px; height: 8px; }
+  .rt-bit { font-family: var(--mono); font-size: 9px; color: var(--dim); }
+  .rt-cell.one .rt-bit { color: var(--cell-on); }
+
+  .note-box { font-family: var(--mono); font-size: 10px; color: var(--text2); line-height: 1.6; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--amber); padding: 6px 10px; border-radius: 2px; }
+  .note-box b { color: var(--cell-on); font-weight: 600; }
+  .eq-link { color: var(--amber); cursor: pointer; text-decoration: underline dotted; }
+
+  .step-controls {
+    display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+    padding: 8px 10px; background: var(--surface); border: 1px solid var(--border2); border-radius: 2px;
+  }
+
+  .mono-out { width: 100%; font-family: var(--mono); font-size: 10px; color: var(--text2); background: var(--surface); border: 1px solid var(--border2); padding: 6px 8px; border-radius: 2px; word-break: break-all; line-height: 1.5; max-height: 90px; overflow-y: auto; }
+
+  /* Rechte Seite */
+  .right-panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .canvas-header {
+    padding: 8px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px; font-family: var(--mono);
+    font-size: 10px; color: var(--dim); letter-spacing: 0.07em; flex-shrink: 0; flex-wrap: wrap;
+  }
+  .canvas-header .gen-counter { color: var(--cell-on); font-weight: 600; }
+  .view-tabs { display: flex; border: 1px solid var(--border2); border-radius: 3px; overflow: hidden; }
+  .view-tab { font-size: 10px; padding: 4px 10px; border: none; border-radius: 0; background: transparent; color: var(--dim); }
+  .view-tab.active { background: var(--cell-glow); color: var(--cell-on); }
+
+  #canvas-wrap {
+    flex: 1; overflow: auto; background: var(--bg);
+    scrollbar-width: thin; scrollbar-color: var(--border2) transparent; cursor: crosshair;
+    touch-action: pan-x pan-y;
+  }
+  #canvas-wrap.dragging { cursor: grabbing; }
+  #canvas-wrap { position: relative; }
+  #detail-canvas { position: absolute; left: 0; top: 0; display: none; pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #ca-canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  #gallery { flex: 1; overflow: auto; display: none; padding: 12px; }
+  .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  .gal-card { background: var(--surface); border: 1px solid var(--border); border-radius: 2px; padding: 5px; cursor: pointer; transition: border-color 0.1s; }
+  .gal-card:hover { border-color: var(--cell-glow); }
+  .gal-card.sel { border-color: var(--cell-on); }
+  .gal-card canvas { width: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .gal-card div { font-family: var(--mono); font-size: 10px; color: var(--text2); margin-top: 3px; display: flex; justify-content: space-between; }
+  .gal-card div em { font-style: normal; color: var(--amber); }
+  .gal-filter { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-family: var(--mono); font-size: 10px; color: var(--dim); flex-wrap: wrap; }
+  .gal-filter label { display: flex; gap: 5px; align-items: center; cursor: pointer; color: var(--text2); }
+
+  .tooltip {
+    position: fixed; background: var(--surface); border: 1px solid var(--border2);
+    color: var(--text2); font-family: var(--mono); font-size: 10px; padding: 4px 8px;
+    border-radius: 2px; pointer-events: none; display: none; z-index: 100; white-space: nowrap;
+  }
+  .site-link { font-family: var(--mono); font-size: 10px; color: var(--dim); text-decoration: none; letter-spacing: 0.05em; }
+  .site-link:hover { color: var(--cell-on); }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  @media (max-width: 760px) {
+    header { padding: 12px 16px; }
+    .rule-bits { margin-left: 0; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    .left-panel { border-right: none; border-bottom: 1px solid var(--border); overflow-y: visible; order: 2; }
+    .right-panel { height: 70vh; order: 1; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="rule-badge"><span id="badge-num">30</span><sub>RULE</sub></div>
+  <div class="header-info">
+    <h1>Regelwerk · Elementare zelluläre Automaten</h1>
+    <p id="header-sub">1D · 2 ZUSTÄNDE · RADIUS 1 · 256 REGELN</p>
+  </div>
+  <div class="rule-bits" id="rule-bits" title="Klick auf ein Bit schaltet es um"></div>
+</header>
+
+<main>
+  <div class="left-panel">
+
+    <!-- Regel -->
+    <div>
+      <div class="section-label">Regel</div>
+      <div class="ctrl-row">
+        <button class="btn-secondary" id="btn-rule-dec" title="Regel − 1 (Pfeil links)">◀</button>
+        <input type="number" class="rule-num" id="rule-input" min="0" max="255" value="30" style="width:70px;font-size:14px;text-align:center">
+        <button class="btn-secondary" id="btn-rule-inc" title="Regel + 1 (Pfeil rechts)">▶</button>
+        <button class="btn-secondary" id="btn-rule-rnd" title="Zufällige Regel">⚄</button>
+      </div>
+      <div class="presets" style="margin-top:8px" id="rule-presets"></div>
+    </div>
+
+    <div>
+      <div class="section-label">Regeltabelle (Klick schaltet Ausgabe)</div>
+      <div class="rule-table" id="rule-table"></div>
+      <div class="param-hint" style="margin-top:6px">Oben: Nachbarschaft links·mitte·rechts. Unten: neuer Zustand der Mitte. Die 8 Ausgabebits von 111 bis 000 gelesen ergeben die Regelnummer.</div>
+    </div>
+
+    <div class="note-box" id="note-box"></div>
+
+    <div class="divider"></div>
+
+    <!-- Start -->
+    <div>
+      <div class="section-label">Startkonfiguration</div>
+      <textarea id="init-input" spellcheck="false"
+        placeholder="Bits 0/1 (auch # . x _), Leerzeichen erlaubt&#10;z.B.: 1  oder  1001101&#10;wird mittig platziert">1</textarea>
+      <div class="presets" style="margin-top:8px">
+        <button class="preset-btn" data-init="single">Einzelzelle</button>
+        <button class="preset-btn" data-init="random50">Zufall 50 %</button>
+        <button class="preset-btn" data-init="random20">Zufall 20 %</button>
+        <button class="preset-btn" data-init="two">Zwei Zellen</button>
+        <button class="preset-btn" data-init="block">Block 111</button>
+        <button class="preset-btn" data-init="hole">Loch in Einsen</button>
+      </div>
+      <div class="ctrl-row" style="margin-top:8px">
+        <label class="file-label" for="file-init">⬆ Laden</label>
+        <input type="file" id="file-init" accept=".txt,.bin,.r110,.ca">
+        <button class="btn-secondary" id="btn-save-init">⬇ Start speichern</button>
+      </div>
+      <div class="param-hint" style="margin-top:6px">Auch direkt im Bild: Klick in Zeile 0 schaltet eine Zelle um.</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Lauf -->
+    <div>
+      <div class="section-label">Ablauf</div>
+      <div class="step-controls">
+        <button class="btn-primary" id="btn-run" title="Neu berechnen (Enter)">▶ Simulieren</button>
+        <button class="btn-secondary" id="btn-play" title="Fortlaufend rechnen (Leertaste)">⏵ Laufen</button>
+        <button class="btn-step" id="btn-one" title="Eine Generation (S)">+1</button>
+        <button class="btn-step" id="btn-ten">+10</button>
+        <button class="btn-danger" id="btn-reset" title="Zurück auf Generation 0">⟲</button>
+      </div>
+      <div class="param-row" style="margin-top:8px">
+        <span>Tempo</span>
+        <input type="range" id="speed-slider" min="0" max="10" value="4" step="1">
+        <span class="param-val" id="speed-val">20</span>
+        <span style="font-size:10px">Gen/s</span>
+      </div>
+      <div class="param-hint" style="margin-top:4px">Beim Laufen scrollt das Bild nach oben, die Generationen gehen unbegrenzt weiter.</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Parameter -->
+    <div>
+      <div class="section-label">Parameter</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="param-row">
+          <span>Generationen</span>
+          <input type="range" id="gen-slider" min="20" max="2000" value="300" step="10">
+          <input type="number" id="gen-input" min="2" max="1000000" value="300" style="width:84px">
+        </div>
+        <div class="param-row">
+          <span>Schieberbereich</span>
+          <select id="gen-range">
+            <option value="10,500,5">10 – 500</option>
+            <option value="20,2000,10" selected>20 – 2 000</option>
+            <option value="100,10000,100">100 – 10 000</option>
+            <option value="1000,100000,1000">1 000 – 100 000</option>
+            <option value="10000,1000000,10000">10 000 – 1 000 000</option>
+          </select>
+        </div>
+        <div class="param-hint">Im Zahlenfeld geht jeder Wert bis 1 000 000. Große Läufe werden in Häppchen mit Fortschrittsanzeige gerechnet. Sprengt das Bild die Canvas-Grenze (ca. 32 Mio. Pixel), fasst die Anzeige k×k Zellen zu einem Pixel zusammen – die Helligkeit zeigt den Anteil der Einsen. Bei „Unendlich“ wird trotzdem exakt gerechnet (Rechenzeile wächst bis 400 001 Zellen).</div>
+        <div class="param-row">
+          <span>Rand</span>
+          <select id="edge-select">
+            <option value="inf" selected>Unendlich (Hintergrund läuft mit)</option>
+            <option value="ring">Periodisch (Ring)</option>
+            <option value="zero">Feste Nullen</option>
+            <option value="one">Feste Einsen</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label><input type="checkbox" id="autow-check" checked> Breite automatisch (ganzer Lichtkegel)</label>
+        </div>
+        <div class="param-row">
+          <span>Breite</span>
+          <input type="range" id="width-slider" min="11" max="2001" value="401" step="2">
+          <span class="param-val" id="width-val">401</span>
+        </div>
+        <div class="param-row">
+          <span>Zoom</span>
+          <button class="btn-secondary" id="btn-zoom-out" title="Verkleinern (−)" style="padding:4px 10px">−</button>
+          <span class="param-val" id="cell-val" style="min-width:58px;text-align:center">2</span>
+          <button class="btn-secondary" id="btn-zoom-in" title="Vergrößern (+)" style="padding:4px 10px">+</button>
+        </div>
+        <div class="ctrl-row">
+          <button class="btn-secondary" id="btn-zoom-fit" title="Ganze Breite zeigen (0)">⇔ Einpassen</button>
+          <button class="btn-secondary" id="btn-zoom-1" title="1 Zelle = 1 Pixel (1)">1:1</button>
+          <button class="btn-secondary" id="btn-zoom-8" title="8 Pixel pro Zelle (8)">8 px</button>
+        </div>
+        <div class="param-row">
+          <label><input type="checkbox" id="wheel-check" checked> Mausrad zoomt (sonst nur mit Strg)</label>
+        </div>
+        <div class="param-hint">Zoomen per Mausrad oder zwei Fingern (Pinch) um den Punkt unter dem Zeiger. Verschieben durch Ziehen mit der Maus bzw. einem Finger. Anzeige = Pixel pro Zelle. Ist die Übersicht zusammengefasst (k×k), wird beim Hineinzoomen der sichtbare Ausschnitt aus gespeicherten Zwischenständen exakt nachgerechnet („exakt“ oben rechts).</div>
+        <div class="param-row">
+          <span>Farben</span>
+          <select id="color-select">
+            <option value="green" selected>Phosphor grün</option>
+            <option value="amber">Bernstein</option>
+            <option value="paper">Papier (NKS)</option>
+            <option value="blue">Blau</option>
+          </select>
+        </div>
+        <div class="param-hint">„Unendlich“: Außerhalb der Zeile liegt ein Hintergrund, der sich selbst nach der Regel weiterentwickelt (wichtig für ungerade Regeln, bei denen 000→1 gilt). Mit automatischer Breite ist das Bild damit exakt wie auf einer unendlichen Zeile.</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div id="status-bar" class="status-bar status-info">Bereit.</div>
+
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-label">Generation</div><div class="stat-value" id="stat-gen">0</div></div>
+      <div class="stat-box"><div class="stat-label">Breite</div><div class="stat-value" id="stat-width">—</div></div>
+      <div class="stat-box"><div class="stat-label">1-Zellen %</div><div class="stat-value" id="stat-density">—</div></div>
+      <div class="stat-box"><div class="stat-label">Zyklus</div><div class="stat-value" id="stat-cycle" style="font-size:12px">—</div></div>
+    </div>
+
+    <div>
+      <div class="section-label">Mittelspalte (erste Bits)</div>
+      <div class="mono-out" id="center-out">—</div>
+      <div class="param-hint" style="margin-top:4px">Bei Rule 30 aus einer Einzelzelle ist das die berühmte Pseudozufallsfolge.</div>
+    </div>
+
+    <div class="ctrl-row">
+      <button class="btn-secondary" id="btn-export" style="flex:1">⬇ PNG</button>
+      <button class="btn-secondary" id="btn-export-txt" style="flex:1">⬇ Text</button>
+    </div>
+
+    <div class="divider"></div>
+    <div class="param-hint">Tasten: ← → Regel · Enter Simulieren · Leertaste Laufen · S Schritt · R Reset · + − Zoom · 0 Einpassen · 1 / 8 Pixel je Zelle · G Galerie</div>
+    <a class="site-link" href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com ↗</a>
+    <a class="site-link" href="https://sky4walk.github.io/SmallCircuits/SmallHtml/CTS2Rule110.html" target="_blank" rel="noopener">Rule 110 / CTS-Simulator ↗</a>
+
+  </div>
+
+  <div class="right-panel">
+    <div class="canvas-header">
+      <div class="view-tabs">
+        <button class="view-tab active" id="tab-sim">Automat</button>
+        <button class="view-tab" id="tab-gal">Alle 256</button>
+      </div>
+      <span>Gen <span class="gen-counter" id="gen-display">0</span></span>
+      <span id="hover-info" style="color:var(--text2)"></span>
+      <span id="zoom-badge" style="margin-left:auto;color:var(--text2)"></span>
+      <span class="ctrl-row" style="gap:4px">
+        <button class="btn-secondary" id="hz-out" style="padding:2px 8px" title="Verkleinern">−</button>
+        <button class="btn-secondary" id="hz-fit" style="padding:2px 8px" title="Einpassen">⇔</button>
+        <button class="btn-secondary" id="hz-in" style="padding:2px 8px" title="Vergrößern">+</button>
+      </span>
+      <span id="mode-badge" style="color:var(--amber);font-size:10px"></span>
+    </div>
+    <div id="canvas-wrap">
+      <canvas id="ca-canvas"></canvas>
+      <canvas id="detail-canvas"></canvas>
+    </div>
+    <div id="gallery">
+      <div class="gal-filter">
+        <label><input type="checkbox" id="gal-unique"> nur Vertreter der 88 Äquivalenzklassen</label>
+        <span>Start:</span>
+        <select id="gal-start" style="background:var(--surface);border:1px solid var(--border2);color:var(--text2);font-family:var(--mono);font-size:10px;padding:2px 4px">
+          <option value="single">Einzelzelle</option>
+          <option value="random">Zufall (fest)</option>
+        </select>
+      </div>
+      <div class="gal-grid" id="gal-grid"></div>
+    </div>
+  </div>
+</main>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+// ═══════════════════════════════════════════════════════════
+//  WISSEN ZU BEKANNTEN REGELN
+// ═══════════════════════════════════════════════════════════
+const NOTES = {
+  0:   'Alles stirbt sofort. Wolfram-Klasse 1.',
+  4:   'Einzelne Einsen bleiben stehen, alles andere verschwindet. Klasse 2.',
+  18:  'Aus einer Zelle ein Sierpinski-Dreieck, aus Zufall chaotisch mit wandernden Defekten. Klasse 3.',
+  22:  'Sierpinski-artig aus einer Zelle, aus Zufall chaotisch. Klasse 3.',
+  30:  'Chaotisch (Klasse 3). Links regelmäßig, rechts zufällig. Die Mittelspalte diente in Mathematica als Zufallsgenerator. Wolfram 1983; Rule-30-Preis 2019 (Periodizität der Mittelspalte offen). Formel: l XOR (c OR r).',
+  45:  'Chaotisch, Klasse 3. Formel: l XOR (c OR NOT r).',
+  51:  'Invertiert jede Zelle: neu = NOT c. Periode 2.',
+  54:  'Klasse 4 mit Gleitern und Kollisionen. Kandidat für Turing-Universalität (nicht bewiesen).',
+  60:  'Additiv: l XOR c. Schräges Sierpinski-Dreieck.',
+  73:  'Bildet aus Zufall stabile Wände mit chaotischen Bereichen dazwischen.',
+  90:  'Additiv: l XOR r. Sierpinski-Dreieck = Pascal-Dreieck modulo 2. Klasse 3 aus Zufall.',
+  102: 'Additiv: c XOR r. Spiegelbild von Rule 60.',
+  105: 'Additiv: NOT (l XOR c XOR r). Klasse 3.',
+  110: 'Klasse 4, Turing-universell (Matthew Cook, veröffentlicht 2004). Gleiter auf periodischem „Äther“. Formel: (c XOR r) OR (c AND NOT l).',
+  126: 'Sierpinski-artig, aus Zufall chaotisch. Klasse 3.',
+  150: 'Additiv: l XOR c XOR r. Klasse 3.',
+  170: 'Reine Verschiebung nach links: neu = rechter Nachbar.',
+  184: 'Verkehrsfluss-Modell: Teilchen (Autos) wandern nach rechts, wenn frei. Anzahl der Einsen bleibt erhalten. Klasse 2.',
+  204: 'Identität: nichts ändert sich.',
+  232: 'Mehrheitsregel: neu = Mehrheit von l, c, r. Klasse 2.',
+  240: 'Reine Verschiebung nach rechts: neu = linker Nachbar.',
+  250: 'Schachbrett-Dreieck aus einer Zelle: l OR r. Klasse 2.',
+};
+const RULE_PRESETS = [30, 45, 54, 60, 73, 90, 105, 110, 126, 150, 184, 18, 22, 232, 250];
+
+// ═══════════════════════════════════════════════════════════
+//  REGEL-MATHEMATIK
+// ═══════════════════════════════════════════════════════════
+function lutOf(r) { const t = new Uint8Array(8); for (let i = 0; i < 8; i++) t[i] = (r >> i) & 1; return t; }
+function mirrorRule(r) {           // M(l,c,r) = R(r,c,l)
+  let m = 0;
+  for (let p = 0; p < 8; p++) {
+    const l = (p >> 2) & 1, c = (p >> 1) & 1, rr = p & 1;
+    const mp = (rr << 2) | (c << 1) | l;
+    m |= ((r >> mp) & 1) << p;
+  }
+  return m;
+}
+function complementRule(r) {       // C(p) = NOT R(NOT p)
+  let m = 0;
+  for (let p = 0; p < 8; p++) m |= (1 - ((r >> (7 - p)) & 1)) << p;
+  return m;
+}
+function equivalents(r) {
+  const m = mirrorRule(r), c = complementRule(r), mc = complementRule(m);
+  return { m, c, mc, rep: Math.min(r, m, c, mc) };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ZUSTAND
+// ═══════════════════════════════════════════════════════════
+let rule = 30, lut = lutOf(30);
+const sim = {
+  edge: 'inf', G: 0, gen: 0, bg: 0, cur: null, nxt: null, org: 0, clipped: false, note: '',
+  xmin: 0, DW: 0, k: 1, BW: 0, BH: 0, blk: null, startGen: 0, shifted: 0, dirtyMin: Infinity,
+  center: [], seen: null, cycle: null, ones: 0, editable: true,
+  cps: [], cpEvery: 256, cpBytes: 0, busy: false, detail: null,
+};
+let cellSize = 2;
+let playing = false, lastTs = 0, acc = 0;
+const SPEEDS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 3000];
+const PALETTES = {
+  green: { on: [126, 200, 69], off: [17, 20, 8] },
+  amber: { on: [240, 170, 40], off: [20, 14, 4] },
+  paper: { on: [20, 20, 20],   off: [240, 238, 228] },
+  blue:  { on: [92, 184, 212], off: [6, 12, 20] },
+};
+let palette = PALETTES.green;
+
+function setStatus(msg, kind = 'info') {
+  const s = $('status-bar');
+  s.textContent = msg;
+  s.className = 'status-bar status-' + kind;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  REGEL-ANZEIGE
+// ═══════════════════════════════════════════════════════════
+function setRule(r, resim = true) {
+  r = ((r % 256) + 256) % 256;
+  rule = r; lut = lutOf(r);
+  $('rule-input').value = r;
+  $('badge-num').textContent = r;
+  try { history.replaceState(null, '', '#' + r); } catch (e) {}
+  renderRuleBits();
+  renderRuleTable();
+  renderNote();
+  markPresets();
+  markGallery();
+  if (resim) simulate();
+}
+
+function renderRuleBits() {
+  const box = $('rule-bits');
+  let html = '';
+  for (let p = 7; p >= 0; p--) {
+    const b = (rule >> p) & 1;
+    html += `<span class="b${b}" data-p="${p}" title="${p.toString(2).padStart(3, '0')} → ${b}">${b}</span>`;
+  }
+  box.innerHTML = html + `&nbsp;= ${rule}`;
+  box.querySelectorAll('span[data-p]').forEach(s =>
+    s.onclick = () => setRule(rule ^ (1 << +s.dataset.p)));
+}
+
+function renderRuleTable() {
+  const box = $('rule-table');
+  let html = '';
+  for (let p = 7; p >= 0; p--) {
+    const b = (rule >> p) & 1;
+    const l = (p >> 2) & 1, c = (p >> 1) & 1, r = p & 1;
+    html += `<div class="rt-cell${b ? ' one' : ''}" data-p="${p}" title="${l}${c}${r} → ${b}  (Bit ${p}, Wert ${1 << p})">
+      <div class="rt-nb"><i class="${l ? 'on' : ''}"></i><i class="${c ? 'on' : ''}"></i><i class="${r ? 'on' : ''}"></i></div>
+      <span class="rt-out${b ? ' on' : ''}"></span>
+      <span class="rt-bit">${b}</span></div>`;
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('.rt-cell').forEach(el =>
+    el.onclick = () => setRule(rule ^ (1 << +el.dataset.p)));
+}
+
+function renderNote() {
+  const e = equivalents(rule);
+  const link = n => `<span class="eq-link" data-r="${n}">${n}</span>`;
+  let note = NOTES[rule], from = rule;
+  if (!note) for (const k of [e.m, e.c, e.mc]) if (NOTES[k]) { note = NOTES[k]; from = k; break; }
+  let html = `<b>Rule ${rule}</b> = ${rule.toString(2).padStart(8, '0')}₂`;
+  html += `<br>Spiegel ${link(e.m)} · Komplement ${link(e.c)} · beides ${link(e.mc)}`;
+  html += `<br>Klassen-Vertreter: ${link(e.rep)}`;
+  if (lut[0]) html += `<br><span style="color:var(--amber)">000 → 1: Hintergrund blinkt (ungerade Regel).</span>`;
+  if (note) html += `<br><br>${from !== rule ? `(wie Rule ${link(from)}, nur gespiegelt/invertiert) ` : ''}${note}`;
+  const box = $('note-box');
+  box.innerHTML = html;
+  box.querySelectorAll('.eq-link').forEach(s => s.onclick = () => setRule(+s.dataset.r));
+  $('header-sub').textContent = `1D · 2 ZUSTÄNDE · RADIUS 1 · KLASSE VON ${e.rep}`;
+}
+
+function renderRulePresets() {
+  const box = $('rule-presets');
+  box.innerHTML = RULE_PRESETS.map(r => `<button class="preset-btn" data-r="${r}">${r}</button>`).join('');
+  box.querySelectorAll('button').forEach(b => b.onclick = () => setRule(+b.dataset.r));
+}
+function markPresets() {
+  document.querySelectorAll('#rule-presets button').forEach(b =>
+    b.classList.toggle('active', +b.dataset.r === rule));
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STARTZEILE
+// ═══════════════════════════════════════════════════════════
+function parseInit(text) {
+  const out = [];
+  for (const ch of text) {
+    if ('1#xX█*'.includes(ch)) out.push(1);
+    else if ('0._-·'.includes(ch)) out.push(0);
+  }
+  return out;
+}
+function bitsToString(bits) { return Array.from(bits).join(''); }
+
+function initPreset(kind) {
+  const w = $('autow-check').checked ? Math.min(genTarget() * 2 - 1, 801) : +$('width-slider').value;
+  let s = '';
+  switch (kind) {
+    case 'single': s = '1'; break;
+    case 'two':    s = '10001'; break;
+    case 'block':  s = '111'; break;
+    case 'random50': case 'random20': {
+      const p = kind === 'random50' ? 0.5 : 0.2;
+      for (let i = 0; i < w; i++) s += Math.random() < p ? '1' : '0';
+      break;
+    }
+    case 'hole': for (let i = 0; i < w; i++) s += i === (w >> 1) ? '0' : '1'; break;
+  }
+  $('init-input').value = s;
+  if (kind.startsWith('random') || kind === 'hole') {
+    // Zufall füllt die ganze Zeile: sinnvollerweise Ring und feste Breite
+    if ($('autow-check').checked) {
+      $('autow-check').checked = false;
+      $('width-slider').value = w; $('width-val').textContent = w;
+      syncWidthUI();
+    }
+    if (kind.startsWith('random')) $('edge-select').value = 'ring';
+  }
+  simulate();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SIMULATION
+// ═══════════════════════════════════════════════════════════
+// Rechnen und Anzeigen sind getrennt:
+//  • Rechenzeile sim.cur: bei „Unendlich“ wächst sie mit dem Muster (exakt),
+//    bei Ring/festen Rändern ist sie genau so breit wie das Anzeigefenster.
+//  • Anzeige sim.blk: Fenster [xmin, xmin+DW) über BH Blockzeilen. Wird das Bild
+//    zu groß, fasst ein Pixel k×k Zellen zusammen (Zählwert → Graustufe).
+const MAX_GEN = 1000000;
+const MAX_CALC = 400001;      // größte Rechenbreite bei „Unendlich“
+const MAX_FIXED_W = 20001;    // größte Breite bei Ring/festen Rändern
+const PX_W = 8192, PX_H = 16384, PX_AREA = 32e6;   // Canvas-Grenzen
+const MAX_SEEN = 20000;
+const PAD = 256;
+
+function genTarget() {
+  let g = parseInt($('gen-input').value);
+  if (!Number.isFinite(g)) g = 300;
+  g = Math.max(2, Math.min(MAX_GEN, g));
+  $('gen-input').value = g;
+  return g;
+}
+
+function resetSim() {
+  stopPlay();
+  sim.edge = $('edge-select').value;
+  sim.G = genTarget();
+  const inf = sim.edge === 'inf';
+  let bits = parseInit($('init-input').value);
+  if (!bits.length) bits = [1];
+  const n = bits.length, h = n >> 1;           // Startbit i liegt bei x = i − h
+  let note = '';
+
+  // Anzeigefenster
+  if ($('autow-check').checked) { sim.xmin = -h - (sim.G - 1); sim.DW = n + 2 * (sim.G - 1); }
+  else { const W = +$('width-slider').value; sim.xmin = -(W >> 1); sim.DW = W; }
+  if (!inf && sim.DW > MAX_FIXED_W) {
+    sim.DW = MAX_FIXED_W; sim.xmin = -(MAX_FIXED_W >> 1);
+    note = `Breite auf ${MAX_FIXED_W.toLocaleString('de-DE')} begrenzt. `;
+  }
+
+  // Rechenzeile
+  let L, org;
+  if (inf) { L = n + 2 * PAD; org = h + PAD; }
+  else { L = sim.DW; org = -sim.xmin; }
+  const cur = new Uint8Array(L);
+  if (sim.edge === 'one') cur.fill(0); // Start ist immer die eingegebene Zeile, Rand wirkt nur außen
+  let lost = 0;
+  for (let i = 0; i < n; i++) {
+    const k = org + i - h;
+    if (k >= 0 && k < L) cur[k] = bits[i]; else lost++;
+  }
+  if (lost) note += `Startzeile breiter als ${L} – ${lost} Bits abgeschnitten. `;
+  sim.cur = cur; sim.nxt = new Uint8Array(L); sim.org = org;
+  sim.bg = sim.edge === 'one' ? 1 : 0;
+  sim.gen = 0; sim.clipped = false; sim.note = note;
+
+  // Blockgröße für die Anzeige
+  let k = 1;
+  while (k < 255 && (Math.ceil(sim.DW / k) > PX_W || Math.ceil(sim.G / k) > PX_H ||
+         Math.ceil(sim.DW / k) * Math.ceil(sim.G / k) > PX_AREA)) k++;
+  sim.k = k;
+  sim.BW = Math.ceil(sim.DW / k);
+  sim.BH = Math.ceil(sim.G / k);
+  sim.blk = k === 1 ? new Uint8Array(sim.BW * sim.BH) : new Uint16Array(sim.BW * sim.BH);
+  sim.startGen = 0; sim.shifted = 0; sim.dirtyMin = Infinity;
+
+  sim.cps = []; sim.cpEvery = 256; sim.cpBytes = 0; sim.detail = null;
+  addCheckpoint();
+  sim.center = [centerCell()];
+  sim.cycle = null;
+  sim.seen = inf ? null : new Map();
+  if (sim.seen) sim.seen.set(rowKey(cur), 0);
+  accumulate();
+  setupCanvas();
+}
+
+// Zwischenstände für die exakte Detailansicht beim Hineinzoomen
+const CP_MAX_BYTES = 160e6;
+function addCheckpoint() {
+  const row = sim.cur.slice();
+  sim.cps.push({ gen: sim.gen, org: sim.org, bg: sim.bg, row });
+  sim.cpBytes += row.length;
+  while (sim.cpBytes > CP_MAX_BYTES && sim.cps.length > 2) {   // ausdünnen
+    sim.cpEvery *= 2;
+    sim.cps = sim.cps.filter(c => c.gen % sim.cpEvery === 0);
+    sim.cpBytes = sim.cps.reduce((a, c) => a + c.row.length, 0);
+  }
+}
+function centerCell() { const i = sim.org; return (i >= 0 && i < sim.cur.length) ? sim.cur[i] : sim.bg; }
+
+function rowKey(row) {
+  let s = '';
+  for (let i = 0; i < row.length; i += 16) {
+    let v = 0;
+    for (let j = 0; j < 16 && i + j < row.length; j++) v |= row[i + j] << j;
+    s += String.fromCharCode(v);
+  }
+  return s;
+}
+
+function step() {
+  let cur = sim.cur;
+  const t = lut, e = sim.edge, bg = sim.bg;
+  if (e === 'inf') {
+    const n0 = cur.length;
+    const gl = cur[0] !== bg || cur[1] !== bg, gr = cur[n0 - 1] !== bg || cur[n0 - 2] !== bg;
+    if (gl || gr) {
+      if (n0 + 2 * PAD <= MAX_CALC) {
+        const nl = gl ? PAD : 0, nr = gr ? PAD : 0;
+        const z = new Uint8Array(n0 + nl + nr);
+        if (bg) z.fill(1);
+        z.set(cur, nl);
+        sim.cur = cur = z; sim.org += nl; sim.nxt = new Uint8Array(z.length);
+      } else sim.clipped = true;
+    }
+  }
+  const L = cur.length, nx = sim.nxt;
+  let eL, eR;
+  if (e === 'ring') { eL = cur[L - 1]; eR = cur[0]; }
+  else if (e === 'one') { eL = eR = 1; }
+  else if (e === 'zero') { eL = eR = 0; }
+  else { eL = eR = bg; }
+  if (L === 1) nx[0] = t[(eL << 2) | (cur[0] << 1) | eR];
+  else {
+    nx[0] = t[(eL << 2) | (cur[0] << 1) | cur[1]];
+    for (let i = 1; i < L - 1; i++) nx[i] = t[(cur[i - 1] << 2) | (cur[i] << 1) | cur[i + 1]];
+    nx[L - 1] = t[(cur[L - 2] << 2) | (cur[L - 1] << 1) | eR];
+  }
+  sim.nxt = cur; sim.cur = nx;
+  if (e === 'inf') sim.bg = t[bg ? 7 : 0];
+  sim.gen++;
+}
+
+// Zählt +1 für jede Zelle c in [a, b) (nur k > 1)
+function addConst(base, a, b) {
+  const k = sim.k, blk = sim.blk;
+  let c = a;
+  while (c < b) {
+    const bx = (c / k) | 0, e = Math.min(b, (bx + 1) * k);
+    blk[base + bx] += e - c; c = e;
+  }
+}
+
+// Trägt die aktuelle Zeile (sim.gen) ins Anzeigefenster ein
+function accumulate() {
+  const k = sim.k, BW = sim.BW, DW = sim.DW;
+  let by = Math.floor((sim.gen - sim.startGen) / k);
+  if (by >= sim.BH) {                     // Fenster voll: eine Blockzeile hochschieben
+    const s = by - sim.BH + 1;
+    sim.blk.copyWithin(0, s * BW);
+    sim.blk.fill(0, (sim.BH - s) * BW);
+    sim.startGen += s * k; sim.shifted += s; by -= s;
+    if (Number.isFinite(sim.dirtyMin)) sim.dirtyMin = Math.max(0, sim.dirtyMin - s);
+  }
+  const base = by * BW, blk = sim.blk, cur = sim.cur, L = cur.length;
+  const off = sim.xmin + sim.org;          // cur-Index = c + off
+  const c0 = Math.min(DW, Math.max(0, -off));
+  const c1 = Math.max(c0, Math.min(DW, L - off));
+  const bgOut = sim.edge === 'inf' ? sim.bg : 0;
+  let ones = 0;
+  if (k === 1) {
+    for (let c = c0; c < c1; c++) { const v = cur[c + off]; blk[base + c] = v; ones += v; }
+    if (bgOut) { blk.fill(1, base, base + c0); blk.fill(1, base + c1, base + DW); ones += c0 + DW - c1; }
+  } else {
+    let bx = (c0 / k) | 0, cnt = c0 - bx * k;
+    for (let c = c0; c < c1; c++) {
+      const v = cur[c + off]; blk[base + bx] += v; ones += v;
+      if (++cnt === k) { cnt = 0; bx++; }
+    }
+    if (bgOut) { addConst(base, 0, c0); addConst(base, c1, DW); ones += c0 + DW - c1; }
+  }
+  sim.ones = ones;
+  if (by < sim.dirtyMin) sim.dirtyMin = by;
+}
+
+function advance(n) {
+  for (let i = 0; i < n; i++) {
+    step();
+    accumulate();
+    if (sim.gen % sim.cpEvery === 0) addCheckpoint();
+    if (sim.center.length < 4096) sim.center.push(centerCell());
+    if (sim.seen && !sim.cycle) {
+      const key = rowKey(sim.cur);
+      const prev = sim.seen.get(key);
+      if (prev !== undefined) sim.cycle = { pre: prev, period: sim.gen - prev };
+      else if (sim.seen.size < MAX_SEEN) sim.seen.set(key, sim.gen);
+      else sim.seen = null;
+    }
+  }
+}
+
+let simToken = 0;
+function simulate() {
+  const tok = ++simToken;
+  const t0 = performance.now();
+  resetSim();
+  sim.busy = true; hideDetail();
+  let left = sim.G - 1;
+  const fmt = n => n.toLocaleString('de-DE');
+  const finish = () => {
+    sim.busy = false;
+    render(); updateStats(); scheduleDetail();
+    const ms = Math.round(performance.now() - t0);
+    let msg = `Rule ${rule}: ${fmt(sim.G)} Generationen, Fenster ${fmt(sim.DW)} Zellen, ${fmt(ms)} ms.`;
+    if (sim.edge === 'inf') msg += ` Gerechnet exakt auf ${fmt(sim.cur.length)} Zellen.`;
+    if (sim.k > 1) msg += ` Anzeige: 1 Pixel = ${sim.k}×${sim.k} Zellen (Helligkeit = Anteil Einsen).`;
+    if (sim.clipped) msg += ` Achtung: Rechenbreite ${fmt(MAX_CALC)} erreicht – Ränder nicht mehr exakt.`;
+    setStatus(sim.note + msg, sim.clipped ? 'err' : 'ok');
+  };
+  const work = () => {
+    if (tok !== simToken) return;           // abgebrochen
+    const chunk = Math.max(1, Math.floor(2.5e7 / (sim.cur.length + sim.DW)));
+    const n = Math.min(chunk, left);
+    advance(n); left -= n;
+    if (left > 0) {
+      const pct = (100 * (sim.G - 1 - left) / (sim.G - 1)).toFixed(0);
+      setStatus(`Rechne … ${pct} % (Gen ${fmt(sim.gen)}, Rechenbreite ${fmt(sim.cur.length)})`, 'info');
+      render(); updateStats();
+      setTimeout(work, 0);
+    } else finish();
+  };
+  if (left === 0) { finish(); return; }
+  const firstChunk = Math.floor(2.5e7 / (sim.cur.length + sim.DW));
+  if (left <= firstChunk && sim.edge !== 'inf') { advance(left); finish(); return; }
+  setStatus('Rechne …', 'info');
+  work();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ZEICHNEN
+// ═══════════════════════════════════════════════════════════
+const canvas = $('ca-canvas');
+const ctx = canvas.getContext('2d');
+const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+function rgba(c) {
+  const [r, g, b] = c;
+  return LE ? ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | 255) >>> 0;
+}
+function rampOf() {           // 0..255 → Farbe zwischen aus und an
+  const a = palette.off, b = palette.on, out = new Uint32Array(256);
+  for (let q = 0; q < 256; q++) {
+    const f = q / 255;
+    out[q] = rgba([0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * f)));
+  }
+  return out;
+}
+
+function setupCanvas() {
+  canvas.width = sim.BW;
+  canvas.height = sim.BH;
+  applyScale();
+  sim.shifted = 0;
+  render(true);
+}
+
+// ── Zoom ──
+let fitMode = true;
+const ZMIN = 0.02;
+function spanW() { return sim.BW * sim.k; }
+function spanH() { return sim.BH * sim.k; }
+function zoomMax() { return Math.max(1, Math.min(64, 120000 / Math.max(spanW(), spanH(), 1))); }
+function fmtZoom(c) { return c >= 10 ? c.toFixed(0) : c >= 1 ? c.toFixed(1) : c.toFixed(2); }
+function sizeCanvas() {
+  canvas.style.width = (spanW() * cellSize) + 'px';
+  canvas.style.height = (spanH() * cellSize) + 'px';
+  $('cell-val').textContent = fmtZoom(cellSize) + (fitMode ? ' ⇔' : '');
+  $('zoom-badge').textContent = fmtZoom(cellSize) + ' px/Zelle' + (sim.k > 1 ? ` · 1 Pixel = ${sim.k}×${sim.k}` : '');
+}
+function applyScale() {
+  const wrap = $('canvas-wrap');
+  if (fitMode && sim.BW) cellSize = Math.max(ZMIN, (wrap.clientWidth - 2) / spanW());
+  cellSize = Math.min(cellSize, zoomMax());
+  sizeCanvas();
+}
+function setZoom(cs, cx, cy) {
+  const wrap = $('canvas-wrap');
+  const r = wrap.getBoundingClientRect();
+  if (cx === undefined) { cx = r.left + wrap.clientWidth / 2; cy = r.top + wrap.clientHeight / 2; }
+  const ox = cx - r.left, oy = cy - r.top;
+  const fx = (wrap.scrollLeft + ox) / cellSize;
+  const fy = (wrap.scrollTop + oy) / cellSize;
+  fitMode = false;
+  cellSize = Math.max(ZMIN, Math.min(zoomMax(), cs));
+  sizeCanvas();
+  wrap.scrollLeft = fx * cellSize - ox;
+  wrap.scrollTop = fy * cellSize - oy;
+  scheduleDetailSoon();
+}
+function zoomFit() { fitMode = true; applyScale(); $('canvas-wrap').scrollLeft = 0; scheduleDetailSoon(); }
+
+// ── Exakte Detailansicht ──
+const dcv = $('detail-canvas'), dctx = dcv.getContext('2d');
+function hideDetail() { dcv.style.display = 'none'; sim.detail = null; }
+let detailPending = false;
+function scheduleDetail() {
+  if (detailPending) return;
+  detailPending = true;
+  requestAnimationFrame(() => { detailPending = false; updateDetail(); });
+}
+let detailTimer = null;
+function scheduleDetailSoon() { clearTimeout(detailTimer); detailTimer = setTimeout(updateDetail, 60); }
+
+// Rechnet Zeilen g0..g1, Spalten c0..c1-1 exakt aus dem letzten Zwischenstand nach
+function computeRegion(c0, c1, g0, g1) {
+  const cps = sim.cps;
+  let lo = 0, hi = cps.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (cps[mid].gen <= g0) lo = mid; else hi = mid - 1; }
+  const cp = cps[lo];
+  const w = c1 - c0, out = new Uint8Array(w * (g1 - g0 + 1));
+  const X0 = sim.xmin + c0, t = lut, e = sim.edge;
+  let a, b, sh, bg = cp.bg;
+  if (e === 'inf') {
+    const m = g1 - cp.gen, A = X0 - m, W = w + 2 * m;
+    a = new Uint8Array(W); b = new Uint8Array(W); sh = X0 - A;
+    for (let i = 0; i < W; i++) { const j = A + i + cp.org; a[i] = (j >= 0 && j < cp.row.length) ? cp.row[j] : bg; }
+  } else {
+    a = cp.row.slice(); b = new Uint8Array(a.length); sh = X0 + cp.org;
+  }
+  const L = a.length;
+  for (let g = cp.gen; ; g++) {
+    if (g >= g0) out.set(a.subarray(sh, sh + w), (g - g0) * w);
+    if (g === g1) break;
+    let eL, eR;
+    if (e === 'ring') { eL = a[L - 1]; eR = a[0]; }
+    else if (e === 'one') { eL = eR = 1; }
+    else if (e === 'zero') { eL = eR = 0; }
+    else { eL = eR = bg; }
+    b[0] = t[(eL << 2) | (a[0] << 1) | a[1]];
+    for (let i = 1; i < L - 1; i++) b[i] = t[(a[i - 1] << 2) | (a[i] << 1) | a[i + 1]];
+    b[L - 1] = t[(a[L - 2] << 2) | (a[L - 1] << 1) | eR];
+    if (e === 'inf') bg = t[bg ? 7 : 0];
+    const tmp = a; a = b; b = tmp;
+  }
+  return out;
+}
+
+function updateDetail() {
+  if (sim.k === 1 || sim.busy || playing || !sim.cps.length || cellSize * sim.k < 1.5) { hideDetail(); return; }
+  const wrap = $('canvas-wrap');
+  let c0 = Math.max(0, Math.floor(wrap.scrollLeft / cellSize));
+  let c1 = Math.min(sim.DW, Math.ceil((wrap.scrollLeft + wrap.clientWidth) / cellSize));
+  let g0 = sim.startGen + Math.max(0, Math.floor(wrap.scrollTop / cellSize));
+  let g1 = Math.min(sim.gen, sim.startGen + Math.ceil((wrap.scrollTop + wrap.clientHeight) / cellSize));
+  if (c1 <= c0 || g1 < g0 || g0 < sim.cps[0].gen) { hideDetail(); return; }
+  const w = c1 - c0, h = g1 - g0 + 1;
+  if (w * h > 16e6) { hideDetail(); return; }
+  const out = computeRegion(c0, c1, g0, g1);
+  dcv.width = w; dcv.height = h;
+  const im = dctx.createImageData(w, h), d = new Uint32Array(im.data.buffer);
+  const on = rgba(palette.on), off = rgba(palette.off);
+  for (let i = 0; i < out.length; i++) d[i] = out[i] ? on : off;
+  dctx.putImageData(im, 0, 0);
+  Object.assign(dcv.style, {
+    display: 'block',
+    left: (c0 * cellSize) + 'px', top: ((g0 - sim.startGen) * cellSize) + 'px',
+    width: (w * cellSize) + 'px', height: (h * cellSize) + 'px',
+  });
+  sim.detail = { c0, c1, g0, g1, w, out };
+  $('zoom-badge').textContent = fmtZoom(cellSize) + ' px/Zelle · exakt';
+}
+
+function render(full = false) {
+  const BW = sim.BW, BH = sim.BH, k = sim.k;
+  if (!BW) return;
+  if (sim.shifted) {
+    if (sim.shifted >= BH) full = true;
+    else ctx.drawImage(canvas, 0, sim.shifted, BW, BH - sim.shifted, 0, 0, BW, BH - sim.shifted);
+    sim.shifted = 0;
+  }
+  const curBy = Math.floor((sim.gen - sim.startGen) / k);
+  const y0 = full ? 0 : sim.dirtyMin;
+  const y1 = full ? BH : Math.min(BH, curBy + 1);
+  sim.dirtyMin = Infinity;
+  if (!Number.isFinite(y0) || y1 <= y0) return;
+  const im = ctx.createImageData(BW, y1 - y0), d = new Uint32Array(im.data.buffer);
+  const blk = sim.blk;
+  if (k === 1) {
+    const on = rgba(palette.on), off = rgba(palette.off);
+    const lim = Math.min(y1, curBy + 1);
+    for (let y = y0; y < y1; y++) {
+      const src = y * BW, dst = (y - y0) * BW;
+      if (y >= lim) { d.fill(off, dst, dst + BW); continue; }
+      for (let x = 0; x < BW; x++) d[dst + x] = blk[src + x] ? on : off;
+    }
+  } else {
+    const ramp = rampOf(), lastW = sim.DW - (BW - 1) * k;
+    for (let y = y0; y < y1; y++) {
+      const src = y * BW, dst = (y - y0) * BW;
+      const fy = y < curBy ? k : y === curBy ? (sim.gen - sim.startGen) - curBy * k + 1 : 0;
+      if (!fy) { d.fill(ramp[0], dst, dst + BW); continue; }
+      const full = 255 / (k * fy), part = 255 / (lastW * fy);
+      for (let x = 0; x < BW; x++) {
+        const q = Math.round(blk[src + x] * (x < BW - 1 ? full : part));
+        d[dst + x] = ramp[q > 255 ? 255 : q];
+      }
+    }
+  }
+  ctx.putImageData(im, 0, y0);
+  if (playing) { const w = $('canvas-wrap'); w.scrollTop = w.scrollHeight; }
+}
+
+function updateStats() {
+  $('gen-display').textContent = sim.gen.toLocaleString('de-DE');
+  $('stat-gen').textContent = sim.gen.toLocaleString('de-DE');
+  $('stat-width').textContent = sim.DW.toLocaleString('de-DE');
+  $('stat-density').textContent = (100 * sim.ones / sim.DW).toFixed(1);
+  let cyc;
+  if (sim.cycle) cyc = `P=${sim.cycle.period} ab ${sim.cycle.pre}`;
+  else if (sim.edge === 'inf') cyc = 'unendl.';
+  else if (!sim.seen) cyc = 'zu groß';
+  else cyc = 'keiner';
+  $('stat-cycle').textContent = cyc;
+  const c = sim.center.slice(0, 512).join('');
+  $('center-out').textContent = c + (sim.center.length > 512 ? ' …' : '');
+  $('mode-badge').textContent = playing ? '● LÄUFT' : '';
+  sim.editable = sim.startGen === 0 && sim.k === 1;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LAUFEN
+// ═══════════════════════════════════════════════════════════
+function startPlay() {
+  if (playing) return;
+  simToken++;
+  playing = true; lastTs = 0; acc = 0;
+  hideDetail();
+  $('btn-play').textContent = '⏸ Pause';
+  requestAnimationFrame(tick);
+}
+function stopPlay() {
+  const was = playing;
+  playing = false;
+  if (was) scheduleDetail();
+  $('btn-play').textContent = '⏵ Laufen';
+  $('mode-badge').textContent = '';
+}
+function tick(ts) {
+  if (!playing) return;
+  if (!lastTs) lastTs = ts;
+  const dt = Math.min(100, ts - lastTs); lastTs = ts;
+  acc += dt * SPEEDS[+$('speed-slider').value] / 1000;
+  let n = Math.floor(acc);
+  if (n > 0) {
+    acc -= n;
+    advance(Math.min(n, 2000));
+    render();
+    updateStats();
+  }
+  requestAnimationFrame(tick);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INTERAKTION MIT DEM BILD
+// ═══════════════════════════════════════════════════════════
+function cellAt(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const c = Math.floor((ev.clientX - rect.left) / rect.width * spanW());
+  const r = Math.floor((ev.clientY - rect.top) / rect.height * spanH());
+  if (c < 0 || r < 0 || c >= sim.DW || r >= spanH()) return null;
+  const g = sim.startGen + r;
+  if (g > sim.gen) return null;
+  return { c, g };
+}
+canvas.addEventListener('mousemove', ev => {
+  const p = cellAt(ev);
+  const tip = $('tooltip');
+  if (!p) { tip.style.display = 'none'; $('hover-info').textContent = ''; return; }
+  let txt;
+  if (sim.k === 1) {
+    const base = (p.g - sim.startGen) * sim.BW;
+    const ringFull = sim.edge === 'ring' && sim.cur.length === sim.DW;
+    const get = c => c >= 0 && c < sim.DW ? sim.blk[base + c] : ringFull ? sim.blk[base + (c + sim.DW) % sim.DW] : '?';
+    const nb = `${get(p.c - 1)}${get(p.c)}${get(p.c + 1)}`;
+    const out = /\?/.test(nb) ? '?' : lut[parseInt(nb, 2)];
+    txt = `Gen ${p.g} · x ${p.c + sim.xmin} · ${nb} → ${out}`;
+  } else if (sim.detail && p.c >= sim.detail.c0 && p.c < sim.detail.c1 && p.g >= sim.detail.g0 && p.g <= sim.detail.g1) {
+    const D = sim.detail, base = (p.g - D.g0) * D.w;
+    const get = c => c >= D.c0 && c < D.c1 ? D.out[base + c - D.c0] : '?';
+    const nb = `${get(p.c - 1)}${get(p.c)}${get(p.c + 1)}`;
+    const out = /\?/.test(nb) ? '?' : lut[parseInt(nb, 2)];
+    txt = `Gen ${p.g.toLocaleString('de-DE')} · x ${p.c + sim.xmin} · ${nb} → ${out} (exakt)`;
+  } else {
+    const k = sim.k, by = Math.floor((p.g - sim.startGen) / k), bx = Math.floor(p.c / k);
+    const curBy = Math.floor((sim.gen - sim.startGen) / k);
+    const fy = by < curBy ? k : (sim.gen - sim.startGen) - curBy * k + 1;
+    const wc = bx < sim.BW - 1 ? k : sim.DW - (sim.BW - 1) * k;
+    const pct = 100 * sim.blk[by * sim.BW + bx] / (wc * fy);
+    txt = `Gen ${p.g.toLocaleString('de-DE')} · x ${p.c + sim.xmin} · Block ${k}×${k}: ${pct.toFixed(0)} % Einsen`;
+  }
+  $('hover-info').textContent = txt;
+  tip.textContent = txt + (p.g === 0 && sim.editable ? ' · Klick = umschalten' : '');
+  tip.style.display = 'block';
+  tip.style.left = (ev.clientX + 14) + 'px';
+  tip.style.top = (ev.clientY + 14) + 'px';
+});
+canvas.addEventListener('mouseleave', () => { $('tooltip').style.display = 'none'; $('hover-info').textContent = ''; });
+// ── Zoom per Mausrad, Verschieben per Ziehen, Pinch auf Touch ──
+const wrapEl = $('canvas-wrap');
+wrapEl.addEventListener('scroll', () => { if (sim.k > 1) scheduleDetailSoon(); });
+wrapEl.addEventListener('wheel', ev => {
+  if (!$('wheel-check').checked && !ev.ctrlKey) return;
+  ev.preventDefault();
+  const d = ev.deltaMode === 1 ? ev.deltaY * 30 : ev.deltaY;
+  setZoom(cellSize * Math.exp(-d * 0.0018), ev.clientX, ev.clientY);
+}, { passive: false });
+
+let drag = null, dragged = false;
+wrapEl.addEventListener('pointerdown', ev => {
+  if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+  drag = { x: ev.clientX, y: ev.clientY, sl: wrapEl.scrollLeft, st: wrapEl.scrollTop };
+  dragged = false;
+});
+window.addEventListener('pointermove', ev => {
+  if (!drag) return;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  if (!dragged && Math.abs(dx) + Math.abs(dy) > 4) { dragged = true; wrapEl.classList.add('dragging'); }
+  if (dragged) { wrapEl.scrollLeft = drag.sl - dx; wrapEl.scrollTop = drag.st - dy; }
+});
+window.addEventListener('pointerup', () => { drag = null; wrapEl.classList.remove('dragging'); });
+
+let pinch = null;
+const tDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+wrapEl.addEventListener('touchstart', ev => {
+  if (ev.touches.length === 2) {
+    pinch = { d: tDist(ev.touches), cs: cellSize };
+    ev.preventDefault();
+  }
+}, { passive: false });
+wrapEl.addEventListener('touchmove', ev => {
+  if (!pinch || ev.touches.length !== 2) return;
+  ev.preventDefault();
+  const t = ev.touches;
+  setZoom(pinch.cs * tDist(t) / pinch.d, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+  dragged = true;
+}, { passive: false });
+wrapEl.addEventListener('touchend', ev => {
+  if (ev.touches.length < 2) pinch = null;
+  if (ev.touches.length === 0) setTimeout(() => { dragged = false; }, 50);
+});
+
+canvas.addEventListener('click', ev => {
+  if (dragged) { dragged = false; return; }
+  const p = cellAt(ev);
+  if (!p) return;
+  if (!sim.editable || p.g !== 0) {
+    setStatus(!sim.editable
+      ? (sim.k > 1 ? 'Bei zusammengefasster Anzeige (k×k) ist Zeile 0 nicht editierbar – weniger Generationen wählen.'
+                   : 'Bild ist gescrollt – erst ⟲ Reset, dann Zeile 0 anklicken.')
+      : 'Nur Zeile 0 (Generation 0) ist editierbar.', 'info');
+    return;
+  }
+  const row0 = sim.blk.slice(0, sim.DW);
+  row0[p.c] ^= 1;
+  const z = -sim.xmin;                       // Spalte von x = 0
+  const a1 = row0.indexOf(1), b1 = row0.lastIndexOf(1);
+  if (a1 < 0) $('init-input').value = '0';
+  else {
+    const half = Math.max(z - a1, b1 - z);
+    let t = '';
+    for (let c = z - half; c <= z + half; c++) t += (c >= 0 && c < sim.DW) ? row0[c] : 0;
+    $('init-input').value = t;
+  }
+  const xl = p.c + sim.xmin;
+  simulate();
+  setStatus(`Zelle x=${xl} umgeschaltet.`, 'ok');
+});
+
+// ═══════════════════════════════════════════════════════════
+//  GALERIE
+// ═══════════════════════════════════════════════════════════
+let galleryBuilt = false, galleryStart = 'single';
+function buildGallery() {
+  const grid = $('gal-grid');
+  grid.innerHTML = '';
+  const W = 79, H = 40;
+  const onlyRep = $('gal-unique').checked;
+  // fester Zufall, damit alle Kacheln vergleichbar sind
+  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  const randRow = new Uint8Array(W); for (let i = 0; i < W; i++) randRow[i] = rnd() < 0.5 ? 1 : 0;
+  const on = rgba(palette.on), off = rgba(palette.off);
+  for (let r = 0; r < 256; r++) {
+    const eq = equivalents(r);
+    if (onlyRep && eq.rep !== r) continue;
+    const t = lutOf(r);
+    const card = document.createElement('div');
+    card.className = 'gal-card' + (r === rule ? ' sel' : '');
+    card.dataset.r = r;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const c2 = cv.getContext('2d');
+    const im = c2.createImageData(W, H), d = new Uint32Array(im.data.buffer);
+    let row = new Uint8Array(W), bg = 0;
+    if (galleryStart === 'single') row[W >> 1] = 1; else row.set(randRow);
+    const ring = galleryStart !== 'single';
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) d[y * W + x] = row[x] ? on : off;
+      const nx = new Uint8Array(W);
+      for (let x = 0; x < W; x++) {
+        const l = x ? row[x - 1] : (ring ? row[W - 1] : bg);
+        const rr = x < W - 1 ? row[x + 1] : (ring ? row[0] : bg);
+        nx[x] = t[(l << 2) | (row[x] << 1) | rr];
+      }
+      bg = t[bg ? 7 : 0];
+      row = nx;
+    }
+    c2.putImageData(im, 0, 0);
+    card.appendChild(cv);
+    const lab = document.createElement('div');
+    lab.innerHTML = `<span>${r}</span>${NOTES[r] ? '<em>★</em>' : ''}${eq.rep !== r ? `<span style="color:var(--dim)">≅${eq.rep}</span>` : ''}`;
+    card.appendChild(lab);
+    card.onclick = () => { showView('sim'); setRule(r); };
+    grid.appendChild(card);
+  }
+  galleryBuilt = true;
+}
+function markGallery() {
+  document.querySelectorAll('.gal-card').forEach(c => c.classList.toggle('sel', +c.dataset.r === rule));
+}
+function showView(v) {
+  const gal = v === 'gal';
+  $('tab-sim').classList.toggle('active', !gal);
+  $('tab-gal').classList.toggle('active', gal);
+  $('canvas-wrap').style.display = gal ? 'none' : '';
+  $('gallery').style.display = gal ? 'block' : 'none';
+  if (gal && !galleryBuilt) buildGallery();
+  if (!gal) applyScale();
+}
+$('tab-sim').onclick = () => showView('sim');
+$('tab-gal').onclick = () => showView('gal');
+$('gal-unique').onchange = buildGallery;
+$('gal-start').onchange = e => { galleryStart = e.target.value; buildGallery(); };
+
+// ═══════════════════════════════════════════════════════════
+//  EXPORT / IMPORT
+// ═══════════════════════════════════════════════════════════
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('btn-export').onclick = () => {
+  const s = Math.max(1, Math.min(8, Math.round(cellSize)));
+  const maxSide = 8000;
+  const sc = Math.max(1, Math.min(s, Math.floor(maxSide / Math.max(sim.BW, sim.BH))));
+  const c = document.createElement('canvas');
+  c.width = sim.BW * sc; c.height = sim.BH * sc;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  x.drawImage(canvas, 0, 0, c.width, c.height);
+  c.toBlob(b => download(`rule${rule}_gen${sim.gen}.png`, b), 'image/png');
+};
+$('btn-export-txt').onclick = () => {
+  if (sim.k > 1) { setStatus('Text-Export nur bei 1:1-Anzeige (weniger Generationen oder schmaleres Fenster).', 'err'); return; }
+  const rows = Math.min(sim.BH, sim.gen - sim.startGen + 1), lines = [];
+  for (let y = 0; y < rows; y++) {
+    let t = '';
+    for (let x = 0; x < sim.DW; x++) t += sim.blk[y * sim.BW + x] ? '#' : '.';
+    lines.push(t);
+  }
+  const head = `# Rule ${rule}, Rand ${sim.edge}, x ${sim.xmin}..${sim.xmin + sim.DW - 1}, Generationen ${sim.startGen}..${sim.startGen + rows - 1}\n`;
+  const body = lines.join('\n');
+  download(`rule${rule}.txt`, new Blob([head + body + '\n'], { type: 'text/plain' }));
+};
+$('btn-save-init').onclick = () =>
+  download('start.txt', new Blob([$('init-input').value.trim() + '\n'], { type: 'text/plain' }));
+$('file-init').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    // Kommentarzeilen ignorieren, nur erste Datenzeile nehmen
+    const line = rd.result.split(/\r?\n/).find(l => l.trim() && !l.startsWith('#')) || '';
+    $('init-input').value = line.trim();
+    simulate();
+  };
+  rd.readAsText(f);
+  e.target.value = '';
+};
+
+// ═══════════════════════════════════════════════════════════
+//  BEDIENELEMENTE
+// ═══════════════════════════════════════════════════════════
+function syncWidthUI() {
+  const auto = $('autow-check').checked;
+  $('width-slider').disabled = auto;
+}
+$('rule-input').onchange = () => setRule(parseInt($('rule-input').value) || 0);
+$('btn-rule-dec').onclick = () => setRule(rule - 1);
+$('btn-rule-inc').onclick = () => setRule(rule + 1);
+$('btn-rule-rnd').onclick = () => setRule(Math.floor(Math.random() * 256));
+document.querySelectorAll('[data-init]').forEach(b => b.onclick = () => initPreset(b.dataset.init));
+$('btn-run').onclick = simulate;
+$('btn-play').onclick = () => playing ? stopPlay() : startPlay();
+$('btn-one').onclick = () => { simToken++; stopPlay(); advance(1); render(); updateStats(); scheduleDetail(); };
+$('btn-ten').onclick = () => { simToken++; stopPlay(); advance(10); render(); updateStats(); scheduleDetail(); };
+$('btn-reset').onclick = () => {
+  simToken++; stopPlay(); resetSim(); render(); updateStats();
+  $('canvas-wrap').scrollTop = 0;
+  setStatus('Zurück auf Generation 0. Mit +1 / Laufen weiter.', 'info');
+};
+$('speed-slider').oninput = () => $('speed-val').textContent = SPEEDS[+$('speed-slider').value];
+$('gen-slider').oninput = () => $('gen-input').value = $('gen-slider').value;
+$('gen-slider').onchange = simulate;
+$('gen-input').onchange = () => {
+  const g = genTarget();
+  const sl = $('gen-slider');
+  if (g > +sl.max || g < +sl.min) {
+    // passenden Schieberbereich wählen
+    for (const o of $('gen-range').options) {
+      const [mn, mx] = o.value.split(',').map(Number);
+      if (g >= mn && g <= mx) { $('gen-range').value = o.value; applyGenRange(); break; }
+    }
+  }
+  sl.value = g;
+  simulate();
+};
+function applyGenRange() {
+  const [mn, mx, st] = $('gen-range').value.split(',').map(Number);
+  const sl = $('gen-slider');
+  sl.min = mn; sl.max = mx; sl.step = st;
+}
+$('gen-range').onchange = () => {
+  applyGenRange();
+  const sl = $('gen-slider');
+  const g = Math.max(+sl.min, Math.min(+sl.max, genTarget()));
+  sl.value = g;
+  if (g !== genTarget()) { $('gen-input').value = g; simulate(); }
+};
+$('width-slider').oninput = () => $('width-val').textContent = $('width-slider').value;
+$('width-slider').onchange = simulate;
+$('edge-select').onchange = simulate;
+$('autow-check').onchange = () => { syncWidthUI(); simulate(); };
+$('btn-zoom-in').onclick = $('hz-in').onclick = () => setZoom(cellSize * 1.5);
+$('btn-zoom-out').onclick = $('hz-out').onclick = () => setZoom(cellSize / 1.5);
+$('btn-zoom-fit').onclick = $('hz-fit').onclick = zoomFit;
+$('btn-zoom-1').onclick = () => setZoom(1);
+$('btn-zoom-8').onclick = () => setZoom(8);
+$('color-select').onchange = () => {
+  palette = PALETTES[$('color-select').value];
+  render(true);
+  if (galleryBuilt) buildGallery();
+};
+let initTimer = null;
+$('init-input').addEventListener('input', () => {
+  clearTimeout(initTimer);
+  initTimer = setTimeout(simulate, 400);
+});
+window.addEventListener('resize', () => { if (fitMode) applyScale(); });
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  switch (e.key) {
+    case 'ArrowLeft':  setRule(rule - 1); e.preventDefault(); break;
+    case 'ArrowRight': setRule(rule + 1); e.preventDefault(); break;
+    case 'Enter': simulate(); break;
+    case ' ': playing ? stopPlay() : startPlay(); e.preventDefault(); break;
+    case 's': case 'S': $('btn-one').click(); break;
+    case 'r': case 'R': $('btn-reset').click(); break;
+    case '+': case '=': setZoom(cellSize * 1.5); break;
+    case '-': setZoom(cellSize / 1.5); break;
+    case '0': zoomFit(); break;
+    case '1': setZoom(1); break;
+    case '8': setZoom(8); break;
+    case 'g': case 'G': showView($('gallery').style.display === 'block' ? 'sim' : 'gal'); break;
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+//  START
+// ═══════════════════════════════════════════════════════════
+renderRulePresets();
+syncWidthUI();
+{
+  const h = parseInt(location.hash.slice(1));
+  setRule(Number.isFinite(h) ? h : 30);
+}
+</script>
+</body>
+</html>
