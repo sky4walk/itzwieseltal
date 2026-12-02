@@ -1,0 +1,2231 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voyager-Werkbank (intern) – HP-10C / 11C / 12C / 15C / 16C</title>
+<style>
+:root{--bg:#1b1d20;--fg:#e8e4da;--dim:#98a1aa;--card:#25292e;--line:#3a4048;--acc:#e9b04a;--hpblue:#4f8fd1}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.4rem}
+header p{margin:2px 0 0;color:var(--dim);font-size:.9rem}
+header a,footer a,.info a,.hint a{color:var(--acc)}
+main{max-width:1400px;margin:0 auto;padding:16px}
+h2{font-size:1rem;margin:0 0 8px;color:var(--acc)}
+h3{font-size:.92rem;margin:12px 0 6px;color:#d9c9a3}
+.mono,code,kbd{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+.intern{display:none}
+body.isintern .intern{display:initial}
+body.isintern .pubonly{display:none}
+
+/* ---------- Bedienleiste ---------- */
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:14px}
+.bar .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+button.b,select,input[type=text].t{background:#323943;color:var(--fg);border:1px solid #4a535e;border-radius:5px;padding:5px 10px;font:inherit;font-size:.88rem}
+button.b{cursor:pointer;white-space:nowrap}
+button.b:hover{border-color:var(--acc)}
+label.l{font-size:.86rem;color:var(--dim);display:inline-flex;align-items:center;gap:5px}
+.status{font-size:.86rem;color:var(--dim);margin-left:auto}
+.status b{color:var(--acc)}
+
+/* ---------- Gehäuse (Voyager, quer) ---------- */
+.layout{display:grid;grid-template-columns:minmax(0,760px) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:1250px){.layout{grid-template-columns:1fr}}
+.layout>div{min-width:0}
+.calc{position:relative;margin:0 auto;width:100%;max-width:760px;border-radius:14px;padding:14px 16px 12px;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(180deg,#2b2926 0,#1b1a18 40%,#121110 100%);box-shadow:0 12px 30px #000b,inset 0 1px 0 #ffffff1c,inset 0 -3px 0 #0009}
+.top{display:flex;align-items:stretch;gap:16px;margin-bottom:10px}
+.win{flex:0 0 66%;background:linear-gradient(180deg,#9aa0a6,#5f646a);border-radius:6px;padding:7px;box-shadow:inset 0 1px 0 #fff7,0 1px 4px #000}
+#lcd{display:block;width:100%;height:auto;aspect-ratio:800/170;border-radius:3px;box-shadow:inset 0 3px 8px #0008}
+.logo{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:6px;padding-right:4px}
+.logo .hp{display:inline-flex;align-items:center;gap:8px;color:#e9e4d8;font:600 .7rem/1 "Helvetica Neue",Arial,sans-serif;letter-spacing:.28em}
+.logo .hp i{display:inline-block;width:30px;height:22px;border-radius:4px;background:linear-gradient(180deg,#f4f5f6,#9aa0a6 55%,#d8dbde);color:#333;font:italic 700 .85rem/22px Georgia,serif;text-align:center;letter-spacing:0;box-shadow:inset 0 1px 0 #fff,0 1px 2px #000}
+.logo .mod{font:700 1.7rem/1 "Helvetica Neue",Arial,sans-serif;color:#f2efe6;letter-spacing:.03em}
+.logo .sub{font:400 .7rem/1 "Helvetica Neue",Arial,sans-serif;color:#c9c3b5;letter-spacing:.06em}
+.plate{border-radius:6px;padding:6px 8px 8px;background:linear-gradient(180deg,#bf9b5c,#9c7a40 60%,#8a6a35);box-shadow:inset 0 1px 0 #fff5,inset 0 -1px 0 #0006}
+.calc.m16 .plate{background:linear-gradient(180deg,#5a4a3c,#3c3027 60%,#2f261f)}
+.kg{display:grid;grid-template-columns:repeat(10,1fr);column-gap:9px;row-gap:1px}
+.fl{font:600 .6rem/14px "Helvetica Neue",Arial,sans-serif;color:#2a1c06;text-align:center;white-space:nowrap;overflow:hidden;align-self:end;z-index:1}
+.calc.m16 .fl{color:#f0bd4f}
+.br{border:1.5px solid #2a1c06;border-bottom:none;height:9px;align-self:start;margin:6px 8px 0;position:relative;z-index:0}
+.br span{position:absolute;top:-7px;left:50%;transform:translateX(-50%);padding:0 4px;font:700 .55rem/12px "Helvetica Neue",Arial,sans-serif;letter-spacing:.08em;white-space:nowrap;background:#b8955a;color:#2a1c06}
+.calc.m16 .br{border-color:#f0bd4f}
+.calc.m16 .br span{background:#53443a;color:#f0bd4f}
+.fl.inbr{align-self:end;line-height:12px;margin-bottom:0}
+.key{position:relative;display:flex;flex-direction:column;align-items:stretch;padding:0;border-radius:4px;border:1px solid #000;cursor:pointer;touch-action:manipulation;overflow:hidden;
+  background:#111;box-shadow:0 3px 0 #000,0 4px 6px #0009;color:#f6f6f6}
+.key .m{flex:1;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#4b4c50 0,#2a2b2e 22%,#1b1c1e 100%);font:600 .95rem "Helvetica Neue",Arial,sans-serif;box-shadow:inset 0 1px 0 #ffffff30;white-space:nowrap}
+.key .m small{font-size:.7em}
+.key .g{height:14px;background:linear-gradient(180deg,#151516,#0b0b0c);font:600 .58rem/14px "Helvetica Neue",Arial,sans-serif;color:#62b7ff;text-align:center;white-space:nowrap;overflow:hidden}
+.key.kf .m{background:linear-gradient(180deg,#ffd98a,#e3a530 45%,#b87d12);color:#1a1205}
+.key.kg2 .m{background:linear-gradient(180deg,#a9dcff,#3c9ce0 45%,#1d6cab);color:#fff}
+.key.ent .m{font-size:.86rem;writing-mode:vertical-rl;text-orientation:upright;letter-spacing:-.12em}
+.key.ent .m.h{writing-mode:horizontal-tb;letter-spacing:.02em}
+.key:active,.key.down{transform:translateY(2px);box-shadow:0 1px 0 #000,0 2px 3px #0008}
+.key.cur{outline:3px solid #57b8ff;outline-offset:2px}
+.brand{display:flex;justify-content:space-between;align-items:center;margin:8px 6px 0;color:#bdb7a8;font:600 .62rem "Helvetica Neue",Arial,sans-serif;letter-spacing:.34em}
+.help{color:var(--dim);font-size:.8rem;margin:10px 4px 0}
+.help kbd{background:#333a43;border:1px solid #4a525c;border-radius:3px;padding:0 4px;font-size:.76rem;color:var(--fg)}
+#calcWrap:fullscreen{background:#111;display:flex;align-items:center;justify-content:center}
+#calcWrap:fullscreen .calc{max-width:min(96vw,150vh)}
+
+/* ---------- Tabs ---------- */
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--dim);padding:7px 12px;border-radius:6px 6px 0 0;cursor:pointer;font:inherit;font-size:.9rem}
+.tabs button.act{color:var(--fg);background:var(--card);border-color:var(--line)}
+.pane{display:none}
+.pane.act{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card+.card{margin-top:14px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.hint{font-size:.8rem;color:var(--dim);margin-top:6px}
+table.t{border-collapse:collapse;font-size:.85rem;width:100%}
+table.t td,table.t th{padding:2px 6px;border-bottom:1px solid #313840;text-align:left;vertical-align:top}
+table.t th{color:var(--dim);font-weight:400}
+.info p{margin:0 0 8px}
+.info dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:.88rem}
+.info dt{color:var(--dim)}
+.info dd{margin:0}
+.info ul,.info ol{margin:4px 0 8px;padding-left:20px;font-size:.88rem}
+.plan li.done{color:#9fd39f}
+.plan li.done::marker{content:"✔ "}
+.drop{outline:3px dashed var(--acc);outline-offset:-6px}
+.msg{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#33302a;border:1px solid var(--acc);border-radius:6px;padding:8px 14px;font-size:.9rem;display:none;z-index:9;max-width:90vw}
+.romstat{font:.82rem ui-monospace,Consolas,monospace;color:#cfd6dc}
+.romstat .ok{color:#9fd39f}.romstat .no{color:#ff9b8a}
+footer{max-width:1400px;margin:10px auto 30px;padding:0 16px;color:var(--dim);font-size:.85rem}
+
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1500px){.two{grid-template-columns:1fr}}
+.two>div{min-width:0}
+.reg td.n{color:var(--dim);width:3.2em}
+.reg input{width:15em;max-width:100%;background:#11161b;color:#fff;border:1px solid #3b444e;border-radius:3px;padding:1px 5px;font:.86rem ui-monospace,Consolas,monospace;letter-spacing:.12em}
+.reg input.s{width:4em}
+.reg input:focus{border-color:var(--acc);outline:none}
+.reg .chg{background:#5a2f12}
+.reg td.v{color:#9fc6e0;font:.8rem ui-monospace,Consolas,monospace;white-space:nowrap}
+.sbits{display:flex;flex-wrap:wrap;gap:3px}
+.sbits span{display:inline-block;min-width:2.3em;text-align:center;border:1px solid #3b444e;border-radius:3px;font:.75rem ui-monospace,Consolas,monospace;cursor:pointer;padding:1px 0;color:var(--dim)}
+.sbits span.on{background:#6b4a12;color:#fff;border-color:var(--acc)}
+.dis{max-height:520px;overflow:auto;border:1px solid #333b44;border-radius:5px}
+.dis table{border-collapse:collapse;width:100%;font:.79rem/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace}
+.dis td{padding:1px 6px;white-space:nowrap}
+.dis td.g{width:1.3em;text-align:center;cursor:pointer;color:#555d66}
+.dis td.g:hover{color:#e05050}
+.dis tr.bp td.g{color:#e05050}
+.dis tr.cur{background:#6b4a12;color:#fff}
+.dis td.w{color:#9fc6e0}
+.dis td.lb{color:#ffd27a}
+.dis td.t{cursor:pointer}
+pre.box{font:.8rem/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;white-space:pre;overflow:auto;max-height:380px;background:#1f242a;border:1px solid #333b44;border-radius:5px;padding:6px 8px;color:#cfd6dc;margin:0}
+pre.box .err{color:#ff8a7a}
+textarea.src{white-space:pre;overflow-wrap:normal;overflow:auto;width:100%;min-height:360px;resize:vertical;background:#161b20;color:#e6e2d8;border:1px solid #3a434e;border-radius:5px;padding:8px;font:.84rem/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;tab-size:8}
+textarea.keys{min-height:90px}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.lib .it{background:#1f242a;border:1px solid #333b44;border-radius:6px;padding:8px 10px;font-size:.85rem}
+.lib .it b{color:var(--fg)}
+.lib .it p{margin:4px 0 6px;color:var(--dim)}
+.seq{font:.76rem ui-monospace,Consolas,monospace;color:#cfd6dc;margin:4px 0 6px}
+.kk{display:inline-block;min-width:1.4em;padding:0 3px;margin:1px;border:1px solid #555;border-radius:3px;background:#2d2f33;color:#fff;text-align:center}
+.kk.f{background:#a8761a}.kk.g{background:#2d6fa0}
+.segtab td{font:.75rem ui-monospace,Consolas,monospace;padding:1px 4px;text-align:center}
+.segtab td.on{background:#6b4a12;color:#fff}
+.tests td.ok{color:#9fd39f}.tests td.bad{color:#ff9b8a}.tests td.run{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Voyager-Werkbank<span class="intern"> (intern)</span></h1>
+  <p>Emulator der HP-Voyager-Rechner HP-10C, 11C, 12C (Finanzrechner), 15C und 16C (Computer Scientist) auf Mikrocode-Ebene: Nut-Prozessor, R2D2-Chip mit ROM, RAM und LCD-Treiber ·
+     ein Projekt von <a href="https://itzwieseltal.wordpress.com/" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+     <a href="https://itzwieseltal.wordpress.com/?s=Voyager" target="_blank" rel="noopener">Artikel zu den Voyager-Rechnern</a></p>
+</header>
+
+<main>
+  <div class="bar">
+    <button class="b" id="bRun" title="Starten / Pause (F9)">⏸ Pause</button>
+    <button class="b" id="bReset" title="Programmablauf neu starten (Adresse 0000); Dauerspeicher und Prozessorregister bleiben erhalten, wie bei einem Batteriewechsel">↺ Reset</button>
+    <button class="b" id="bCold" title="Prozessor neu starten und Dauerspeicher löschen (Anzeige: Pr Error)">⏻ Kaltstart</button>
+    <button class="b" id="bFull" title="Vollbild (F11)">⛶ Vollbild</button>
+    <span class="sep"></span>
+    <label class="l">Modell <select id="model"></select></label>
+    <label class="l">Tempo <select id="speed">
+      <option value="0.1">Zeitlupe (⅒)</option>
+      <option value="1" selected>Original (≈ 3 840 Befehle/s)</option>
+      <option value="2">2×</option>
+      <option value="10">10×</option>
+      <option value="0">Turbo</option>
+    </select></label>
+    <button class="b" id="bFrame" title="ein Bild (1/60 s Rechenzeit) weiterlaufen">+1 Bild</button>
+    <span class="sep"></span>
+    <button class="b" id="bShot" title="Bildschirmfoto der Anzeige (PNG)">📷</button>
+    <label class="l"><input type="checkbox" id="snd" checked> Klick</label>
+    <span class="status" id="status"></span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div id="calcWrap">
+        <div class="calc m12" id="calc">
+          <div class="top">
+            <div class="win"><canvas id="lcd" width="800" height="170"></canvas></div>
+            <div class="logo">
+              <span class="hp"><i>hp</i>HEWLETT · PACKARD</span>
+              <span class="mod" id="mName">12C</span>
+              <span class="sub" id="mSub">FINANCIAL CALCULATOR</span>
+            </div>
+          </div>
+          <div class="plate"><div class="kg" id="keys"></div></div>
+          <div class="brand"><span id="brandL">VOYAGER-SERIE · 1981</span><span id="brandR">NUT · R2D2</span></div>
+        </div>
+      </div>
+      <p class="help" id="keyHelp"></p>
+    </div>
+
+    <div>
+      <div class="tabs" id="tabs">
+        <button data-p="pBed" class="act">Bedienung</button>
+        <button data-p="pProg">Programme</button>
+        <button data-p="pDbg">Debugger</button>
+        <button data-p="pChip">Chip-Ansicht</button>
+        <button data-p="pAsm">Assembler</button>
+        <button data-p="pTest">Tests</button>
+        <button data-p="pInfo">Info &amp; Tasten</button>
+      </div>
+
+      <!-- ===== Bedienung ===== -->
+      <section class="pane act" id="pBed">
+        <div class="card">
+          <h2>ROM</h2>
+          <div class="romstat" id="romStat"></div>
+          <div class="ctrls" style="margin-top:8px">
+            <button class="b" id="bRomFile">ROM-Datei laden …</button>
+            <input type="file" id="romFile" hidden multiple accept=".rom,.obj,.bin,.txt,.zip,.gz,.json,.html">
+            <button class="b" id="bRomBin">ROM als .bin speichern</button>
+            <button class="b" id="bRomTxt">ROM als .rom (Text) speichern</button>
+          </div>
+          <div class="hint" id="romHint"></div>
+          <div class="hint">Dateien lassen sich auch auf die Seite ziehen: ROMs im Nonpareil-Text <code>.rom</code>/<code>.obj</code> (Zeilen <code>aaaa:www</code> hexadezimal) oder <code>.bin</code> (16 Bit Little Endian je Wort), Zustände <code>.json</code>, Tastenfolgen <code>.txt</code> – auch in <code>.zip</code> oder <code>.gz</code>. Das Modell wird an der Prüfsumme erkannt.</div>
+        </div>
+        <div class="card">
+          <h2>Zustand</h2>
+          <div class="ctrls">
+            <button class="b" id="bSave">Zustand sichern …</button>
+            <button class="b" id="bLoad">Zustand laden …</button>
+            <input type="file" id="stFile" hidden accept=".json,.zip,.gz">
+            <label class="l">Platz <select id="slot"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+            <button class="b" id="bQs" title="Bild↓">Schnell sichern</button>
+            <button class="b" id="bQl" title="Ende">Schnell laden</button>
+          </div>
+          <div class="ctrls">
+            <button class="b" id="bBundle">📦 Alles in einer HTML-Datei speichern</button>
+            <label class="l"><input type="checkbox" id="bundleState" checked> mit Rechenstand</label>
+          </div>
+          <div class="hint">Der Zustand umfasst alle Prozessorregister, den Dauerspeicher (Programme, Speicherregister, Einstellungen) und die Anzeige. Schnellspeicher: <kbd>Bild↓</kbd> sichern, <kbd>Ende</kbd> laden (im Browser, IndexedDB). Die HTML-Datei enthält die Seite, geladene ROMs und auf Wunsch den Rechenstand – sie öffnet sich genau dort, wo du aufgehört hast.</div>
+        </div>
+        <div class="card">
+          <h2>Optionen</h2>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optGhost" checked> unbeleuchtete Segmente schwach zeigen</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optShow"> Anzeige während des Rechnens zeigen (Original: dunkel)</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optKbd" checked> PC-Tastatur bedient den Rechner</label>
+            <label class="l"><input type="checkbox" id="optAutoOn" checked> nach Reset automatisch ON</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optAutoPr" checked> „Pr Error“ nach Kaltstart automatisch quittieren</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optPersist" checked> Dauerspeicher im Browser behalten (IndexedDB) – der Rechner macht beim nächsten Öffnen dort weiter</label></div>
+          <div class="ctrls"><label class="l"><input type="checkbox" id="optPad" checked> Joypad</label></div>
+          <div class="hint" id="padInfo">Kein Joypad erkannt.</div>
+        </div>
+        <div class="card">
+          <h2>Erste Schritte</h2>
+          <div class="info" id="firstSteps"></div>
+        </div>
+      </section>
+
+      <!-- ===== Programme ===== -->
+      <section class="pane" id="pProg">
+        <div class="card">
+          <h2>Bibliothek</h2>
+          <div class="lib" id="lib"></div>
+          <div class="hint">„Eintippen“ tippt die Tasten in Turbo-Geschwindigkeit in den Rechner (Programme landen im Dauerspeicher). „Beispiel“ führt die Beispielrechnung aus. Alle Einträge sind in der Testsuite geprüft.</div>
+        </div>
+        <div class="card">
+          <h2>Tastenfolge eintippen</h2>
+          <textarea class="src keys" id="seqSrc" spellcheck="false" placeholder="z. B.  2 ENTER 3 +     oder  f R/S  f R↓  …"></textarea>
+          <div class="ctrls" style="margin-top:6px">
+            <button class="b" id="bSeqRun">Eintippen</button>
+            <label class="l"><input type="checkbox" id="seqVisible"> sichtbar im Originaltempo</label>
+            <button class="b" id="bSeqLoad">.txt laden …</button>
+            <input type="file" id="seqFile" hidden accept=".txt">
+            <button class="b" id="bSeqSave">als .txt speichern</button>
+          </div>
+          <div class="hint">Tasten durch Leerzeichen trennen. Erlaubt sind die Hauptbeschriftungen (<code>ENTER</code>, <code>CHS</code>, <code>x≷y</code> oder <code>x&lt;&gt;y</code>, <code>R↓</code> oder <code>RDN</code>, <code>÷ × − +</code> oder <code>/ * - +</code>), Zahlen wie <code>123.45</code> und auch die f- und g-Funktionen direkt (<code>AMORT</code>, <code>12x</code>, <code>XOR</code>, <code>SIN-1</code> …) – das Präfix wird dann automatisch gedrückt. <code>;</code> leitet einen Kommentar ein.</div>
+          <pre class="box" id="seqOut" style="margin-top:6px;max-height:120px"></pre>
+        </div>
+        <div class="card">
+          <h2>Programmspeicher auslesen</h2>
+          <div class="ctrls"><button class="b" id="bList">Programm auslesen</button><button class="b" id="bListSave">Liste speichern</button></div>
+          <pre class="box" id="listOut"></pre>
+          <div class="hint">Schaltet in den Programmiermodus, geht mit SST einmal durch alle Programmzeilen und notiert die Anzeige (Zeilennummer und Tastencodes Reihe/Spalte, z. B. <code>42 21</code> = Taste in Reihe 4, Spalte 2 und Reihe 2, Spalte 1). Danach geht es zurück in den Rechenmodus.</div>
+        </div>
+      </section>
+
+      <!-- ===== Debugger ===== -->
+      <section class="pane" id="pDbg">
+        <div class="two">
+          <div>
+            <div class="card">
+              <h2>Ablauf</h2>
+              <div class="ctrls">
+                <button class="b" id="dStep" title="F7">Einzelschritt</button>
+                <button class="b" id="dNext" title="führt ein Unterprogramm (gosub) in einem Zug aus – F8">Schritt über</button>
+                <button class="b" id="dRet" title="läuft bis zum nächsten genommenen Rücksprung – Umschalt+F8">Bis Rücksprung</button>
+                <button class="b" id="dIdle" title="läuft, bis der Rechner wieder schläft und auf eine Taste wartet">Bis Tastenabfrage</button>
+                <button class="b" id="dRun" title="F9">Lauf bis Haltepunkt</button>
+              </div>
+              <div class="ctrls">
+                <label class="l">Haltepunkt bei <input type="text" class="t mono" id="dBpAdr" size="6" placeholder="hex"></label>
+                <button class="b" id="dBpSet">setzen/löschen</button>
+                <button class="b" id="dBpClr">alle löschen</button>
+                <span class="hint" id="dBpList" style="margin:0"></span>
+              </div>
+              <div class="ctrls">
+                <label class="l">Wächter RAM <input type="text" class="t mono" id="wAdr" size="5" placeholder="hex"></label>
+                <label class="l"><input type="checkbox" id="wR"> lesen</label><label class="l"><input type="checkbox" id="wW" checked> schreiben</label>
+                <label class="l"><input type="checkbox" id="wKey"> Taste gedrückt</label>
+              </div>
+              <div class="hint" id="dReason"></div>
+              <table class="t" id="stat"></table>
+            </div>
+            <div class="card">
+              <h2>Register <span class="hint" style="margin:0">Stelle 13 … 0 (hex)</span></h2>
+              <table class="t reg" id="regs"></table>
+              <h3>Statusbits S0 … S13</h3>
+              <div class="sbits" id="sbits"></div>
+              <h3>Rücksprungstapel</h3>
+              <div class="mono" id="stk"></div>
+              <div class="hint">Ziffern direkt bearbeiten, Enter übernimmt. Gleitkommazahlen: Stelle 13 = Vorzeichen (0 = +, 9 = −), 12…3 = Mantisse, 2 = Vorzeichen des Exponenten, 1…0 = Exponent (negativ als Zehnerkomplement).</div>
+            </div>
+            <div class="card">
+              <h2>Trace</h2>
+              <div class="ctrls">
+                <label class="l"><input type="checkbox" id="trOn"> mitschreiben (letzte 20 000 Befehle)</label>
+                <button class="b" id="trShow">anzeigen</button><button class="b" id="trSave">herunterladen</button>
+              </div>
+              <pre class="box" id="trOut" style="max-height:220px"></pre>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h2>Disassembler</h2>
+              <div class="ctrls">
+                <label class="l">ab <input type="text" class="t mono" id="dAdr" size="6" placeholder="PC"></label>
+                <button class="b" id="dGo">zeigen</button>
+                <label class="l"><input type="checkbox" id="dFollow" checked> PC folgen</label>
+                <button class="b" id="dListing">ganzes ROM als .asm</button>
+              </div>
+              <div class="dis" id="dis"></div>
+              <div class="hint">Klick in die linke Spalte setzt einen Haltepunkt, Klick auf einen Sprungbefehl springt zum Ziel.</div>
+            </div>
+            <div class="card">
+              <h2>RAM (Dauerspeicher)</h2>
+              <div class="ctrls"><label class="l"><input type="checkbox" id="ramNum" checked> als Zahl deuten</label><label class="l"><input type="checkbox" id="ramNz"> nur belegte Register</label></div>
+              <div style="max-height:440px;overflow:auto"><table class="t reg" id="ramTab"></table></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Chip-Ansicht ===== -->
+      <section class="pane" id="pChip">
+        <div class="two">
+          <div>
+            <div class="card">
+              <h2>LCD-Treiber (R2D2)</h2>
+              <table class="t" id="lcdInfo"></table>
+              <h3>Segmente je Stelle</h3>
+              <table class="t segtab" id="segTab"></table>
+              <div class="hint">Die LCD hat keinen eigenen Zeichengenerator: Jedes Segment ist ein Bit in den RAM-Registern 9 und 10. Die Verdrahtung ist willkürlich – das ROM setzt die Bits über Tabellen. Klick auf ein Segment schaltet das Bit direkt um.</div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h2>Tastatur</h2>
+              <table class="t" id="kbInfo"></table>
+              <div class="hint">Die Tastatur liefert einen 8-Bit-Code (Reihe/Spalte als Bitmuster). Der Nut fragt sie mit <code>?kb</code> ab und springt mit <code>goto keys</code> direkt in eine Sprungtabelle; eine gedrückte Taste weckt ihn aus dem Schlaf.</div>
+            </div>
+            <div class="card">
+              <h2>Prozessor &amp; Speicherkarte</h2>
+              <table class="t" id="memInfo"></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Assembler ===== -->
+      <section class="pane" id="pAsm">
+        <div class="card">
+          <h2>Nut-Assembler &amp; Monitor</h2>
+          <div class="ctrls">
+            <label class="l">Demo <select id="aDemo"></select></label>
+            <button class="b" id="aLoadDemo">Demo laden</button>
+            <button class="b" id="aRun">▶ Assemblieren &amp; starten</button>
+            <button class="b" id="aOpen">Quelltext laden …</button>
+            <input type="file" id="aFile" hidden accept=".asm,.txt,.src">
+            <button class="b" id="aSave">Quelltext speichern</button>
+            <button class="b" id="aBin">als .bin</button>
+            <button class="b" id="aRom">als .rom</button>
+          </div>
+          <textarea class="src" id="asmSrc" spellcheck="false"></textarea>
+          <div class="hint">Das Ergebnis läuft im Modell „Nut-Werkbank (eigenes ROM)“. Schreibweise wie im Disassembler: <code>c=a+c w</code>, <code>?nc goto marke</code>, <code>gosub marke</code>, <code>golong marke</code>, <code>lc 5</code>, <code>pt= 3</code>, <code>ldi $123</code>, <code>reg=c 9</code>, <code>powoff</code> … Zahlen: <code>$1f</code>, <code>0x1f</code>, <code>31</code>. Direktiven: <code>org $100</code>, <code>con $3ff</code>, <code>name equ $10</code>, <code>.lcd "TEXT"</code> (schreibt einen Text in die Bildregister 9/10; <code>~</code> am Anfang = Minuszeichen).</div>
+        </div>
+        <div class="card">
+          <h2>Listing</h2>
+          <pre class="box" id="asmOut"></pre>
+        </div>
+        <div class="card">
+          <h2>Befehlsübersicht</h2>
+          <table class="t" id="asmRef"></table>
+        </div>
+      </section>
+
+      <!-- ===== Tests ===== -->
+      <section class="pane" id="pTest">
+        <div class="card">
+          <h2>Testsuite</h2>
+          <div class="ctrls"><button class="b" id="tRun">Alle Tests starten</button><span class="hint" id="tSum" style="margin:0"></span></div>
+          <table class="t tests" id="tTab"></table>
+          <div class="hint">Die Tests laufen auf einer eigenen, unsichtbaren Maschine – der Rechner oben bleibt unberührt. Geprüft werden: Einschalten, Rechenbeispiele, der eingebaute Selbsttest (ON + ×), alle Bibliothekseinträge, Disassembler ↔ Assembler (das ganze ROM muss Wort für Wort wieder herauskommen) und das freie Nut-Testprogramm.</div>
+        </div>
+        <div class="card">
+          <h2>Eingebaute Selbsttests der Voyager</h2>
+          <div class="ctrls">
+            <button class="b" id="bSelf1">ON + × (Selbsttest)</button>
+            <button class="b" id="bSelf2">ON + ÷ (Tastaturtest)</button>
+            <button class="b" id="bSelf3">ON + + (Anzeigetest)</button>
+          </div>
+          <div class="hint">Wie beim Original: bei ausgeschaltetem Rechner ON festhalten, zweite Taste drücken, ON loslassen (ist er an, schaltet die Werkbank ihn vorher aus). Der Selbsttest endet mit <code>-8,8,8,8,8,8,8,8,8,8,</code> und allen Anzeigern. Beim Tastaturtest alle Tasten von links oben nach rechts unten drücken (ENTER zweimal).</div>
+        </div>
+      </section>
+
+      <!-- ===== Info ===== -->
+      <section class="pane info" id="pInfo">
+        <div class="card">
+          <h2>Die Voyager-Serie</h2>
+          <p>1981 brachte Hewlett-Packard mit der Voyager-Serie Rechner im Querformat heraus: HP-10C, 11C, 12C, 15C und 16C. Alle teilen dasselbe Innenleben – einen <b>Nut</b>-Prozessor (wie der HP-41C) und einen <b>R2D2</b>-Chip, der 6 144 ROM-Worte zu je 10 Bit, den Dauerspeicher (Continuous Memory) und den LCD-Treiber vereint. Der HP-15C hat zwei R2D2-Chips (12 K ROM, doppeltes RAM). Die Modelle unterscheiden sich fast nur durch ihr ROM und den Tastaturaufdruck.</p>
+          <p>Der <b>HP-12C</b> ist der langlebigste Taschenrechner überhaupt: Er wird seit 1981 praktisch unverändert gebaut und ist an Banken und Business Schools bis heute Standard. Der <b>HP-16C</b> (1982–1989) war der Rechner für Programmierer: Ganzzahlen von 1 bis 64 Bit in HEX/DEC/OCT/BIN, Einer- und Zweierkomplement, Bitschiebe- und Maskenbefehle. Der <b>HP-15C</b> rechnet mit komplexen Zahlen und Matrizen, löst Gleichungen (SOLVE) und integriert numerisch (∫) – HP legte ihn 2011 und 2023 wieder auf. Der <b>HP-11C</b> ist der programmierbare Wissenschaftsrechner der Reihe, der <b>HP-10C</b> sein vereinfachter Bruder.</p>
+          <dl>
+            <dt>Prozessor</dt><dd>Nut (1LF5), seriell, 56 Bit je Register (14 Ziffern à 4 Bit), Takt ≈ 215 kHz, ≈ 3 840 Befehle/s</dd>
+            <dt>Register</dt><dd>A, B, C, M, N (je 14 Ziffern), G (2 Ziffern), Zeiger P und Q, 14 Statusbits, 4-stufiger Rücksprungstapel</dd>
+            <dt>ROM</dt><dd>6 144 × 10 Bit je R2D2 (10C: 4 096)</dd>
+            <dt>RAM</dt><dd>Register 000–007 und 0E0–0FF (15C zusätzlich 010–017 und 0C0–0DF), 009/00A = Bildspeicher der LCD</dd>
+            <dt>Anzeige</dt><dd>LCD, 10 Stellen mit Punkt/Komma, Minuszeichen, Anzeiger * USER f g BEGIN GRAD D.MY C PRGM</dd>
+            <dt>Stromversorgung</dt><dd>3 Knopfzellen; im „leichten Schlaf“ bleibt die Anzeige an, im „tiefen Schlaf“ weckt nur ON</dd>
+          </dl>
+        </div>
+        <div class="card">
+          <h2>Tasten am PC</h2>
+          <table class="t" id="keyTab"></table>
+          <div class="hint">Außerdem: <kbd>F9</kbd> Start/Pause, <kbd>F7</kbd> Einzelschritt, <kbd>F8</kbd> Schritt über, <kbd>Bild↓</kbd>/<kbd>Ende</kbd> Schnellspeicher. Tasten lassen sich gleichzeitig halten (z. B. ON + − schaltet beim 12C zwischen Komma und Punkt um).</div>
+          <h3>Joypad</h3>
+          <p>Steuerkreuz oder linker Stick bewegen einen blauen Rahmen über die Tasten, <b>A</b> (Taste 0) drückt die markierte Taste, <b>B</b> = f, <b>X</b> = g, <b>Y</b> = ENTER, <b>Start</b> = R/S, <b>Select</b> = ON.</p>
+        </div>
+        <div class="card">
+          <h2>Bauplan</h2>
+          <ol class="plan">
+            <li class="done">Nut-Kern + R2D2 (RAM, LCD, Tastatur, Schlaf), 12C und 16C mit Original-ROM; freies Nut-Testprogramm</li>
+            <li class="done">Zustand sichern/laden (Datei, Schnellspeicher, „Alles in einer HTML-Datei“), Tastenfolgen eintippen, Programmspeicher auslesen</li>
+            <li class="done">Debugger: Register, Statusbits, Disassembler, Haltepunkte, Wächter, Einzelschritt, RAM mit Deutung, LCD-/Tastatur-Ansicht, Trace</li>
+            <li class="done">Nut-Assembler &amp; Monitor mit eigenen, frei verteilbaren Demo-ROMs</li>
+            <li class="done">Joypad, Programmbibliothek, Testsuite, eingebaute Selbsttests</li>
+            <li class="done">Weitere Modelle: HP-10C, HP-11C, HP-15C (zwei R2D2-Chips)</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h2>Quellen &amp; Dank</h2>
+          <p>Die Funktionsweise von Nut und R2D2 sowie die Segmentkarten der LCD sind in Eric Smiths Simulator <a href="https://github.com/brouhaha/nonpareil" target="_blank" rel="noopener">Nonpareil</a> dokumentiert; die ROM-Abbilder der Voyager-Rechner stammen von Maciej Bartosiak. Das ROM-Programm selbst ist © Hewlett-Packard und deshalb nur in der internen Fassung eingebettet. Nut-Emulation, Oberfläche, Assembler und Demo-ROMs dieser Seite sind eigene Arbeit.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>Voyager-Werkbank · ein Projekt von <a href="https://itzwieseltal.wordpress.com/" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com/" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></footer>
+<div class="msg" id="msg"></div>
+
+<script>
+'use strict';
+const PAGE_SRC = document.documentElement.outerHTML;
+const ROMDATA_B64 = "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";
+const INTERN = ROMDATA_B64.length > 100;
+// ======================================================================
+//  Nut-Prozessor (HP 1LF5 / 1LH1) – gekapselter Kern
+//  Register A,B,C,M,N je 14 BCD/Hex-Ziffern, G (2 Ziffern), P/Q-Zeiger,
+//  14 Statusbits, 4-stufiger Rücksprungstapel, 10-Bit-Befehlsworte.
+//  Bus-Schnittstelle (bus):
+//    rom(addr)            -> 10-Bit-Wort (0 = kein Speicher)
+//    ramExists(addr)      -> bool
+//    ramRead(addr, reg)   füllt reg (Uint8Array 14)
+//    ramWrite(addr, reg)
+//    op(opcode)           -> true, wenn ein Zusatzchip den Befehl ausgeführt hat
+//    sleep(cpu)           wird bei POWOFF aufgerufen
+//  Zählt Wortzyklen in cpu.cycles (1 Zyklus = 56 Taktperioden).
+// ======================================================================
+const WSIZE = 14;
+const TMAP  = [3,4,5,10,8,6,11,-1,2,9,7,13,1,12,0,-1];      // Opcode-Bits -> Index
+const ITMAP = [0xe,0xc,0x8,0x0,0x1,0x2,0x5,0xa,0x4,0x9,0x3,0x6,0xd,0xb];
+const KB = {IDLE:0, PRESSED:1, RELEASED:2, WAIT_CHK:3, WAIT_CYC:4};
+const KB_DEBOUNCE = 32;
+const ST = {NORM:0, LONG:1, CXISA:2, LDI:3, SELPF:4};
+
+class NutCPU {
+  constructor(bus){
+    this.bus = bus;
+    this.a = new Uint8Array(WSIZE); this.b = new Uint8Array(WSIZE); this.c = new Uint8Array(WSIZE);
+    this.m = new Uint8Array(WSIZE); this.n = new Uint8Array(WSIZE);
+    this.g = new Uint8Array(2);
+    this.s = new Uint8Array(14);
+    this.stack = new Uint16Array(4);
+    this.reset();
+  }
+  reset(){
+    this.a.fill(0); this.b.fill(0); this.c.fill(0); this.m.fill(0); this.n.fill(0); this.g.fill(0);
+    this.s.fill(0); this.stack.fill(0);
+    this.p = 0; this.q = 0; this.qSel = false;
+    this.decimal = false; this.carry = 1; this.prevCarry = 0;
+    this.pc = 0; this.prevPc = 0; this.state = ST.NORM; this.firstWord = 0; this.cxisaAddr = 0;
+    this.ramAddr = 0; this.pfAddr = 0; this.fo = 0; this.selpf = 0;
+    this.awake = true;
+    this.keyDown = false; this.kbState = KB.IDLE; this.kbCnt = 0; this.keyBuf = 0;
+    this.cycles = 0;
+    this.lastOp = 0;
+  }
+  // ---- Hilfen ----
+  get pt(){ return this.qSel ? this.q : this.p; }
+  set pt(v){ if (this.qSel) this.q = v; else this.p = v; }
+  static addSub(sub, x, y, cy, base){       // eine Ziffer, cy = Übertrag/Borgen
+    cy ^= sub; if (sub) y ^= 0xf;
+    let s = x + y + cy; cy = s > 0xf ? 1 : 0;
+    if (base === 10){
+      if (sub){ if (!cy) s += 10; }
+      else { if (s > 9) cy = 1; if (cy) s += 6; }
+    }
+    return [s & 0xf, cy ^ sub];
+  }
+  regAdd(dst, s1, s2, f, l){
+    const base = this.decimal ? 10 : 16; let cy = this.carry;
+    for (let i=f;i<=l;i++){ const r = NutCPU.addSub(0, s1[i], s2 ? s2[i] : 0, cy, base); dst[i] = r[0]; cy = r[1]; }
+    this.carry = cy;
+  }
+  regSub(dst, s1, s2, f, l){
+    const base = this.decimal ? 10 : 16; let cy = this.carry;
+    for (let i=f;i<=l;i++){ const r = NutCPU.addSub(1, s1 ? s1[i] : 0, s2 ? s2[i] : 0, cy, base); if (dst) dst[i] = r[0]; cy = r[1]; }
+    this.carry = cy;
+  }
+  regNe(x, y, f, l){ let c = 0; for (let i=f;i<=l;i++) if (x[i] !== (y ? y[i] : 0)) c = 1; this.carry = c; }
+  cAddr(){ const c = this.c; return (c[6]<<12)|(c[5]<<8)|(c[4]<<4)|c[3]; }
+  push(a){ const s = this.stack; s[3]=s[2]; s[2]=s[1]; s[1]=s[0]; s[0]=a; }
+  pop(){ const s = this.stack, r = s[0]; s[0]=s[1]; s[1]=s[2]; s[2]=s[3]; s[3]=0; return r; }
+  getS(f, n){ let r = 0; for (let i=0;i<n;i++) if (this.s[f+i]) r |= 1<<i; return r; }
+  setS(f, n, v){ for (let i=0;i<n;i++) this.s[f+i] = (v>>i)&1; }
+  // ---- Tastatur ----
+  pressKey(code, displayOn){
+    if (!this.awake && !displayOn && code !== 0x18) return false;   // tiefer Schlaf: nur ON weckt
+    this.keyBuf = code; this.keyDown = true;
+    if (this.kbState === KB.IDLE) this.kbState = KB.PRESSED;
+    this.awake = true;
+    return true;
+  }
+  releaseKey(){ this.keyDown = false; if (this.kbState === KB.PRESSED) this.kbState = KB.RELEASED; }
+  kbdCycle(){
+    if (this.kbState === KB.WAIT_CYC && --this.kbCnt === 0){
+      if (this.keyDown){ this.kbState = KB.PRESSED; this.awake = true; }
+      else this.kbState = KB.IDLE;
+    }
+  }
+  kbdSleep(){
+    if (this.kbState === KB.PRESSED) this.awake = true;
+    if (this.kbState === KB.WAIT_CYC){
+      if (this.keyDown){ this.kbState = KB.PRESSED; this.awake = true; } else this.kbState = KB.IDLE;
+    }
+  }
+  // ---- ein Wortzyklus ----
+  cycle(){
+    this.kbdCycle();
+    this.cycles++;
+    if (!this.awake) return false;
+    const addr = this.state === ST.CXISA ? this.cxisaAddr : this.pc;
+    this.prevPc = addr;
+    const op = this.bus.rom(addr);
+    this.prevCarry = this.carry; this.carry = 0;
+    switch (this.state){
+      case ST.NORM:  this.pc = (this.pc + 1) & 0xffff; this.lastOp = op; this.exec(op); break;
+      case ST.LONG:  this.pc = (this.pc + 1) & 0xffff; this.longBranch2(op); break;
+      case ST.CXISA: this.c[2] = op >> 8; this.c[1] = (op>>4)&15; this.c[0] = op&15; this.state = ST.NORM; break;
+      case ST.LDI:   this.pc = (this.pc + 1) & 0xffff; this.c[2] = op >> 8; this.c[1] = (op>>4)&15; this.c[0] = op&15; this.state = ST.NORM; break;
+      case ST.SELPF: this.pc = (this.pc + 1) & 0xffff; if ((op & 0x3f) === 3) this.carry = 0; if (op & 1) this.state = ST.NORM; break;
+    }
+    return true;
+  }
+  // ganzer Befehl (inkl. zweitem Wort)
+  step(){ let n = 0; do { this.cycle(); n++; } while (this.state !== ST.NORM && n < 4); }
+  longBranch2(op){
+    this.state = ST.NORM;
+    const target = (this.firstWord >> 2) | ((op & 0x3fc) << 6);
+    if ((op & 1) === this.prevCarry){
+      if (op & 2) this.pc = target;
+      else { this.push(this.pc); this.pc = target; if (this.bus.rom(this.pc) === 0) this.pc = this.pop(); }
+    }
+  }
+  exec(op){
+    switch (op & 3){
+      case 1: this.state = ST.LONG; this.firstWord = op; this.carry = this.prevCarry; return;
+      case 2: this.arith(op); return;
+      case 3: {
+        let off = (op >> 3) & 0x3f; if (op & 0x200) off -= 64;
+        if (((op >> 2) & 1) === this.prevCarry) this.pc = (this.pc + off - 1) & 0xffff;
+        return;
+      }
+    }
+    if (this.bus.op && this.bus.op(op)) return;       // Zusatzbefehle (Anzeige …)
+    const hi = op >> 6, lo = op & 0x3f;
+    if ((lo === 0x04 || lo === 0x08 || lo === 0x0c || lo === 0x14 || lo === 0x1c || lo === 0x2c || lo === 0x3c) && TMAP[hi] < 0 && hi !== 0xf) return;
+    switch (lo){
+      case 0x04: if (op === 0x3c4) this.setS(0, 8, 0); else this.s[TMAP[hi]] = 0; return;           // clr s / clr st
+      case 0x08: if (op === 0x3c8){ if (this.kbState === KB.RELEASED) this.kbState = KB.WAIT_CHK; } else this.s[TMAP[hi]] = 1; return;
+      case 0x0c:
+        if (op === 0x3cc){                                                                          // ?key
+          this.carry = (this.kbState === KB.PRESSED || this.kbState === KB.RELEASED) ? 1 : 0;
+          if (this.kbState === KB.WAIT_CHK){ this.kbState = KB.WAIT_CYC; this.kbCnt = KB_DEBOUNCE; }
+        } else this.carry = this.s[TMAP[hi]];
+        return;
+      case 0x14: if (op === 0x3d4){ let v = this.pt - 1; if (v < 0) v = 13; this.pt = v; } else this.carry = this.pt === TMAP[hi] ? 1 : 0; return;
+      case 0x1c: if (op === 0x3dc){ let v = this.pt + 1; if (v > 13) v = 0; this.pt = v; } else this.pt = TMAP[hi]; return;
+      case 0x10: { const p = this.pt; this.c[p] = hi; this.pt = p === 0 ? 13 : p - 1; return; }      // lc n
+      case 0x2c: this.carry = 0; return;                                                             // ?fi (keine Peripherie)
+      case 0x3c: { if (TMAP[hi] < 0) return; const j0 = TMAP[hi], t = new Uint8Array(WSIZE);          // rcr n
+        for (let i=0, j=j0;i<WSIZE;i++){ t[i] = this.c[j++]; if (j >= WSIZE) j = 0; } this.c.set(t); return; }
+      case 0x24: this.selpf = hi; this.state = ST.SELPF; return;
+      case 0x28: this.ramAddr = (this.ramAddr & ~0xf) | hi; this.ramWr(); return;                   // reg=c n
+      case 0x38: if (hi) this.ramAddr = (this.ramAddr & ~0xf) | hi; this.ramRd(); return;           // c=reg n
+      case 0x18: return this.op18(hi);
+      case 0x20: return this.op20(hi);
+      case 0x30: return this.op30(hi);
+      case 0x00:
+        if (op === 0x040){ /* wmldl: kein beschreibbarer Programmspeicher */ }
+        return;                                                                                      // nop, enbank
+    }
+  }
+  ramRd(){
+    const a = this.ramAddr; this.c.fill(0);
+    if (this.bus.ramExists(a)) this.bus.ramRead(a, this.c);
+  }
+  ramWr(){ const a = this.ramAddr; if (this.bus.ramExists(a)) this.bus.ramWrite(a, this.c); }
+  op18(hi){
+    const c = this.c, g = this.g, p = this.pt;
+    const lo = p < 13 ? p : 0, hi2 = p < 13 ? p + 1 : 13;
+    switch (hi){
+      case 0x1: g[0] = c[lo]; g[1] = c[hi2]; break;                                 // g=c
+      case 0x2: c[lo] = g[0]; c[hi2] = g[1]; break;                                 // c=g
+      case 0x3: { const t0 = g[0], t1 = g[1]; g[0] = c[lo]; g[1] = c[hi2]; c[lo] = t0; c[hi2] = t1; break; }
+      case 0x5: this.m.set(c); break;                                               // m=c
+      case 0x6: c.set(this.m); break;                                               // c=m
+      case 0x7: { const t = c.slice(); c.set(this.m); this.m.set(t); break; }      // c<>m
+      case 0x9: this.fo = this.getS(0, 8); break;                                   // f=sb
+      case 0xa: this.setS(0, 8, this.fo); break;                                    // sb=f
+      case 0xb: { const t = this.getS(0, 8); this.setS(0, 8, this.fo); this.fo = t; break; }
+      case 0xd: this.setS(0,4,c[0]); this.setS(4,4,c[1]); break;                    // st=c
+      case 0xe: c[0] = this.getS(0,4); c[1] = this.getS(4,4); break;                // c=st
+      case 0xf: { const t0 = this.getS(0,4), t1 = this.getS(4,4); this.setS(0,4,c[0]); this.setS(4,4,c[1]); c[0]=t0; c[1]=t1; break; }
+    }
+  }
+  op20(hi){
+    switch (hi){
+      case 0x0: this.pop(); break;                                                  // spopnd
+      case 0x1: this.powoff(); break;                     // powoff
+      case 0x2: this.qSel = false; break;                                           // sel p
+      case 0x3: this.qSel = true; break;                                            // sel q
+      case 0x4: if (this.p === this.q) this.carry = 1; break;                       // ?p=q
+      case 0x5: this.carry = 0; break;                                              // ?lowbat (Batterie gut)
+      case 0x6: this.a.fill(0); this.b.fill(0); this.c.fill(0); break;              // clrabc
+      case 0x7: this.pc = this.cAddr(); break;                                      // gotoc
+      case 0x8: this.c[4] = this.keyBuf >> 4; this.c[3] = this.keyBuf & 15; break; // c=keys
+      case 0x9: this.decimal = false; break;                                        // sethex
+      case 0xa: this.decimal = true; break;                                         // setdec
+      case 0xd: if (this.prevCarry) this.pc = this.pop(); break;                    // rtn c
+      case 0xe: if (!this.prevCarry) this.pc = this.pop(); break;                   // rtn nc
+      case 0xf: this.pc = this.pop(); break;                                        // rtn
+    }
+  }
+  op30(hi){
+    const c = this.c;
+    switch (hi){
+      case 0x1: this.n.set(c); break;                                               // n=c
+      case 0x2: c.set(this.n); break;                                               // c=n
+      case 0x3: { const t = c.slice(); c.set(this.n); this.n.set(t); break; }
+      case 0x4: this.state = ST.LDI; break;                                         // ldi
+      case 0x5: this.push(this.cAddr()); break;                                     // stk=c
+      case 0x6: { const a = this.pop(); c[6] = a>>12; c[5] = (a>>8)&15; c[4] = (a>>4)&15; c[3] = a&15; break; }
+      case 0x8: this.pc = (this.pc & 0xff00) | this.keyBuf; break;                  // gotokey
+      case 0x9: this.ramAddr = ((c[2]<<8)|(c[1]<<4)|c[0]) & 0x3ff; break;           // dadd=c
+      case 0xb: this.ramWr(); break;                                                // data=c
+      case 0xc: this.cxisaAddr = this.cAddr(); this.state = ST.CXISA; break;        // cxisa
+      case 0xd: for (let i=0;i<WSIZE;i++) c[i] |= this.a[i]; break;                 // c=c or a
+      case 0xe: for (let i=0;i<WSIZE;i++) c[i] &= this.a[i]; break;                 // c=c and a
+      case 0xf: this.pfAddr = (c[1]<<4)|c[0]; break;                                // pfad=c
+    }
+  }
+  powoff(){
+    this.awake = false; this.pc = 0;
+    this.kbdSleep();
+    if (this.bus.sleep) this.bus.sleep(this);
+  }
+  fieldOf(op){
+    const p = this.pt;
+    switch ((op >> 2) & 7){
+      case 0: return [p, p];
+      case 1: return [0, 2];
+      case 2: return [0, p];
+      case 3: return [0, 13];
+      case 4: return [this.p, this.p > this.q ? 13 : this.q];
+      case 5: return [2, 2];
+      case 6: return [3, 12];
+      case 7: return [13, 13];
+    }
+  }
+  arith(op){
+    const [f, l] = this.fieldOf(op);
+    const A = this.a, B = this.b, C = this.c;
+    const cp = (d, s) => { for (let i=f;i<=l;i++) d[i] = s[i]; };
+    const ex = (x, y) => { for (let i=f;i<=l;i++){ const t = x[i]; x[i] = y[i]; y[i] = t; } };
+    const z  = d => { for (let i=f;i<=l;i++) d[i] = 0; };
+    switch (op >> 5){
+      case 0x00: z(A); break;            case 0x01: z(B); break;            case 0x02: z(C); break;
+      case 0x03: ex(A, B); break;        case 0x04: cp(B, A); break;        case 0x05: ex(A, C); break;
+      case 0x06: cp(C, B); break;        case 0x07: ex(B, C); break;        case 0x08: cp(A, C); break;
+      case 0x09: this.regAdd(A, A, B, f, l); break;
+      case 0x0a: this.regAdd(A, A, C, f, l); break;
+      case 0x0b: this.carry = 1; this.regAdd(A, A, null, f, l); break;
+      case 0x0c: this.regSub(A, A, B, f, l); break;
+      case 0x0d: this.carry = 1; this.regSub(A, A, null, f, l); break;
+      case 0x0e: this.regSub(A, A, C, f, l); break;
+      case 0x0f: this.regAdd(C, C, C, f, l); break;
+      case 0x10: this.regAdd(C, A, C, f, l); break;
+      case 0x11: this.carry = 1; this.regAdd(C, C, null, f, l); break;
+      case 0x12: this.regSub(C, A, C, f, l); break;
+      case 0x13: this.carry = 1; this.regSub(C, C, null, f, l); break;
+      case 0x14: this.regSub(C, null, C, f, l); break;
+      case 0x15: this.carry = 1; this.regSub(C, null, C, f, l); break;
+      case 0x16: this.regNe(B, null, f, l); break;
+      case 0x17: this.regNe(C, null, f, l); break;
+      case 0x18: this.regSub(null, A, C, f, l); break;
+      case 0x19: this.regSub(null, A, B, f, l); break;
+      case 0x1a: this.regNe(A, null, f, l); break;
+      case 0x1b: this.regNe(A, C, f, l); break;
+      case 0x1c: case 0x1d: case 0x1e: {
+        const R = [A, B, C][(op >> 5) - 0x1c];
+        for (let i=f;i<=l;i++) R[i] = i === l ? 0 : R[i+1]; break; }
+      case 0x1f: for (let i=l;i>=f;i--) A[i] = i === f ? 0 : A[i-1]; break;
+    }
+  }
+}
+
+// ======================================================================
+//  Voyager-Maschine: Nut + ein oder zwei R2D2 (je 6 K ROM, RAM, LCD-Treiber)
+// ======================================================================
+// Segmentkarte der LCD: [Stelle][a,b,c,d,e,f,g,Punkt,Komma,Anzeiger] -> [Register, Bit]
+const VOY_LCD = [
+ [null,null,null,null,null,null,[9,46],null,null,null],
+ [[9,21],[9,23],[9,19],[9,47],[9,18],[9,20],[9,22],[9,39],[9,38],null],
+ [[9,27],[9,29],[9,25],[9,17],[9,24],[9,26],[9,28],[9,15],[9,14],[9,16]],
+ [[9,51],[9,53],[9,49],[9,13],[9,48],[9,50],[9,52],[9,55],[9,54],[9,12]],
+ [[9,33],[9,35],[9,31],[9,9],[9,30],[9,32],[9,34],[9,37],[9,36],[9,8]],
+ [[9,43],[9,45],[9,41],[9,7],[9,40],[9,42],[9,44],[9,11],[9,10],[9,6]],
+ [[10,11],[10,13],[10,9],[10,15],[10,8],[10,10],[10,12],[10,17],[10,16],[10,14]],
+ [[10,21],[10,23],[10,19],[10,7],[10,18],[10,20],[10,22],[10,25],[10,24],[10,6]],
+ [[10,29],[10,31],[10,27],[10,39],[10,26],[10,28],[10,30],[10,37],[10,36],[10,38]],
+ [[10,47],[10,49],[10,45],[10,33],[10,44],[10,46],[10,48],[10,35],[10,34],[10,32]],
+ [[10,53],[10,55],[10,51],[10,41],[10,50],[10,52],[10,54],[10,43],[10,42],[10,40]]];
+// Der HP-10C hat eine andere Verdrahtung der LCD
+const VOY_LCD_10C = [[null,null,null,null,null,null,[10,46],null,null,null],[[10,43],[10,41],[10,45],[10,47],[10,44],[10,42],[10,40],[10,49],[10,48],null],[[10,15],[10,13],[10,17],[10,51],[10,16],[10,14],[10,12],[10,53],[10,52],[10,50]],[[10,9],[10,7],[10,11],[10,55],[10,10],[10,8],[10,6],[10,25],[10,24],[10,54]],[[10,29],[10,27],[10,31],[10,19],[10,30],[10,28],[10,26],[10,33],[10,32],[10,18]],[[10,37],[10,35],[10,39],[10,21],[10,38],[10,36],[10,34],[10,23],[10,22],[10,20]],[[9,53],[9,51],[9,55],[9,7],[9,54],[9,52],[9,50],[9,49],[9,48],[9,6]],[[9,45],[9,43],[9,47],[9,9],[9,46],[9,44],[9,42],[9,41],[9,40],[9,8]],[[9,37],[9,35],[9,39],[9,11],[9,38],[9,36],[9,34],[9,17],[9,16],[9,10]],[[9,31],[9,29],[9,33],[9,15],[9,32],[9,30],[9,28],[9,13],[9,12],[9,14]],[[9,25],[9,23],[9,27],[9,19],[9,26],[9,24],[9,22],[9,21],[9,20],[9,18]]];
+const VOY_ANN = ['', '*', 'USER', 'f', 'g', 'BEGIN', 'G', 'RAD', 'D.MY', 'C', 'PRGM'];
+const BLINK_CYCLES = 150 * 16;
+// Hardware je Anzahl R2D2-Chips: ROM-Bereiche und RAM
+const HW = {
+  one: {rom:[[0x0000,0x1800]], ram:[[0x00,8],[0x08,3],[0xe0,32]]},
+  two: {rom:[[0x0000,0x1800],[0x2000,0x1800]], ram:[[0x00,8],[0x08,3],[0xe0,32],[0x10,8],[0x18,3],[0xc0,32]]},
+  ten: {rom:[[0x0000,0x1000]], ram:[[0x00,8],[0x08,3],[0xe0,32]]}
+};
+
+class Voyager {
+  constructor(){
+    this.romWords = new Uint16Array(0x4000);
+    this.lcdMap = VOY_LCD;
+    this.dispOn = false; this.blink = false; this.blinkState = true; this.blinkCnt = 0;
+    this.watch = null;                              // Wächter: function(art, adresse) -> true = anhalten
+    this.hit = null;                                // Grund des letzten Anhaltens
+    this.trace = null;                              // Ringpuffer der letzten Befehle (oder null)
+    this.setHardware(HW.one);
+    const self = this;
+    this.cpu = new NutCPU({
+      rom: a => a < 0x4000 ? self.romWords[a] : 0,
+      ramExists: a => self.ramMap[a] !== 0,
+      ramRead: (a, r) => {
+        const t = self.ramMap[a]; if (t === 2) { r.fill(0); } else { r.set(self.ram[a]); if (t === 3){ r[1] &= 0xc; r[0] = 0; } }
+        if (self.watch && self.watch('r', a)) self.hit = 'Lesen RAM ' + a.toString(16).padStart(3,'0');
+      },
+      ramWrite: (a, r) => {
+        if (self.ramMap[a] !== 2) self.ram[a].set(r);
+        if (self.watch && self.watch('w', a)) self.hit = 'Schreiben RAM ' + a.toString(16).padStart(3,'0');
+      },
+      op: op => self.extOp(op),
+      sleep: cpu => { if (!self.dispOn) cpu.carry = 1; }   // tiefer Schlaf: Carry beim Aufwachen gesetzt
+    });
+  }
+  setHardware(hw){
+    this.hw = hw;
+    this.ramMap = new Uint8Array(1024); this.ram = new Array(1024).fill(null); this.ramList = [];
+    for (const [base, n] of hw.ram) for (let i=0;i<n;i++){
+      const a = base + i; this.ram[a] = new Uint8Array(WSIZE);
+      const lo = a & 0xff;
+      this.ramMap[a] = (lo === 0x08 || lo === 0x18) ? 2 : (lo === 0x09 || lo === 0x0a || lo === 0x19 || lo === 0x1a) ? 3 : 1;
+      this.ramList.push(a);
+    }
+    this.ramList.sort((x, y) => x - y);
+    this.romMask = new Uint8Array(0x4000);
+    for (const [b, n] of hw.rom) this.romMask.fill(1, b, b + n);
+  }
+  loadRom(words){ this.romWords = new Uint16Array(0x4000); this.romWords.set(words.subarray ? words.subarray(0, 0x4000) : words); }
+  extOp(op){
+    switch (op){
+      case 0x030: this.dispOn = true; this.blink = true; this.blinkState = true; this.blinkCnt = BLINK_CYCLES; return true; // Anzeige blinkt
+      case 0x2e0: this.dispOn = false; this.blink = false; return true;     // Anzeige aus
+      case 0x320: this.dispOn = !this.dispOn; return true;                  // Anzeige umschalten
+    }
+    return false;
+  }
+  reset(){ this.cpu.reset(); this.dispOn = false; this.blink = false; this.blinkState = true; }
+  clearMemory(){ for (const a of this.ramList) this.ram[a].fill(0); }
+  // n Wortzyklen; mit bp (Set von Adressen) wird vor jedem Befehl geprüft. Rückgabe: Grund des Anhaltens oder null
+  run(n, bp, skipFirst){
+    const cpu = this.cpu, tr = this.trace;
+    this.hit = null;
+    for (let i=0;i<n;i++){
+      if (cpu.state === 0 && cpu.awake){
+        if (bp && bp.has(cpu.pc) && !(skipFirst && i === 0)) return 'Haltepunkt ' + cpu.pc.toString(16).padStart(4,'0');
+        if (tr){ tr.buf[tr.pos] = cpu.pc | (this.romWords[cpu.pc] << 16); tr.pos = (tr.pos + 1) % tr.buf.length; if (tr.n < tr.buf.length) tr.n++; }
+      }
+      cpu.cycle();
+      if (this.blink && --this.blinkCnt <= 0){ this.blinkState = !this.blinkState; this.blinkCnt = BLINK_CYCLES; }
+      if (this.hit) return this.hit;
+    }
+    return null;
+  }
+  press(code){ return this.cpu.pressKey(code, this.dispOn); }
+  release(){ this.cpu.releaseKey(); }
+  // Gesamtzustand (Prozessor, RAM, Anzeige) als einfaches Objekt
+  saveState(){
+    const c = this.cpu, o = {cpu:{}, ram:{}, disp:{on:this.dispOn, blink:this.blink, blinkState:this.blinkState, blinkCnt:this.blinkCnt}};
+    for (const k of ['a','b','c','m','n','g','s','stack']) o.cpu[k] = Array.from(c[k]);
+    for (const k of ['p','q','qSel','decimal','carry','prevCarry','pc','prevPc','state','firstWord','cxisaAddr','ramAddr','pfAddr','fo','selpf','awake','keyDown','kbState','kbCnt','keyBuf','cycles','lastOp'])
+      o.cpu[k] = c[k];
+    for (const a of this.ramList) o.ram[a.toString(16)] = this.ram[a].reduce((s, d) => s + d.toString(16), '');
+    return o;
+  }
+  loadState(o){
+    const c = this.cpu;
+    for (const k of ['a','b','c','m','n','g','s','stack']) c[k].set(o.cpu[k]);
+    for (const k in o.cpu) if (!['a','b','c','m','n','g','s','stack'].includes(k)) c[k] = o.cpu[k];
+    for (const a of this.ramList){ const h = o.ram[a.toString(16)]; if (typeof h === 'string') for (let i=0;i<WSIZE;i++) this.ram[a][i] = parseInt(h[i] || '0', 16); }
+    this.dispOn = !!o.disp.on; this.blink = !!o.disp.blink; this.blinkState = !!o.disp.blinkState; this.blinkCnt = o.disp.blinkCnt | 0;
+  }
+  // Segmente je Stelle: Bit 0..6 = a..g, 7 = Punkt, 8 = Komma, 9 = Anzeiger
+  segments(force){
+    const out = new Uint16Array(11);
+    if (!force && (!this.dispOn || (this.blink && !this.blinkState))) return out;
+    const map = this.lcdMap;
+    for (let d=0; d<11; d++){
+      let v = 0;
+      for (let s=0; s<10; s++){
+        const m = map[d][s]; if (!m) continue;
+        if (this.ram[m[0]][m[1] >> 2] & (1 << (m[1] & 3))) v |= 1 << s;
+      }
+      out[d] = v;
+    }
+    return out;
+  }
+}
+
+// 7-Segment -> Zeichen (für Text, Tests und Bildschirmleser)
+const SEG_CHARS = {0x3f:'0',0x06:'1',0x5b:'2',0x4f:'3',0x66:'4',0x6d:'5',0x7d:'6',0x07:'7',0x7f:'8',0x6f:'9',
+  0x77:'A',0x7c:'b',0x39:'C',0x58:'c',0x5e:'d',0x79:'E',0x71:'F',0x76:'H',0x38:'L',0x54:'n',0x5c:'o',0x73:'P',
+  0x50:'r',0x78:'t',0x3e:'U',0x1c:'u',0x6e:'y',0x40:'-',0x00:' ',0x08:'_',0x74:'h',0x30:'I',0x10:'i',0x3d:'G',0x7b:'e',0x37:'N'};
+function segText(segs){
+  let t = (segs[0] & 0x40) ? '-' : ' ';
+  for (let d=1; d<11; d++){
+    const v = segs[d]; t += SEG_CHARS[v & 0x7f] ?? '?';
+    if (v & 0x100) t += ','; else if (v & 0x80) t += '.';
+  }
+  const ann = []; for (let d=1; d<11; d++) if (segs[d] & 0x200) ann.push(VOY_ANN[d]);
+  return t.replace(/\s+$/,'') + (ann.length ? '  [' + ann.join(' ') + ']' : '');
+}
+
+// ======================================================================
+//  Nut-Disassembler und -Assembler (Schreibweise angelehnt an Nonpareil)
+// ======================================================================
+const ARITH = ['a=0','b=0','c=0','ab ex','b=a','ac ex','c=b','bc ex','a=c','a=a+b','a=a+c','a=a+1','a=a-b','a=a-1','a=a-c','c=c+c',
+  'c=a+c','c=c+1','c=a-c','c=c-1','c=-c','c=-c-1','?b#0','?c#0','?a<c','?a<b','?a#0','?a#c','a sr','b sr','c sr','a sl'];
+const FIELDS = ['p','x','wp','w','pq','xs','m','s'];
+const OP18 = [null,'g=c','c=g','c<>g',null,'m=c','c=m','c<>m',null,'f=sb','sb=f','f<>sb',null,'st=c','c=st','c<>st'];
+const OP20 = ['pop stk','powoff','sel p','sel q','?p=q','lld','clr abc','goto c','c=keys','set hex','set dec','disp off','disp toggle','?c rtn','?nc rtn','rtn'];
+const OP30 = ['disp blink','n=c','c=n','c<>n','ldi','stk=c','c=stk',null,'goto keys','dadd=c',null,'data=c','cxisa','c=c|a','c=c&a','pfad=c'];
+const NUT_INFO = {   // Kurzbeschreibung für Tooltips / Assembler-Hilfe
+  'powoff':'Prozessor schlafen legen (Anzeige an = leichter, aus = tiefer Schlaf)', 'c=keys':'Tastencode nach C[4..3]', 'goto keys':'Sprung auf Seite:Tastencode',
+  '?kb':'Carry = Taste gedrückt', 'clr kb':'Tastenlogik zurücksetzen', 'cxisa':'ROM-Wort an Adresse C[6..3] nach C[2..0]', 'ldi':'nächstes Wort nach C[2..0]',
+  'disp toggle':'LCD an/aus', 'disp off':'LCD aus', 'disp blink':'LCD an, blinkend', 'dadd=c':'RAM-Register C[2..0] wählen', 'data=c':'C ins gewählte RAM-Register',
+  'c=data':'gewähltes RAM-Register nach C'
+};
+function hex(n, w){ return n.toString(16).padStart(w || 4, '0'); }
+// Ein Befehl an Adresse a; rom(a) liefert Worte; sym(adr) -> Name oder null
+function nutDis(rom, a, sym){
+  const op = rom(a), lo = op & 0x3f, hi = op >> 6;
+  const tgt = t => (sym && sym(t)) || '$' + hex(t);
+  switch (op & 3){
+    case 1: {
+      const op2 = rom(a + 1), t = (op >> 2) | ((op2 & 0x3fc) << 6);
+      const cond = (op2 & 1) ? '?c ' : '?nc ', kind = (op2 & 2) ? 'golong' : 'gosub';
+      return {len:2, text:`${cond}${kind} ${tgt(t)}`, target:t, call:!(op2 & 2), cond:true};
+    }
+    case 2: return {len:1, text:ARITH[op >> 5].padEnd(8) + FIELDS[(op >> 2) & 7]};
+    case 3: {
+      let off = (op >> 3) & 0x3f; if (op & 0x200) off -= 64;
+      const t = (a + off) & 0xffff;
+      return {len:1, text:`${(op & 4) ? '?c ' : '?nc '}goto ${tgt(t)}`, target:t};
+    }
+  }
+  const T = TMAP[hi];
+  let s;
+  switch (lo){
+    case 0x00: s = op === 0 ? 'nop' : op === 0x040 ? 'wrrom' : (op & 0x2ff) === 0x100 || (op & 0x3c0) >= 0x100 && (op & 0x3c0) < 0x200 ? 'enbank ' + ([1,3,2,4][hi - 4]) : null; break;
+    case 0x04: s = op === 0x3c4 ? 'clr s' : T >= 0 ? 's=0 ' + T : null; break;
+    case 0x08: s = op === 0x3c8 ? 'clr kb' : T >= 0 ? 's=1 ' + T : null; break;
+    case 0x0c: s = op === 0x3cc ? '?kb' : T >= 0 ? '?s=1 ' + T : null; break;
+    case 0x10: s = 'lc ' + hi; break;
+    case 0x14: s = op === 0x3d4 ? 'dec pt' : T >= 0 ? '?pt= ' + T : null; break;
+    case 0x18: s = OP18[hi]; break;
+    case 0x1c: s = op === 0x3dc ? 'inc pt' : T >= 0 ? 'pt= ' + T : null; break;
+    case 0x20: s = OP20[hi]; break;
+    case 0x24: s = 'selpf ' + hi; break;
+    case 0x28: s = 'reg=c ' + hi; break;
+    case 0x2c: s = T >= 0 ? '?ext ' + T : null; break;
+    case 0x30: if (hi === 4) return {len:2, text:'ldi $' + hex(rom(a + 1), 3)}; s = OP30[hi]; break;
+    case 0x38: s = hi ? 'c=reg ' + hi : 'c=data'; break;
+    case 0x3c: s = T >= 0 ? 'rcr ' + T : null; break;
+  }
+  return {len:1, text: s || 'con $' + hex(op, 3), ret: op === 0x3e0, kbd: op === 0x060};
+}
+// ---------- Assembler ----------
+function nutParseNum(s, sy){
+  s = s.trim();
+  if (/^\$[0-9a-f]+$/i.test(s)) return parseInt(s.slice(1), 16);
+  if (/^0x[0-9a-f]+$/i.test(s)) return parseInt(s.slice(2), 16);
+  if (/^[0-9]+$/.test(s)) return parseInt(s, 10);
+  if (/^'.'$/.test(s)) return s.charCodeAt(1);
+  if (sy && s in sy) return sy[s];
+  return NaN;
+}
+// Bildregister 9 und 10 für einen Text (für .lcd)
+const SEG7 = {' ':0,'0':0x3f,'1':0x06,'2':0x5b,'3':0x4f,'4':0x66,'5':0x6d,'6':0x7d,'7':0x07,'8':0x7f,'9':0x6f,'A':0x77,'a':0x77,'b':0x7c,'B':0x7c,'C':0x39,'c':0x58,
+  'd':0x5e,'D':0x5e,'E':0x79,'e':0x79,'F':0x71,'f':0x71,'G':0x3d,'g':0x6f,'H':0x76,'h':0x74,'I':0x06,'i':0x10,'J':0x1e,'j':0x1e,'L':0x38,'l':0x30,'n':0x54,'N':0x37,'o':0x5c,'O':0x3f,
+  'P':0x73,'p':0x73,'q':0x67,'r':0x50,'R':0x50,'S':0x6d,'s':0x6d,'t':0x78,'T':0x78,'U':0x3e,'u':0x1c,'v':0x1c,'y':0x6e,'Y':0x6e,'-':0x40,'_':0x08,'=':0x48,'°':0x63};
+function lcdRegs(text, map){
+  map = map || VOY_LCD;
+  const r = {9:new Uint8Array(14), 10:new Uint8Array(14)};
+  const put = m => { if (m) r[m[0]][m[1]>>2] |= 1 << (m[1]&3); };
+  let t = text, minus = false;
+  if (t[0] === '~'){ minus = true; t = t.slice(1); }
+  if (minus) put(map[0][6]);
+  // Punkte/Kommas gehören zur Stelle davor
+  const cells = [];
+  for (const ch of t){
+    if ((ch === '.' || ch === ',') && cells.length && !cells[cells.length-1].dp){ cells[cells.length-1].dp = ch; continue; }
+    cells.push({ch});
+  }
+  for (let d=1; d<=10 && d <= cells.length; d++){
+    const c = cells[d-1], v = SEG7[c.ch] || 0;
+    for (let s=0;s<7;s++) if (v & (1<<s)) put(map[d][s]);
+    if (c.dp) put(map[d][7]);
+    if (c.dp === ',') put(map[d][8]);
+  }
+  return r;
+}
+function nutAssemble(src, lcdMap){
+  const lines = src.split(/\r?\n/);
+  const errors = [], listing = [];
+  let sym = {};
+  const words = new Map();
+  const mnemOf = s => s.toLowerCase().replace(/\s+/g, ' ').trim();
+  const reArith = new RegExp('^(' + ARITH.map(x => x.replace(/[?+\-<>#=]/g, c => '\\' + c).replace(' ', '\\s*')).join('|') + ')\\s+(p|x|wp|w|pq|xs|m|s)$', 'i');
+  function encode(stmt, pc, pass, ln){
+    const st = stmt.trim(); const lc = mnemOf(st);
+    const num = s => { const v = nutParseNum(s, sym); if (isNaN(v)){ if (pass === 2) throw new Error('unbekannter Wert: ' + s); return 0; } return v; };
+    let m;
+    if ((m = /^\.?(con|word|dw)\s+(.+)$/i.exec(st))) return m[2].split(',').map(x => num(x) & 0x3ff);
+    if ((m = /^\.lcd\s+"(.*)"$/i.exec(st))){
+      const r = lcdRegs(m[1], lcdMap), out = [];
+      for (const n of [9,10]){ out.push(0x01c | (ITMAP[13] << 6)); for (let i=13;i>=0;i--) out.push(0x010 | (r[n][i] << 6)); out.push(0x028 | (n << 6)); }
+      return out;
+    }
+    if ((m = reArith.exec(lc))){
+      const name = m[1].replace(/\s+/g, ' ').replace(/^(\?)\s*/, '?');
+      let i = ARITH.indexOf(name); if (i < 0) i = ARITH.indexOf(name.replace(' ', ''));
+      if (i < 0) i = ARITH.findIndex(x => x.replace(' ', '') === name.replace(' ', ''));
+      return [(i << 5) | (FIELDS.indexOf(m[2]) << 2) | 2];
+    }
+    if (lc === 'goto keys' || lc === 'goto c') return [lc === 'goto c' ? 0x1e0 : 0x230];
+    // Sprünge
+    if ((m = /^(\?(n?c)\s+)?(goto|golong|gosub|jc|jnc|gsubnc|gsubc|golnc|golc)\s+(\S+)$/i.exec(st))){
+      let cond = m[2] ? m[2].toLowerCase() : 'nc', kind = m[3].toLowerCase();
+      if (kind === 'jc'){ kind = 'goto'; cond = 'c'; } if (kind === 'jnc'){ kind = 'goto'; cond = 'nc'; }
+      if (kind === 'gsubnc' || kind === 'gsubc'){ cond = kind.slice(4); kind = 'gosub'; }
+      if (kind === 'golnc' || kind === 'golc'){ cond = kind.slice(3); kind = 'golong'; }
+      const t = num(m[4]);
+      if (kind === 'goto'){
+        const off = t - pc;
+        if (pass === 2 && (off < -64 || off > 63)) throw new Error('Sprungziel zu weit für goto (±63) – golong verwenden');
+        return [((off & 0x7f) << 3) | ((cond === 'c' ? 1 : 0) << 2) | 3];
+      }
+      return [((t & 0xff) << 2) | 1, ((t >> 8) << 2) | (kind === 'golong' ? 2 : 0) | (cond === 'c' ? 1 : 0)];
+    }
+    if ((m = /^ldi\s+(.+)$/i.exec(st))) return [0x130, num(m[1]) & 0x3ff];
+    const one = (re, f) => { const mm = re.exec(lc); return mm ? f(mm) : null; };
+    const tnum = s => { const v = num(s); if (v < 0 || v > 13) throw new Error('Ziffernstelle 0…13 erwartet'); return ITMAP[v]; };
+    let r;
+    if ((r = one(/^s=0\s+(\S+)$/, x => [0x004 | (tnum(x[1]) << 6)]))) return r;
+    if ((r = one(/^s=1\s+(\S+)$/, x => [0x008 | (tnum(x[1]) << 6)]))) return r;
+    if ((r = one(/^\?\s*s=1\s+(\S+)$/, x => [0x00c | (tnum(x[1]) << 6)]))) return r;
+    if ((r = one(/^\?\s*pt=\s*(\S+)$/, x => [0x014 | (tnum(x[1]) << 6)]))) return r;
+    if ((r = one(/^pt=\s*(\S+)$/, x => [0x01c | (tnum(x[1]) << 6)]))) return r;
+    if ((r = one(/^\?\s*ext\s+(\S+)$/, x => [0x02c | (tnum(x[1]) << 6)]))) return r;
+    if ((r = one(/^rcr\s+(\S+)$/, x => [0x03c | (tnum(x[1]) << 6)]))) return r;
+    if ((r = one(/^lc\s+(\S+)$/, x => { const v = num(x[1]); if (v < 0 || v > 15) throw new Error('lc 0…15'); return [0x010 | (v << 6)]; }))) return r;
+    if ((r = one(/^reg=c\s+(\S+)$/, x => [0x028 | ((num(x[1]) & 15) << 6)]))) return r;
+    if ((r = one(/^c=reg\s+(\S+)$/, x => [0x038 | ((num(x[1]) & 15) << 6)]))) return r;
+    if ((r = one(/^selpf\s+(\S+)$/, x => [0x024 | ((num(x[1]) & 15) << 6)]))) return r;
+    if ((r = one(/^enbank\s+(\d)$/, x => [[0x100,0x180,0x140,0x1c0][(+x[1]) - 1]]))) return r;
+    const simple = {'nop':0x000,'wrrom':0x040,'clr s':0x3c4,'clr kb':0x3c8,'?kb':0x3cc,'? kb':0x3cc,'dec pt':0x3d4,'inc pt':0x3dc,'c=data':0x038};
+    if (lc in simple) return [simple[lc]];
+    let i;
+    if ((i = OP18.indexOf(lc)) > 0) return [0x018 | (i << 6)];
+    if ((i = OP20.indexOf(lc)) >= 0 || (i = OP20.indexOf(lc.replace(/^\? /, '?'))) >= 0) return [0x020 | (i << 6)];
+    if ((i = OP30.indexOf(lc)) >= 0 && i !== 4) return [0x030 | (i << 6)];
+    const alias = {'sel ram':0x270, 'pfad=c':0x3f0, 'sel pfad':0x3f0, 'c=c or a':0x370, 'c=c and a':0x3b0, 'gotoc':0x1e0, 'gotokey':0x230, 'rtnc':0x360, 'rtnnc':0x3a0};
+    if (lc in alias) return [alias[lc]];
+    throw new Error('unbekannter Befehl: ' + st);
+  }
+  for (const pass of [1, 2]){
+    let pc = 0; words.clear(); listing.length = 0; errors.length = 0;
+    lines.forEach((raw, ln) => {
+      let line = raw.replace(/;.*$/, '').replace(/\s+$/, '');
+      if (/"/.test(raw)) line = raw.replace(/;(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, '').replace(/\s+$/, '');
+      let m;
+      if ((m = /^\s*([A-Za-z_.][\w.]*)\s+equ\s+(.+)$/i.exec(line))){ const v = nutParseNum(m[2], sym); if (!isNaN(v)) sym[m[1]] = v; else if (pass === 2) errors.push({ln, msg:'equ: Wert?'}); listing.push({ln, pc:null, w:[], src:raw}); return; }
+      if ((m = /^\s*([A-Za-z_][\w.]*):(.*)$/.exec(line))){
+        if (pass === 1){ if (m[1] in sym) errors.push({ln, msg:'Marke doppelt: ' + m[1]}); sym[m[1]] = pc; }
+        line = m[2];
+      }
+      const stmt = line.trim();
+      if (!stmt){ listing.push({ln, pc:null, w:[], src:raw}); return; }
+      if ((m = /^\.?org\s+(.+)$/i.exec(stmt))){ pc = nutParseNum(m[1], sym) | 0; listing.push({ln, pc:null, w:[], src:raw}); return; }
+      try {
+        const w = encode(stmt, pc, pass, ln);
+        if (pass === 2) w.forEach((x, k) => { if (words.has(pc + k)) errors.push({ln, msg:'Adresse doppelt belegt: $' + hex(pc + k)}); words.set(pc + k, x); });
+        listing.push({ln, pc, w, src:raw});
+        pc += w.length;
+      } catch (e){ if (pass === 2) errors.push({ln, msg:e.message}); listing.push({ln, pc, w:[], src:raw}); pc += 1; }
+    });
+  }
+  return {words, sym, errors, listing};
+}
+
+// ======================================================================
+//  Voyager-Werkbank – Oberfläche
+// ======================================================================
+// [hw-Code, Hauptbeschriftung, f-Beschriftung, g-Beschriftung, PC-Taste]
+const K12 = [
+ [[0x13,'n','AMORT','12×','n'],[0x33,'i','INT','12÷','i'],[0x73,'PV','NPV','CF<small>0</small>','v'],[0xc3,'PMT','RND','CF<small>j</small>','m'],[0x83,'FV','IRR','N<small>j</small>','u'],
+  [0x82,'CHS','','DATE','c'],[0xc2,'7','','BEG','7'],[0x72,'8','','END','8'],[0x32,'9','','MEM','9'],[0x12,'÷','','','/']],
+ [[0x10,'y<sup>x</sup>','PRICE','√x','y'],[0x30,'1/x','YTM','e<sup>x</sup>','q'],[0x70,'%T','SL','LN','t'],[0xc0,'Δ%','SOYD','FRAC','d'],[0x80,'%','DB','INTG','%'],
+  [0x87,'EEX','','ΔDYS','e'],[0xc7,'4','','D.MY','4'],[0x77,'5','','M.DY','5'],[0x37,'6','','x̄w','6'],[0x17,'×','','','*']],
+ [[0x11,'R/S','P/R','PSE','p'],[0x31,'SST','Σ','BST','k'],[0x71,'R↓','PRGM','GTO','j'],[0xc1,'x≷y','FIN','x≤y','x'],[0x81,'CLx','REG','x=0','Backspace'],
+  [0x84,'ENTER','PREFIX','LSTx','Enter'],[0xc4,'1','','x̂,r','1'],[0x74,'2','','ŷ,r','2'],[0x34,'3','','n!','3'],[0x14,'−','','','-']],
+ [[0x18,'ON','','','Escape'],[0x38,'f','','','f'],[0x78,'g','','','g'],[0xc8,'STO','','','s'],[0x88,'RCL','','','r'],null,
+  [0xc5,'0','','x̄','0'],[0x75,'·','','s','.'],[0x35,'Σ+','','Σ−','w'],[0x15,'+','','','+']]];
+const BR12 = [[1,0,1,'BOND'],[1,2,4,'DEPRECIATION'],[2,1,5,'CLEAR']];
+const K16 = [
+ [[0x13,'A','SL','LJ','a'],[0x33,'B','SR','ASR','b'],[0x73,'C','RL','RLC','c'],[0xc3,'D','RR','RRC','d'],[0x83,'E','RLn','RLCn','e'],
+  [0x82,'F','RRn','RRCn','f'],[0xc2,'7','MASKL','#B','7'],[0x72,'8','MASKR','ABS','8'],[0x32,'9','RMD','DBLR','9'],[0x12,'÷','XOR','DBL÷','/']],
+ [[0x10,'GSB','x≷(i)','RTN','G'],[0x30,'GTO','x≷I','LBL','T'],[0x70,'HEX','HEX','DSZ','H'],[0xc0,'DEC','DEC','ISZ','D'],[0x80,'OCT','OCT','√x','O'],
+  [0x87,'BIN','BIN','1/x','B'],[0xc7,'4','SB','SF','4'],[0x77,'5','CB','CF','5'],[0x37,'6','B?','F?','6'],[0x17,'×','AND','DBL×','*']],
+ [[0x11,'R/S','(i)','P/R','p'],[0x31,'SST','I','BST','k'],[0x71,'R↓','PRGM','R↑','j'],[0xc1,'x≷y','REG','PSE','x'],[0x81,'BSP','PREFIX','CLx','Backspace'],
+  [0x84,'ENTER','WINDOW','LSTx','Enter'],[0xc4,'1','1\'s','x≤y','1'],[0x74,'2','2\'s','x<0','2'],[0x34,'3','UNSGN','x>y','3'],[0x14,'−','NOT','x>0','-']],
+ [[0x18,'ON','','','Escape'],[0x38,'f','','','F1'],[0x78,'g','','','F2'],[0xc8,'STO','WSIZE','<','s'],[0x88,'RCL','FLOAT','>','r'],null,
+  [0xc5,'0','MEM','x≠y','0'],[0x75,'·','STATUS','x≠0','.'],[0x35,'CHS','EEX','x=y','n'],[0x15,'+','OR','x=0','+']]];
+const BR16 = [[1,2,5,'SHOW'],[2,2,4,'CLEAR'],[2,6,8,'SET COMPL']];
+const K11 = [
+ [[0x13,'√x','A','x²','q'],[0x33,'e<sup>x</sup>','B','LN','h'],[0x73,'10<sup>x</sup>','C','LOG','l'],[0xc3,'y<sup>x</sup>','D','%','y'],[0x83,'1/x','E','Δ%','i'],
+  [0x82,'CHS','π','ABS','c'],[0xc2,'7','FIX','DEG','7'],[0x72,'8','SCI','RAD','8'],[0x32,'9','ENG','GRD','9'],[0x12,'÷','x≤y','x<0','/']],
+ [[0x10,'SST','LBL','BST','k'],[0x30,'GTO','HYP','HYP⁻¹','G'],[0x70,'SIN','x≷(i)','SIN⁻¹','S'],[0xc0,'COS','(i)','COS⁻¹','C'],[0x80,'TAN','I','TAN⁻¹','T'],
+  [0x87,'EEX','→R','→P','e'],[0xc7,'4','x≷I','SF','4'],[0x77,'5','DSE','CF','5'],[0x37,'6','ISG','F?','6'],[0x17,'×','x>y','x>0','*']],
+ [[0x11,'R/S','PSE','P/R','p'],[0x31,'GSB','Σ','RTN','u'],[0x71,'R↓','PRGM','R↑','j'],[0xc1,'x≷y','REG','RND','x'],[0x81,'←','PREFIX','CLx','Backspace'],
+  [0x84,'ENTER','RAN#','LSTx','Enter'],[0xc4,'1','P<small>y,x</small>','C<small>y,x</small>','1'],[0x74,'2','→H.MS','→H','2'],[0x34,'3','→RAD','→DEG','3'],[0x14,'−','x≠y','x≠0','-']],
+ [[0x18,'ON','','','Escape'],[0x38,'f','','','f'],[0x78,'g','','','g'],[0xc8,'STO','FRAC','INT','s'],[0x88,'RCL','USER','MEM','r'],null,
+  [0xc5,'0','x!','x̄','0'],[0x75,'·','ŷ,r','s','.'],[0x35,'Σ+','L.R.','Σ−','w'],[0x15,'+','x=y','x=0','+']]];
+const BR11 = [[2,1,4,'CLEAR']];
+const K15 = JSON.parse(JSON.stringify(K11));
+Object.assign(K15[0][5], {2:'MATRIX', 3:'ABS'}); Object.assign(K15[0][9], {2:'SOLVE', 3:'x≤y'});
+Object.assign(K15[1][2], {2:'DIM'}); Object.assign(K15[1][5], {2:'RESULT', 3:'π'}); Object.assign(K15[1][6], {2:'x≷'}); Object.assign(K15[1][9], {2:'∫<small>y</small><sup>x</sup>', 3:'x=0'});
+Object.assign(K15[2][6], {2:'→R', 3:'→P'}); Object.assign(K15[2][9], {2:'Re≷Im', 3:'TEST'});
+Object.assign(K15[3][9], {2:'P<small>y,x</small>', 3:'C<small>y,x</small>'});
+const K10 = [
+ [[0x13,'√x','x²','','q'],[0x33,'e<sup>x</sup>','LN','','h'],[0x73,'10<sup>x</sup>','LOG','','l'],[0xc3,'y<sup>x</sup>','→H.MS','','y'],[0x83,'1/x','→H','','i'],
+  [0x82,'CHS','π','','c'],[0xc2,'7','FIX','','7'],[0x72,'8','SCI','','8'],[0x32,'9','ENG','','9'],[0x12,'÷','x≤y','','/']],
+ [[0x10,'%','→R','','%'],[0x30,'GTO','→P','','G'],[0x70,'SIN','SIN⁻¹','','S'],[0xc0,'COS','COS⁻¹','','C'],[0x80,'TAN','TAN⁻¹','','T'],
+  [0x87,'EEX','','','e'],[0xc7,'4','DEG','','4'],[0x77,'5','RAD','','5'],[0x37,'6','GRD','','6'],[0x17,'×','x=0','','*']],
+ [[0x11,'R/S','PSE','','p'],[0x31,'SST','BST','','k'],[0x71,'R↓','PRGM','','j'],[0xc1,'x≷y','REG','','x'],[0x81,'CLx','PREFIX','','Backspace'],
+  [0x84,'ENTER','LSTx','','Enter'],[0xc4,'1','x̂,r','','1'],[0x74,'2','ŷ,r','','2'],[0x34,'3','L.R.','','3'],[0x14,'−','→RAD','','-']],
+ [[0x18,'ON','','','Escape'],[0x38,'f','','','f'],[0x78,'P/R','MEM','','P'],[0xc8,'STO','INT','','s'],[0x88,'RCL','FRAC','','r'],null,
+  [0xc5,'0','x̄','','0'],[0x75,'·','s','','.'],[0x35,'Σ+','Σ−','','w'],[0x15,'+','→DEG','','+']]];
+const BR10 = [[2,2,4,'CLEAR']];
+
+const MODELS = {
+  '12c': {name:'12C', sub:'FINANCIAL CALCULATOR', keys:K12, br:BR12, cls:'m12', hw:'one', file:'12c.rom', fk:0x38, gk:0x78, prgm:[0x38,0x11], sst:0x31, ann:[3,4,5,8,9,10],
+          title:'HP-12C (Financial)', first:'<p>Nach dem Kaltstart zeigt der Rechner <b>Pr Error</b> – so meldet ein echter Voyager, dass sein Dauerspeicher verloren ging. Eine beliebige Taste löscht die Meldung.</p><ul><li><code>1000 CHS PV 5 i 10 n FV</code> → 1.628,89 (Zinseszins)</li><li><code>2 ENTER 10 yˣ</code> → 1.024,00 · <code>f 6</code> zeigt sechs Nachkommastellen</li><li>ON + · festhalten schaltet zwischen Dezimalpunkt und -komma um</li><li>Mehr Beispiele im Tab „Programme“</li></ul>'},
+  '16c': {name:'16C', sub:'COMPUTER SCIENTIST', keys:K16, br:BR16, cls:'m16', hw:'one', file:'16c.rom', fk:0x38, gk:0x78, prgm:[0x78,0x11], sst:0x31, ann:[3,4,6,9,10], hexDigits:true,
+          title:'HP-16C (Computer Scientist)', first:'<p>Nach dem Kaltstart zeigt der Rechner <b>Pr Error</b>; eine beliebige Taste löscht die Meldung.</p><ul><li><code>HEX FF ENTER 1 +</code> → 100 h</li><li><code>DEC 100 ENTER 7 ÷</code> → 14 d mit C (Rest!) · <code>g ÷… f RMD</code> liefert den Rest</li><li><code>HEX 1F BIN</code> → 11111 b · <code>8 f STO</code> (WSIZE) stellt 8-Bit-Worte ein</li><li>Mehr Beispiele im Tab „Programme“</li></ul>'},
+  '11c': {name:'11C', sub:'SCIENTIFIC', keys:K11, br:BR11, cls:'m16', hw:'one', file:'11c.rom', fk:0x38, gk:0x78, prgm:[0x78,0x11], sst:0x10, ann:[2,3,4,6,7,10],
+          title:'HP-11C (Scientific)', first:'<p>Programmierbarer Wissenschaftsrechner. Nach dem Kaltstart <b>Pr Error</b> mit einer Taste löschen.</p><ul><li><code>30 SIN</code> → 0,5000</li><li><code>2 ENTER 10 yˣ</code> → 1.024,0000</li><li>Programme mit Marken A–E: <code>g P/R f LBL A … g RTN g P/R</code>, Aufruf mit <code>f A</code></li></ul>'},
+  '15c': {name:'15C', sub:'ADVANCED SCIENTIFIC', keys:K15, br:BR11, cls:'m16', hw:'two', file:'15c.rom', fk:0x38, gk:0x78, prgm:[0x78,0x11], sst:0x10, ann:[2,3,4,6,7,9,10],
+          title:'HP-15C (Advanced Scientific)', first:'<p>Der Spitzenrechner der Serie mit zwei R2D2-Chips: komplexe Zahlen, Matrizen, SOLVE und ∫. Nach dem Kaltstart <b>Pr Error</b> mit einer Taste löschen.</p><ul><li><code>0.5 f x!</code> → 0,8862 (Gammafunktion: √π/2)</li><li>SOLVE-Beispiel und mehr im Tab „Programme“</li></ul>'},
+  '10c': {name:'10C', sub:'SCIENTIFIC', keys:K10, br:BR10, cls:'m16', hw:'ten', lcd:'10c', file:'10c.rom', fk:0x38, gk:null, prgm:[0x78], sst:0x31, ann:[3,6,7,10],
+          title:'HP-10C (Scientific)', first:'<p>Der einfachste Voyager (1982): nur eine Umschalttaste f, 79 Programmschritte, 4 096 Worte ROM. Nach dem Kaltstart <b>Pr Error</b> mit einer Taste löschen.</p><ul><li><code>30 SIN</code> → 0,5000 · <code>2 √x</code> → 1,4142</li></ul>'},
+  'nut': {name:'Nut', sub:'EIGENES ROM (FREI)', keys:K12, br:BR12, cls:'m12', hw:'one', free:true, fk:0x38, gk:0x78, ann:[], title:'Nut-Werkbank (eigenes ROM, frei)',
+          first:'<p>Dieses Modell führt dein eigenes ROM aus dem Tab „Assembler“ aus. Voreingestellt ist das freie Selbsttestprogramm: Es prüft Dezimal- und Hexrechnung, Übertrag und Unterprogramme und zeigt dann <b>HALLO nut</b>. Jede Taste wechselt die Anzeige, ON schaltet aus.</p>'}
+};
+const MODEL_ORDER = ['12c','16c','15c','11c','10c','nut'];
+const KNOWN = {'12c':'28f3780d', '16c':'d3aa6544', '15c':'95bd801e', '11c':'2ff812ea', '10c':'69a0dcc4'};
+const EMBED_ORDER = ['12c','16c','15c','11c','10c'];
+
+// ---------- Bibliothek (alle Einträge laufen in der Testsuite) ----------
+const LIB = [
+  {m:'12c', t:'Kreditrate (Annuität)', d:'200 000 € Darlehen, 3,5 % p. a., 20 Jahre, monatliche Rate.', run:'FIN 200000 PV 3.5 12÷ 20 12× PMT', exp:'-1,159.92'},
+  {m:'12c', t:'Interner Zinsfuß (IRR)', d:'Investition 1 000, Rückflüsse 300, 400, 500 – Rendite in %.', run:'FIN 1000 CHS CF0 300 CFj 400 CFj 500 CFj IRR', exp:'8.90'},
+  {m:'12c', t:'Tage zwischen zwei Daten', d:'Vom 24.12.2026 bis 1.1.2027 (Format D.MY: TT.MMJJJJ).', run:'D.MY 24.122026 ENTER 1.012027 ΔDYS', exp:'8.00'},
+  {m:'12c', t:'Programm: Brutto aus Netto', d:'Schlägt 19 % MwSt. auf. Netto eingeben, R/S drücken.', prog:'P/R PRGM 1.19 × P/R GTO 00', run:'100 R/S', exp:'119.00'},
+  {m:'12c', t:'Programm: Kreisfläche', d:'Radius eingeben, R/S – Fläche πr² (π als Konstante im Programm).', prog:'P/R PRGM ENTER × 3.14159265 × P/R GTO 00', run:'2 R/S', exp:'12.57'},
+  {m:'16c', t:'Hexadezimal nach binär', d:'1F (hex) in binärer Darstellung.', run:'HEX 1F BIN', exp:'11111 b'},
+  {m:'16c', t:'Zweierkomplement', d:'−5 als 16-Bit-Zweierkomplement in hex.', run:'DEC 5 CHS HEX', exp:'FFFb h'},
+  {m:'16c', t:'Bits zählen (#B)', d:'Wie viele Einsen hat F0F0?', run:'HEX F0F0 #B', exp:'8 h'},
+  {m:'16c', t:'Programm: Gray-Code (A)', d:'Berechnet x XOR (x >> 1). Zahl eingeben, GSB A.', prog:'P/R PRGM LBL A ENTER SR XOR RTN P/R', run:'HEX 7 GSB A', exp:'4 h'},
+  {m:'11c', t:'Potenz', d:'2 hoch 10.', run:'2 ENTER 10 yx', exp:'1,024.0000'},
+  {m:'11c', t:'Sinus', d:'sin 30° im Gradmaß.', run:'DEG 30 SIN', exp:'0.5000'},
+  {m:'11c', t:'Programm: Kreisfläche (A)', d:'Radius eingeben, f A – Fläche πr².', prog:'P/R PRGM LBL A x² π × RTN P/R', run:'2 A', exp:'12.5664'},
+  {m:'15c', t:'Gammafunktion', d:'0,5! = Γ(1,5) = √π / 2.', run:'0.5 x!', exp:'0.8862'},
+  {m:'15c', t:'Programm: SOLVE √2', d:'Löst x² − 2 = 0 mit SOLVE, Startwert 1.', prog:'P/R PRGM LBL A x² 2 − RTN P/R', run:'1 ENTER SOLVE A', exp:'1.4142'},
+  {m:'15c', t:'Programm: Integral', d:'∫ von 0 bis 1 über x² = 1/3.', prog:'P/R PRGM LBL B x² RTN P/R', run:'0 ENTER 1 ∫yx B', exp:'0.3333'},
+  {m:'10c', t:'Wurzel', d:'√2.', run:'2 √x', exp:'1.4142'},
+  {m:'10c', t:'Sinus', d:'sin 30° im Gradmaß.', run:'DEG 30 SIN', exp:'0.5000'},
+  {m:'10c', t:'Programm: Verdoppeln', d:'Zahl eingeben, R/S – verdoppelt sie.', prog:'P/R PRGM 2 × P/R', run:'21 R/S', exp:'42.0000'}
+];
+
+// ---------- Demos für den Assembler ----------
+const DEMO_SELFTEST = `; Selbsttest & Gruß – freies Nut-Programm
+; Beim Einschalten (ON) wird gerechnet und verglichen, danach erscheint
+; "HALLO nut". Jede Taste wechselt die Anzeige, ON schaltet aus.
+        ?nc golong wake     ; Carry 0 = Aufwachen aus leichtem Schlaf (Taste)
+        clr abc
+        set dec
+        pt= 2               ; C = 999
+        lc 9
+        lc 9
+        lc 9
+        a=c     w
+        c=0     w
+        c=c+1   w           ; C = 1
+        c=a+c   w           ; 999 + 1 = 1000 (dezimal)
+        a=c     w
+        c=0     w
+        pt= 3
+        lc 1
+        lc 0
+        lc 0
+        lc 0
+        ?a#c    w
+        ?c golong err1
+        set hex             ; F + 1 = 10 (hexadezimal)
+        c=0     w
+        pt= 0
+        lc 15
+        c=c+1   w
+        a=c     w
+        c=0     w
+        pt= 1
+        lc 1
+        lc 0
+        ?a#c    w
+        ?c golong err2
+        set dec             ; 0 - 1 + 1: es muss ein Übertrag entstehen
+        c=0     w
+        c=c-1   w
+        c=c+1   w
+        ?nc golong err3
+        s=0 5               ; Unterprogramm setzt S5
+        gosub sub
+        ?s=1 5
+        ?nc golong err4
+        s=0 1
+        .lcd "HALLO  nut"
+        disp toggle
+rel0:   clr kb              ; warten, bis ON losgelassen ist
+        ?kb
+        ?c goto rel0
+sleep:  powoff
+sub:    s=1 5
+        rtn
+err1:   .lcd "Error   1"
+        golong blink
+err2:   .lcd "Error   2"
+        golong blink
+err3:   .lcd "Error   3"
+        golong blink
+err4:   .lcd "Error   4"
+blink:  disp blink
+        powoff
+; ---- eine Taste weckt den Prozessor ----
+wake:   clr abc
+        c=keys              ; Tastencode nach C[4..3]
+        a=c     w
+        c=0     w
+        pt= 4
+        lc 1                ; 18 = ON-Taste
+        lc 8
+        ?a#c    w
+        ?nc golong off
+        ?s=1 1
+        ?c goto t2
+        s=1 1
+        .lcd " tESt PASS"
+        ?nc goto rel
+t2:     s=0 1
+        .lcd "HALLO  nut"
+rel:    clr kb              ; auf Loslassen warten
+        ?kb
+        ?c goto rel
+        powoff
+off:    clr kb
+        ?kb
+        ?c goto off
+        disp off
+        powoff
+`;
+function demoMarquee(){
+  const msg = '          HALLO AUS dEr VOYAGEr-WErKbAnK          ';
+  let s = `; Laufschrift – jede Bildstellung ist ein .lcd-Block, dazwischen eine Warteschleife.
+; Eine Taste hält an, ON schaltet aus.
+        ?nc golong key
+start:  clr abc
+        disp toggle
+rel0:   clr kb              ; erst warten, bis ON losgelassen ist
+        ?kb
+        ?c goto rel0
+loop:
+`;
+  for (let i = 0; i + 10 <= msg.length; i++) s += `        .lcd "${msg.slice(i, i + 10)}"\n        gosub delay\n`;
+  s += `        golong loop
+delay:  n=c                 ; C retten
+        ldi $0c0            ; Zähler in C[2..0]
+dl:     ?kb
+        ?c golong stop
+        c=c-1   x
+        ?nc goto dl
+        c=n
+        rtn
+stop:   clr kb              ; Taste losgelassen?
+        ?kb
+        ?c goto stop
+        powoff              ; leichter Schlaf – nächste Taste weckt
+key:    clr abc
+        c=keys
+        a=c     w
+        c=0     w
+        pt= 4
+        lc 1
+        lc 8
+        ?a#c    w
+        ?c golong goon
+w2:     clr kb
+        ?kb
+        ?c goto w2
+        disp off
+        powoff
+goon:   clr kb
+        ?kb
+        ?c goto goon
+        golong loop
+`;
+  return s;
+}
+const DEMO_SEGWALK = `; Segment-Wanderung: ein einzelnes Bit läuft durch die Bildregister 9 und 10.
+; So sieht man, wie die LCD verdrahtet ist (Bits ohne Segment bleiben dunkel).
+; Rechnen im Hex-Modus: c=c+c verschiebt um ein Bit nach links.
+        ?nc golong off      ; Taste im Schlaf = aus
+start:  clr abc
+        set hex
+        disp toggle
+rel0:   clr kb              ; erst warten, bis ON losgelassen ist
+        ?kb
+        ?c goto rel0
+again:  c=0     w
+        reg=c 10
+        c=c+1   w
+r9:     reg=c 9
+        gosub delay
+        c=c+c   w
+        ?nc goto r9
+        c=0     w
+        reg=c 9
+        c=c+1   w
+r10:    reg=c 10
+        gosub delay
+        c=c+c   w
+        ?nc goto r10
+        golong again
+delay:  n=c
+        ldi $060
+dl:     ?kb
+        ?c golong off
+        c=c-1   x
+        ?nc goto dl
+        c=n
+        rtn
+off:    clr kb
+        ?kb
+        ?c goto off
+        disp off
+        powoff
+`;
+const DEMOS = [
+  {id:'self', t:'Selbsttest & „HALLO nut“', src:DEMO_SELFTEST},
+  {id:'marquee', t:'Laufschrift', src:null},
+  {id:'segwalk', t:'Segment-Wanderung (LCD-Verdrahtung)', src:DEMO_SEGWALK}
+];
+
+// ======================================================================
+//  Zustand der Seite
+// ======================================================================
+const $ = id => document.getElementById(id);
+const voy = new Voyager();
+const roms = {};                 // Modell -> {words, source, embedded}
+let modelId = '12c', M = null;
+let running = true, speed = 1;
+const RATE = 215000 / 56;        // Wortzyklen je Sekunde
+const evq = [];                  // Tastenereignisse {code, down, auto}
+let nextEvCycle = 0, heldKeys = 0, lastDownCycle = -1e9;
+const keyEls = {};
+let keyByPc = {}, tokMap = {};
+const bps = new Set();
+let resumeSkip = false, asmSym = {}, asmSymRev = {};
+
+function msg(t, ms){ const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.tm); msg.tm = setTimeout(()=>m.style.display='none', ms||3500); }
+function b64ToBytes(s){ const b = atob(s); const u = new Uint8Array(b.length); for (let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+function bytesToB64(u){ let s=''; for (let i=0;i<u.length;i+=0x8000) s += String.fromCharCode.apply(null, u.subarray(i,i+0x8000)); return btoa(s); }
+function download(name, data, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data],{type:type||'application/octet-stream'})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); }
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function stripTags(s){ return String(s).replace(/<[^>]+>/g, ''); }
+async function gunzip(u8){ const ds = new DecompressionStream('gzip'); return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer()); }
+function hwOf(id){ return HW[MODELS[id].hw]; }
+function romHash(words, hw){ let h = 0x811c9dc5; for (const [b, n] of hw.rom) for (let i=b;i<b+n;i++){ h ^= words[i] || 0; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8,'0'); }
+function romLen(hw){ const r = hw.rom[hw.rom.length-1]; return r[0] + r[1]; }
+function wordsToBytes(w, n){ const u = new Uint8Array(n*2); for (let i=0;i<n;i++){ u[2*i] = w[i] & 255; u[2*i+1] = w[i] >> 8; } return u; }
+function bytesToWords(u){ const w = new Uint16Array(0x4000); for (let i=0;i<Math.min(u.length>>1, 0x4000);i++) w[i] = (u[2*i] | (u[2*i+1] << 8)) & 0x3ff; return w; }
+
+// ---------- Dateien ----------
+function parseRomText(t){
+  const w = new Uint16Array(0x4000); let n = 0;
+  for (const line of t.split(/\r?\n/)){
+    const m = /^\s*([0-9a-fA-F]{1,4})\s*:\s*([0-9a-fA-F]{1,3})\b/.exec(line); if (!m) continue;
+    const a = parseInt(m[1], 16); if (a >= w.length) continue; w[a] = parseInt(m[2], 16) & 0x3ff; n++;
+  }
+  return n ? w : null;
+}
+function romModel(w){ for (const id of EMBED_ORDER) if (romHash(w, hwOf(id)) === KNOWN[id]) return id; return null; }
+async function unpack(name, u8){
+  if (u8[0] === 0x1f && u8[1] === 0x8b) return [{name: name.replace(/\.gz$/i,''), data: await gunzip(u8)}];
+  if (u8[0] === 0x50 && u8[1] === 0x4b) return await unzip(u8);
+  return [{name, data: u8}];
+}
+async function unzip(u8){
+  const out = [], dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let p = 0;
+  while (p + 30 <= u8.length && dv.getUint32(p, true) === 0x04034b50){
+    const flags = dv.getUint16(p+6, true), meth = dv.getUint16(p+8, true); let csz = dv.getUint32(p+18, true);
+    const nl = dv.getUint16(p+26, true), xl = dv.getUint16(p+28, true);
+    const name = new TextDecoder().decode(u8.subarray(p+30, p+30+nl)); const d0 = p+30+nl+xl;
+    if ((flags & 8) && csz === 0){ let q = d0; while (q + 4 <= u8.length && dv.getUint32(q, true) !== 0x08074b50 && dv.getUint32(q, true) !== 0x04034b50 && dv.getUint32(q, true) !== 0x02014b50) q++; csz = q - d0; }
+    const raw = u8.subarray(d0, d0+csz);
+    let data = null;
+    if (meth === 0) data = raw;
+    else if (meth === 8){ const ds = new DecompressionStream('deflate-raw'); data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(ds)).arrayBuffer()); }
+    if (data && !name.endsWith('/')) out.push({name, data});
+    p = d0 + csz; if (flags & 8){ if (dv.getUint32(p, true) === 0x08074b50) p += 16; else p += 12; }
+  }
+  return out;
+}
+async function loadFile(file){
+  const files = await unpack(file.name, new Uint8Array(await file.arrayBuffer()));
+  let done = 0;
+  for (const f of files){
+    const head = new TextDecoder().decode(f.data.subarray(0, 200));
+    if (/\.json$/i.test(f.name) || /^\s*\{/.test(head)){ loadFullState(JSON.parse(new TextDecoder().decode(f.data))); done++; continue; }
+    if (/\.(asm|src)$/i.test(f.name)){ $('asmSrc').value = new TextDecoder().decode(f.data); msg('Quelltext geladen.'); done++; continue; }
+    const isRomText = /\.(rom|obj)$/i.test(f.name) || /^\s*(#[^\n]*\n\s*)*[0-9a-f]{4}:[0-9a-f]{3}\s*$/im.test(head);
+    if (/\.txt$/i.test(f.name) && !isRomText){ $('seqSrc').value = new TextDecoder().decode(f.data); selectTab('pProg'); msg('Tastenfolge geladen – „Eintippen“ startet sie.'); done++; continue; }
+    const w = isRomText ? parseRomText(new TextDecoder().decode(f.data)) : (/\.bin$/i.test(f.name) ? bytesToWords(f.data) : null);
+    if (!w) continue;
+    let id = romModel(w);
+    if (!id){
+      id = (modelId === 'nut' || !MODELS[modelId]) ? '12c' : modelId;
+      msg(`${f.name}: unbekannte Prüfsumme ${romHash(w, hwOf(id))} – als ${MODELS[id].name}-ROM übernommen.`, 6000);
+    }
+    roms[id] = {words: w, source: f.name};
+    done++;
+    $('model').value = id; setModel(id, true);
+  }
+  if (!done) msg('Keine passende Datei erkannt.');
+  else updateRomInfo();
+}
+
+// ---------- Modellwahl ----------
+function haveRom(id){ return !!roms[id]; }
+const stateByModel = {};        // jedes Modell ist ein eigener Rechner
+function setModel(id, cold){
+  if (M && modelId !== id && haveRom(modelId)){ voy.release(); stateByModel[modelId] = voy.saveState(); }
+  modelId = id; M = MODELS[id];
+  $('calc').className = 'calc ' + M.cls;
+  $('mName').textContent = M.name; $('mSub').textContent = M.sub;
+  $('firstSteps').innerHTML = M.first;
+  voy.setHardware(hwOf(id));
+  voy.lcdMap = M.lcd === '10c' ? VOY_LCD_10C : VOY_LCD;
+  buildKeys(); buildKeyTable(); buildLib();
+  voy.loadRom(roms[id] ? roms[id].words : new Uint16Array(0x4000));
+  const saved = stateByModel[id];
+  if (saved && cold === false){ resetKeyQueue(); voy.loadState(saved); drawDisplay(true); }
+  else powerUp(true);
+  updateRomInfo();
+  refreshDebug(true);
+}
+function resetKeyQueue(){ evq.length = 0; heldKeys = 0; nextEvCycle = 0; lastDownCycle = -1e9; for (const c in keyEls) markKey(+c, false); }
+function powerUp(cold){
+  resetKeyQueue();
+  // Der Nut hält im Schlaf Statusbits, M, N, G und F unter Spannung – die Firmware legt dort
+  // Einstellungen ab (FIX, BEGIN, D.MY …). Ein „warmer“ Reset behält sie daher, wie ein Batteriewechsel,
+  // bei dem der Pufferkondensator alle Chips versorgt. Nur der Kaltstart löscht alles.
+  const keep = cold ? null : voy.saveState().cpu;
+  voy.reset();
+  if (keep){ const c = voy.cpu; for (const r of ['a','b','c','m','n','g','s']) c[r].set(keep[r]);
+    for (const k of ['p','q','qSel','decimal','fo','ramAddr','pfAddr','cycles']) c[k] = keep[k]; }
+  if (cold) voy.clearMemory();
+  voy.cpu.awake = false;            // Rechner ist aus; ON weckt ihn
+  if ($('optAutoOn').checked && haveRom(modelId)){
+    queueKey(0x18, true, true); queueKey(0x18, false, true);
+    // Nach Speicherverlust zeigt der Voyager „Pr Error“; eine beliebige Taste quittiert das.
+    if (cold && $('optAutoPr').checked && !M.free){ queueKey(0x81, true, true); queueKey(0x81, false, true); }
+  }
+  drawDisplay(true);
+}
+function updateRomInfo(){
+  const lines = [];
+  for (const id of EMBED_ORDER){
+    const r = roms[id];
+    lines.push(`${MODELS[id].name}: ` + (r ? `<span class="ok">✔ ${escapeHtml(r.source)}</span> · Prüfsumme ${romHash(r.words, hwOf(id))}`
+                                         : `<span class="no">✘ fehlt</span> – benötigt <b>${MODELS[id].file}</b> (Prüfsumme ${KNOWN[id]})`));
+  }
+  lines.push(`Nut: <span class="ok">✔ ${escapeHtml(roms.nut ? roms.nut.source : '—')}</span> (frei)`);
+  $('romStat').innerHTML = lines.join('<br>');
+  $('romHint').innerHTML = INTERN
+    ? 'Interne Fassung: die ROMs von HP-10C, 11C, 12C, 15C und 16C sind eingebettet.'
+    : 'Öffentliche Fassung: Die HP-ROMs sind urheberrechtlich geschützt und nicht eingebettet. Lade sie über „ROM-Datei laden …“ (z. B. aus dem Nonpareil-Paket, Ordner <code>ncd/12c</code> usw.). Ohne ROM läuft das freie Modell „Nut-Werkbank“.';
+  const sel = $('model'), cur = sel.value;
+  sel.innerHTML = MODEL_ORDER.map(k => `<option value="${k}">${MODELS[k].title}${haveRom(k) ? '' : ' – ROM fehlt'}</option>`).join('');
+  sel.value = cur || modelId; if (sel.value !== modelId) sel.value = modelId;
+}
+
+// ---------- Tastatur ----------
+function normTok(s){
+  return stripTags(s).replace(/<sup>|<\/sup>|<small>|<\/small>/g,'').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/≷/g,'<>').replace(/≤/g,'<=')
+    .replace(/≠/g,'#').replace(/↓/g,'DN').replace(/↑/g,'UP').replace(/⁻¹/g,'-1').replace(/√/g,'SQRT').replace(/Σ/g,'S').replace(/π/g,'PI').replace(/Δ/g,'D')
+    .replace(/x̄/g,'XBAR').replace(/x̂/g,'XHAT').replace(/ŷ/g,'YHAT').replace(/·/g,'.').replace(/²/g,'2').replace(/→/g,'>').replace(/←/g,'BSP').replace(/∫/g,'INT')
+    .replace(/\s+/g,'').toUpperCase();
+}
+function buildTokMap(){
+  tokMap = {};
+  const put = (k, codes) => { if (k && !(k in tokMap)) tokMap[k] = codes; };
+  const all = M.keys.flat().filter(Boolean);
+  for (const k of all) put(normTok(k[1]), [k[0]]);
+  for (const k of all) if (k[2]) put(normTok(k[2]), [M.fk, k[0]]);
+  for (const k of all) if (k[3] && M.gk) put(normTok(k[3]), [M.gk, k[0]]);
+  const al = {'R/S':'R/S','RS':'R/S','RDN':'RDN','R<>':'RDN','XY':'X<>Y','X<>Y':'X<>Y','CLX':'CLX','ENTER':'ENTER','ENT':'ENTER',',':'.','SUM+':'S+','S+':'S+','<-':'BSP','BSP':'BSP','BACK':'BSP','-':'-','+':'+','*':'*','/':'/','X':'*','YX':'YX','EX':'EX','10X':'10X'};
+  for (const [a, b] of Object.entries(al)) if (!(a in tokMap) && tokMap[b]) tokMap[a] = tokMap[b];
+  if (!tokMap.BSP && tokMap.CLX) tokMap.BSP = tokMap.CLX;
+  if (!tokMap.CLX && tokMap.BSP) tokMap.CLX = tokMap.BSP;
+  if (modelId === '12c') tokMap.FIN = [M.fk, 0xc1];
+  if (tokMap['SIN-1'] === undefined && tokMap.SIN) {}
+  // GTO 00 (12C): g R↓ 0 0
+  tokMap.F = M.hexDigits ? [0x82] : [M.fk]; if (M.gk) tokMap.G = [M.gk];
+  if (M.hexDigits){ tokMap.F = [0x82]; tokMap.FKEY = [M.fk]; tokMap.GKEY = [M.gk]; }
+}
+function parseSeq(text){
+  const codes = [], errs = [];
+  for (let line of text.split(/\r?\n/)){
+    line = line.replace(/;.*$/, '');
+    for (const raw of line.split(/\s+/).filter(Boolean)){
+      const t = normTok(raw);
+      if (M.hexDigits && (raw === 'f' || raw === 'g')){ codes.push(raw === 'f' ? M.fk : M.gk); continue; }
+      if (t in tokMap && !/^\d/.test(raw)){ codes.push(...tokMap[t]); continue; }
+      if (/^[0-9.,]+$/.test(raw) || (M.hexDigits && /^[0-9A-Fa-f]+$/.test(raw))){
+        for (const ch of raw.toUpperCase()){ const c = ch === ',' ? '.' : ch; const k = tokMap[c] || (c === '.' ? tokMap['.'] : null); if (k) codes.push(...k); else errs.push(raw); }
+        continue;
+      }
+      if (t in tokMap){ codes.push(...tokMap[t]); continue; }
+      errs.push(raw);
+    }
+  }
+  return {codes, errs};
+}
+function buildKeys(){
+  const box = $('keys'); box.innerHTML = ''; keyByPc = {};
+  for (const k in keyEls) delete keyEls[k];
+  box.style.gridTemplateRows = [0,1,2,3].map(r => (M.br.some(b => b[0] === r) ? '27px' : '14px') + ' 44px').join(' ');
+  for (const [r, c0, c1, txt] of M.br){
+    const d = document.createElement('div'); d.className = 'br';
+    d.style.gridRow = String(2*r + 1); d.style.gridColumn = `${c0+1} / ${c1+2}`;
+    d.innerHTML = `<span>${txt}</span>`; box.appendChild(d);
+  }
+  M.keys.forEach((row, r) => row.forEach((k, c) => {
+    if (!k) return;
+    const [code, main, fl, gl, pc] = k;
+    const lab = document.createElement('div'); lab.className = 'fl';
+    lab.style.gridRow = String(2*r + 1); lab.style.gridColumn = String(c + 1);
+    lab.innerHTML = fl; box.appendChild(lab);
+    const b = document.createElement('button'); b.className = 'key';
+    if (code === 0x38) b.classList.add('kf'); if (code === 0x78 && M.gk) b.classList.add('kg2');
+    const isEnter = code === 0x84;
+    b.style.gridColumn = String(c + 1);
+    b.style.gridRow = isEnter ? `${2*r + 2} / span 3` : String(2*r + 2);
+    if (isEnter) b.classList.add('ent');
+    b.innerHTML = `<span class="m">${main}</span><span class="g">${gl}</span>`;
+    b.title = `${stripTags(main)}${fl ? ' · f: ' + stripTags(fl) : ''}${gl ? ' · g: ' + stripTags(gl) : ''} – PC-Taste ${keyName(pc)} (Code ${code.toString(16).padStart(2,'0')})`;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch(_){} queueKey(code, true); });
+    const up = e => { e.preventDefault(); if (b.classList.contains('down')) queueKey(code, false); };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    box.appendChild(b); keyEls[code] = b;
+    keyByPc[pc] = code;
+  }));
+  buildTokMap();
+  const hx = M.hexDigits;
+  $('keyHelp').innerHTML = 'PC-Tastatur: Ziffern, <kbd>.</kbd>, <kbd>Enter</kbd>, <kbd>+ − × ÷</kbd>, ' +
+    (hx ? '<kbd>F1</kbd> = f, <kbd>F2</kbd> = g, <kbd>a</kbd>–<kbd>f</kbd> Hexziffern, <kbd>H D O B</kbd> (groß) = HEX DEC OCT BIN, <kbd>n</kbd> = CHS'
+        : '<kbd>f</kbd>' + (M.gk ? ' / <kbd>g</kbd>' : '') + ' (auch <kbd>F1</kbd>' + (M.gk ? '/<kbd>F2</kbd>' : '') + ') Präfixtasten, <kbd>c</kbd> = CHS, <kbd>e</kbd> = EEX') +
+    ', <kbd>s</kbd>/<kbd>r</kbd> = STO/RCL, <kbd>⌫</kbd>, <kbd>Esc</kbd> = ON. Alle Tasten: Tab „Info &amp; Tasten“.';
+}
+function keyName(pc){ return ({Backspace:'⌫', Enter:'Enter', Escape:'Esc'})[pc] || pc; }
+function buildKeyTable(){
+  let h = '<tr><th>Rechnertaste</th><th>f</th><th>g</th><th>PC</th><th>Code</th></tr>';
+  for (const row of M.keys) for (const k of row){
+    if (!k) continue;
+    h += `<tr><td><b>${k[1]}</b></td><td>${k[2]}</td><td>${k[3]}</td><td><kbd>${escapeHtml(keyName(k[4]))}</kbd></td><td class="mono">${k[0].toString(16).padStart(2,'0')}</td></tr>`;
+  }
+  $('keyTab').innerHTML = h;
+}
+function queueKey(code, down, auto){ evq.push({code, down, auto}); }
+function pumpKeys(){
+  const cpu = voy.cpu;
+  while (evq.length && cpu.cycles >= nextEvCycle){
+    const e = evq[0];
+    // Neue Taste erst, wenn die vorige verarbeitet ist – so gehen schnell getippte Tasten nicht verloren.
+    if (e.down && heldKeys === 0 && cpu.awake && cpu.cycles - lastDownCycle < 8000) break;
+    evq.shift();
+    if (e.down){
+      voy.press(e.code); heldKeys++; lastDownCycle = cpu.cycles; if (!e.auto) click(); markKey(e.code, true);
+      if ($('wKey').checked && !e.auto){ stopRun('Wächter: Taste ' + e.code.toString(16)); return true; }
+    } else { heldKeys = Math.max(0, heldKeys - 1); if (!heldKeys) voy.release(); markKey(e.code, false); }
+    nextEvCycle = cpu.cycles + (e.down ? 60 : 30);
+  }
+  return false;
+}
+function markKey(code, on){ const b = keyEls[code]; if (b) b.classList.toggle('down', on); }
+let actx = null;
+function click(){
+  if (!$('snd').checked) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.value = 1800; g.gain.value = 0.03;
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.008);
+  } catch(e){}
+}
+const pcDown = new Set(), keyUpCode = {};
+function mapKey(e){
+  let k = e.key === ',' ? '.' : e.key === 'Delete' ? 'Backspace' : e.key;
+  if (!M.hexDigits){ if (k === 'F1') k = 'f'; if (k === 'F2' && M.gk) k = 'g'; }
+  if (k in keyByPc) return keyByPc[k];
+  if (!M.hexDigits && k.length === 1 && k.toLowerCase() in keyByPc) return keyByPc[k.toLowerCase()];
+  return undefined;
+}
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+  if (e.key === 'F9'){ e.preventDefault(); if (running) stopRun('angehalten'); else startRun(); return; }
+  if (e.key === 'F7'){ e.preventDefault(); dbgStep(); return; }
+  if (e.key === 'F8'){ e.preventDefault(); e.shiftKey ? dbgRet() : dbgNext(); return; }
+  if (e.key === 'PageDown'){ e.preventDefault(); quickSave(); return; }
+  if (e.key === 'End'){ e.preventDefault(); quickLoad(); return; }
+  if (!$('optKbd').checked || e.ctrlKey || e.altKey || e.metaKey) return;
+  const code = mapKey(e);
+  if (code === undefined) return;
+  e.preventDefault();
+  if (e.repeat || pcDown.has(e.code)) return;
+  pcDown.add(e.code); keyUpCode[e.code] = code; queueKey(code, true);
+});
+document.addEventListener('keyup', e => {
+  if (!pcDown.has(e.code)) return;
+  pcDown.delete(e.code); queueKey(keyUpCode[e.code], false);
+});
+
+// ---------- Anzeige ----------
+const lcd = $('lcd'), lctx = lcd.getContext('2d');
+let lastSegKey = '';
+const SEGPOLY = (() => {
+  const t = 4, w = 34, h = 62;
+  return {
+    a: [[2,0],[w-2,0],[w-2-t,t],[2+t,t]],
+    g: [[2+t*.6,h/2],[2+t,h/2-t/2],[w-2-t,h/2-t/2],[w-2-t*.6,h/2],[w-2-t,h/2+t/2],[2+t,h/2+t/2]],
+    d: [[2+t,h-t],[w-2-t,h-t],[w-2,h],[2,h]],
+    f: [[0,2],[t,2+t],[t,h/2-t/2],[0,h/2-1]],
+    b: [[w,2],[w,h/2-1],[w-t,h/2-t/2],[w-t,2+t]],
+    e: [[0,h/2+1],[t,h/2+t/2],[t,h-2-t],[0,h-2]],
+    c: [[w,h/2+1],[w,h-2],[w-t,h-2-t],[w-t,h/2+t/2]]
+  };
+})();
+function curSegments(){ return voy.segments($('optShow').checked && voy.cpu.awake); }
+function drawDisplay(force){
+  const segs = curSegments();
+  const ghost = $('optGhost').checked;
+  const key = segs.join(',') + ghost + modelId + haveRom(modelId);
+  if (!force && key === lastSegKey) return;
+  lastSegKey = key;
+  const W = lcd.width, Hh = lcd.height;
+  lctx.fillStyle = '#a5af91'; lctx.fillRect(0, 0, W, Hh);
+  const grd = lctx.createLinearGradient(0,0,0,Hh); grd.addColorStop(0,'#0000'); grd.addColorStop(1,'#00000014'); lctx.fillStyle = grd; lctx.fillRect(0,0,W,Hh);
+  const on = '#1d211a', off = ghost ? '#97a184' : null;
+  const x0 = 26, dx = 69, y0 = 22, sc = 1.45, slant = 0.09;
+  const poly = (pts, ox, oy, col) => {
+    lctx.fillStyle = col; lctx.beginPath();
+    pts.forEach(([x,y], i) => { const X = ox + (x + (62 - y) * slant) * sc * .95, Y = oy + y * sc * .95; i ? lctx.lineTo(X, Y) : lctx.moveTo(X, Y); });
+    lctx.closePath(); lctx.fill();
+  };
+  const order = ['a','b','c','d','e','f','g'];
+  for (let d = 0; d < 11; d++){
+    const v = segs[d], ox = x0 + (d - 1) * dx + 30, oy = y0;
+    if (d === 0){ if (v & 0x40) poly(SEGPOLY.g, x0 - 40, oy, on); else if (off) poly(SEGPOLY.g, x0 - 40, oy, off); continue; }
+    order.forEach((s, i) => { if (v & (1 << i)) poly(SEGPOLY[s], ox, oy, on); else if (off) poly(SEGPOLY[s], ox, oy, off); });
+    const px = ox + 34 * sc * .95 + 6, py = oy + 62 * sc * .95 - 7;
+    const dp = v & 0x80, cm = v & 0x100;
+    if (dp || off){ lctx.fillStyle = dp ? on : off; lctx.fillRect(px, py, 8, 8); }
+    if (cm || off){ lctx.fillStyle = cm ? on : off; lctx.beginPath(); lctx.moveTo(px + 4, py + 9); lctx.lineTo(px + 8, py + 9); lctx.lineTo(px + 1, py + 22); lctx.lineTo(px - 2, py + 22); lctx.closePath(); lctx.fill(); }
+  }
+  const AX = {2:45, 3:88, 4:105, 5:124, 6:181, 7:187, 8:211, 9:244, 10:271};
+  lctx.font = '700 21px "Helvetica Neue", Arial, sans-serif'; lctx.textBaseline = 'alphabetic';
+  for (let d = 2; d <= 10; d++){
+    const lit = segs[d] & 0x200; if (!lit && !(off && M.ann.includes(d))) continue;
+    lctx.fillStyle = lit ? on : off;
+    lctx.fillText(VOY_ANN[d], 10 + AX[d] / 305 * (W - 30), Hh - 12);
+  }
+  if (!haveRom(modelId)){
+    lctx.fillStyle = '#1d211a'; lctx.font = '600 26px "Helvetica Neue", Arial, sans-serif';
+    lctx.fillText(`ROM fehlt – ${M.file} laden`, 40, 80);
+  }
+  lcd.setAttribute('aria-label', 'Anzeige: ' + segText(segs));
+}
+
+// ---------- Ablauf ----------
+let lastT = 0, rateShow = 0, rateCnt = 0, rateT = 0, dbgT = 0;
+function setRunBtn(){ $('bRun').textContent = running ? '⏸ Pause' : '▶ Starten'; }
+function startRun(){ running = true; resumeSkip = true; setRunBtn(); $('dReason').textContent = ''; }
+function stopRun(reason){
+  running = false; setRunBtn();
+  if (reason){ $('dReason').textContent = 'Angehalten: ' + reason; if (reason !== 'angehalten') msg(reason); }
+  refreshDebug(true); drawDisplay(true); updateStatus();
+}
+function runFor(cycles){
+  let left = cycles;
+  const useBp = bps.size ? bps : null;
+  while (left > 0){
+    if (pumpKeys()) return true;
+    const n = Math.min(left, 50);
+    const r = voy.run(n, useBp, resumeSkip); resumeSkip = false;
+    if (r){ stopRun(r); return true; }
+    left -= n;
+  }
+  return false;
+}
+function frame(t){
+  const dt = Math.min(0.1, lastT ? (t - lastT) / 1000 : 0.016); lastT = t;
+  if (running && haveRom(modelId)){
+    const c0 = voy.cpu.cycles;
+    if (speed > 0) runFor(Math.max(1, Math.round(dt * RATE * speed)));
+    else {
+      const end = performance.now() + 12;
+      do {
+        if (!voy.cpu.awake && !evq.length){ runFor(Math.round(dt * RATE)); break; }
+        if (runFor(2000)) break;
+      } while (performance.now() < end && running);
+    }
+    rateCnt += voy.cpu.cycles - c0;
+  }
+  pollPad();
+  if (t - rateT > 1000){ rateShow = rateCnt * 1000 / (t - rateT || 1); rateCnt = 0; rateT = t; updateStatus(); }
+  if (running && t - dbgT > 300){ dbgT = t; refreshDebug(false); }
+  drawDisplay(false);
+  requestAnimationFrame(frame);
+}
+function updateStatus(){
+  const cpu = voy.cpu;
+  const st = !haveRom(modelId) ? 'kein ROM' : !running ? 'angehalten' : cpu.awake ? 'rechnet' : voy.dispOn ? 'wartet auf Taste' : 'aus';
+  $('status').innerHTML = `<b>${M.name}</b> · ${st} · ${Math.round(rateShow).toLocaleString('de-DE')} Befehle/s · PC ${hex(cpu.pc)}`;
+}
+// synchron bis der Rechner schläft (Turbo, für Makros/Tests)
+function runIdle(v, max){ let n = 0; max = max || 4e7; while (v.cpu.awake && n < max){ v.run(500); n += 500; } return n < max; }
+function typeCodesSync(v, codes){
+  for (const c of codes){ v.press(c); v.run(300); v.release(); if (!runIdle(v)) return false; }
+  return true;
+}
+
+// ---------- Zustand ----------
+function fullState(){
+  return {format:'voyager-werkbank', version:1, model:modelId, rom:haveRom(modelId) ? romHash(voy.romWords, hwOf(modelId)) : null,
+          saved:new Date().toISOString(), voy:voy.saveState()};
+}
+function settle(){ if (voy.cpu.awake){ runIdle(voy, 4e6); } voy.release(); heldKeys = 0; evq.length = 0; for (const c in keyEls) markKey(+c, false); }
+function loadFullState(o){
+  if (!o || o.format !== 'voyager-werkbank') throw new Error('Keine Zustandsdatei der Voyager-Werkbank.');
+  if (!MODELS[o.model]) throw new Error('Unbekanntes Modell: ' + o.model);
+  if (!haveRom(o.model)) throw new Error(`Für den Zustand wird das ROM des ${MODELS[o.model].name} gebraucht – bitte zuerst laden.`);
+  delete stateByModel[o.model];
+  $('model').value = o.model; setModel(o.model, false);
+  voy.loadState(o.voy); resetKeyQueue();
+  if (o.rom && o.rom !== romHash(voy.romWords, hwOf(o.model))) msg('Achtung: Der Zustand stammt von einem anderen ROM-Stand.', 6000);
+  else msg(`Zustand geladen (${MODELS[o.model].name}).`);
+  drawDisplay(true); refreshDebug(true);
+}
+let idb = null;
+function openDb(){
+  return new Promise((res, rej) => {
+    if (idb) return res(idb);
+    try {
+      const r = indexedDB.open('voyager-werkbank', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('slots');
+      r.onsuccess = () => { idb = r.result; res(idb); };
+      r.onerror = () => rej(r.error);
+    } catch (e){ rej(e); }
+  });
+}
+// ---------- Dauerspeicher im Browser (wie Continuous Memory) ----------
+let memSig = '';
+async function idbPut(key, val){ const db = await openDb(); await new Promise((res, rej) => { const tx = db.transaction('slots', 'readwrite'); tx.objectStore('slots').put(val, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function idbGet(key){ const db = await openDb(); return new Promise((res, rej) => { const r = db.transaction('slots').objectStore('slots').get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function persistMem(force){
+  if (!$('optPersist').checked || !M || M.free || !haveRom(modelId) || !running) return;
+  if (voy.cpu.awake || heldKeys || evq.length) return;          // nur in Ruhe sichern
+  const st = voy.saveState(); const sig = JSON.stringify(st.ram) + st.disp.on;
+  if (!force && sig === memSig) return; memSig = sig;
+  try { idbPut('mem-' + modelId, JSON.stringify({rom: romHash(voy.romWords, hwOf(modelId)), voy: st})).catch(() => {}); } catch (e){}
+}
+async function restoreMem(){
+  for (const id of EMBED_ORDER){
+    if (!haveRom(id)) continue;
+    try {
+      const s = await idbGet('mem-' + id); if (!s) continue;
+      const o = JSON.parse(s);
+      if (o.rom === romHash(roms[id].words, hwOf(id))) stateByModel[id] = o.voy;
+    } catch (e){}
+  }
+}
+setInterval(() => persistMem(false), 3000);
+addEventListener('pagehide', () => persistMem(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) persistMem(true); });
+async function quickSave(){
+  try {
+    settle();
+    const db = await openDb(), key = modelId + '-' + $('slot').value;
+    await new Promise((res, rej) => { const tx = db.transaction('slots', 'readwrite'); tx.objectStore('slots').put(JSON.stringify(fullState()), key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    msg(`Schnellspeicher ${$('slot').value} (${M.name}) gesichert.`);
+  } catch (e){ msg('Schnellspeicher nicht verfügbar: ' + e.message); }
+}
+async function quickLoad(){
+  try {
+    const db = await openDb(), key = modelId + '-' + $('slot').value;
+    const s = await new Promise((res, rej) => { const r = db.transaction('slots').objectStore('slots').get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    if (!s) return msg(`Schnellspeicher ${$('slot').value} ist für den ${M.name} leer.`);
+    loadFullState(JSON.parse(s));
+  } catch (e){ msg('Laden fehlgeschlagen: ' + e.message); }
+}
+function saveBundle(withState){
+  if (withState) settle();
+  const b = {format:'voyager-werkbank-bundle', version:1, model:modelId, speed:$('speed').value, roms:{}, asm:$('asmSrc').value,
+             state: withState && haveRom(modelId) ? fullState() : null, seq:$('seqSrc').value};
+  for (const [id, r] of Object.entries(roms)) if (!r.embedded) b.roms[id] = {src:r.source, w:bytesToB64(wordsToBytes(r.words, 0x4000))};
+  const S = '<' + 'script', E = '<' + '/script>';
+  let html = PAGE_SRC.replace(new RegExp(S + ' id="voyagerbundle">[\\s\\S]*?' + E.replace('/', '\\/') + '\\n?'), '');
+  const json = JSON.stringify(b).replace(/</g, '\\u003c');
+  const at = html.indexOf(S + '>');
+  html = '<!DOCTYPE html>\n' + html.slice(0, at) + S + ' id="voyagerbundle">const BUNDLE = ' + json + ';' + E + '\n' + html.slice(at);
+  download(`voyager-${M.name.toLowerCase()}${withState ? '-stand' : ''}.html`, html, 'text/html');
+}
+function applyBundle(B){
+  for (const [id, r] of Object.entries(B.roms || {})) roms[id] = {words: bytesToWords(b64ToBytes(r.w)), source: r.src || 'aus HTML-Datei'};
+  if (B.asm) $('asmSrc').value = B.asm;
+  if (B.seq) $('seqSrc').value = B.seq;
+  if (B.speed){ $('speed').value = B.speed; speed = +B.speed; }
+  updateRomInfo();
+  if (B.state && haveRom(B.state.model)){ try { loadFullState(B.state); return true; } catch (e){ msg(e.message); } }
+  if (B.model && haveRom(B.model)){ $('model').value = B.model; setModel(B.model, true); return true; }
+  return false;
+}
+
+// ---------- Programme ----------
+function buildLib(){
+  const items = LIB.filter(x => x.m === modelId);
+  $('lib').innerHTML = items.length ? items.map((x, i) => `<div class="it"><b>${escapeHtml(x.t)}</b><p>${escapeHtml(x.d)}</p>` +
+    (x.prog ? `<div class="seq">Programm: ${seqHtml(x.prog)}</div>` : '') + `<div class="seq">${x.prog ? 'Aufruf' : 'Tasten'}: ${seqHtml(x.run)} → <b>${escapeHtml(x.exp)}</b></div>` +
+    `<div class="ctrls">${x.prog ? `<button class="b" data-lib="${LIB.indexOf(x)}" data-k="prog">Eintippen</button>` : ''}<button class="b" data-lib="${LIB.indexOf(x)}" data-k="run">${x.prog ? 'Beispiel' : 'Ausführen'}</button></div></div>`).join('')
+    : '<p class="hint">Für dieses Modell gibt es (noch) keine Bibliothekseinträge.</p>';
+}
+function seqHtml(s){
+  return s.split(/\s+/).map(t => { const c = tokMap[normTok(t)]; const cls = c && c.length === 2 ? (c[0] === M.fk ? ' f' : ' g') : ''; return `<span class="kk${cls}">${escapeHtml(t)}</span>`; }).join('');
+}
+$('lib').addEventListener('click', e => {
+  const b = e.target.closest('button[data-lib]'); if (!b) return;
+  const x = LIB[+b.dataset.lib];
+  if (!haveRom(modelId)) return msg('Dazu wird das ROM gebraucht.');
+  typeSeq((x.prog && b.dataset.k === 'prog' ? 'CLX ' + x.prog : 'CLX ' + x.run), true);
+});
+function typeSeq(text, quiet){
+  const {codes, errs} = parseSeq(text);
+  if (errs.length){ $('seqOut').textContent = 'Unbekannte Tasten: ' + errs.join(' '); if (!quiet) return; }
+  if ($('seqVisible').checked && !quiet){ for (const c of codes){ queueKey(c, true); queueKey(c, false); } $('seqOut').textContent = codes.length + ' Tasten in die Warteschlange gestellt.'; return; }
+  settle();
+  const t0 = performance.now(), c0 = voy.cpu.cycles;
+  const ok = typeCodesSync(voy, codes);
+  drawDisplay(true); refreshDebug(true);
+  $('seqOut').textContent = `${codes.length} Tasten eingetippt in ${((voy.cpu.cycles - c0) / RATE).toFixed(1)} s Rechnerzeit (${Math.round(performance.now() - t0)} ms) – Anzeige: ${segText(voy.segments()).trim()}` + (ok ? '' : '\nAbbruch: Rechner kam nicht zur Ruhe.');
+}
+function listProgram(v, m){
+  // Programmiermodus an, mit SST durch alle Zeilen, Anzeige notieren
+  const lines = new Map(); let first = null;
+  const txt = () => segText(v.segments()).replace(/\s+\[.*$/, '');
+  typeCodesSync(v, m.prgm);
+  if (!(v.segments()[10] & 0x200)) { typeCodesSync(v, m.prgm); }
+  for (let i = 0; i < 520; i++){
+    const t = txt(), mm = /^\s*-?\s*(\d+)/.exec(t);
+    const n = mm ? +mm[1] : i;
+    if (first === null) first = n; else if (n === first) break;
+    lines.set(n, t.trim());
+    typeCodesSync(v, [m.sst]);
+  }
+  typeCodesSync(v, m.prgm);
+  const L = [...lines.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]);
+  // leere Zeilen am Ende (12C: GTO 00) nur einmal zeigen
+  let end = L.length; const code = s => s.replace(/^\s*\d+-/, '').trim();
+  while (end > 2 && code(L[end-1]) === code(L[end-2]) && /43,33\s*00/.test(code(L[end-1]))) end--;
+  return L.slice(0, end).concat(end < L.length ? [`… (${L.length - end} weitere leere Zeilen)`] : []);
+}
+
+// ---------- Debugger ----------
+const KBN = ['frei','gedrückt','losgelassen','warte auf Prüfung','Entprellen'];
+function symFor(a){ return asmSymRev[a] || null; }
+function dbgStep(){
+  if (running) stopRun();
+  const cpu = voy.cpu;
+  if (evq.length) pumpKeys();
+  if (!cpu.awake){ $('dReason').textContent = 'Der Prozessor schläft – erst eine Taste drücken (weckt ihn bei Adresse 0000).'; return; }
+  const tr = voy.trace;
+  if (tr){ tr.buf[tr.pos] = cpu.pc | (voy.romWords[cpu.pc] << 16); tr.pos = (tr.pos + 1) % tr.buf.length; if (tr.n < tr.buf.length) tr.n++; }
+  cpu.step();
+  $('dReason').textContent = '';
+  refreshDebug(true); drawDisplay(true);
+}
+function runUntil(cond, max, what){
+  if (running) stopRun();
+  const cpu = voy.cpu; let n = 0, r = null;
+  while (n < max){
+    if (evq.length) pumpKeys();
+    if (!cpu.awake){ r = 'Prozessor schläft (wartet auf Taste)'; break; }
+    const pc0 = cpu.pc, op = voy.romWords[pc0];
+    if (n && bps.has(pc0)){ r = 'Haltepunkt ' + hex(pc0); break; }
+    cpu.step(); n++;
+    if (cond(op, pc0)){ r = what; break; }
+  }
+  $('dReason').textContent = 'Angehalten: ' + (r || `nach ${n} Befehlen ohne Ergebnis`);
+  refreshDebug(true); drawDisplay(true);
+}
+function dbgNext(){
+  const pc = voy.cpu.pc, op = voy.romWords[pc], op2 = voy.romWords[pc + 1];
+  if ((op & 3) === 1 && !(op2 & 2)){ const ret = pc + 2; runUntil((o, p) => voy.cpu.pc === ret, 3e6, 'zurück nach ' + hex(ret)); }
+  else dbgStep();
+}
+function dbgRet(){
+  runUntil((op, p) => (op === 0x3e0 || op === 0x360 || op === 0x3a0) && voy.cpu.pc !== p + 1, 3e6, 'Rücksprung ausgeführt');
+}
+function hexReg(r){ let s = ''; for (let i=13;i>=0;i--) s += r[i].toString(16); return s; }
+function decodeNum(r){
+  for (let i=0;i<14;i++) if (r[i] > 9) return '';
+  if (![0,9].includes(r[13]) || ![0,9].includes(r[2])) return '';
+  let m = ''; for (let i=12;i>=3;i--) m += r[i];
+  let e = r[1]*10 + r[0]; if (r[2] === 9) e = e - 100;
+  if (+m === 0) return '0';
+  return (r[13] === 9 ? '−' : '') + m[0] + ',' + m.slice(1).replace(/0+$/, '') + (e ? ' · 10^' + e : '');
+}
+let prevRegs = {};
+function regRow(name, arr, len){
+  const v = len ? Array.from(arr).reverse().map(x => x.toString(16)).join('') : hexReg(arr);
+  const chg = prevRegs[name] !== undefined && prevRegs[name] !== v; prevRegs[name] = v;
+  return `<tr><td class="n">${name}</td><td><input class="${len ? 's' : ''}${chg ? ' chg' : ''}" data-r="${name}" value="${v}" maxlength="${len || 14}"></td><td class="v">${len ? '' : escapeHtml(decodeNum(arr))}</td></tr>`;
+}
+function refreshDebug(force){
+  const act = document.querySelector('.pane.act'); if (!act) return;
+  if (act.id === 'pDbg') refreshDbgPane(force);
+  if (act.id === 'pChip') refreshChip();
+}
+function refreshDbgPane(force){
+  const c = voy.cpu;
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#regs,#ramTab,#stat') && !force) return;
+  $('regs').innerHTML = ['a','b','c','m','n'].map(k => regRow(k.toUpperCase(), c[k])).join('') + regRow('G', c.g, 2);
+  $('sbits').innerHTML = Array.from(c.s).map((b, i) => `<span class="${b ? 'on' : ''}" data-s="${i}">S${i}</span>`).join('');
+  $('stk').textContent = Array.from(c.stack).map(hex).join('  ');
+  const opText = haveRom(modelId) ? nutDis(a => voy.romWords[a] || 0, c.pc, symFor).text : '';
+  $('stat').innerHTML = `<tr><th>PC</th><td><input class="t mono" data-x="pc" value="${hex(c.pc)}" size="5"></td><th>Befehl</th><td class="mono">${escapeHtml(opText)}</td></tr>
+    <tr><th>P / Q</th><td><input class="t mono" data-x="p" value="${c.p}" size="2"> <input class="t mono" data-x="q" value="${c.q}" size="2"> ${c.qSel ? 'Q' : 'P'} gewählt</td><th>Carry</th><td>${c.carry} (vorher ${c.prevCarry})</td></tr>
+    <tr><th>Rechenart</th><td>${c.decimal ? 'dezimal' : 'hexadezimal'}</td><th>RAM gewählt</th><td class="mono">${hex(c.ramAddr, 3)}</td></tr>
+    <tr><th>Zustand</th><td>${c.awake ? 'wach' : voy.dispOn ? 'leichter Schlaf' : 'tiefer Schlaf'}</td><th>Takte</th><td>${c.cycles.toLocaleString('de-DE')} (${(c.cycles / RATE).toFixed(1)} s)</td></tr>`;
+  $('dBpList').textContent = bps.size ? 'Haltepunkte: ' + [...bps].map(hex).join(', ') : '';
+  // Disassembler
+  if ($('dFollow').checked || force){
+    let start = $('dFollow').checked ? Math.max(0, c.pc - 8) : (parseInt($('dAdr').value, 16) || 0);
+    renderDis(start, c.pc);
+  }
+  renderRam();
+}
+function renderDis(start, pc){
+  if (!haveRom(modelId)){ $('dis').innerHTML = '<p class="hint" style="padding:6px">Kein ROM geladen.</p>'; return; }
+  const rom = a => voy.romWords[a] || 0;
+  let a = start, h = '<table>';
+  for (let i = 0; i < 44 && a < 0x4000; i++){
+    const d = nutDis(rom, a, symFor);
+    const w = d.len === 2 ? hex(rom(a),3) + ' ' + hex(rom(a+1),3) : hex(rom(a),3);
+    const lb = symFor(a);
+    h += `<tr class="${a === pc ? 'cur' : ''}${bps.has(a) ? ' bp' : ''}" data-a="${a}"><td class="g">●</td><td>${hex(a)}</td><td class="w">${w}</td><td class="lb">${lb ? escapeHtml(lb) + ':' : ''}</td><td class="t" ${d.target !== undefined ? `data-t="${d.target}"` : ''}>${escapeHtml(d.text)}</td></tr>`;
+    a += d.len;
+  }
+  $('dis').innerHTML = h + '</table>';
+}
+function renderRam(){
+  const num = $('ramNum').checked, nz = $('ramNz').checked;
+  let h = '';
+  for (const a of voy.ramList){
+    const r = voy.ram[a]; if (nz && !r.some(x => x)) continue;
+    const t = voy.ramMap[a], note = t === 3 ? 'LCD' : t === 2 ? '(0)' : '';
+    h += `<tr><td class="n">${hex(a,3)}</td><td><input data-ram="${a}" value="${hexReg(r)}" maxlength="14"></td><td class="v">${note}${num && t === 1 ? escapeHtml(decodeNum(r)) : ''}</td></tr>`;
+  }
+  $('ramTab').innerHTML = h;
+}
+function refreshChip(){
+  const c = voy.cpu, segs = voy.segments(true);
+  $('lcdInfo').innerHTML = `<tr><th>Anzeige</th><td>${voy.dispOn ? 'an' : 'aus'}${voy.blink ? ', blinkt' : ''}</td></tr>
+   <tr><th>Register 9</th><td class="mono">${hexReg(voy.ram[9])}</td></tr><tr><th>Register 10</th><td class="mono">${hexReg(voy.ram[10])}</td></tr>
+   <tr><th>Text</th><td class="mono">${escapeHtml(segText(segs))}</td></tr>`;
+  let h = '<tr><th>Stelle</th>' + ['a','b','c','d','e','f','g','.',',','Anz.'].map(x => `<th>${x}</th>`).join('') + '</tr>';
+  for (let d = 0; d < 11; d++){
+    h += `<tr><td>${d}</td>`;
+    for (let s = 0; s < 10; s++){
+      const m = voy.lcdMap[d][s];
+      h += m ? `<td class="${segs[d] & (1 << s) ? 'on' : ''}" data-seg="${m[0]},${m[1]}" title="Register ${m[0]}, Bit ${m[1]}">${m[0]}:${m[1]}</td>` : '<td></td>';
+    }
+    h += '</tr>';
+  }
+  $('segTab').innerHTML = h;
+  const kl = Object.values(M.keys).flat().find(k => k && k[0] === c.keyBuf);
+  $('kbInfo').innerHTML = `<tr><th>Zustand</th><td>${KBN[c.kbState]}</td></tr><tr><th>Taste unten</th><td>${c.keyDown ? 'ja' : 'nein'}</td></tr>
+   <tr><th>Letzter Code</th><td class="mono">${hex(c.keyBuf, 2)} ${kl ? '(' + escapeHtml(stripTags(kl[1])) + ')' : ''}</td></tr>`;
+  $('memInfo').innerHTML = `<tr><th>ROM</th><td class="mono">${voy.hw.rom.map(([b, n]) => hex(b) + '–' + hex(b + n - 1)).join(', ')}</td></tr>
+   <tr><th>RAM</th><td class="mono">${voy.hw.ram.map(([b, n]) => hex(b,3) + '–' + hex(b + n - 1,3)).join(', ')}</td></tr>
+   <tr><th>Zustand</th><td>${c.awake ? 'wach' : voy.dispOn ? 'leichter Schlaf' : 'tiefer Schlaf'} · ${c.decimal ? 'dezimal' : 'hex'} · RAM ${hex(c.ramAddr,3)} · Peripherie ${hex(c.pfAddr,2)} · F-Ausgang ${hex(c.fo,2)}</td></tr>
+   <tr><th>Takte</th><td>${c.cycles.toLocaleString('de-DE')}</td></tr>`;
+}
+$('regs').addEventListener('change', e => {
+  const i = e.target, n = i.dataset.r; if (!n) return;
+  const v = i.value.trim(); if (!/^[0-9a-f]+$/i.test(v)) return msg('Nur Hexziffern.');
+  const arr = voy.cpu[n.toLowerCase()], len = arr.length, s = v.padStart(len, '0').slice(-len);
+  for (let k=0;k<len;k++) arr[k] = parseInt(s[len-1-k], 16);
+  refreshDebug(true); drawDisplay(true);
+});
+$('stat').addEventListener('change', e => {
+  const x = e.target.dataset.x; if (!x) return; const v = parseInt(e.target.value, x === 'pc' ? 16 : 10);
+  if (isNaN(v)) return; if (x === 'pc') voy.cpu.pc = v & 0xffff; else voy.cpu[x] = Math.min(13, Math.max(0, v));
+  refreshDebug(true);
+});
+$('ramTab').addEventListener('change', e => {
+  const a = +e.target.dataset.ram; const v = e.target.value.trim();
+  if (!/^[0-9a-f]{1,14}$/i.test(v)) return msg('Nur Hexziffern.');
+  const s = v.padStart(14, '0'); for (let k=0;k<14;k++) voy.ram[a][k] = parseInt(s[13-k], 16);
+  refreshDebug(true); drawDisplay(true);
+});
+$('sbits').addEventListener('click', e => { const s = e.target.dataset.s; if (s === undefined) return; voy.cpu.s[+s] ^= 1; refreshDebug(true); });
+$('dis').addEventListener('click', e => {
+  const tr = e.target.closest('tr'); if (!tr) return;
+  if (e.target.classList.contains('g')){ const a = +tr.dataset.a; bps.has(a) ? bps.delete(a) : bps.add(a); refreshDebug(true); return; }
+  if (e.target.dataset.t !== undefined){ $('dFollow').checked = false; $('dAdr').value = hex(+e.target.dataset.t); renderDis(+e.target.dataset.t, voy.cpu.pc); }
+});
+$('segTab').addEventListener('click', e => { const s = e.target.dataset.seg; if (!s) return; const [r, b] = s.split(',').map(Number); voy.ram[r][b >> 2] ^= 1 << (b & 3); refreshChip(); drawDisplay(true); });
+$('dStep').onclick = dbgStep; $('dNext').onclick = dbgNext; $('dRet').onclick = dbgRet;
+$('dIdle').onclick = () => runUntil(() => !voy.cpu.awake, 4e7, 'Rechner schläft');
+$('dRun').onclick = () => { selectTab('pDbg'); startRun(); };
+$('dBpSet').onclick = () => { const a = parseInt($('dBpAdr').value, 16); if (isNaN(a)) return; bps.has(a) ? bps.delete(a) : bps.add(a); refreshDebug(true); };
+$('dBpClr').onclick = () => { bps.clear(); refreshDebug(true); };
+$('dGo').onclick = () => { $('dFollow').checked = false; renderDis(parseInt($('dAdr').value, 16) || 0, voy.cpu.pc); };
+$('ramNum').onchange = $('ramNz').onchange = () => renderRam();
+function setWatch(){
+  const a = parseInt($('wAdr').value, 16), r = $('wR').checked, w = $('wW').checked;
+  voy.watch = isNaN(a) ? null : (t, x) => x === a && ((t === 'r' && r) || (t === 'w' && w));
+}
+['wAdr','wR','wW'].forEach(id => $(id).addEventListener('change', setWatch));
+$('dListing').onclick = () => {
+  if (!haveRom(modelId)) return msg('Kein ROM geladen.');
+  const rom = a => voy.romWords[a] || 0;
+  let s = `; HP-${M.name} ROM – disassembliert von der Voyager-Werkbank\n; Assembliert wieder Wort für Wort dasselbe ROM.\n`;
+  for (const [b, n] of voy.hw.rom){
+    s += `\n        org $${hex(b)}\n`; let a = b;
+    while (a < b + n){ const d = nutDis(rom, a, symFor); s += `        ${d.text.padEnd(26)}; ${hex(a)}: ${hex(rom(a),3)}${d.len === 2 ? ' ' + hex(rom(a+1),3) : ''}\n`; a += d.len; }
+  }
+  download(`${modelId}.asm`, s, 'text/plain');
+};
+$('trOn').onchange = () => { voy.trace = $('trOn').checked ? {buf:new Uint32Array(20000), pos:0, n:0} : null; };
+function traceText(){
+  const tr = voy.trace; if (!tr || !tr.n) return '(Trace leer – „mitschreiben“ einschalten und laufen lassen)';
+  const rom = a => voy.romWords[a] || 0; let out = [];
+  for (let i = 0; i < tr.n; i++){ const e = tr.buf[(tr.pos - tr.n + i + tr.buf.length) % tr.buf.length]; const a = e & 0xffff; out.push(hex(a) + '  ' + nutDis(rom, a, symFor).text); }
+  return out.join('\n');
+}
+$('trShow').onclick = () => { const t = traceText().split('\n'); $('trOut').textContent = t.slice(-300).join('\n'); };
+$('trSave').onclick = () => download(`trace-${modelId}.txt`, traceText(), 'text/plain');
+
+// ---------- Assembler ----------
+function asmBuild(src){
+  const r = nutAssemble(src, VOY_LCD);
+  const errLn = new Map(r.errors.map(e => [e.ln, e.msg]));
+  let out = r.errors.length ? `<span class="err">${r.errors.length} Fehler</span>\n` : `OK – ${r.words.size} Worte\n`;
+  for (const l of r.listing){
+    const w = l.w.map(x => hex(x,3)).join(' ');
+    out += (l.pc !== null && l.w.length ? hex(l.pc) : '    ') + '  ' + w.padEnd(12).slice(0, Math.max(12, w.length)) + '  ' + escapeHtml(l.src) + (errLn.has(l.ln) ? `  <span class="err">← ${escapeHtml(errLn.get(l.ln))}</span>` : '') + '\n';
+  }
+  $('asmOut').innerHTML = out;
+  return r;
+}
+function asmToWords(r){ const w = new Uint16Array(0x4000); for (const [a, x] of r.words) if (a < 0x4000) w[a] = x; return w; }
+function asmRunSrc(src, silent){
+  const r = asmBuild(src);
+  if (r.errors.length){ if (!silent) msg('Der Quelltext enthält Fehler – siehe Listing.'); return false; }
+  roms.nut = {words: asmToWords(r), source: 'Assembler (' + r.words.size + ' Worte)'};
+  asmSym = r.sym; asmSymRev = {}; for (const [k, v] of Object.entries(r.sym)) if (!(v in asmSymRev)) asmSymRev[v] = k;
+  if (modelId === 'nut') delete stateByModel.nut;
+  return true;
+}
+$('aRun').onclick = () => { if (asmRunSrc($('asmSrc').value)){ $('model').value = 'nut'; delete stateByModel.nut; setModel('nut', true); startRun(); msg('Assembliert und gestartet.'); } };
+$('aLoadDemo').onclick = () => { const d = DEMOS.find(x => x.id === $('aDemo').value); $('asmSrc').value = d.src || demoMarquee(); asmBuild($('asmSrc').value); };
+$('aOpen').onclick = () => $('aFile').click();
+$('aFile').onchange = async e => { const f = e.target.files[0]; if (f) $('asmSrc').value = await f.text(); e.target.value = ''; };
+$('aSave').onclick = () => download('nut-programm.asm', $('asmSrc').value, 'text/plain');
+$('aBin').onclick = () => { const r = asmBuild($('asmSrc').value); if (r.errors.length) return msg('Fehler im Quelltext.'); download('nut.bin', wordsToBytes(asmToWords(r), 0x1800)); };
+$('aRom').onclick = () => { const r = asmBuild($('asmSrc').value); if (r.errors.length) return msg('Fehler im Quelltext.');
+  let s = '# Nut-ROM (Voyager-Werkbank)\n'; for (const [a, x] of [...r.words].sort((p, q) => p[0] - q[0])) s += hex(a) + ':' + hex(x,3) + '\n'; download('nut.rom', s, 'text/plain'); };
+function buildAsmRef(){
+  const rows = [
+    ['Rechnen (Feld p x wp w pq xs m s)', ARITH.join(' · ')],
+    ['Sprünge', '?c goto / ?nc goto (±63) · ?c golong / ?nc golong · ?c gosub / ?nc gosub (gosub = ?nc gosub) · rtn · ?c rtn · ?nc rtn · goto c · goto keys'],
+    ['Statusbits & Zeiger', 's=1 n · s=0 n · ?s=1 n · clr s · pt= n · ?pt= n · inc pt · dec pt · sel p · sel q · ?p=q · lc n'],
+    ['Register', 'm=c c=m c<>m · n=c c=n c<>n · g=c c=g c<>g · st=c c=st c<>st · f=sb sb=f f<>sb · c=c|a · c=c&a · rcr n · clr abc · stk=c c=stk pop stk'],
+    ['Speicher', 'dadd=c · data=c · c=data · reg=c n · c=reg n · ldi $xyz · cxisa · pfad=c · selpf n'],
+    ['Tastatur, Anzeige, Strom', '?kb · clr kb · c=keys · disp toggle · disp off · disp blink · powoff · lld · set hex · set dec · nop']
+  ];
+  $('asmRef').innerHTML = rows.map(([a, b]) => `<tr><th>${a}</th><td class="mono">${escapeHtml(b)}</td></tr>`).join('');
+}
+
+// ---------- Tests ----------
+function makeMachine(id){
+  const v = new Voyager(); v.setHardware(hwOf(id)); v.lcdMap = MODELS[id].lcd === '10c' ? VOY_LCD_10C : VOY_LCD;
+  v.loadRom(roms[id].words); v.reset(); v.cpu.awake = false; return v;
+}
+function bootMachine(id){ const v = makeMachine(id); typeCodesSync(v, [0x18]); return v; }
+function vText(v){ return segText(v.segments()); }
+function withModel(id, fn){ const save = [modelId, M, tokMap]; modelId = id; M = MODELS[id]; buildTokMap(); try { return fn(); } finally { [modelId, M, tokMap] = save; } }
+function collectTests(){
+  const T = [];
+  for (const id of EMBED_ORDER){
+    const nm = MODELS[id].name;
+    if (!haveRom(id)){ T.push({n:`${nm}: ROM fehlt – Tests übersprungen`, skip:true}); continue; }
+    T.push({n:`${nm}: Einschalten nach Kaltstart → „Pr Error“`, f:() => { const t = vText(bootMachine(id)); return [/Pr Error/.test(t), t]; }});
+    T.push({n:`${nm}: Selbsttest ON + ×`, f:() => {
+      const v = bootMachine(id); typeCodesSync(v, [0x18]); v.press(0x18); v.run(2000); v.press(0x17); v.run(2000); v.release(); runIdle(v, 2e7);
+      const t = vText(v);
+      if (id === '15c') return [/Error\s+9/.test(t), t + ' – bekannte Eigenheit: der RAM-Test (Code 3) des 15C schlägt in Emulatoren fehl, auch in Nonpareil und im HP-15C LE'];
+      return [/-8,8,8,8,8,8,8,8,8,8,/.test(t), t]; }});
+    T.push({n:`${nm}: Disassembler ↔ Assembler (ganzes ROM)`, f:() => {
+      const w = roms[id].words, rom = a => w[a] || 0; let src = '';
+      for (const [b, n] of hwOf(id).rom){ src += `org $${hex(b)}\n`; let a = b; while (a < b + n){ const d = nutDis(rom, a, null); src += d.text + '\n'; a += d.len; } }
+      const r = nutAssemble(src); let bad = 0; for (const [b, n] of hwOf(id).rom) for (let a = b; a < b + n; a++) if ((r.words.get(a) ?? -1) !== w[a]) bad++;
+      return [!bad && !r.errors.length, bad ? bad + ' Worte abweichend' : r.words.size + ' Worte identisch']; }});
+    for (const x of LIB.filter(x => x.m === id)) T.push({n:`${nm}: ${x.t}`, f:() => withModel(id, () => {
+      const v = bootMachine(id); typeCodesSync(v, [0x81]);
+      if (x.prog) typeCodesSync(v, parseSeq(x.prog).codes);
+      typeCodesSync(v, parseSeq(x.run).codes);
+      const t = vText(v); return [t.replace(/\s+\[.*$/, '').trim().endsWith(x.exp) || t.includes(x.exp), t]; })});
+  }
+  T.push({n:'Nut: freies Selbsttestprogramm', f:() => {
+    const r = nutAssemble(DEMO_SELFTEST, VOY_LCD); if (r.errors.length) return [false, r.errors[0].msg];
+    const v = new Voyager(); v.loadRom(asmToWords(r)); v.reset(); v.cpu.awake = false; typeCodesSync(v, [0x18]);
+    const t = vText(v); return [/HALL0\s+nut/.test(t), t]; }});
+  for (const d of DEMOS) T.push({n:`Nut: Demo „${d.t}“ assembliert`, f:() => { const r = nutAssemble(d.src || demoMarquee(), VOY_LCD); return [!r.errors.length, r.errors.length ? r.errors[0].msg : r.words.size + ' Worte']; }});
+  return T;
+}
+function runTests(){
+  const T = collectTests();
+  $('tTab').innerHTML = T.map((t, i) => `<tr><td>${escapeHtml(t.n)}</td><td id="tr${i}" class="${t.skip ? '' : 'run'}">${t.skip ? '–' : '…'}</td></tr>`).join('');
+  let ok = 0, bad = 0, i = 0;
+  const next = () => {
+    while (i < T.length && T[i].skip) i++;
+    if (i >= T.length){ $('tSum').textContent = `${ok} bestanden, ${bad} fehlgeschlagen`; return; }
+    const t = T[i], cell = $('tr' + i);
+    try { const [pass, info] = t.f(); cell.className = pass ? 'ok' : 'bad'; cell.textContent = (pass ? '✔ ' : '✘ ') + info; pass ? ok++ : bad++; }
+    catch (e){ cell.className = 'bad'; cell.textContent = '✘ ' + e.message; bad++; }
+    i++; $('tSum').textContent = `${ok + bad} von ${T.filter(x => !x.skip).length} …`; setTimeout(next, 0);
+  };
+  next();
+}
+$('tRun').onclick = runTests;
+function chord(second){ if (voy.dispOn){ queueKey(0x18, true); queueKey(0x18, false); } queueKey(0x18, true); queueKey(second, true); queueKey(0x18, false); queueKey(second, false); }
+$('bSelf1').onclick = () => chord(0x17); $('bSelf2').onclick = () => chord(0x12); $('bSelf3').onclick = () => chord(0x15);
+
+// ---------- Joypad ----------
+let padCur = null, padPrev = [], padMoveT = 0, padKeyDown = null;
+function padGrid(r, c){ const k = M.keys[r][c] || (r === 3 && c === 5 ? M.keys[2][5] : null); return k; }
+function showCursor(){ for (const b of Object.values(keyEls)) b.classList.remove('cur'); if (!padCur) return; const k = padGrid(padCur[0], padCur[1]); if (k && keyEls[k[0]]) keyEls[k[0]].classList.add('cur'); }
+function pollPad(){
+  if (!$('optPad').checked || !navigator.getGamepads) return;
+  let gp = null; for (const p of navigator.getGamepads()) if (p && p.connected){ gp = p; break; }
+  if (!gp){ if (padCur){ padCur = null; showCursor(); $('padInfo').textContent = 'Kein Joypad erkannt.'; } return; }
+  if (!padCur){ padCur = [2, 5]; showCursor(); $('padInfo').textContent = 'Joypad: ' + gp.id; }
+  const b = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+  let dx = (b(15) || ax > 0.4) - (b(14) || ax < -0.4), dy = (b(13) || ay > 0.4) - (b(12) || ay < -0.4);
+  const now = performance.now();
+  if ((dx || dy) && now > padMoveT){
+    padCur = [Math.min(3, Math.max(0, padCur[0] + dy)), Math.min(9, Math.max(0, padCur[1] + dx))];
+    padMoveT = now + (padMoveT && now - padMoveT < 50 ? 120 : 220); showCursor();
+  } else if (!dx && !dy) padMoveT = 0;
+  const edge = (i, fn) => { const p = b(i); if (p !== !!padPrev[i]) fn(p); padPrev[i] = p; };
+  edge(0, p => { if (p){ const k = padGrid(padCur[0], padCur[1]); if (k){ padKeyDown = k[0]; queueKey(k[0], true); } } else if (padKeyDown !== null){ queueKey(padKeyDown, false); padKeyDown = null; } });
+  const tap = (i, code) => edge(i, p => { if (code !== null && code !== undefined) queueKey(code, p); });
+  tap(1, M.fk); tap(2, M.gk); tap(3, 0x84); tap(9, 0x11); tap(8, 0x18);
+}
+
+// ---------- Bedienelemente ----------
+function selectTab(id){
+  for (const x of $('tabs').children) x.classList.toggle('act', x.dataset.p === id);
+  for (const p of document.querySelectorAll('.pane')) p.classList.toggle('act', p.id === id);
+  refreshDebug(true);
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) selectTab(b.dataset.p); });
+$('bRun').onclick = () => running ? stopRun('angehalten') : startRun();
+$('bReset').onclick = () => { powerUp(false); msg('Reset – Dauerspeicher erhalten.'); };
+$('bCold').onclick = () => { memSig = ''; powerUp(true); msg('Kaltstart – Dauerspeicher gelöscht.'); };
+$('bFull').onclick = () => { const w = $('calcWrap'); if (document.fullscreenElement) document.exitFullscreen(); else w.requestFullscreen && w.requestFullscreen(); };
+$('bFrame').onclick = () => { if (running) stopRun(); runFor(Math.round(RATE / 60)); drawDisplay(true); refreshDebug(true); updateStatus(); };
+$('speed').onchange = e => { speed = +e.target.value; };
+$('model').onchange = e => setModel(e.target.value, false);
+$('optGhost').onchange = $('optShow').onchange = () => drawDisplay(true);
+$('bShot').onclick = () => { drawDisplay(true); lcd.toBlob(b => download(`${M.name.toLowerCase()}-anzeige.png`, b, 'image/png')); };
+$('bRomFile').onclick = () => $('romFile').click();
+$('romFile').onchange = async e => { for (const f of e.target.files) await loadFile(f).catch(err => msg('Fehler: ' + err.message)); e.target.value = ''; };
+$('bRomBin').onclick = () => { const r = roms[modelId]; if (!r) return msg('Für dieses Modell ist kein ROM geladen.'); download(`${modelId}.bin`, wordsToBytes(r.words, romLen(hwOf(modelId)))); };
+$('bRomTxt').onclick = () => {
+  const r = roms[modelId]; if (!r) return msg('Für dieses Modell ist kein ROM geladen.');
+  let s = `# HP-${M.name} ROM (Voyager-Werkbank)\n`; for (const [b, n] of hwOf(modelId).rom) for (let i=b;i<b+n;i++) s += hex(i) + ':' + hex(r.words[i],3) + '\n';
+  download(`${modelId}.rom`, s, 'text/plain');
+};
+$('bSave').onclick = () => { if (!haveRom(modelId)) return msg('Kein ROM – nichts zu sichern.'); settle(); download(`voyager-${modelId}-zustand.json`, JSON.stringify(fullState()), 'application/json'); };
+$('bLoad').onclick = () => $('stFile').click();
+$('stFile').onchange = async e => { const f = e.target.files[0]; if (f) await loadFile(f).catch(err => msg('Fehler: ' + err.message, 6000)); e.target.value = ''; };
+$('bQs').onclick = quickSave; $('bQl').onclick = quickLoad;
+$('bBundle').onclick = () => saveBundle($('bundleState').checked);
+$('bSeqRun').onclick = () => { if (!haveRom(modelId)) return msg('Kein ROM geladen.'); typeSeq($('seqSrc').value); };
+$('bSeqLoad').onclick = () => $('seqFile').click();
+$('seqFile').onchange = async e => { const f = e.target.files[0]; if (f) $('seqSrc').value = await f.text(); e.target.value = ''; };
+$('bSeqSave').onclick = () => download(`tasten-${modelId}.txt`, $('seqSrc').value, 'text/plain');
+$('bList').onclick = () => {
+  if (!haveRom(modelId) || !M.prgm) return msg('Für dieses Modell nicht möglich.');
+  settle(); const L = listProgram(voy, M); drawDisplay(true);
+  $('listOut').textContent = L.join('\n') || '(leer)';
+};
+$('bListSave').onclick = () => download(`programm-${modelId}.txt`, $('listOut').textContent, 'text/plain');
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave', e => { if (e.target === document.documentElement || e.clientX <= 0) document.body.classList.remove('drop'); });
+document.addEventListener('drop', async e => {
+  e.preventDefault(); document.body.classList.remove('drop');
+  for (const f of e.dataTransfer.files) await loadFile(f).catch(err => msg('Fehler: ' + err.message, 6000));
+});
+
+// ---------- Start ----------
+(async function start(){
+  $('aDemo').innerHTML = DEMOS.map(d => `<option value="${d.id}">${escapeHtml(d.t)}</option>`).join('');
+  $('asmSrc').value = DEMO_SELFTEST;
+  buildAsmRef();
+  if (INTERN){
+    document.body.classList.add('isintern');
+    try {
+      const u = await gunzip(b64ToBytes(ROMDATA_B64));
+      const w = new Uint16Array(u.buffer, u.byteOffset, u.length >> 1); let p = 0;
+      for (const id of EMBED_ORDER){
+        const words = new Uint16Array(0x4000);
+        for (const [b, n] of hwOf(id).rom){ words.set(w.subarray(p, p + n), b); p += n; }
+        roms[id] = {words, source: `eingebettet (${id}.rom)`, embedded: true};
+      }
+    } catch(e){ msg('Eingebettete ROMs ließen sich nicht entpacken: ' + e.message, 8000); }
+  }
+  asmRunSrc(DEMO_SELFTEST, true);
+  roms.nut.source = 'freies Selbsttestprogramm';
+  updateRomInfo();
+  let ok = false;
+  if (typeof BUNDLE !== 'undefined'){ try { ok = applyBundle(BUNDLE); } catch (e){ msg('Eingebettete Daten fehlerhaft: ' + e.message, 6000); } }
+  if (!ok){
+    const first = INTERN ? '12c' : 'nut';
+    if ($('optPersist').checked) await restoreMem();
+    $('model').value = first; setModel(first, !stateByModel[first]);
+  }
+  startRun();
+  requestAnimationFrame(frame);
+})();
+
+</script>
+</body>
+</html>
