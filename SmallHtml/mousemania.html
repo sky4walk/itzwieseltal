@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Käsecode – Nachbau von Code &amp; Go Mouse Mania</title>
+<style>
+:root{
+  --bg:#f6ecd6; --panel:#fffaf0; --ink:#3a2a1a; --muted:#8a7458; --line:#e0cfab;
+  --accent:#c9762b; --sp:360ms;
+  --F:#2f7fd1; --B:#7a5cc4; --L:#2e9e5b; --R:#d6732f;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px 20px;padding:14px 20px 6px}
+header h1{margin:0;font-size:1.6rem;letter-spacing:.5px}
+header .sub{color:var(--muted);font-size:.9rem}
+header .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+button{font:inherit;cursor:pointer;border:1px solid #b9a27c;background:#fff;color:var(--ink);border-radius:8px;padding:6px 12px}
+button:hover:not(:disabled){background:#fdf1dc}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:#9c5a1e;color:#fff;font-weight:600}
+button.primary:hover:not(:disabled){background:#b5661f}
+main{display:flex;flex-wrap:wrap;gap:18px;padding:8px 20px 20px;align-items:flex-start}
+#boardWrap{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 2px 8px #0001}
+#board{display:block;width:min(92vw,540px);height:auto}
+#side{flex:1;min-width:300px;max-width:620px;display:flex;flex-direction:column;gap:12px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 2px 8px #0001}
+.box h3{margin:0 0 8px;font-size:.95rem;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+#scores{display:flex;flex-direction:column;gap:6px}
+.prow{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;border:2px solid transparent}
+.prow.cur{border-color:var(--accent);background:#fff3e0}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid #0004;flex:none}
+.prow .nm{font-weight:600}
+.prow .ty{color:var(--muted);font-size:.8rem}
+.prow .sc{margin-left:auto;font-weight:700;font-size:1.1rem}
+.prow .su{font-size:.85rem;color:var(--muted);min-width:60px;text-align:right}
+#status{font-size:1.02rem;font-weight:600;min-height:1.4em}
+.turnrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#die{font-size:3rem;line-height:1;width:54px;text-align:center;user-select:none}
+.cards{display:flex;flex-wrap:wrap;gap:8px;min-height:84px;padding:8px;border:2px dashed var(--line);border-radius:10px;background:#fffdf8}
+.cards.prog{border-color:#c9a978;background:#fff8ea}
+.cards .empty{color:var(--muted);font-size:.85rem;align-self:center}
+.card{width:58px;height:76px;border-radius:9px;border:2px solid #0003;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;position:relative;box-shadow:0 2px 0 #0002;transition:transform .12s}
+.card:hover{transform:translateY(-3px)}
+.card.off{cursor:default}
+.card.off:hover{transform:none}
+.card .sym{font-size:1.9rem;line-height:1}
+.card .lb{font-size:.72rem;margin-top:4px;font-weight:600}
+.card .ix{position:absolute;top:3px;left:6px;font-size:.7rem;opacity:.85}
+.card.F{background:var(--F)} .card.B{background:var(--B)} .card.L{background:var(--L)} .card.R{background:var(--R)}
+.card.active{outline:4px solid #ffd54a;transform:translateY(-5px) scale(1.05)}
+.card.bumped{outline:4px solid #e53935}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#superBtn.on{background:#ffd54a;border-color:#b38f00;font-weight:700}
+#log{max-height:180px;overflow:auto;font-size:.85rem;line-height:1.45}
+#log div{border-bottom:1px dotted var(--line);padding:2px 0}
+details summary{cursor:pointer;font-weight:600}
+details p,details li{font-size:.9rem;line-height:1.5}
+.mouse{transition:transform var(--sp) ease}
+.mouse.cur{filter:drop-shadow(0 0 5px #ffb300) drop-shadow(0 0 3px #ffb300)}
+.mouse.flash{opacity:.2}
+.mouse.super{filter:drop-shadow(0 0 8px #ffd000) drop-shadow(0 0 4px #ff9800)}
+#boardWrap{position:relative}
+#banner{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:#ffd54a;border:2px solid #b38f00;color:#4a3500;
+  font-weight:700;padding:6px 14px;border-radius:20px;box-shadow:0 3px 10px #0003;display:none;white-space:nowrap;z-index:2}
+#banner.show{display:block;animation:pop .35s ease}
+@keyframes pop{from{transform:translateX(-50%) scale(.6)}to{transform:translateX(-50%) scale(1)}}
+.spark{animation:spark .9s ease-out forwards}
+@keyframes spark{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.6)}}
+.spark{transform-box:fill-box;transform-origin:center}
+.cheese{transition:opacity .3s}
+.overlay{position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+.modal{background:var(--panel);border-radius:16px;padding:20px 22px;max-width:520px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 10px 40px #0005}
+.modal h2{margin:0 0 12px}
+.seat{display:grid;grid-template-columns:18px 1fr 130px;gap:8px;align-items:center;margin:6px 0}
+.seat input,.seat select,.modal select,.modal input[type=number]{font:inherit;padding:5px 7px;border:1px solid #c7b18b;border-radius:7px;background:#fff}
+.opt{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:.95rem}
+.rank{font-size:1.1rem;margin:6px 0}
+footer{padding:6px 20px 24px;color:var(--muted);font-size:.85rem}
+footer a,header a{color:var(--accent)}
+kbd{background:#fff;border:1px solid #c7b18b;border-radius:4px;padding:0 4px;font-size:.8rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧀 Käsecode</h1>
+  <span class="sub">Nachbau des Programmier-Brettspiels „Code &amp; Go Mouse Mania“ · Brett-Nr. <b id="seedLbl">–</b></span>
+  <span class="right">
+    <button id="restartBtn" title="Gleiches Brett, neue Partie">↻ Nochmal</button>
+    <button id="newBtn" class="primary">Neues Spiel</button>
+  </span>
+</header>
+
+<main>
+  <div id="boardWrap">
+    <div id="banner"></div>
+    <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <div id="side">
+    <div class="box">
+      <h3>Spieler</h3>
+      <div id="scores"></div>
+    </div>
+
+    <div class="box">
+      <div class="turnrow">
+        <div id="die">⚀</div>
+        <div style="flex:1">
+          <div id="status"></div>
+          <div class="btnrow" style="margin-top:6px">
+            <button id="rollBtn" class="primary">🎲 Würfeln</button>
+            <button id="superBtn" title="Einmal pro Spiel: Diese Runde läuft deine Maus durch Wände">⭐ Super-Maus</button>
+          </div>
+        </div>
+      </div>
+      <h3 style="margin-top:12px">Gezogene Karten <span style="text-transform:none;font-weight:400">– anklicken, um sie ins Programm zu legen</span></h3>
+      <div id="hand" class="cards"></div>
+      <h3 style="margin-top:12px">Programm <span style="text-transform:none;font-weight:400">– anklicken nimmt eine Karte zurück</span></h3>
+      <div id="prog" class="cards prog"></div>
+      <div class="btnrow">
+        <button id="runBtn" class="primary">▶ Los!</button>
+        <button id="clearBtn">Programm leeren</button>
+        <label class="opt" style="margin:0 0 0 auto"><input type="checkbox" id="previewChk"> Wegvorschau</label>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>Verlauf</h3>
+      <div id="log"></div>
+    </div>
+
+    <div class="box">
+      <details>
+        <summary>Spielregeln (Nachbau)</summary>
+        <ul>
+          <li>Jede Maus startet in ihrer farbigen Ecke. Auf dem Brett liegen 12 Käsestücke.</li>
+          <li>Wer dran ist, würfelt und zieht so viele Programmierkarten, wie der Würfel zeigt:
+            <b>⬆ Vor</b>, <b>⬇ Zurück</b> (rückwärts, ohne sich zu drehen), <b>↶ Links</b> und <b>↷ Rechts</b> (Drehung auf der Stelle um 90°).</li>
+          <li>Leg die Karten in die richtige Reihenfolge und starte das Programm. Die Maus führt es Schritt für Schritt aus.
+            Karten, die du nicht verwendest, kommen auf den Ablagestapel (außer bei der Option „Alle Karten spielen“).</li>
+          <li><b>Wände</b> und der Brettrand halten die Maus auf. Der Befehl verpufft, das Programm läuft weiter. Auf ein Feld mit einer anderen Maus kann man nicht ziehen.</li>
+          <li><b>Warp-Tunnel</b> (A und B) gehören paarweise zusammen. Wer in einen Tunnel läuft, kommt sofort am Partnertunnel heraus und schaut weiter in dieselbe Richtung.</li>
+          <li><b>Käse</b>: Wer über ein Käsefeld läuft, sammelt den Käse ein. Bei der Option „Käse nur am Programmende“ zählt nur das Feld, auf dem die Maus stehen bleibt.</li>
+          <li><b>⭐ Super-Maus</b>: Jeder Spieler darf sie einmal pro Spiel einsetzen. In dieser Runde läuft die Maus durch Wände, aber nicht über den Brettrand.</li>
+          <li>Wenn der letzte Käse weg ist, gewinnt die Maus mit dem meisten Käse.</li>
+        </ul>
+        <p>Hinweis: Brettaufbau, Kartenverteilung und die Super-Maus-Regel sind nach der Produktbeschreibung des Originals nachempfunden und keine 1:1-Kopie. Die Bretter werden passend erzeugt und sind drehsymmetrisch, damit alle Ecken die gleichen Chancen haben.
+          Tasten: <kbd>Leertaste</kbd> würfeln, <kbd>1</kbd>–<kbd>6</kbd> Karte ins Programm legen, <kbd>⌫</kbd> letzte Karte zurücknehmen, <kbd>Enter</kbd> Los.</p>
+      </details>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Ein Projekt von <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a>
+  · Brauverein: <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a>
+</footer>
+
+<script>
+"use strict";
+// ---------- Konstanten ----------
+const N = 8, CS = 60, PAD = 14, W = N*CS + 2*PAD;
+const DX = [0,1,0,-1], DY = [-1,0,1,0];
+const SEATS = [
+  {x:0,   y:0,   d:1, n:'Rot',  c:'#d64541'},
+  {x:N-1, y:0,   d:2, n:'Blau', c:'#2f7fd1'},
+  {x:N-1, y:N-1, d:3, n:'Grün', c:'#2e9e5b'},
+  {x:0,   y:N-1, d:0, n:'Gelb', c:'#e0b417'},
+];
+const CARD = {
+  F:{sym:'⬆', lb:'Vor'}, B:{sym:'⬇', lb:'Zurück'},
+  L:{sym:'↶', lb:'Links'}, R:{sym:'↷', lb:'Rechts'}
+};
+const DECK_MIX = {F:22, B:4, L:9, R:9};
+const FACES = ['⚀','⚁','⚂','⚃','⚄','⚅'];
+const TYPES = {human:'Mensch', easy:'KI leicht', mid:'KI mittel', hard:'KI schwer'};
+const SVGNS = 'http://www.w3.org/2000/svg';
+const key = (x,y) => x+','+y;
+const rot = (x,y) => [N-1-y, x];   // Drehung um 90° im Uhrzeigersinn
+
+let G = null, busy = false, SP = 450, lastSetup = null, cardId = 0, mouseEls = [];
+
+// ---------- Zufall ----------
+function rng(seed){
+  let a = seed >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+// ---------- Brett erzeugen (4-fach drehsymmetrisch) ----------
+function genBoard(seed){
+  const H = N/2;
+  for(let tries=0; tries<500; tries++){
+    const r = rng(seed*7919 + tries*31 + 1);
+    const walls = new Set(), tunnels = new Map(), cheese = new Set();
+    const addW = (x,y,d) => {
+      const nx=x+DX[d], ny=y+DY[d];
+      if(nx<0||ny<0||nx>=N||ny>=N) return;
+      walls.add(x+','+y+','+d); walls.add(nx+','+ny+','+((d+2)%4));
+    };
+    const addWRot = (x,y,d) => { for(let k=0;k<4;k++){ addW(x,y,d); [x,y]=rot(x,y); d=(d+1)%4; } };
+    const nW = 4 + Math.floor(r()*2);
+    for(let i=0;i<nW;i++){
+      const x=Math.floor(r()*H), y=Math.floor(r()*H), d = r()<.5 ? 1 : 2;
+      if(x===0 && y===0) continue;
+      addWRot(x,y,d);
+    }
+    const inStart = c => c[0]<=1 && c[1]<=1;
+    let t; do { t=[Math.floor(r()*H), Math.floor(r()*H)]; } while(inStart(t));
+    const ring=[t]; for(let k=1;k<4;k++) ring.push(rot(...ring[k-1]));
+    tunnels.set(key(...ring[0]), {to:key(...ring[2]), p:'A'}); tunnels.set(key(...ring[2]), {to:key(...ring[0]), p:'A'});
+    tunnels.set(key(...ring[1]), {to:key(...ring[3]), p:'B'}); tunnels.set(key(...ring[3]), {to:key(...ring[1]), p:'B'});
+    const cq=[]; let guard=0;
+    while(cq.length<3 && guard++<200){
+      const c=[Math.floor(r()*H), Math.floor(r()*H)];
+      if(inStart(c) || (c[0]===t[0]&&c[1]===t[1]) || cq.some(q=>q[0]===c[0]&&q[1]===c[1])) continue;
+      cq.push(c);
+    }
+    if(cq.length<3) continue;
+    for(const c of cq){ let p=c; for(let k=0;k<4;k++){ cheese.add(key(...p)); p=rot(...p); } }
+    if(connected(walls)) return {walls, tunnels, cheese};
+  }
+  return {walls:new Set(), tunnels:new Map(), cheese:new Set([key(3,3),key(4,4),key(3,4),key(4,3)])};
+}
+function connected(walls){
+  const seen=new Set([key(0,0)]), q=[[0,0]];
+  while(q.length){ const [x,y]=q.pop();
+    for(let d=0;d<4;d++){ const nx=x+DX[d], ny=y+DY[d];
+      if(nx<0||ny<0||nx>=N||ny>=N||walls.has(x+','+y+','+d)) continue;
+      const k=key(nx,ny); if(!seen.has(k)){ seen.add(k); q.push([nx,ny]); } } }
+  return seen.size===N*N;
+}
+
+// ---------- Spiel ----------
+function newGame(setup){
+  lastSetup = setup;
+  const b = genBoard(setup.seed);
+  const seats = setup.players.length===2 ? [0,2] : [0,1,2,3].slice(0, setup.players.length);
+  const mice = setup.players.map((p,i) => {
+    const s = SEATS[seats[i]];
+    return {x:s.x, y:s.y, dir:s.d, angle:s.d*90, name:p.name.trim()||s.n, color:s.c, type:p.type, score:0, superAvail: setup.superOn !== false};
+  });
+  G = {...b, mice, cur:0, phase:'roll', hand:[], prog:[], deck:[], discard:[], superActive:false, opts:setup, turn:1, die:1};
+  for(const t in DECK_MIX) for(let i=0;i<DECK_MIX[t];i++) G.deck.push({id:++cardId, t});
+  shuffle(G.deck);
+  document.getElementById('seedLbl').textContent = setup.seed;
+  document.getElementById('previewChk').checked = !!setup.preview;
+  setSpeed(setup.speed);
+  document.getElementById('log').innerHTML = '';
+  renderBoard();
+  log(`Neues Spiel auf Brett ${setup.seed} mit ${mice.map(m=>m.name).join(', ')}.`);
+  busy = false;
+  startTurn();
+}
+function setSpeed(v){ SP=+v; document.documentElement.style.setProperty('--sp', Math.round(SP*0.8)+'ms'); }
+function drawCards(n){
+  for(let i=0;i<n;i++){
+    if(!G.deck.length){ G.deck = shuffle(G.discard); G.discard=[]; if(G.deck.length) log('Der Ablagestapel wird neu gemischt.'); }
+    if(!G.deck.length) break;
+    G.hand.push(G.deck.pop());
+  }
+}
+const curM = () => G.mice[G.cur];
+const isHumanTurn = () => G && curM().type==='human';
+
+function startTurn(){
+  G.phase='roll'; G.hand=[]; G.prog=[]; G.superActive=false;
+  updateUI();
+  if(!isHumanTurn()) setTimeout(aiTurn, SP*1.4);
+}
+function rollDie(cb){
+  if(!G || G.phase!=='roll' || busy) return;
+  busy = true;
+  const dieEl = document.getElementById('die'); let t=0;
+  const iv = setInterval(() => {
+    dieEl.textContent = FACES[Math.floor(Math.random()*6)];
+    if(++t>9){
+      clearInterval(iv);
+      const n = 1 + Math.floor(Math.random()*6);
+      G.die = n; dieEl.textContent = FACES[n-1];
+      drawCards(n); G.phase='build'; busy=false;
+      log(`<b style="color:${curM().color}">${curM().name}</b> würfelt ${n} und zieht ${G.hand.map(c=>CARD[c.t].sym).join(' ')}`);
+      updateUI(); cb && cb();
+    }
+  }, 55);
+}
+
+// ---------- Simulation ----------
+function simulate(mi, prog, superOn, cheeseSet){
+  const m = G.mice[mi]; let x=m.x, y=m.y, d=m.dir;
+  const cheese = new Set(cheeseSet || G.cheese);
+  const occ = new Set(G.mice.filter((_,j)=>j!==mi).map(o=>key(o.x,o.y)));
+  const passing = !G.opts.endOnly;
+  const ev=[]; let got=0;
+  prog.forEach((c,i) => {
+    const t = c.t || c;
+    if(t==='L' || t==='R'){ d=(d+(t==='L'?3:1))%4; ev.push({i, type:'turn', delta:t==='L'?-1:1, d}); return; }
+    const md = t==='F' ? d : (d+2)%4, nx=x+DX[md], ny=y+DY[md];
+    const wall = G.walls.has(x+','+y+','+md);
+    if(nx<0||ny<0||nx>=N||ny>=N || (!superOn && wall) || occ.has(key(nx,ny))){
+      ev.push({i, type:'bump', md}); return;
+    }
+    ev.push({i, type:'move', x:nx, y:ny, through: wall ? {x, y, md} : null});
+    x=nx; y=ny;
+    const tn = G.tunnels.get(key(x,y));
+    if(tn && !occ.has(tn.to)){ [x,y]=tn.to.split(',').map(Number); ev.push({i, type:'warp', x, y}); }
+    if(passing && cheese.has(key(x,y))){ cheese.delete(key(x,y)); got++; ev.push({i, type:'cheese', x, y}); }
+  });
+  if(!passing && cheese.has(key(x,y))){ cheese.delete(key(x,y)); got++; ev.push({i:prog.length-1, type:'cheese', x, y}); }
+  return {x, y, d, ev, got, cheese};
+}
+
+// ---------- KI ----------
+function distToCheese(x,y,d,cheese){
+  if(!cheese.size) return 0;
+  const seen = new Uint8Array(N*N*4); const q=[[x,y,d,0]]; seen[(y*N+x)*4+d]=1;
+  for(let h=0; h<q.length; h++){
+    const [cx,cy,cd,s] = q[h];
+    if(cheese.has(key(cx,cy))) return s;
+    for(const t of 'FBLR'){
+      let nx=cx, ny=cy, nd=cd;
+      if(t==='L') nd=(cd+3)%4; else if(t==='R') nd=(cd+1)%4;
+      else {
+        const md = t==='F' ? cd : (cd+2)%4; nx=cx+DX[md]; ny=cy+DY[md];
+        if(nx<0||ny<0||nx>=N||ny>=N||G.walls.has(cx+','+cy+','+md)) continue;
+        const tn=G.tunnels.get(key(nx,ny)); if(tn) [nx,ny]=tn.to.split(',').map(Number);
+      }
+      const id=(ny*N+nx)*4+nd; if(!seen[id]){ seen[id]=1; q.push([nx,ny,nd,s+1]); }
+    }
+  }
+  return 99;
+}
+function aiChoose(){
+  const mi = G.cur, m = curM(), hand = G.hand.map(c=>c.t);
+  const seqs=[], seen=new Set();
+  const rec = (rem, seq) => {
+    const k = seq.join('');
+    if(!seen.has(k)){ seen.add(k); if(!G.opts.allCards || rem.length===0) seqs.push(seq.slice()); }
+    for(let i=0;i<rem.length;i++){
+      if(rem.indexOf(rem[i])!==i) continue;
+      seq.push(rem[i]); rec(rem.slice(0,i).concat(rem.slice(i+1)), seq); seq.pop();
+    }
+  };
+  rec(hand, []);
+  const evalAll = superOn => seqs.map(seq => {
+    const r = simulate(mi, seq, superOn);
+    return {seq, superOn, got:r.got, score: r.got*100 - distToCheese(r.x,r.y,r.d,r.cheese)*3 + Math.random()*0.5};
+  }).sort((a,b)=>b.score-a.score);
+  let list = evalAll(false);
+  if(m.superAvail){
+    const sup = evalAll(true);
+    // Super-Maus nur, wenn sie mindestens einen Käse mehr bringt (oder spät im Spiel)
+    if(sup[0].got > list[0].got || (sup[0].got>0 && G.cheese.size<=2 && sup[0].score>list[0].score)) list = sup;
+  }
+  let pick;
+  if(m.type==='hard') pick = list[0];
+  else if(m.type==='mid') pick = Math.random()<0.65 ? list[0] : list[Math.floor(Math.random()*Math.min(6,list.length))];
+  else pick = list[Math.floor(Math.random()*Math.max(1, Math.ceil(list.length*0.5)))];
+  return pick;
+}
+function aiTurn(){
+  if(!G || G.phase!=='roll') return;
+  const g = G;
+  rollDie(() => setTimeout(() => {
+    if(G!==g) return;
+    const ch = aiChoose();
+    if(ch.superOn){ G.superActive = true; log(`<b>${curM().name} setzt die ⭐ Super-Maus ein!</b>`); showBanner(`⭐ ${curM().name} setzt die Super-Maus ein!`); mouseEls[G.cur].classList.add('super'); }
+    for(const t of ch.seq){ const i=G.hand.findIndex(c=>c.t===t); G.prog.push(G.hand.splice(i,1)[0]); }
+    updateUI();
+    setTimeout(() => { if(G===g) runProgram(); }, SP*1.8);
+  }, SP*1.2));
+}
+
+// ---------- Ausführung ----------
+function runProgram(){
+  if(!G || G.phase!=='build' || busy) return;
+  if(G.opts.allCards && G.hand.length) return;
+  busy = true; G.phase='run';
+  const g = G, mi = G.cur, m = curM();
+  if(G.prog.length) log(`${m.name} programmiert: ${G.prog.map(c=>CARD[c.t].sym).join(' ')}${G.superActive?' (⭐ durch Wände)':''}`);
+  else log(`${m.name} setzt aus.`);
+  const res = simulate(mi, G.prog, G.superActive);
+  if(G.superActive){ m.superAvail = false; mouseEls[mi].classList.add('super'); showBanner(`⭐ Super-Maus: ${m.name} läuft durch Wände!`); }
+  clearPreview(); updateUI();
+  let k=0;
+  const step = () => {
+    if(G!==g) return;
+    if(k>=res.ev.length){ setTimeout(finish, SP*0.6); return; }
+    const e = res.ev[k++]; highlight(e.i, e.type==='bump');
+    let wait = SP;
+    if(e.type==='turn'){ m.angle += e.delta*90; m.dir=e.d; placeMouse(mi); }
+    else if(e.type==='move'){
+      if(e.through){ spark(e.through); log(`⭐ ${m.name} huscht durch eine Wand!`); }
+      m.x=e.x; m.y=e.y; placeMouse(mi);
+    }
+    else if(e.type==='warp'){
+      const el=mouseEls[mi]; el.classList.add('flash');
+      setTimeout(()=>{ m.x=e.x; m.y=e.y; placeMouse(mi,true); el.classList.remove('flash'); }, SP*0.35);
+      wait = SP*0.9;
+    }
+    else if(e.type==='bump'){ bumpMouse(mi, e.md); }
+    else if(e.type==='cheese'){
+      G.cheese.delete(key(e.x,e.y)); m.score++; renderCheese(); renderScores();
+      log(`🧀 ${m.name} schnappt sich ein Käsestück! (${m.score})`); wait = SP*0.6;
+    }
+    setTimeout(step, wait);
+  };
+  setTimeout(step, 250);
+  function finish(){
+    if(G!==g) return;
+    highlight(-1); mouseEls[mi].classList.remove('super'); hideBanner();
+    G.discard.push(...G.prog, ...G.hand); G.prog=[]; G.hand=[]; G.superActive=false; busy=false;
+    if(!G.cheese.size) return gameOver();
+    G.cur = (G.cur+1) % G.mice.length; if(G.cur===0) G.turn++;
+    startTurn();
+  }
+}
+function gameOver(){
+  G.phase='over'; updateUI();
+  const ranked = G.mice.slice().sort((a,b)=>b.score-a.score);
+  const best = ranked[0].score, winners = ranked.filter(m=>m.score===best);
+  log(`<b>Spielende!</b> ${winners.map(w=>w.name).join(' & ')} ${winners.length>1?'teilen sich den Sieg':'gewinnt'}.`);
+  const ov = document.createElement('div'); ov.className='overlay';
+  ov.innerHTML = `<div class="modal"><h2>🏆 ${winners.length>1?'Unentschieden!':winners[0].name+' gewinnt!'}</h2>
+    ${ranked.map((m,i)=>`<div class="rank"><span class="dot" style="display:inline-block;background:${m.color};vertical-align:middle"></span>
+      ${i+1}. ${m.name}: <b>${m.score}</b> 🧀</div>`).join('')}
+    <div class="btnrow"><button class="primary" id="ovAgain">Nochmal (gleiches Brett)</button><button id="ovNew">Neues Spiel</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#ovAgain').onclick = () => { ov.remove(); newGame(lastSetup); };
+  ov.querySelector('#ovNew').onclick = () => { ov.remove(); showSetup(); };
+}
+
+// ---------- Zeichnen ----------
+function el(tag, attrs, parent){
+  const e = document.createElementNS(SVGNS, tag);
+  for(const a in attrs) e.setAttribute(a, attrs[a]);
+  if(parent) parent.appendChild(e); return e;
+}
+let layers = {};
+function renderBoard(){
+  const svg = document.getElementById('board');
+  svg.innerHTML=''; svg.setAttribute('viewBox', `0 0 ${W} ${W}`);
+  el('rect', {x:0,y:0,width:W,height:W,rx:16,fill:'#e9d3a6'}, svg);
+  for(const n of ['cells','tunnels','cheese','preview','walls','mice']) layers[n]=el('g',{},svg);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++)
+    el('rect', {x:PAD+x*CS, y:PAD+y*CS, width:CS, height:CS, fill:(x+y)%2?'#f3e6c6':'#fbf4e2', stroke:'#dcc79c','stroke-width':1}, layers.cells);
+  G.mice.forEach(m => {
+    const s = SEATS.find(s=>s.c===m.color);
+    el('rect', {x:PAD+s.x*CS+3, y:PAD+s.y*CS+3, width:CS-6, height:CS-6, rx:8, fill:m.color, opacity:.22}, layers.cells);
+  });
+  for(const [k,tn] of G.tunnels){
+    const [x,y]=k.split(',').map(Number), cx=PAD+x*CS+CS/2, cy=PAD+y*CS+CS/2, col = tn.p==='A' ? '#e07b20' : '#8e5cd6';
+    el('circle', {cx, cy, r:CS*0.38, fill:'#3b2e22', stroke:col, 'stroke-width':5}, layers.tunnels);
+    el('circle', {cx, cy, r:CS*0.2, fill:'none', stroke:col, 'stroke-width':2, 'stroke-dasharray':'4 3'}, layers.tunnels);
+    const t = el('text', {x:cx, y:cy+5, 'text-anchor':'middle', 'font-size':15, 'font-weight':700, fill:'#fff'}, layers.tunnels);
+    t.textContent = tn.p;
+  }
+  for(const w of G.walls){
+    const [x,y,d] = w.split(',').map(Number);
+    if(d===1) el('line', {x1:PAD+(x+1)*CS, y1:PAD+y*CS, x2:PAD+(x+1)*CS, y2:PAD+(y+1)*CS, stroke:'#6b4a2b','stroke-width':7,'stroke-linecap':'round'}, layers.walls);
+    if(d===2) el('line', {x1:PAD+x*CS, y1:PAD+(y+1)*CS, x2:PAD+(x+1)*CS, y2:PAD+(y+1)*CS, stroke:'#6b4a2b','stroke-width':7,'stroke-linecap':'round'}, layers.walls);
+  }
+  el('rect', {x:PAD, y:PAD, width:N*CS, height:N*CS, fill:'none', stroke:'#6b4a2b','stroke-width':6, rx:4}, layers.walls);
+  renderCheese();
+  mouseEls = G.mice.map((m,i) => {
+    const g = el('g', {class:'mouse'}, layers.mice);
+    el('path', {d:'M0,20 C8,26 -8,32 2,40', stroke:'#555', fill:'none','stroke-width':3,'stroke-linecap':'round'}, g);
+    el('circle', {cx:-11, cy:-9, r:7, fill:m.color, stroke:'#222','stroke-width':1.5}, g);
+    el('circle', {cx:11, cy:-9, r:7, fill:m.color, stroke:'#222','stroke-width':1.5}, g);
+    el('circle', {cx:-11, cy:-9, r:3.5, fill:'#f7b8c4'}, g);
+    el('circle', {cx:11, cy:-9, r:3.5, fill:'#f7b8c4'}, g);
+    el('ellipse', {cx:0, cy:5, rx:14, ry:18, fill:m.color, stroke:'#222','stroke-width':2}, g);
+    el('path', {d:'M-10,-4 L0,-24 L10,-4 Z', fill:m.color, stroke:'#222','stroke-width':2,'stroke-linejoin':'round'}, g);
+    el('circle', {cx:-4.5, cy:-9, r:3, fill:'#fff'}, g); el('circle', {cx:4.5, cy:-9, r:3, fill:'#fff'}, g);
+    el('circle', {cx:-4.5, cy:-10, r:1.5, fill:'#000'}, g); el('circle', {cx:4.5, cy:-10, r:1.5, fill:'#000'}, g);
+    el('circle', {cx:0, cy:-24, r:3, fill:'#222'}, g);
+    el('path', {d:'M0,1 L7,12 L-7,12 Z', fill:'#fff', opacity:.9}, g);
+    return g;
+  });
+  G.mice.forEach((_,i) => placeMouse(i, true));
+}
+function renderCheese(){
+  layers.cheese.innerHTML='';
+  for(const k of G.cheese){
+    const [x,y]=k.split(',').map(Number), cx=PAD+x*CS+CS/2, cy=PAD+y*CS+CS/2;
+    const g = el('g', {class:'cheese', transform:`translate(${cx},${cy})`}, layers.cheese);
+    el('path', {d:'M-17,10 L17,10 L17,-2 L-17,-12 Z', fill:'#ffcf3f', stroke:'#b8860b','stroke-width':2,'stroke-linejoin':'round'}, g);
+    el('path', {d:'M-17,-12 L17,-2 L17,-6 L-13,-15 Z', fill:'#ffe28a', stroke:'#b8860b','stroke-width':1.5,'stroke-linejoin':'round'}, g);
+    el('circle', {cx:-7, cy:2, r:3, fill:'#e0a800'}, g);
+    el('circle', {cx:6, cy:4, r:2.3, fill:'#e0a800'}, g);
+    el('circle', {cx:9, cy:-1, r:1.6, fill:'#e0a800'}, g);
+  }
+}
+function placeMouse(i, instant){
+  const m = G.mice[i], e = mouseEls[i]; if(!e) return;
+  const px = PAD+m.x*CS+CS/2, py = PAD+m.y*CS+CS/2;
+  if(instant) e.style.transition='none';
+  e.style.transform = `translate(${px}px,${py}px) rotate(${m.angle}deg)`;
+  if(instant){ e.getBoundingClientRect(); e.style.transition=''; }
+}
+function bumpMouse(i, md){
+  const m = G.mice[i], e = mouseEls[i];
+  const px = PAD+m.x*CS+CS/2 + DX[md]*6, py = PAD+m.y*CS+CS/2 + DY[md]*6;
+  e.style.transform = `translate(${px}px,${py}px) rotate(${m.angle}deg)`;
+  setTimeout(() => placeMouse(i), SP*0.45);
+}
+function showBanner(t){ const b=document.getElementById('banner'); b.textContent=t; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
+function hideBanner(){ document.getElementById('banner').classList.remove('show'); }
+function spark(t){
+  const x0=PAD+t.x*CS+CS/2, y0=PAD+t.y*CS+CS/2, cx=x0+DX[t.md]*CS/2, cy=y0+DY[t.md]*CS/2;
+  const g = el('g', {class:'spark'}, layers.walls);
+  el('circle', {cx, cy, r:16, fill:'#ffd54a', opacity:.7}, g);
+  el('text', {x:cx, y:cy+8, 'text-anchor':'middle', 'font-size':22}, g).textContent='⭐';
+  setTimeout(()=>g.remove(), 1000);
+}
+function clearPreview(){ if(layers.preview) layers.preview.innerHTML=''; }
+function renderPreview(){
+  clearPreview();
+  if(!document.getElementById('previewChk').checked || !isHumanTurn() || G.phase!=='build' || !G.prog.length) return;
+  const m = curM(), r = simulate(G.cur, G.prog, G.superActive);
+  const c = (x,y) => [PAD+x*CS+CS/2, PAD+y*CS+CS/2];
+  let pts=[c(m.x,m.y)];
+  const flush = () => { if(pts.length>1) el('polyline', {points:pts.map(p=>p.join(',')).join(' '), fill:'none', stroke:m.color, 'stroke-width':4, 'stroke-dasharray':'7 6', opacity:.75,'stroke-linecap':'round'}, layers.preview); };
+  for(const e of r.ev){
+    if(e.type==='move'){ pts.push(c(e.x,e.y)); }
+    else if(e.type==='warp'){ flush(); pts=[c(e.x,e.y)]; }
+    else if(e.type==='bump'){ const p=pts[pts.length-1]; el('text',{x:p[0]+DX[e.md]*20,y:p[1]+DY[e.md]*20+5,'text-anchor':'middle','font-size':16,fill:'#e53935','font-weight':700},layers.preview).textContent='✖'; }
+  }
+  flush();
+  const [fx,fy] = c(r.x,r.y);
+  const g = el('g', {transform:`translate(${fx},${fy}) rotate(${r.d*90})`, opacity:.8}, layers.preview);
+  el('circle', {r:CS*0.42, fill:'none', stroke:m.color, 'stroke-width':3}, g);
+  el('path', {d:'M0,-22 L8,-10 L-8,-10 Z', fill:m.color}, g);
+}
+
+// ---------- Oberfläche ----------
+function cardEl(c, idx, clickable, onClick){
+  const d = document.createElement('div');
+  d.className = `card ${c.t}` + (clickable?'':' off');
+  d.dataset.i = idx;
+  d.innerHTML = `<span class="ix">${idx+1}</span><span class="sym">${CARD[c.t].sym}</span><span class="lb">${CARD[c.t].lb}</span>`;
+  if(clickable) d.onclick = onClick;
+  return d;
+}
+function renderCards(){
+  const human = isHumanTurn(), can = human && G.phase==='build' && !busy;
+  const hand = document.getElementById('hand'), prog = document.getElementById('prog');
+  hand.innerHTML=''; prog.innerHTML='';
+  G.hand.forEach((c,i) => hand.appendChild(cardEl(c, i, can, () => { G.prog.push(G.hand.splice(i,1)[0]); updateUI(); })));
+  G.prog.forEach((c,i) => prog.appendChild(cardEl(c, i, can, () => { G.hand.push(G.prog.splice(i,1)[0]); updateUI(); })));
+  if(!G.hand.length) hand.innerHTML = `<span class="empty">${G.phase==='roll'?'Erst würfeln …':'—'}</span>`;
+  if(!G.prog.length) prog.innerHTML = `<span class="empty">${G.phase==='build'?(human?'Karten hierher legen. Ein leeres Programm heißt: aussetzen.':'Die KI überlegt …'):'—'}</span>`;
+}
+function renderScores(){
+  const box = document.getElementById('scores'); box.innerHTML='';
+  G.mice.forEach((m,i) => {
+    const r = document.createElement('div'); r.className = 'prow' + (i===G.cur && G.phase!=='over' ? ' cur':'');
+    r.innerHTML = `<span class="dot" style="background:${m.color}"></span><span><span class="nm">${m.name}</span> <span class="ty">${TYPES[m.type]}</span></span>
+      <span class="su">${G.opts.superOn===false?'':(m.superAvail?'⭐ frei':'⭐ verbraucht')}</span><span class="sc">${m.score} 🧀</span>`;
+    box.appendChild(r);
+  });
+}
+function highlight(i, bad){
+  document.querySelectorAll('#prog .card').forEach(c => {
+    const hit = +c.dataset.i===i;
+    c.classList.toggle('active', hit && !bad); c.classList.toggle('bumped', hit && !!bad);
+  });
+}
+function updateUI(){
+  if(!G) return;
+  const m = curM(), human = isHumanTurn();
+  renderScores(); renderCards();
+  mouseEls.forEach((e,i) => e.classList.toggle('cur', i===G.cur && G.phase!=='over'));
+  const st = document.getElementById('status');
+  const nm = `<span style="color:${m.color}">${m.name}</span>`;
+  if(G.phase==='over') st.innerHTML = 'Spiel beendet.';
+  else if(G.phase==='roll') st.innerHTML = human ? `${nm} ist dran – würfeln!` : `${nm} (KI) ist dran …`;
+  else if(G.phase==='build') st.innerHTML = human ? `${nm}: Programm zusammenstellen${G.opts.allCards?' (alle Karten verwenden)':''}` : `${nm} (KI) programmiert …`;
+  else st.innerHTML = `${nm}s Maus läuft …`;
+  st.innerHTML += ` <span style="color:var(--muted);font-weight:400;font-size:.85rem">· Runde ${G.turn} · noch ${G.cheese.size} 🧀 · Stapel ${G.deck.length}</span>`;
+  document.getElementById('rollBtn').disabled = !(human && G.phase==='roll' && !busy);
+  document.getElementById('runBtn').disabled = !(human && G.phase==='build' && !busy && !(G.opts.allCards && G.hand.length));
+  document.getElementById('clearBtn').disabled = !(human && G.phase==='build' && !busy && G.prog.length);
+  const sb = document.getElementById('superBtn');
+  sb.disabled = !(human && G.phase==='build' && !busy && m.superAvail);
+  sb.classList.toggle('on', G.superActive);
+  sb.textContent = G.superActive ? '⭐ Super-Maus AN' : (m.superAvail ? '⭐ Super-Maus' : '⭐ verbraucht');
+  sb.style.display = G.opts.superOn===false ? 'none' : '';
+  renderPreview();
+}
+function log(html){
+  const box = document.getElementById('log'), d = document.createElement('div');
+  d.innerHTML = html; box.prepend(d);
+  while(box.children.length>80) box.lastChild.remove();
+}
+
+// ---------- Einstellungen ----------
+function showSetup(){
+  const prev = lastSetup || {seed: 1+Math.floor(Math.random()*9999), players:[{name:'Du',type:'human'},{name:'',type:'mid'},{name:'',type:'mid'},{name:'',type:'mid'}].slice(0,2), endOnly:false, allCards:false, preview:false, speed:450};
+  const ov = document.createElement('div'); ov.className='overlay';
+  const seatRows = SEATS.map((s,i) => {
+    const p = prev.players[i] || {name:'', type: i===0?'human':'mid'};
+    return `<div class="seat" data-i="${i}"><span class="dot" style="background:${s.c}"></span>
+      <input placeholder="${s.n}" value="${p.name.replace(/"/g,'&quot;')}">
+      <select>${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${p.type===k?'selected':''}>${v}</option>`).join('')}</select></div>`;
+  }).join('');
+  ov.innerHTML = `<div class="modal"><h2>🧀 Neues Spiel</h2>
+    <div class="opt">Anzahl Mäuse: <select id="suN">${[2,3,4].map(n=>`<option ${prev.players.length===n?'selected':''}>${n}</option>`).join('')}</select></div>
+    <div id="suSeats">${seatRows}</div>
+    <div class="opt">Brett-Nr.: <input type="number" id="suSeed" min="1" max="99999" value="${prev.seed}" style="width:100px"> <button id="suRnd" title="Zufälliges Brett">🎲</button></div>
+    <label class="opt"><input type="checkbox" id="suEnd" ${prev.endOnly?'checked':''}> Käse nur am Programmende einsammeln</label>
+    <label class="opt"><input type="checkbox" id="suAll" ${prev.allCards?'checked':''}> Alle gezogenen Karten müssen gespielt werden</label>
+    <label class="opt"><input type="checkbox" id="suSuper" ${prev.superOn!==false?'checked':''}> ⭐ Super-Maus erlaubt (einmal pro Spiel durch Wände)</label>
+    <label class="opt"><input type="checkbox" id="suPrev" ${prev.preview?'checked':''}> Wegvorschau beim Programmieren</label>
+    <div class="opt">Tempo: <select id="suSpeed">
+      <option value="750" ${prev.speed==750?'selected':''}>gemütlich</option>
+      <option value="450" ${prev.speed==450?'selected':''}>normal</option>
+      <option value="220" ${prev.speed==220?'selected':''}>flott</option></select></div>
+    <p style="font-size:.85rem;color:var(--muted)">Bei 2 Mäusen starten sie in gegenüberliegenden Ecken.</p>
+    <div class="btnrow"><button class="primary" id="suGo">Los geht's</button>${G?'<button id="suCancel">Abbrechen</button>':''}</div></div>`;
+  document.body.appendChild(ov);
+  const upd = () => { const n=+ov.querySelector('#suN').value; ov.querySelectorAll('.seat').forEach(s => s.style.display = (+s.dataset.i<n)?'':'none'); };
+  ov.querySelector('#suN').onchange = upd; upd();
+  ov.querySelector('#suRnd').onclick = () => ov.querySelector('#suSeed').value = 1+Math.floor(Math.random()*99999);
+  if(G) ov.querySelector('#suCancel').onclick = () => ov.remove();
+  ov.querySelector('#suGo').onclick = () => {
+    const n = +ov.querySelector('#suN').value;
+    const players = [...ov.querySelectorAll('.seat')].slice(0,n).map(s => ({name:s.querySelector('input').value, type:s.querySelector('select').value}));
+    const setup = {seed: Math.max(1, Math.min(99999, parseInt(ov.querySelector('#suSeed').value)||1)), players,
+      endOnly: ov.querySelector('#suEnd').checked, allCards: ov.querySelector('#suAll').checked,
+      preview: ov.querySelector('#suPrev').checked, superOn: ov.querySelector('#suSuper').checked, speed: +ov.querySelector('#suSpeed').value};
+    ov.remove(); G = null; newGame(setup);
+  };
+}
+
+// ---------- Ereignisse ----------
+document.getElementById('rollBtn').onclick = () => { if(isHumanTurn()) rollDie(); };
+document.getElementById('runBtn').onclick = () => { if(isHumanTurn()) runProgram(); };
+document.getElementById('clearBtn').onclick = () => { if(isHumanTurn() && G.phase==='build' && !busy){ G.hand.push(...G.prog); G.prog=[]; updateUI(); } };
+document.getElementById('superBtn').onclick = () => { if(isHumanTurn() && G.phase==='build' && curM().superAvail){ G.superActive=!G.superActive; updateUI(); } };
+document.getElementById('previewChk').onchange = () => { if(G){ G.opts.preview = document.getElementById('previewChk').checked; renderPreview(); } };
+document.getElementById('newBtn').onclick = showSetup;
+document.getElementById('restartBtn').onclick = () => { if(lastSetup){ G=null; newGame(lastSetup); } };
+document.addEventListener('keydown', e => {
+  if(!G || document.querySelector('.overlay') || !isHumanTurn() || busy) return;
+  if(e.target.tagName==='INPUT' || e.target.tagName==='SELECT') return;
+  if(G.phase==='roll' && (e.key===' ' || e.key==='Enter')){ e.preventDefault(); rollDie(); }
+  else if(G.phase==='build'){
+    if(/^[1-6]$/.test(e.key)){ const i=+e.key-1; if(G.hand[i]){ G.prog.push(G.hand.splice(i,1)[0]); updateUI(); } }
+    else if(e.key==='Backspace'){ e.preventDefault(); if(G.prog.length){ G.hand.push(G.prog.pop()); updateUI(); } }
+    else if(e.key==='Enter'){ e.preventDefault(); runProgram(); }
+  }
+});
+
+showSetup();
+</script>
+</body>
+</html>
