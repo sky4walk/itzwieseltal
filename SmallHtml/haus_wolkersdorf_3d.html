@@ -1300,7 +1300,7 @@ const zx=x0+5.17, ZE=4.75, ZR=5.80, zw=0.95, xa=zx-zw, xb=zx+zw;   // Zwerchhaus
 const OPEN=[];
 const op=(f,a0,a1,y0,y1,o={})=>OPEN.push({f,a0,a1,y0,y1,o});
 [x1-2.04, x1-6.9].forEach(c=>op('S',c-0.97,c+0.97,0.0,2.30,{split:2,door:'glass'}));   // Terrassentüren
-op('S',zx-0.5,zx+0.5,0.05,2.30,{split:2,cross:true});
+op('S',zx-0.5,zx+0.5,0.0,2.30,{split:2,cross:true,door:'fw'});   // mittlere Fenstertür (2 Flügel, nach innen)
 op('N',x0+7.05,x0+8.05,0.0,2.30,{door:'leaf'});                                            // Haustür
 op('N',x1-1.5,x1-0.9,1.40,2.20,{split:2}); op('N',x1-3.92,x1-3.37,1.40,2.20,{split:2});
 op('N',x0+1.4,x0+2.45,1.00,2.20,{split:2,cross:true});
@@ -1315,7 +1315,12 @@ op('S',ZW[0],ZW[1],2.87,EAVE+0.01,{nofill:true});
 function wallOpen(axis,a0,a1,c0,c1,y0,y1,ops,m,parent){
   const list=ops.slice().sort((p,q)=>p.a0-q.a0); let cur=a0;
   const piece=(u0,u1,v0,v1)=>{ if(u1-u0<1e-3||v1-v0<1e-3) return; if(axis==='x') box(u0,u1,v0,v1,c0,c1,m,parent); else box(c0,c1,v0,v1,u0,u1,m,parent); };
-  list.forEach(o=>{ piece(cur,o.a0,y0,y1); piece(o.a0,o.a1,y0,Math.max(y0,o.y0)); piece(o.a0,o.a1,Math.min(o.y1,y1),y1); cur=o.a1; });
+  const inner=new Set();   // Öffnung, die übereinander mit einer breiteren liegt (z. B. EG-Fenstertür unter der Zwerchhaus-Fenstertür)
+  list.forEach(o=>list.forEach(q=>{ if(q!==o&&!inner.has(o)&&q.a0>=o.a0-1e-6&&q.a1<=o.a1+1e-6&&(q.a1-q.a0<o.a1-o.a0||q.y0>o.y0)) inner.add(q); }));
+  list.filter(o=>!inner.has(o)).forEach(o=>{ piece(cur,o.a0,y0,y1); piece(o.a0,o.a1,y0,Math.max(y0,o.y0));
+    const q=list.find(q=>inner.has(q)&&q.a0>=o.a0-1e-6&&q.a1<=o.a1+1e-6);
+    if(q){ piece(o.a0,o.a1,Math.min(o.y1,y1),q.y0); piece(o.a0,q.a0,q.y0,Math.min(q.y1,y1)); piece(q.a1,o.a1,q.y0,Math.min(q.y1,y1)); piece(o.a0,o.a1,Math.min(q.y1,y1),y1); }
+    else piece(o.a0,o.a1,Math.min(o.y1,y1),y1); cur=o.a1; });
   piece(cur,a1,y0,y1); }
 // Fensterrahmen + Glas in der Wandmitte
 const hDoors=[];   // klickbare Drehtüren (Haustür, Küchentür)
@@ -1347,9 +1352,16 @@ function fill(face,a0,a1,y0,y1,o,parent){ if(o.nofill) return; const cz = face==
       add(w-0.14,w-0.1,1.0,1.2,0.12,mat.post);
       const open=face==='S'?Math.PI/2:-Math.PI/2; piv.rotation.y=open;
       hDoors.push({piv,open,closed:0,cur:open,target:open,isOpen:true,seg:{ax:u0,az:cz,bx:u1,bz:cz,y0:0,y1:H_}}); continue; }
+    if(o.door==='fw' && along){ // Fenstertür-Flügel nach innen, per Klick (geschlossen)
+      const w=u1-u0, H_=y1-f, left=i===0, piv=new THREE.Group(); piv.position.set(left?u0:u1,0,cz); parent.add(piv); const s=left?1:-1;
+      const add=(x0_,x1_,yA,yB,d,m)=>{ const me=new THREE.Mesh(new THREE.BoxGeometry(x1_-x0_,yB-yA,d),m); me.position.set(s*(x0_+x1_)/2,(yA+yB)/2,0); me.userData.ghost=true; piv.add(me); };
+      add(0,w,0,H_,0.024,mat.glass); add(0,0.06,0,H_,0.07,mat.frame); add(w-0.06,w,0,H_,0.07,mat.frame); add(0,w,H_-0.06,H_,0.07,mat.frame); add(0,w,0,0.08,0.07,mat.frame);
+      const v=(y1-y0)*0.55; add(0,w,v-0.03,v+0.03,0.07,mat.frame); if(left) add(w-0.12,w-0.08,1.0,1.2,0.12,mat.post);
+      const open=(face==='S'?1:-1)*s*Math.PI/2;
+      hDoors.push({piv,open,closed:0,cur:0,target:0,isOpen:false,seg:{ax:u0,az:cz,bx:u1,bz:cz,y0:0,y1:H_}}); continue; }
     P(u0,u1,y0+(o.door?0:f),y1-f,-0.012,0.012,o.frost?FROST:mat.glass,true); }
-  for(let i=1;i<n;i++){ const u=a0+f+(a1-a0-2*f)*i/n; P(u-0.035,u+0.035,y0,y1,-d,d,mat.frame,true); }
-  if(o.cross){ const v=y0+(y1-y0)*0.55; P(a0,a1,v-0.035,v+0.035,-d,d,mat.frame,true); }
+  if(o.door!=='fw') for(let i=1;i<n;i++){ const u=a0+f+(a1-a0-2*f)*i/n; P(u-0.035,u+0.035,y0,y1,-d,d,mat.frame,true); }
+  if(o.cross&&o.door!=='fw'){ const v=y0+(y1-y0)*0.55; P(a0,a1,v-0.035,v+0.035,-d,d,mat.frame,true); }
   if(!o.door && y0>0.3){ const s0 = out>0? WALL/2 : -WALL/2-0.12; P(a0-0.08,a1+0.08,y0-0.06,y0,s0,s0+0.12,mat.frame,true); } }
 // Außenwände: KG Beton, Sockel, EG/Kniestock Putz – mit Öffnungen
 const byFace=f=>OPEN.filter(o=>o.f===f);
@@ -1405,7 +1417,6 @@ for(let k=0;k<6;k++) box(ST.a0,ST.a1,-(k+1)*rK-0.05,-(k+1)*rK,ST.zS-(k+1)*gK,ST.
 box(ST.a0,ST.b1,-7*rK-0.12,-7*rK,ST.zN,ST.zL,mat.stair,gHouse);
 for(let m=0;m<6;m++) box(ST.b0,ST.b1,-(8+m)*rK-0.05,-(8+m)*rK,ST.zL+m*gK,ST.zL+(m+1)*gK,mat.stair,gHouse);
 // Geländer
-box(x0+5.40,x0+5.44,0,0.95,z0+1.75,ST.zS,mat.post,gHouse);                       // zwischen Kellerabgang und EG-Lauf
 // DG Treppenauge: weißes Stabgeländer mit Holzhandlauf (Fotos 26.11.)
 { const wR=M(0xf3f1ea,{roughness:0.5}), hR=M(0x4a3022,{roughness:0.6});
   const rail=(ax,az,bx,bz)=>{ const L=Math.hypot(bx-ax,bz-az), n=Math.round(L/0.12);
@@ -1511,7 +1522,7 @@ function trackLight(x,z,ang){ const y=K3.C-K3.F; B(x-0.09,x+0.09,y-0.06,y,z-0.09
     sp.rotation.z=(i%2?0.35:-0.35); g.add(sp); }); }
 
 // ===== West: Arbeitszimmer (Fenster in der Westwand, Schreibtische davor)
-windowIn('W',z0+6.85,z0+8.2,1.62,2.22);
+windowIn('W',z0+5.55,z0+6.9,1.62,2.22);   // beginnt unter dem Wohnzimmerfenster
 // Schwarzer Schreibtisch (SW-Ecke) mit zwei Monitoren
 B(K3.W,K3.W+0.8,0.71,0.75,z0+6.95,z1-WALL-0.02,em.black); B(K3.W+0.35,K3.W+0.42,0,0.71,z0+7.05,z0+7.12,em.grey); B(K3.W+0.35,K3.W+0.42,0,0.71,z0+8.38,z0+8.45,em.grey);
 [[z0+7.05,z0+7.70],[z0+7.82,z0+8.50]].forEach(([a,b])=>{ B(K3.W+0.18,K3.W+0.22,0.75,1.0,(a+b)/2-0.03,(a+b)/2+0.03,em.black); B(K3.W+0.22,K3.W+0.25,0.86,1.26,a,b,em.screen); });
@@ -1839,7 +1850,7 @@ const gold=M(0xa88a4a,{metalness:0.5,roughness:0.4}), WX=eT+0.003;
 const pic=c=>ct(64,80,(g,w,h)=>{ g.fillStyle='#efe9dc'; g.fillRect(0,0,w,h); g.fillStyle=c; g.fillRect(w*0.25,h*0.2,w*0.5,h*0.6); });
 [[8.05,2.0,0.36,0.46,'#5a4a3c'],[8.55,1.65,0.32,0.26,'#5d6f8a'],[8.9,2.05,0.26,0.36,'#c9b6a6'],[8.92,1.55,0.24,0.32,'#b7a28c']].forEach(([z,y,w,h,c])=>{ Bx(WX,WX+0.025,y-h/2,y+h/2,z-w/2,z+w/2,gold); Bx(WX+0.025,WX+0.03,y-h/2+0.03,y+h/2-0.03,z-w/2+0.03,z+w/2-0.03,M(0xffffff,{map:pic(c)})); });
 Bx(WX,WX+0.03,1.7,2.6,7.55,7.85,gold); Bx(WX+0.03,WX+0.035,1.74,2.56,7.59,7.81,M(0xcfd9de,{metalness:0.25,roughness:0.1}));
-{ const pts=[]; for(let i=0;i<=20;i++){ const t=i/20; pts.push(new THREE.Vector3(WX+0.07,-0.6+t*1.75+0.9,ST.zS-0.1-t*(ST.zS-ST.zL-0.1))); }
+{ const pts=[]; for(let i=0;i<=20;i++){ const t=i/20; pts.push(new THREE.Vector3(WX+0.07,0.9-rK*0.5-t*6*rK,ST.zS-0.1-t*(ST.zS-ST.zL-0.1))); }   // Kordel entlang des Kellerabgangs (Lauf 1 nach unten)
   const rope=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,0.022,8,false),M(0x4a3427,{roughness:1})); G.add(rope); }
 // Treppe: dunkle Walnuss-Stufen, weiße Wangen/Stäbe, Holzhandlauf, Stufenmatten
 mat.stair.color.setHex(0x5b3f2c);
@@ -1940,12 +1951,12 @@ upper(N+0.1,N+0.55,'zE',false); upper(N+0.55,9.4,'zE',true);
 for(let z=N+0.3;z<9.3;z+=0.28){ const f=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.05,0.16,8),wh); f.position.set(E1-0.18,2.37,z); G.add(f); }
 // Esstisch (Kiefer, graue Wachstuchdecke) mit 4 Sprossenstühlen
 { const tx0=8.0, tx1=9.25, tz0=9.4, tz1=10.2, h=0.76;
-  Fx(tx0,tx1,h-0.04,h,tz0,tz1,FM(0xa9b4b6,{roughness:0.3})); Bx(tx0-0.03,tx1+0.03,h-0.25,h-0.04,tz0-0.03,tz0,FM(0xa9b4b6,{roughness:0.3})); Bx(tx0-0.03,tx1+0.03,h-0.25,h-0.04,tz1,tz1+0.03,FM(0xa9b4b6,{roughness:0.3}));
+  Fx(tx0,tx1,h-0.04,h,tz0,tz1,FM(0xa9b4b6,{roughness:0.3})); Bx(tx0-0.03,tx1+0.03,h-0.18,h-0.04,tz0-0.03,tz0,FM(0xa9b4b6,{roughness:0.3})); Bx(tx0-0.03,tx1+0.03,h-0.18,h-0.04,tz1,tz1+0.03,FM(0xa9b4b6,{roughness:0.3}));
   [[tx0+0.04,tz0+0.04],[tx1-0.09,tz0+0.04],[tx0+0.04,tz1-0.09],[tx1-0.09,tz1-0.09]].forEach(([x,z])=>Fx(x,x+0.05,0,h-0.04,z,z+0.05,pine));
   function chair(x,z,s){ Bx(x-0.21,x+0.21,0.44,0.48,z-0.2,z+0.2,pine); Bx(x-0.2,x+0.2,0.48,0.53,z-0.19,z+0.19,FM(0xd9d6cf));
     [[-0.18,-0.17],[0.14,-0.17],[-0.18,0.13],[0.14,0.13]].forEach(([a,b])=>Bx(x+a,x+a+0.04,0,0.44,z+b,z+b+0.04,pine));
     const bz=z+s*0.19; for(let i=0;i<5;i++) Bx(x-0.16+i*0.075,x-0.14+i*0.075,0.48,0.95,bz-0.015,bz+0.015,pine); Bx(x-0.21,x+0.21,0.9,0.98,bz-0.025,bz+0.025,pine); }
-  chair(8.3,tz0-0.25,-1); chair(8.95,tz0-0.25,-1); chair(8.3,tz1+0.25,1); chair(8.95,tz1+0.25,1);
+  chair(8.3,tz0+0.05,-1); chair(8.95,tz0+0.05,-1); chair(8.3,tz1-0.05,1); chair(8.95,tz1-0.05,1);   // an den Tisch geschoben
   Bx(8.3,8.52,h,h+0.012,9.6,9.82,wh); Bx(8.75,8.97,h,h+0.012,9.75,9.97,wh);
   { const j=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.06,0.18,12),wh); j.position.set(8.65,h+0.09,9.7); G.add(j); }
   // Hängelampe (weißer Kegel)
@@ -1989,7 +2000,6 @@ flatPoly([[7.7,12.2],[11.0,12.2],[11.0,14.4],[7.7,14.4]],0.009,jute,G); flatPoly
   const chair=(x,z,s)=>{ Bx(x-0.21,x+0.21,0.44,0.48,z-0.2,z+0.2,pine); [[-0.18,-0.17],[0.14,-0.17],[-0.18,0.13],[0.14,0.13]].forEach(([p,q])=>Bx(x+p,x+p+0.04,0,0.44,z+q,z+q+0.04,pine));
     Bx(x-0.2,x+0.2,0.62,0.86,z+s*0.18,z+s*0.21,wh); };
   [8.65,9.4,10.15].forEach(x=>{ chair(x,c-0.3,-1); chair(x,d+0.3,1); });
-  { const r=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.26,0.32,16,1,true),FM(0xc9a46a,{side:THREE.DoubleSide,roughness:1})); r.position.set(a-0.35,0.62,(c+d)/2); G.add(r); Bx(a-0.6,a-0.1,0.44,0.48,c+0.1,d-0.1,FM(0xc9a46a)); }
   [8.75,9.4,10.05].forEach(x=>{ const l=new THREE.Mesh(new THREE.ConeGeometry(0.24,0.36,20,1,true),FM(0x3b3e42,{side:THREE.DoubleSide})); l.position.set(x,1.72,(c+d)/2); G.add(l);
     Bx(x-0.005,x+0.005,1.9,2.55,(c+d)/2-0.005,(c+d)/2+0.005,FM(0x222222)); const L=new THREE.PointLight(0xfff1dc,0.25,4,1.6); L.position.set(x,1.55,(c+d)/2); G.add(L); });
   Bx(7.8,11.0,2.55,2.58,12.3,14.3,wh); }
@@ -2002,7 +2012,8 @@ Bx(8.75,9.5,1.6,2.15,WN,WN+0.06,FM(0xa8853e,{metalness:0.4,roughness:0.5})); Bx(
 { const tr=new THREE.Mesh(new THREE.ConeGeometry(0.55,1.7,12),FM(0x2f5130,{roughness:1})); tr.position.set(15.55,1.0,11.85); tr.castShadow=true; G.add(tr); const ft=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.2,8),FM(0x6b4a2e)); ft.position.set(15.55,0.1,11.85); G.add(ft);
   for(let i=0;i<14;i++){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.04,8,6),FM(i%2?0xc23333:0xf2f2f2)); const a=i*2.4, r=0.45-0.025*i; b.position.set(15.55+Math.cos(a)*r,0.35+i*0.09,11.85+Math.sin(a)*r); G.add(b); } }
 // Westwand: zwei Glasvitrinen, Fenster, Bücherregal
-vitrine(13.55,14.45,WW,WW+0.42,false); vitrine(14.5,15.4,WW,WW+0.42,false);   // südlich vom Westfenster
+vitrine(13.55,14.45,WW,WW+0.42,false);   // südlich vom Westfenster nur eine Vitrine
+vitrine(WN+0.06,WN+0.96,WW,WW+0.42,false);   // zweite Vitrine rechts hinter der Küchentür (Nordwestecke)
 // Ostwand: TV-Bank (weiß) mit Fernseher, zwei Vitrinen, Bilderleiste
 Fx(WE-0.45,WE,0,0.55,12.75,14.35,wh); Bx(WE-0.08,WE-0.04,0.75,1.4,13.0,14.1,FM(0x0e0f11,{roughness:0.15})); Bx(WE-0.25,WE-0.1,0.55,0.75,13.48,13.62,FM(0x1a1a1a));
 vitrine(12.0,12.75,WE,WE-0.42,false); vitrine(14.35,15.1,WE,WE-0.42,false);
@@ -2336,8 +2347,14 @@ Fx(15.25,16.0,0,0.45,12.7,13.3,wh); Bx(15.35,15.85,0.45,0.75,12.75,13.15,FM(0xee
     const me=prism(pts,w,o.material,o.parent===gHouse?gHouse:o.parent,'zy',[xa+w,0,0]); me.userData.ghost=true; o.parent.remove(o); }); })();
 // OG/Spitzboden zu hell (viele Raumlichter unter niedrigen Schrägen): alte Grundbeleuchtung im DG entfernen, Raumlichter dimmen
 (function(){ gHouse.updateMatrixWorld(true); const kill=[]; const v=new THREE.Vector3();
-  gHouse.traverse(o=>{ if(!o.isPointLight) return; o.getWorldPosition(v); if(v.y<DGF){ if(v.y>0 && v.z>eC && v.x>x0 && v.x<x1){ o.intensity*=0.45; o.distance=6; o.decay=2; } return; } if(Math.abs(o.intensity-0.28)<1e-6 && o.parent===gHouse) kill.push(o); else { o.intensity*=0.4; o.distance=5; o.decay=2; } });
+  gHouse.traverse(o=>{ if(!o.isPointLight) return; o.getWorldPosition(v); if(v.y<DGF){ if(v.y>0 && v.z>eC && v.x>x0 && v.x<x1){ o.intensity*=0.45; o.distance=6; o.decay=2; } else if(v.y>0 && v.x<eK && v.z<eC){ o.intensity*=0.35; o.distance=5; o.decay=2; } return; }   /* Küche gedimmt (mehr Kontrast) */ if(Math.abs(o.intensity-0.28)<1e-6 && o.parent===gHouse) kill.push(o); else { o.intensity*=0.4; o.distance=5; o.decay=2; } });
   kill.forEach(o=>o.parent.remove(o)); })();
+// Küche: helle Oberflächen etwas abtönen, damit Schränke, Fliesen und Wände Kontrast bekommen
+(function(){ gHouse.updateMatrixWorld(true); const v=new THREE.Vector3(), cache=new Map();
+  gHouse.traverse(o=>{ if(!o.isMesh||!o.material||!o.material.color||o.material.transparent) return; o.getWorldPosition(v);
+    if(v.x<x0+WALL-0.05||v.x>eK+0.06||v.z<z0+WALL-0.05||v.z>eC+0.02||v.y<-0.05||v.y>2.7) return;
+    const c=o.material.color, l=0.3*c.r+0.59*c.g+0.11*c.b; if(l<0.72) return;
+    let m=cache.get(o.material); if(!m){ m=o.material.clone(); m.color.multiplyScalar(0.8); cache.set(o.material,m); } o.material=m; }); })();
 // Dach 45°, Tondachpfannen anthrazit
 const OH=0.5, OG=0.4, RT=0.28, half=(z1-z0)/2, Ls=(half+OH)*Math.SQRT2, TOP=RT*Math.SQRT2;
 const lining=M(0xf4efe6);
@@ -2490,25 +2507,28 @@ const FH=0.80, fenceMat=(()=>{ const cv=document.createElement('canvas'); cv.wid
   const t=new THREE.CanvasTexture(cv); t.wrapS=THREE.RepeatWrapping; return t; })();
 function fenceRun(a,b,parent,col){ const dx=b[0]-a[0], dz=b[1]-a[1], L=Math.hypot(dx,dz); if(L<0.05) return; const ang=Math.atan2(dz,dx);
   const tex=fenceMat.clone(); tex.needsUpdate=true; tex.repeat.set(L/0.2,1);
-  const pm=new THREE.MeshStandardMaterial({color:col||0x3a3f45,map:tex,alphaTest:0.5,side:THREE.DoubleSide,roughness:0.6,metalness:0.3});
+  const pm=new THREE.MeshStandardMaterial({color:col||0xb0b4b8,map:tex,alphaTest:0.5,side:THREE.DoubleSide,roughness:0.55,metalness:0.0,emissive:0x45494d});
   const pl=new THREE.Mesh(new THREE.PlaneGeometry(L,FH-0.05),pm); pl.position.set((a[0]+b[0])/2,GROUND+0.05+(FH-0.05)/2,(a[1]+b[1])/2); pl.rotation.y=-ang; pl.castShadow=true; pl.userData.ghost=true; parent.add(pl);
   const n=Math.max(1,Math.ceil(L/2.5)); for(let i=0;i<=n;i++){ const t=i/n; const px=a[0]+dx*t, pz=a[1]+dz*t;
     const p=box(px-0.03,px+0.03,GROUND,GROUND+FH+0.05,pz-0.03,pz+0.03,fencePost,parent); p.userData.ghost=true; }
   segWalls.push({ax:a[0],az:a[1],bx:b[0],bz:b[1],y0:GROUND,y1:GROUND+FH}); }
-const fencePost=M(0x3a3f45,{metalness:0.3,roughness:0.6});
+const fencePost=M(0xa9aeb2,{metalness:0.25,roughness:0.45});
 const gFence=new THREE.Group(); gGarden.add(gFence);
 const NP=x=>[x,x*k];                                   // Punkt auf der Nordgrenze
 // Verlauf: Nordgrenze bis zur Einfahrt, Knick nach Süden entlang der Einfahrt (Gartentür gleich nach dem Knick) bis zur Hausecke,
 // zweiflügeliges Tor vor dem Carport (Höhe Hausvorderkante), West-, Süd- und Ostgrenze; Einfahrt selbst bleibt offen zur Straße
 const FX=x0-0.05, DZ0=1.75, DZ1=2.75;   // Gartentür weit vorn, wo die Hecke beginnt (Korrektur 26.11.)   // Gartentür am Weg entlang der Nordseite (Fotos 26.11.)                  // Zaunlinie an der Einfahrt, Gartentür
-fenceRun(NP(FX),PLOT[1],gFence); fenceRun(PLOT[1],PLOT[2],gFence); fenceRun(PLOT[2],PLOT[3],gFence);
+// Eingangsecke: 45°-Diagonale zwischen Straßenzaun und Einfahrtszaun mit Gartentür und Briefkasten (Fotos 27.11.)
+const CA=NP(FX+1.35), CB=[FX,k*FX+1.35], CL=Math.hypot(CA[0]-CB[0],CA[1]-CB[1]), CU=[(CB[0]-CA[0])/CL,(CB[1]-CA[1])/CL];
+const GTR=CA, GTL=[CA[0]+CU[0]*1.0,CA[1]+CU[1]*1.0], MBP=[CA[0]+CU[0]*1.22,CA[1]+CU[1]*1.22];
+fenceRun(GTL,CB,gFence,0xb0b4b8); fenceRun(CA,PLOT[1],gFence); fenceRun(PLOT[1],PLOT[2],gFence); fenceRun(PLOT[2],PLOT[3],gFence);
 const wz=cz1+0.25, wxB=2.6*wz/36.1; fenceRun(PLOT[3],[wxB,wz],gFence); fenceRun([wxB,wz],[cx0,wz],gFence);
-fenceRun(NP(FX),[FX,DZ0],gFence,0xb0b4b8); fenceRun([FX,DZ1],[FX,cz0],gFence,0xb0b4b8);   // Zaun vom Carportpfosten nach vorn
-const gates=[], gm=M(0xa9aeb2,{metalness:0.6,roughness:0.4});
+fenceRun(CB,[FX,cz0],gFence,0xb0b4b8);   // Zaun vom Carportpfosten nach vorn
+const gates=[], gm=M(0xa9aeb2,{metalness:0.25,roughness:0.45});
 function makeWing(id,h,W,s,closed,open,H){ const piv=new THREE.Group(); piv.position.set(h[0],GROUND,h[1]); gFence.add(piv);
   box(-0.06,0.06,0,H+0.15,-0.06,0.06,gm,piv).userData.ghost=true;
   const tex=fenceMat.clone(); tex.needsUpdate=true; tex.repeat.set(W/0.2,1);
-  const leafM=new THREE.Mesh(new THREE.PlaneGeometry(W,H-0.05),new THREE.MeshStandardMaterial({color:0x3a3f45,map:tex,alphaTest:0.5,side:THREE.DoubleSide,roughness:0.6,metalness:0.3}));
+  const leafM=new THREE.Mesh(new THREE.PlaneGeometry(W,H-0.05),new THREE.MeshStandardMaterial({color:0xb0b4b8,map:tex,alphaTest:0.5,side:THREE.DoubleSide,roughness:0.55,metalness:0.0,emissive:0x45494d}));
   const wing=new THREE.Group(); piv.add(wing); leafM.position.set(s*W/2,H/2+0.05,0); leafM.castShadow=true; wing.add(leafM);
   [0.08,H].forEach(y=>box(s>0?0.05:-W,s>0?W:-0.05,y-0.025,y+0.025,-0.02,0.02,gm,wing));
   box(s>0?W-0.04:-W,s>0?W:-W+0.04,0.05,H,-0.02,0.02,gm,wing);
@@ -2533,8 +2553,14 @@ function setShed(open){ shedOpen=open; shedDoors.forEach(d=>{ d.target=open?d.op
   const b=document.getElementById('shedbtn'); if(b) b.textContent=open?'🛖 Schuppentüren schließen':'🛖 Schuppentüren öffnen'; }
 const GA=[SH.x1,cz0], GB=[FX,cz0], GTW=(GB[0]-GA[0])/2-0.03;
 makeWing('tor',GA,GTW,1,0,-Math.PI/2,1.0); makeWing('tor',GB,GTW,-1,0,Math.PI/2,1.0);    // Carport-Tor (zweiflügelig)
-makeWing('tuer',[FX,DZ0],DZ1-DZ0-0.04,1,-Math.PI/2,0,FH);                                 // Gartentür
-const gateSegs={tor:{ax:GA[0],az:GA[1],bx:GB[0],bz:GB[1],y0:GROUND,y1:GROUND+1.0},tuer:{ax:FX,az:DZ0,bx:FX,bz:DZ1,y0:GROUND,y1:GROUND+FH}};
+{ const vx=GTL[0]-GTR[0], vz=GTL[1]-GTR[1], th=Math.atan2(-vz,vx); makeWing('tuer',GTR,Math.hypot(vx,vz)-0.04,1,th,th+Math.PI/2,FH); }   // Gartentür (öffnet nach innen)
+// Briefkasten (Edelstahl, „81“) auf Pfosten gleich westlich neben der Gartentür
+{ const bx=MBP[0], bz=MBP[1], cv=document.createElement('canvas'); cv.width=64; cv.height=64; const g=cv.getContext('2d'); g.fillStyle='#b8bcbf'; g.fillRect(0,0,64,64);
+  g.fillStyle='#55595d'; g.fillRect(8,8,48,4); g.font='bold 26px sans-serif'; g.textAlign='center'; g.fillText('81',32,50); const t=new THREE.CanvasTexture(cv);
+  box(bx-0.06,bx+0.06,GROUND,GROUND+1.25,bz-0.06,bz+0.06,gm,gFence);
+  const mb=new THREE.Mesh(new THREE.BoxGeometry(0.38,0.46,0.24),[M(0xc3c6c9,{metalness:0.2,roughness:0.4}),M(0xc3c6c9,{metalness:0.2,roughness:0.4}),M(0xc3c6c9,{metalness:0.2,roughness:0.4}),M(0xc3c6c9,{metalness:0.2,roughness:0.4}),M(0xc3c6c9,{metalness:0.2,roughness:0.4}),M(0xffffff,{map:t,metalness:0.15,roughness:0.4})]);
+  mb.rotation.y=Math.atan2(-CU[1],CU[0])+Math.PI; mb.position.set(bx-CU[1]*0.13,GROUND+0.98,bz+CU[0]*0.13); mb.castShadow=true; gFence.add(mb); }                                 // Gartentür
+const gateSegs={tor:{ax:GA[0],az:GA[1],bx:GB[0],bz:GB[1],y0:GROUND,y1:GROUND+1.0},tuer:{ax:GTR[0],az:GTR[1],bx:GTL[0],bz:GTL[1],y0:GROUND,y1:GROUND+FH}};
 const gateOpen={tor:true,tuer:true};
 function setGate(id,open){ gateOpen[id]=open; gates.forEach(g=>{ if(g.id===id) g.target=open?g.open:g.closed; });
   const sg=gateSegs[id], i=segWalls.indexOf(sg); if(open&&i>=0) segWalls.splice(i,1); if(!open&&i<0) segWalls.push(sg);
@@ -2553,7 +2579,7 @@ function thuja(a,b){ const dx=b[0]-a[0], dz=b[1]-a[1], L=Math.hypot(dx,dz); let 
   me.position.set(mx+nx*off,GROUND+Hh/2,mz+nz*off); me.rotation.y=-Math.atan2(dz,dx); me.castShadow=me.receiveShadow=true; me.userData.ghost=true; gGarden.add(me);
   const ax=a[0]+nx*off, az=a[1]+nz*off, bx=b[0]+nx*off, bz=b[1]+nz*off; segWalls.push({ax,az,bx,bz,y0:GROUND,y1:GROUND+Hh+0.1,w:D/2}); }
 const lerpP=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-thuja(NP(FX+0.6),PLOT[1]);                                        // Nord (Straßenseite, östlich der Einfahrt)
+thuja(NP(FX+1.5),PLOT[1]);                                        // Nord (Straßenseite, östlich der Einfahrt)
 thuja(lerpP(PLOT[1],PLOT[2],0.02),PLOT[2]);                       // Ost
 thuja([wxB,wz+0.4],PLOT[3]);                                      // West (hinter dem Carport bis Südwestecke)
 const hInst=new THREE.InstancedMesh(new THREE.SphereGeometry(0.62,12,10),mat.hedge,hedgePts.length); const dm=new THREE.Object3D();
@@ -2573,8 +2599,8 @@ const pvTex=canvasTex(120,200,(g,w,h)=>{ g.fillStyle='#16202f'; g.fillRect(0,0,w
 const stTex=canvasTex(120,200,(g,w,h)=>{ g.fillStyle='#262b31'; g.fillRect(0,0,w,h); g.fillStyle='#55606b'; for(let i=0;i<14;i++) g.fillRect(8+i*7.6,8,3,h-16);
   g.strokeStyle='#c3c7cb'; g.lineWidth=8; g.strokeRect(0,0,w,h); });
 const pvM=M(0xffffff,{map:pvTex,roughness:0.3,metalness:0.25}), stM=M(0xffffff,{map:stTex,roughness:0.35,metalness:0.2});
-const white=M(0xf5f5f2), anth=M(0x3c4046,{metalness:0.3,roughness:0.55}), galv=M(0xa9aeb2,{metalness:0.65,roughness:0.4}),
-      steel=M(0xc2c6ca,{metalness:0.75,roughness:0.3}), blackP=M(0x1f2124,{roughness:0.7}), granite=M(0xb5b2ad,{roughness:0.85});
+const white=M(0xf5f5f2), anth=M(0x3c4046,{metalness:0.3,roughness:0.55}), galv=M(0xa9aeb2,{metalness:0.25,roughness:0.45}),
+      steel=M(0xc6c9cc,{metalness:0.2,roughness:0.45}), blackP=M(0x1f2124,{roughness:0.7}), granite=M(0xb5b2ad,{roughness:0.85});
 const G=gGarden;
 // Objekt flach auf der Dachfläche: s=+1 Südseite, -1 Nordseite; za..zb = waagrechte Lage
 function onRoof(s,xa_,xb_,za_,zb_,lift,thick,mtl,parent){ const Lr=(zb_-za_)*Math.SQRT2, zm=(za_+zb_)/2, ys=RIDGE+TOP-Math.abs(zm-zc);
@@ -2626,7 +2652,8 @@ const kiesTex=canvasTex(64,64,(g,w,h)=>{ g.fillStyle='#9a9993'; g.fillRect(0,0,w
 kiesTex.repeat.set(10,1);
 flatPoly([[x0,z0-0.55],[13.25,z0-0.55],[13.25,z0],[x0,z0]],GROUND+0.022,M(0xffffff,{map:kiesTex,roughness:1}),G);
 const pfl=gridTex('#bdb19c','#a1957f'); pfl.repeat.set(40,20);
-flatPoly([[FX,DZ0],[FX+1.9,DZ0],[FX+1.9,z0-1.55],[FX+0.9,z0-1.55],[FX+0.9,DZ1],[FX,DZ1]],GROUND+0.021,M(0xffffff,{map:pfl,roughness:0.9}),G);   // Abzweig am Müllhäuschen vorbei zur Gartentür
+flatPoly([[FX,k*FX],[CA[0],CA[1]],[CA[0],CB[1]+0.0],[FX,CB[1]]],GROUND+0.021,M(0xffffff,{map:pfl,roughness:0.9}),G);   // Zwickel vor der Gartentür gepflastert
+flatPoly([[CB[0],CB[1]],[CA[0]+0.05,CA[1]],[NP(FX+2.6)[0],NP(FX+2.6)[1]],[FX+2.6,z0-1.55],[FX,z0-1.55]],GROUND+0.021,M(0xffffff,{map:pfl,roughness:0.9}),G);   // ganze Ecke Müllhäuschen/Gartentür gepflastert (kein Grünstreifen)
 flatPoly([[FX,z0-1.55],[13.25,z0-1.55],[13.25,z0-2.7],[16.0,z0-2.7],[16.0,z0],[13.25,z0],[13.25,z0-0.55],[FX,z0-0.55]],GROUND+0.02,M(0xffffff,{map:pfl,roughness:0.9}),G);
 { const bx=11.1, bz=z0-0.45; box(bx,bx+1.35,GROUND+0.42,GROUND+0.47,bz,bz+0.4,white,G); box(bx,bx+1.35,GROUND+0.5,GROUND+0.9,bz+0.36,bz+0.4,white,G);
   [bx,bx+1.29].forEach(x=>{ box(x,x+0.06,GROUND,GROUND+0.9,bz+0.34,bz+0.4,white,G); box(x,x+0.06,GROUND,GROUND+0.6,bz,bz+0.06,white,G); }); }
@@ -2643,19 +2670,32 @@ box(x0-0.32,x0,3.25,3.85,z0+2.2,z0+3.0,white,gHouse); box(x0-0.33,x0-0.32,3.35,3
   box(lx,x0,GROUND-0.02,GROUND+0.06,la,la+0.14,granite,G); box(lx,x0,GROUND-0.02,GROUND+0.06,lb-0.14,lb,granite,G); box(lx,lx+0.14,GROUND-0.02,GROUND+0.06,la,lb,granite,G);
   // offener Lichtgraben: Böschung fällt schräg zum Kellerfenster ab (Kies), seitliche Betonwangen
   { const xa_=lx+0.14, za=la+0.14, zb=lb-0.14, yT=GROUND+0.02, yB=-1.02;
-    const kies=canvasTex(64,64,(g,w,h)=>{ g.fillStyle='#8d8a84'; g.fillRect(0,0,w,h); for(let i=0;i<500;i++){ const v=100+Math.random()*90|0; g.fillStyle=`rgb(${v},${v-3},${v-8})`; g.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*2,2+Math.random()*2); } }); kies.repeat.set(2,4);
+    const kies=canvasTex(64,64,(g,w,h)=>{ g.fillStyle='#6a6a68'; g.fillRect(0,0,w,h); for(let i=0;i<500;i++){ const v=70+Math.random()*80|0; g.fillStyle=`rgb(${v},${v-3},${v-8})`; g.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*2,2+Math.random()*2); } }); kies.repeat.set(2,4);
     const L=Math.hypot(x0-xa_,yT-yB), sl=new THREE.Mesh(new THREE.BoxGeometry(L,0.04,zb-za),M(0xffffff,{map:kies,roughness:1}));
     sl.rotation.z=-Math.atan2(yT-yB,x0-xa_); sl.position.set((xa_+x0)/2,(yT+yB)/2-0.02,(za+zb)/2); sl.receiveShadow=true; G.add(sl);
-    box(x0-0.12,x0,yB-0.06,yB,za,zb,M(0x8d8a84),G);                                              // Sohle vor dem Fenster
-    const conc=M(0xb8b4ab,{roughness:0.9});
-    [[za-0.12,za],[zb,zb+0.12]].forEach(([p,q])=>prism([[xa_,yT],[x0,yT],[x0,yB-0.06],[xa_,yT-0.05]],q-p,conc,G,'xy',[0,0,p]));
-    box(xa_-0.14,xa_,yT-0.5,yT,za-0.12,zb+0.12,conc,G); }
-  const rl=GROUND+0.06, rh=rl+0.9; [[la+0.05],[lb-0.08]].forEach(([z])=>box(lx+0.03,x0,rh-0.04,rh,z,z+0.04,anth,G));
-  box(lx+0.03,lx+0.07,rh-0.04,rh,la+0.05,lb-0.05,anth,G); box(lx+0.03,lx+0.07,rl+0.08,rl+0.11,la+0.05,lb-0.05,anth,G);
-  for(let z=la+0.12;z<lb-0.08;z+=0.12){ box(lx+0.04,lx+0.06,rl,rh,z,z+0.02,anth,G); const k_=new THREE.Mesh(new THREE.SphereGeometry(0.025,6,5),anth); k_.position.set(lx+0.05,rh+0.02,z+0.01); G.add(k_); }
+    box(x0-0.12,x0,yB-0.06,yB,za,zb,M(0x6a6a68),G);                                              // Sohle vor dem Fenster
+    // Wangen aus Granit-Palisaden (Foto 27.11.)
+    const pal=canvasTex(64,64,(g,w,h)=>{ g.fillStyle='#a9a7a2'; g.fillRect(0,0,w,h); for(let i=0;i<700;i++){ const v=130+Math.random()*90|0; g.fillStyle=`rgb(${v},${v},${v-4})`; g.fillRect(Math.random()*w,Math.random()*h,1.5,1.5); } g.fillStyle='#5e5c58'; g.fillRect(0,0,2,h); g.fillRect(32,0,2,h); });
+    pal.repeat.set(4,1); const granM=M(0xffffff,{map:pal,roughness:0.85});
+    [[za-0.2,za],[zb,zb+0.2]].forEach(([p,q])=>{ for(let x=xa_;x<x0-0.01;x+=0.2){ const xm=x+0.1, yb=yT-(xm-xa_)/(x0-xa_)*(yT-yB); box(x,Math.min(x+0.19,x0),yb-0.1,yT+0.02,p,q,granM,G); } });
+    box(xa_-0.2,xa_,yT-0.6,yT+0.02,za-0.2,zb+0.2,granM,G); }
+  // Geländer verzinkt mit Kugelköpfen, außen und an beiden Stirnseiten (Foto 27.11.)
+  const rl=GROUND+0.06, rh=rl+0.9, gv=M(0x9ea3a7,{metalness:0.6,roughness:0.45});
+  const post=(x,z)=>box(x-0.03,x+0.03,rl,rh+0.04,z-0.03,z+0.03,gv,G);
+  post(lx+0.05,la+0.07); post(lx+0.05,lb-0.07); post(x0-0.05,la+0.07); post(x0-0.05,lb-0.07);
+  box(lx+0.03,lx+0.07,rh-0.04,rh,la+0.05,lb-0.05,gv,G); box(lx+0.03,lx+0.07,rl+0.08,rl+0.11,la+0.05,lb-0.05,gv,G);
+  [[la+0.05],[lb-0.09]].forEach(([z])=>{ box(lx+0.03,x0-0.03,rh-0.04,rh,z,z+0.04,gv,G); box(lx+0.03,x0-0.03,rl+0.08,rl+0.11,z,z+0.04,gv,G);
+    for(let x=lx+0.15;x<x0-0.08;x+=0.12){ box(x,x+0.02,rl,rh,z+0.01,z+0.03,gv,G); const k_=new THREE.Mesh(new THREE.SphereGeometry(0.025,6,5),gv); k_.position.set(x+0.01,rh+0.02,z+0.02); G.add(k_); } });
+  for(let z=la+0.12;z<lb-0.08;z+=0.12){ box(lx+0.04,lx+0.06,rl,rh,z,z+0.02,gv,G); const k_=new THREE.Mesh(new THREE.SphereGeometry(0.025,6,5),gv); k_.position.set(lx+0.05,rh+0.02,z+0.01); G.add(k_); }
+  // Balkonkästen an der Nordseite: außen mit Grünpflanzen, innen weißer Kasten
+  box(lx+0.12,x0-0.1,rh-0.3,rh-0.08,la-0.14,la+0.04,M(0x8e9398),G);
+  for(let x=lx+0.2;x<x0-0.15;x+=0.13){ const p=new THREE.Mesh(new THREE.IcosahedronGeometry(0.09,0),M(0x4d7a3a,{roughness:1})); p.position.set(x,rh-0.02,la-0.05); G.add(p); }
+  box(lx+0.12,x0-0.1,rh-0.3,rh-0.1,la+0.1,la+0.28,M(0xf1efe8),G);
+  // Gitterstäbe vor dem Kellerfenster
+  [-0.85,-0.65,-0.45].forEach(y=>box(x0-0.08,x0-0.05,y,y+0.025,z0+5.5,z0+6.95,gv,G));
   for(let i=0;i<4;i++){ const z=la+0.15+i*0.55; box(lx-0.43,lx-0.02,GROUND+0.45,GROUND+0.8,z,z+0.48,blackP,G); [[0.04,0.04],[0.34,0.04],[0.04,0.4],[0.34,0.4]].forEach(([dx,dz])=>box(lx-0.43+dx,lx-0.43+dx+0.04,GROUND,GROUND+0.45,z+dz,z+dz+0.04,blackP,G)); }
   // Kellerfenster im Schacht (außen)
-  box(x0-0.02,x0,-0.98,-0.32,z0+6.85,z0+8.2,dfG,G).userData.ghost=true; box(x0-0.03,x0-0.01,-1.02,-0.28,z0+6.8,z0+8.25,M(0xfafafa),G).userData.ghost=true; }
+  box(x0-0.02,x0,-0.98,-0.32,z0+5.55,z0+6.9,dfG,G).userData.ghost=true; box(x0-0.03,x0-0.01,-1.02,-0.28,z0+5.5,z0+6.95,M(0xfafafa),G).userData.ghost=true; }
 { box(x0-0.12,x0-0.04,GROUND,GROUND+1.3,z1-0.45,z1-0.35,galv,G); const r=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.24,0.14,20),M(0x2a90b8)); r.rotation.z=Math.PI/2; r.position.set(x0-0.2,GROUND+1.15,z1-0.4); G.add(r);
   const l=box(x0-0.12,x0,2.25,2.45,z1-0.7,z1-0.6,M(0xfff4d8,{emissive:0xffe2a0,emissiveIntensity:0.6}),gHouse); l.userData.ghost=true; }
 
@@ -2832,7 +2872,7 @@ L('Flurstück 692/36\n≈ '+Math.round(area)+' m²',24,1.4,30,{size:1.1,bg:'rgba
 L('Wohnhaus\nEG ±0,00 = 350,18 m ü. NN',(x0+x1)/2,RIDGE+2.2,zc,{size:0.9});
 L('Pool 8,00 × 3,70 m\nTiefe 1,50 m',(P.x0+P.x1)/2,2.0,(P.z0+P.z1)/2,{size:0.85,bg:'rgba(20,90,140,0.88)'});
 L('Carport',(cx0+cx1)/2,3.6,(cz0+cz1)/2,{size:0.75}); L('Wintergarten',x0+3,3.4,z1+1.8,{size:0.75});
-L('Zufahrt',(cx0+cx1)/2,0.8,2.2,{size:0.7}); L('Gartentür',FX,1.4,(DZ0+DZ1)/2,{size:0.6}); L('Zugang',x0+3.5,0.8,z0-1.05,{size:0.7}); L('Schuppen',(SH.x0+SH.x1)/2,3.4,(SH.z0+SH.z1)/2,{size:0.6}); L('Hof',3.4,1.2,15.0,{size:0.6});
+L('Zufahrt',(cx0+cx1)/2,0.8,2.2,{size:0.7}); L('Gartentür',(CA[0]+GTL[0])/2,1.4,(CA[1]+GTL[1])/2,{size:0.6}); L('Zugang',x0+3.5,0.8,z0-1.05,{size:0.7}); L('Schuppen',(SH.x0+SH.x1)/2,3.4,(SH.z0+SH.z1)/2,{size:0.6}); L('Hof',3.4,1.2,15.0,{size:0.6});
 L('692/37 – Straße',22,0.6,22*k-5.2,{size:0.8,bg:'rgba(70,70,70,0.85)'});
 L('692/35 (Kluger)',-7,1.2,24,{size:0.8,bg:'rgba(70,70,70,0.8)'}); L('692/40 (Haas)',38,1.2,28,{size:0.8,bg:'rgba(70,70,70,0.8)'});
 L('692/3 (Distler)',15,1.2,45,{size:0.8,bg:'rgba(70,70,70,0.8)'}); L('N ↑',16,0.8,-14,{size:1.2,bg:'rgba(180,40,40,0.9)'});
