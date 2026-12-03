@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roland TR-808 Rhythm Composer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Teko:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  min-height: 100%;
+  background: #111;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 16px;
+  font-family: 'Teko', sans-serif;
+}
+
+.machine {
+  width: 100%;
+  max-width: 1100px;
+  background: linear-gradient(180deg, #2e2e2e 0%, #242424 40%, #1e1e1e 100%);
+  border-radius: 12px;
+  border: 2px solid #111;
+  box-shadow:
+    0 0 0 1px #505050 inset,
+    0 0 0 3px #111 inset,
+    0 12px 48px #000c,
+    0 2px 8px #000a;
+  padding: 18px 20px 20px;
+  position: relative;
+}
+
+/* Corner screws */
+.screw {
+  position: absolute;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #666, #2a2a2a 70%);
+  border: 1px solid #111;
+  box-shadow: 0 1px 3px #000a;
+}
+.screw::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 6px; height: 1.5px;
+  background: #444;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.screw.tl { top: 10px; left: 12px; }
+.screw.tr { top: 10px; right: 12px; }
+.screw.bl { bottom: 12px; left: 12px; }
+.screw.br { bottom: 12px; right: 12px; }
+
+/* ── TOP BAR ── */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 0 4px 10px;
+  border-bottom: 1px solid #161616;
+}
+
+.roland-logo {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: #d45a00;
+  letter-spacing: 4px;
+}
+
+.model-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.model-title {
+  font-family: 'Teko', sans-serif;
+  font-size: 22px;
+  font-weight: 500;
+  color: #d45a00;
+  letter-spacing: 6px;
+  line-height: 1;
+}
+.model-sub {
+  font-family: 'Teko', sans-serif;
+  font-size: 11px;
+  color: #666;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+}
+
+.status-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.beat-led {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: #1a0a00;
+  border: 1px solid #333;
+  box-shadow: inset 0 1px 2px #000a;
+  transition: background 0.05s, box-shadow 0.05s;
+}
+.beat-led.on {
+  background: #d45a00;
+  box-shadow: 0 0 6px #d45a00, inset 0 1px 2px #000a;
+}
+.step-label {
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.step-display {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 14px;
+  color: #d45a00;
+  min-width: 24px;
+  text-align: left;
+}
+
+/* ── INSTRUMENT PANEL ── */
+.inst-panel {
+  overflow-x: auto;
+  background: #1e1e1e;
+  border: 1px solid #141414;
+  border-radius: 8px;
+  padding: 10px 12px 8px;
+  margin-bottom: 12px;
+  box-shadow: inset 0 2px 8px #0008;
+}
+
+.instruments-row {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 4px;
+  min-width: 860px;
+}
+.inst-col .knob-wrap + .knob-wrap { margin-top: 4px; }
+.step-section { overflow-x: auto; }
+#step-nums, #grid { min-width: 560px; }
+.track-name.acc { color: #d45a00; }
+
+.inst-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.knob-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+
+.knob {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #575757, #1e1e1e 68%);
+  border: 2px solid #0e0e0e;
+  box-shadow: 0 3px 6px #000b, inset 0 1px 3px #6664;
+  position: relative;
+  cursor: ns-resize;
+  flex-shrink: 0;
+  touch-action: none;
+}
+.knob:focus-visible { outline: 2px solid #d45a00; outline-offset: 2px; }
+.bpm-arrow { touch-action: none; }
+.knob:hover {
+  box-shadow: 0 3px 8px #000c, inset 0 1px 3px #6664, 0 0 8px #d45a0044;
+}
+.knob-dot {
+  width: 3px; height: 9px;
+  background: #d45a00;
+  border-radius: 2px;
+  position: absolute;
+  top: 4px; left: 50%;
+  transform: translateX(-50%) rotate(0deg);
+  transform-origin: 50% calc(100% + 5px);
+  transition: none;
+}
+.knob-label {
+  font-size: 8px;
+  color: #555;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  text-align: center;
+}
+.inst-label {
+  font-size: 9px;
+  color: #888;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  text-align: center;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+
+/* ── TRANSPORT / CONTROL ROW ── */
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 0 4px;
+  flex-wrap: wrap;
+}
+
+.btn-start-stop {
+  background: linear-gradient(180deg, #c8a010 0%, #8a6e08 100%);
+  border: 1px solid #0a0a0a;
+  border-radius: 5px;
+  color: #1a1000;
+  font-family: 'Teko', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  padding: 8px 20px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #0008, inset 0 1px 0 #ffffff44;
+  transition: transform 0.07s, box-shadow 0.07s, background 0.1s;
+  white-space: nowrap;
+}
+.btn-start-stop:hover { filter: brightness(1.1); }
+.btn-start-stop:active { transform: translateY(3px); box-shadow: 0 1px 0 #0008; }
+.btn-start-stop.playing {
+  background: linear-gradient(180deg, #d04020 0%, #941a08 100%);
+  color: #ffe0d0;
+}
+
+.tempo-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.tempo-title {
+  font-size: 9px;
+  color: #555;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+.tempo-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.bpm-arrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bpm-arrow {
+  background: linear-gradient(180deg, #333, #222);
+  border: 1px solid #111;
+  border-radius: 3px;
+  color: #888;
+  font-size: 9px;
+  width: 20px; height: 16px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: color 0.1s, background 0.1s;
+  user-select: none;
+}
+.bpm-arrow:hover { color: #d45a00; background: #383838; }
+.bpm-arrow:active { filter: brightness(0.8); }
+.bpm-display {
+  background: #080808;
+  border: 1px solid #2e2e2e;
+  border-radius: 5px;
+  color: #d45a00;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 22px;
+  padding: 5px 12px;
+  min-width: 74px;
+  text-align: center;
+  box-shadow: inset 0 2px 6px #000c;
+  letter-spacing: 2px;
+}
+
+.knob-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.knob-lg {
+  width: 42px; height: 42px;
+}
+.knob-lg .knob-dot {
+  height: 12px;
+  top: 5px;
+  transform-origin: 50% calc(100% + 6px);
+}
+
+.btn-util {
+  background: linear-gradient(180deg, #333, #222);
+  border: 1px solid #111;
+  border-radius: 4px;
+  color: #999;
+  font-family: 'Teko', sans-serif;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  padding: 6px 14px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #0008, inset 0 1px 0 #ffffff0e;
+  transition: color 0.1s, filter 0.1s;
+  text-transform: uppercase;
+}
+.btn-util:hover { color: #ddd; filter: brightness(1.2); }
+.btn-util:active { transform: translateY(1px); box-shadow: 0 1px 0 #0008; }
+
+/* ── STEP SEQUENCER ── */
+.step-section {
+  background: #191919;
+  border: 1px solid #111;
+  border-radius: 8px;
+  padding: 10px 12px 12px;
+  box-shadow: inset 0 3px 10px #000a;
+}
+
+.step-numbers {
+  display: grid;
+  grid-template-columns: 44px repeat(16, 1fr);
+  gap: 3px;
+  margin-bottom: 4px;
+}
+.step-num-spacer { /* empty */ }
+.step-numbers span {
+  font-size: 9px;
+  color: #3a3a3a;
+  text-align: center;
+  letter-spacing: 0;
+}
+.step-numbers span.beat { color: #b08010; }
+
+.track-row {
+  display: grid;
+  grid-template-columns: 44px repeat(16, 1fr);
+  gap: 3px;
+  margin-bottom: 4px;
+  align-items: center;
+}
+
+.track-name {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #666;
+  text-transform: uppercase;
+  text-align: right;
+  padding-right: 5px;
+}
+
+/* Step buttons */
+.step-btn {
+  height: 30px;
+  border-radius: 4px;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  box-shadow: 0 4px 0 #000c, inset 0 1px 0 #ffffff1a;
+  transition: filter 0.07s, transform 0.06s, box-shadow 0.06s;
+  outline: none;
+}
+.step-btn:hover { filter: brightness(1.2); }
+.step-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #000c;
+}
+
+/* Colour zones */
+.step-btn[data-zone="1"],.step-btn[data-zone="2"],
+.step-btn[data-zone="3"],.step-btn[data-zone="4"]  { background: #be3020; }
+.step-btn[data-zone="5"],.step-btn[data-zone="6"],
+.step-btn[data-zone="7"],.step-btn[data-zone="8"]  { background: #c85a10; }
+.step-btn[data-zone="9"],.step-btn[data-zone="10"],
+.step-btn[data-zone="11"],.step-btn[data-zone="12"] { background: #b89010; }
+.step-btn[data-zone="13"],.step-btn[data-zone="14"],
+.step-btn[data-zone="15"],.step-btn[data-zone="16"] { background: #b0a888; }
+
+/* OFF state */
+.step-btn.off[data-zone="1"],.step-btn.off[data-zone="2"],
+.step-btn.off[data-zone="3"],.step-btn.off[data-zone="4"]  { background: #3e1008; }
+.step-btn.off[data-zone="5"],.step-btn.off[data-zone="6"],
+.step-btn.off[data-zone="7"],.step-btn.off[data-zone="8"]  { background: #421e06; }
+.step-btn.off[data-zone="9"],.step-btn.off[data-zone="10"],
+.step-btn.off[data-zone="11"],.step-btn.off[data-zone="12"] { background: #302808; }
+.step-btn.off[data-zone="13"],.step-btn.off[data-zone="14"],
+.step-btn.off[data-zone="15"],.step-btn.off[data-zone="16"] { background: #2e2c28; }
+
+/* LED dot */
+.step-btn .led {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #00000088;
+  border: 1px solid #00000044;
+  position: absolute;
+  top: 6px; left: 50%;
+  transform: translateX(-50%);
+  transition: background 0.07s, box-shadow 0.07s;
+}
+.step-btn:not(.off) .led {
+  background: #ff7744;
+  box-shadow: 0 0 5px #ff7744cc;
+}
+.step-btn.active-play .led {
+  background: #fff !important;
+  box-shadow: 0 0 8px #fffc !important;
+}
+
+/* Group gap after every 4 steps */
+.step-btn[data-si="4"], .step-btn[data-si="8"], .step-btn[data-si="12"] {
+  margin-left: 2px;
+}
+
+/* ── FOOTER ── */
+.footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+  font-family: 'Teko', sans-serif;
+  font-size: 10px;
+  color: #383838;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.footer a { color: #8a6e08; text-decoration: none; letter-spacing: 2px; }
+.footer a:hover { color: #d45a00; }
+
+/* Kopplung an sequencer.html */
+.seqlink{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:10px 0;padding:8px 12px;border-radius:6px;background:#0004;font-size:12px;color:#bbb}
+.seqlink b{letter-spacing:.1em;text-transform:uppercase;font-size:11px}
+.seqlink label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.seqlink select{background:#151515;color:#eee;border:1px solid #444;border-radius:3px;font-size:12px;padding:2px 4px}
+.seqlink button{background:#151515;color:#eee;border:1px solid #444;border-radius:3px;font-size:12px;padding:3px 8px;cursor:pointer}
+.seqlink button.an{border-color:#ff6a1a;color:#ff6a1a}
+.seqlink a{color:#ff6a1a}
+#seqStat{opacity:.75} #seqStat.an{opacity:1;color:#6c6}
+</style>
+</head>
+<body>
+
+<div class="machine">
+  <div class="screw tl"></div>
+  <div class="screw tr"></div>
+  <div class="screw bl"></div>
+  <div class="screw br"></div>
+
+  <!-- Top bar -->
+  <div class="top-bar">
+    <div class="roland-logo">Roland</div>
+    <div class="model-block">
+      <div class="model-title">TR-808</div>
+      <div class="model-sub">Rhythm Composer</div>
+    </div>
+    <div class="status-block">
+      <div class="beat-led" id="beat-led"></div>
+      <span class="step-label">Step</span>
+      <span class="step-display" id="step-display">–</span>
+    </div>
+  </div>
+
+  <!-- Instrument panel -->
+  <div class="inst-panel">
+    <div class="instruments-row" id="inst-row"></div>
+  </div>
+
+  <!-- Transport controls -->
+  <div class="ctrl-row">
+    <button class="btn-start-stop" id="btn-play">START / STOP</button>
+
+    <div class="tempo-group">
+      <div class="tempo-title">Tempo</div>
+      <div class="tempo-controls">
+        <div class="bpm-arrows">
+          <div class="bpm-arrow" id="bpm-up">▲</div>
+          <div class="bpm-arrow" id="bpm-dn">▼</div>
+        </div>
+        <div class="bpm-display" id="bpm-disp">120</div>
+      </div>
+    </div>
+
+    <div class="knob-group">
+      <div class="knob knob-lg" id="swing-knob" title="Shuffle / Swing">
+        <div class="knob-dot"></div>
+      </div>
+      <div class="knob-label">Shuffle</div>
+    </div>
+
+    <div class="knob-group">
+      <div class="knob knob-lg" id="accent-knob" title="Accent">
+        <div class="knob-dot"></div>
+      </div>
+      <div class="knob-label">Accent</div>
+    </div>
+
+    <div class="knob-group">
+      <div class="knob knob-lg" id="master-vol" title="Master Volume">
+        <div class="knob-dot"></div>
+      </div>
+      <div class="knob-label">Volume</div>
+    </div>
+
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
+      <button class="btn-util" id="btn-def">Default</button>
+      <button class="btn-util" id="btn-clr">Clear</button>
+    </div>
+  </div>
+
+  <!-- Kopplung an sequencer.html und Web-MIDI -->
+  <div class="seqlink" aria-label="Sequencer und MIDI">
+    <b>Sequencer</b>
+    <label title="Spuren aus sequencer.html mit Ausgabe &bdquo;&rarr; Browser&ldquo; spielen hier die Instrumente (General-MIDI-Drumnoten)"><input type="checkbox" id="seqIn" checked> Noten empfangen</label>
+    <label title="MIDI-Kanal der Schlagzeugspur im Sequencer">Kanal <select id="seqCh"></select></label>
+    <label title="Das eigene Pattern l&auml;uft im Takt des Sequencers mit (dort &bdquo;Takt senden&ldquo; an): Start, Stopp und Tempo kommen vom Lied"><input type="checkbox" id="seqSync" checked> Takt folgen</label>
+    <span id="seqStat"></span>
+    <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sequencer.html" target="sequencer" rel="noopener">Sequencer &ouml;ffnen</a>
+    <button id="btn-midi" title="Web-MIDI-Eingang (z.&nbsp;B. Pads des MPK mini): GM-Drumnoten auf allen Kan&auml;len spielen die Instrumente">MIDI-Eingang</button>
+  </div>
+
+  <!-- Step sequencer -->
+  <div class="step-section">
+    <div class="step-numbers" id="step-nums">
+      <div class="step-num-spacer"></div>
+    </div>
+    <div id="grid"></div>
+  </div>
+
+  <div class="footer"><span>Computer Controlled · Analog Drum Synthesizer · 1980</span><a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></div>
+</div>
+
+<script>
+/* ── Instrumente mit den Reglern der Originalfront ── */
+const TRACKS = [
+  { id:'bd', label:'Bass Drum',  short:'BD', knobs:[['level','Level'],['tone','Tone'],['decay','Decay']] },
+  { id:'sd', label:'Snare Drum', short:'SD', knobs:[['level','Level'],['tone','Tone'],['snappy','Snappy']] },
+  { id:'lt', label:'Low Tom',    short:'LT', knobs:[['level','Level'],['tuning','Tuning']] },
+  { id:'mt', label:'Mid Tom',    short:'MT', knobs:[['level','Level'],['tuning','Tuning']] },
+  { id:'ht', label:'Hi Tom',     short:'HT', knobs:[['level','Level'],['tuning','Tuning']] },
+  { id:'rs', label:'Rim Shot',   short:'RS', knobs:[['level','Level']] },
+  { id:'cp', label:'Hand Clap',  short:'CP', knobs:[['level','Level']] },
+  { id:'cb', label:'Cow Bell',   short:'CB', knobs:[['level','Level']] },
+  { id:'cy', label:'Cymbal',     short:'CY', knobs:[['level','Level'],['tone','Tone'],['decay','Decay']] },
+  { id:'oh', label:'Open HiHat', short:'OH', knobs:[['level','Level'],['decay','Decay']] },
+  { id:'ch', label:'Clsd HiHat', short:'CH', knobs:[['level','Level']] },
+];
+
+const DEFAULT_STEPS = {
+  ac: [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+  bd: [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+  sd: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+  lt: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  mt: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  ht: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  rs: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  cp: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+  cb: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  cy: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  oh: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  ch: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+};
+const ROWS = ['ac', ...TRACKS.map(t => t.id)];
+
+let steps = {};
+const params = {};
+ROWS.forEach(id => { steps[id] = [...DEFAULT_STEPS[id]]; });
+TRACKS.forEach(t => { params[t.id] = { level:0.8, tone:0.5, decay:0.5, snappy:0.5, tuning:0.5 }; });
+
+/* ── Audio-Grundgerüst ──
+   Master -> Limiter -> Ausgang. Der Limiter fängt Spitzen ab, wenn viele
+   Instrumente mit Accent gleichzeitig spielen. */
+const AC = new (window.AudioContext || window.webkitAudioContext)();
+const masterGain = AC.createGain();
+masterGain.gain.value = 0.85;
+const limiter = AC.createDynamicsCompressor();
+limiter.threshold.value = -6; limiter.knee.value = 3; limiter.ratio.value = 12;
+limiter.attack.value = 0.002; limiter.release.value = 0.1;
+masterGain.connect(limiter);
+limiter.connect(AC.destination);
+
+/* Eine gemeinsame Rauschquelle wie der ausgesuchte 2SC828 im Original:
+   einmal erzeugt, bei jedem Schlag ab zufälliger Stelle abgespielt */
+const NOISE = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
+{ const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+
+function noise(t, dur) {
+  const s = AC.createBufferSource(); s.buffer = NOISE; s.loop = true;
+  s.start(t, Math.random() * 1.5); s.stop(t + dur); return s;
+}
+function osc(type, f, t, dur) {
+  const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t);
+  o.start(t); o.stop(t + dur); return o;
+}
+/* Hüllkurve: schneller Anstieg, exponentielles Ausklingen auf ~1 % nach dec Sekunden */
+function env(t, peak, dec, dest = masterGain) {
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.001);
+  g.gain.setTargetAtTime(0, t + 0.001, dec / 5);
+  g.connect(dest); return g;
+}
+function filt(type, f, q = 0.7) {
+  const b = AC.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b;
+}
+function chain(...n) { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; }
+
+/* Die sechs Rechteckoszillatoren (HD14584) für Becken, Hihats und Kuhglocke */
+const F808 = [205.3, 304.4, 369.6, 522.7, 540, 800];
+function metal(t, dur) {
+  const m = AC.createGain(); m.gain.value = 0.16;
+  F808.forEach(f => osc('square', f, t, dur).connect(m));
+  return m;
+}
+
+/* Die geschlossene Hihat würgt die offene ab */
+let ohGain = null;
+function choke(t) {
+  if (ohGain) { ohGain.gain.cancelScheduledValues(t); ohGain.gain.setTargetAtTime(0, t, 0.006); ohGain = null; }
+}
+
+/* ── Klangerzeugung ── */
+function trigSound(id, t, vel) {
+  const p = params[id], v = p.level * vel;
+  switch (id) {
+    case 'bd': {
+      /* angestoßener Schwingkreis um 49,5 Hz mit kurzem Frequenzsprung beim Anschlag */
+      const f = 49.5, dec = 0.2 + p.decay * 1.4;
+      const o = osc('sine', f * 1.9, t, dec + 0.1);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.02);
+      o.connect(env(t, v * 0.95, dec));
+      if (p.tone > 0.02) chain(osc('triangle', f * 8, t, 0.03), filt('lowpass', 1500 + p.tone * 4500), env(t, v * p.tone * 0.35, 0.012));
+      break;
+    }
+    case 'sd': {
+      /* zwei Schwingkreise (Tone verschiebt die Balance) plus Rauschen (Snappy) */
+      osc('triangle', 185, t, 0.3).connect(env(t, v * 0.45 * (1 - 0.5 * p.tone), 0.16));
+      osc('triangle', 330, t, 0.3).connect(env(t, v * 0.25 * (0.5 + p.tone), 0.1));
+      chain(noise(t, 0.35), filt('highpass', 1800), filt('lowpass', 9000), env(t, v * (0.1 + p.snappy * 0.7), 0.2));
+      break;
+    }
+    case 'lt': case 'mt': case 'ht': {
+      const r = { lt:[75,105,0.5], mt:[110,155,0.4], ht:[160,220,0.32] }[id];
+      const f = r[0] + (r[1] - r[0]) * p.tuning, dec = r[2];
+      const o = osc('sine', f * 1.25, t, dec + 0.1);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+      o.connect(env(t, v * 0.9, dec));
+      if (id === 'lt') chain(noise(t, 0.3), filt('lowpass', 800), env(t, v * 0.08, 0.25));
+      break;
+    }
+    case 'rs': {
+      osc('triangle', 1720, t, 0.06).connect(env(t, v * 0.5, 0.028));
+      osc('sine', 480, t, 0.08).connect(env(t, v * 0.35, 0.04));
+      break;
+    }
+    case 'cp': {
+      /* drei schnelle Stöße und ein Nachhall auf bandpassgefiltertem Rauschen */
+      const g = AC.createGain(); g.gain.setValueAtTime(0, t);
+      for (let k = 0; k < 3; k++) { const tk = t + k * 0.0105; g.gain.setValueAtTime(v * 1.3, tk); g.gain.setTargetAtTime(0, tk + 0.0005, 0.003); }
+      const tl = t + 0.032; g.gain.setValueAtTime(v * 1.1, tl); g.gain.setTargetAtTime(0, tl + 0.0005, 0.04);
+      chain(noise(t, 0.4), filt('bandpass', 1100, 1.2), g); g.connect(masterGain);
+      break;
+    }
+    case 'cb': {
+      /* nur die beiden Oszillatoren bei 540 und 800 Hz */
+      const m = AC.createGain(); m.gain.value = 0.5;
+      [540, 800].forEach(f => osc('square', f, t, 0.5).connect(m));
+      const g = AC.createGain();
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.6, t + 0.001);
+      g.gain.setTargetAtTime(v * 0.18, t + 0.001, 0.008); g.gain.setTargetAtTime(0, t + 0.04, 0.06);
+      chain(m, filt('bandpass', 1800, 0.9), g); g.connect(masterGain);
+      break;
+    }
+    case 'cy': {
+      const dec = 0.5 + p.decay * 1.8;
+      chain(metal(t, dec + 0.1), filt('bandpass', 8000, 0.7), filt('highpass', 3500 + p.tone * 3500), env(t, v * 0.9, dec));
+      break;
+    }
+    case 'oh': {
+      choke(t);
+      const dec = 0.15 + p.decay * 0.75, g = env(t, v, dec);
+      chain(metal(t, dec + 0.1), filt('bandpass', 10000, 1), filt('highpass', 7500), g);
+      ohGain = g;
+      break;
+    }
+    case 'ch': {
+      choke(t);
+      chain(metal(t, 0.12), filt('bandpass', 10000, 1), filt('highpass', 7500), env(t, v, 0.045));
+      break;
+    }
+  }
+}
+
+/* ── Sequencer ── */
+let isPlaying = false, step = 0, nextStepTime = 0, timerID = null;
+let bpm = 120, swingAmt = 0, accentAmt = 0.6;
+let visQ = [], animId = null;
+
+function scheduler() {
+  while (nextStepTime < AC.currentTime + 0.1) {
+    const s = step;
+    const t = nextStepTime + ((s % 2 === 1) ? swingAmt * (60 / bpm) : 0);
+    playStep(s, t);
+    step = (s + 1) % 16;
+    nextStepTime += 60 / bpm / 4;
+  }
+  timerID = setTimeout(scheduler, 20);
+}
+
+/* Accent hebt wie beim Original alle Instrumente des Schritts gemeinsam an */
+function playStep(s, t) {
+  const vel = steps.ac[s] ? 0.72 + 0.45 * accentAmt : 0.72;
+  TRACKS.forEach(tr => { if (steps[tr.id][s]) trigSound(tr.id, t, vel); });
+  visQ.push({ t, s });
+}
+
+function startSeq() {
+  if (AC.state === 'suspended') AC.resume();
+  step = 0; visQ = []; ohGain = null;
+  nextStepTime = AC.currentTime + 0.05;
+  scheduler();
+  if (!animId) animId = requestAnimationFrame(animLoop);
+}
+function stopSeq() {
+  clearTimeout(timerID); timerID = null;
+  visQ = [];
+  updateHighlights(-1);
+  document.getElementById('step-display').textContent = '–';
+  document.getElementById('beat-led').classList.remove('on');
+}
+
+/* Die Anzeige folgt dem tatsächlich hörbaren Schritt, nicht dem vorausgeplanten */
+function animLoop() {
+  if (!isPlaying) { animId = null; return; }
+  while (visQ.length && visQ[0].t <= AC.currentTime) {
+    const s = visQ.shift().s;
+    updateHighlights(s);
+    document.getElementById('step-display').textContent = s + 1;
+    document.getElementById('beat-led').classList.toggle('on', s % 4 === 0);
+  }
+  animId = requestAnimationFrame(animLoop);
+}
+
+let colBtns = [], lastHL = -1;
+function updateHighlights(s) {
+  if (lastHL >= 0) colBtns[lastHL].forEach(el => el.classList.remove('active-play'));
+  lastHL = s;
+  if (s >= 0) colBtns[s].forEach(el => el.classList.add('active-play'));
+}
+
+/* ── Regler: Maus, Touch (Pointer Events), Mausrad, Pfeiltasten, Doppelklick = Grundwert ── */
+function makeKnob(knob, { min, max, value, std = value, label, onChange }) {
+  const dot = knob.querySelector('.knob-dot');
+  let v = value, dragY = 0, startV = 0, active = false;
+  knob.tabIndex = 0;
+  knob.setAttribute('role', 'slider');
+  knob.setAttribute('aria-label', label);
+  const draw = () => {
+    const n = (v - min) / (max - min);
+    dot.style.transform = `translateX(-50%) rotate(${-135 + 270 * n}deg)`;
+    knob.setAttribute('aria-valuenow', v.toFixed(2));
+    knob.title = `${label}: ${Math.round(n * 100)} %`;
+  };
+  const set = nv => { v = Math.max(min, Math.min(max, nv)); draw(); onChange(v); };
+  knob.addEventListener('pointerdown', e => { active = true; dragY = e.clientY; startV = v; knob.setPointerCapture(e.pointerId); e.preventDefault(); knob.focus(); });
+  knob.addEventListener('pointermove', e => { if (active) set(startV + (dragY - e.clientY) / (e.shiftKey ? 500 : 120) * (max - min)); });
+  knob.addEventListener('pointerup', () => active = false);
+  knob.addEventListener('pointercancel', () => active = false);
+  knob.addEventListener('dblclick', () => set(std));
+  knob.addEventListener('wheel', e => { e.preventDefault(); set(v - Math.sign(e.deltaY) * (max - min) / 40); }, { passive: false });
+  knob.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { set(v + (max - min) / 40); e.preventDefault(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { set(v - (max - min) / 40); e.preventDefault(); }
+  });
+  draw();
+}
+
+/* ── Instrumentenfeld ── */
+function buildInstPanel() {
+  const row = document.getElementById('inst-row');
+  TRACKS.forEach(t => {
+    const col = document.createElement('div');
+    col.className = 'inst-col';
+    t.knobs.forEach(([key, name]) => {
+      const kw = document.createElement('div'); kw.className = 'knob-wrap';
+      const k = document.createElement('div'); k.className = 'knob';
+      const kd = document.createElement('div'); kd.className = 'knob-dot';
+      k.appendChild(kd); kw.appendChild(k);
+      const kl = document.createElement('div'); kl.className = 'knob-label'; kl.textContent = name;
+      kw.appendChild(kl);
+      col.appendChild(kw);
+      makeKnob(k, { min: 0, max: 1, value: params[t.id][key], std: key === 'level' ? 0.8 : 0.5,
+        label: `${t.label} ${name}`, onChange: x => { params[t.id][key] = x; } });
+    });
+    const lb = document.createElement('div'); lb.className = 'inst-label'; lb.textContent = t.label;
+    col.appendChild(lb);
+    row.appendChild(col);
+  });
+}
+
+/* ── Schrittraster mit Accent-Zeile ── */
+function buildGrid() {
+  const snRow = document.getElementById('step-nums');
+  for (let i = 0; i < 16; i++) {
+    const sp = document.createElement('span');
+    sp.textContent = i + 1;
+    if (i % 4 === 0) sp.classList.add('beat');
+    snRow.appendChild(sp);
+  }
+  colBtns = Array.from({ length: 16 }, () => []);
+  const grid = document.getElementById('grid');
+  ROWS.forEach(id => {
+    const tr = TRACKS.find(t => t.id === id);
+    const row = document.createElement('div');
+    row.className = 'track-row';
+    const lbl = document.createElement('div');
+    lbl.className = 'track-name' + (id === 'ac' ? ' acc' : '');
+    lbl.textContent = tr ? tr.short : 'AC';
+    lbl.title = tr ? tr.label : 'Accent';
+    row.appendChild(lbl);
+    for (let i = 0; i < 16; i++) {
+      const btn = document.createElement('div');
+      btn.className = 'step-btn' + (steps[id][i] ? '' : ' off');
+      btn.dataset.track = id;
+      btn.dataset.si = i;
+      btn.dataset.zone = i + 1;
+      const led = document.createElement('div'); led.className = 'led';
+      btn.appendChild(led);
+      btn.addEventListener('click', () => {
+        if (AC.state === 'suspended') AC.resume();
+        steps[id][i] ^= 1;
+        btn.classList.toggle('off', !steps[id][i]);
+        if (steps[id][i] && tr && !isPlaying) trigSound(id, AC.currentTime + 0.01, 0.72);
+      });
+      row.appendChild(btn);
+      colBtns[i].push(btn);
+    }
+    grid.appendChild(row);
+  });
+}
+function refreshGrid() {
+  document.querySelectorAll('.step-btn').forEach(b => b.classList.toggle('off', !steps[b.dataset.track][+b.dataset.si]));
+}
+
+/* ── Bedienung ── */
+document.getElementById('btn-play').addEventListener('click', () => {
+  isPlaying = !isPlaying;
+  const b = document.getElementById('btn-play');
+  if (isPlaying) { b.classList.add('playing'); b.textContent = 'STOP'; startSeq(); }
+  else           { b.classList.remove('playing'); b.textContent = 'START / STOP'; stopSeq(); }
+});
+
+document.getElementById('btn-clr').addEventListener('click', () => {
+  ROWS.forEach(id => { steps[id] = new Array(16).fill(0); });
+  refreshGrid();
+});
+document.getElementById('btn-def').addEventListener('click', () => {
+  ROWS.forEach(id => { steps[id] = [...DEFAULT_STEPS[id]]; });
+  refreshGrid();
+});
+
+/* Tempo-Pfeile: ein Schritt pro Tipp, Halten wiederholt (Maus und Touch) */
+function changeBPM(delta) {
+  bpm = Math.min(200, Math.max(60, bpm + delta));
+  document.getElementById('bpm-disp').textContent = bpm;
+}
+['bpm-up', 'bpm-dn'].forEach(id => {
+  const delta = id === 'bpm-up' ? 1 : -1;
+  const el = document.getElementById(id);
+  let to = null, iv = null;
+  const halt = () => { clearTimeout(to); clearInterval(iv); to = iv = null; };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); changeBPM(delta);
+    to = setTimeout(() => { iv = setInterval(() => changeBPM(delta), 70); }, 400);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, halt));
+});
+
+makeKnob(document.getElementById('swing-knob'),  { min: 0, max: 0.14, value: 0, std: 0, label: 'Shuffle', onChange: x => { swingAmt = x; } });
+makeKnob(document.getElementById('accent-knob'), { min: 0, max: 1, value: accentAmt, std: 0.6, label: 'Accent', onChange: x => { accentAmt = x; } });
+makeKnob(document.getElementById('master-vol'),  { min: 0, max: 1.2, value: 0.85, std: 0.85, label: 'Master Volume',
+  onChange: x => masterGain.gain.setTargetAtTime(x, AC.currentTime, 0.01) });
+
+/* Leertaste = Start/Stopp, außer in Eingabefeldern und auf Knöpfen */
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.repeat) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
+  e.preventDefault();
+  document.getElementById('btn-play').click();
+});
+
+
+/* ── Sequencer im Browser und Web-MIDI ── */
+/* ---------- Kopplung an sequencer.html (BroadcastChannel „smallcircuits-midi“) ----------
+   Gleiche Herkunft (sky4walk.github.io) genügt, kein Treiber, kein virtuelles Kabel. Der Sequencer schickt
+   · rohe MIDI-Bytes mit Soll-Zeit {d:[…], at:ms seit 1970} – von Spuren mit Ausgabe „→ Browser“
+   · einen Takt je Sechzehntel {clk:n, at, dur} – n = Takt × 16 + Sechzehntel, jedes Pattern startet auf der Eins
+   · {clkStop:1} beim Anhalten, {flush:1} zum Verstummen, {ping:1} als Rundruf.
+   Diese Seite meldet sich mit {hello:id, audio:bereit}. Alle Zeiten werden in Audiozeit umgerechnet und
+   vorausgeplant – das klappt auch, wenn einer der beiden Tabs im Hintergrund liegt. */
+function seqKopplung(id,h){
+  const L={bc:null,seen:0,clk:0,last:null,slave:false,halt:false,LAT:.03};
+  const el=x=>document.getElementById(x);
+  const bereit=()=>{ const c=h.ctx(); return !!(c&&c.state==='running'&&h.ok()) };
+  const zuAudio=at=>{ const c=h.ctx(); return c.currentTime+Math.max(0,(at-(performance.timeOrigin+performance.now()))/1000)+L.LAT };
+  const hallo=()=>{ if(L.bc) L.bc.postMessage({hello:id,audio:bereit()}) };
+  function zeige(){
+    const s=el('seqStat'); if(!s) return;
+    if(!L.bc){ s.textContent='Dieser Browser kennt keinen BroadcastChannel.'; return }
+    const teile=[], alter=L.seen?(Date.now()-L.seen)/1000:-1;
+    if(L.slave) teile.push('● läuft im Takt des Sequencers');
+    else if(L.halt) teile.push('Takt angehalten – im Sequencer Stopp/Start');
+    if(el('seqIn').checked&&alter>=0) teile.push(alter<3?'● Noten vom Sequencer':'Noten zuletzt vor '+Math.round(alter)+' s');
+    if(!teile.length) teile.push('wartet auf sequencer.html');
+    if(!bereit()) teile.push('hier einmal klicken, damit der Ton angeht');
+    s.textContent=teile.join(' · ');
+    s.classList.toggle('an',L.slave||(alter>=0&&alter<3));
+  }
+  function stopp(){ if(L.slave){ L.slave=false; h.stop() } L.last=null; zeige() }
+  L.stopp=stopp;
+  if(!('BroadcastChannel' in window)){ zeige(); return L }
+  L.bc=new BroadcastChannel('smallcircuits-midi');
+  L.bc.onmessage=e=>{
+    const m=e.data||{};
+    if(m.ping){ hallo(); return }
+    if(m.hello) return;
+    if(m.clkStop){ L.halt=false; stopp(); return }
+    if(m.clk!=null){
+      if(!el('seqSync').checked) return;
+      h.wecke();
+      if(!h.ctx()||!h.ok()) return;
+      L.clk=Date.now();
+      if(L.slave&&!h.running()){ L.slave=false; L.halt=true; zeige() }   // hier von Hand angehalten
+      if(L.halt) return;
+      const sprung=L.last==null||m.clk!==L.last+1; L.last=m.clk;
+      if(!L.slave){ L.slave=true; h.start(); zeige() }
+      h.clock(m.clk,zuAudio(m.at),m.dur,sprung);
+      return;
+    }
+    if(!el('seqIn').checked) return;
+    if(m.flush){ if(h.ctx()&&h.ok()) h.flush(); return }
+    if(!m.d||!m.d.length) return;
+    h.wecke(); if(!h.ctx()||!h.ok()) return;
+    const neu=!L.seen; L.seen=Date.now(); if(neu) zeige();
+    const d=m.d, st=d[0]&0xF0, ch=d[0]&15, t=typeof m.at==='number'?zuAudio(m.at):h.ctx().currentTime;
+    if(st===0x90&&d[2]>0) h.an(ch,d[1],d[2],t);
+    else if(st===0x80||st===0x90) h.aus(ch,d[1],t);
+    else if(st===0xB0){ if(d[1]===120||d[1]===123) h.flush(ch); else if(h.cc) h.cc(ch,d[1],d[2],t) }
+  };
+  hallo(); zeige();
+  setInterval(()=>{ hallo(); if(L.slave&&Date.now()-L.clk>4000) stopp(); zeige() },1000);
+  el('seqIn').addEventListener('change',()=>{ if(!el('seqIn').checked&&h.ctx()&&h.ok()) h.flush(); zeige() });
+  el('seqSync').addEventListener('change',()=>{ if(!el('seqSync').checked) stopp(); L.halt=false; zeige() });
+  // Browser geben Ton erst nach einer Bedienung im Tab frei
+  const frei=()=>{ h.wecke(); const c=h.ctx(); if(c&&c.state!=='running') c.resume().then(()=>{ hallo(); zeige() },()=>{}); setTimeout(()=>{ hallo(); zeige() },300) };
+  document.addEventListener('pointerdown',frei); document.addEventListener('keydown',frei);
+  return L;
+}
+const SEQ_KANAELE=(std,ohneAus)=>(ohneAus?'':'<option value="-2">aus</option>')+'<option value="-1">Omni</option>'+
+  Array.from({length:16},(_,i)=>`<option value="${i}"${i===std?' selected':''}>${i+1}</option>`).join('');
+const kanalPasst=(sel,ch)=>{ const v=+document.getElementById(sel).value; return v===-1||v===ch };
+
+/* General-MIDI-Drumnoten → TR-808-Instrumente */
+const GM808 = { 35:'bd', 36:'bd', 37:'rs', 38:'sd', 40:'sd', 39:'cp', 41:'lt', 43:'lt', 45:'mt', 47:'mt', 48:'ht', 50:'ht',
+  42:'ch', 44:'ch', 46:'oh', 49:'cy', 51:'cy', 52:'cy', 55:'cy', 57:'cy', 59:'cy', 56:'cb' };
+const velAus = v => 0.45 + 0.72 * v / 127;
+function setPlayUI(on) {
+  const b = document.getElementById('btn-play');
+  b.classList.toggle('playing', on); b.textContent = on ? 'STOP' : 'START / STOP';
+}
+document.getElementById('seqCh').innerHTML = SEQ_KANAELE(9, true);
+seqKopplung('tr808', {
+  ctx: () => AC, ok: () => true, wecke() {}, running: () => isPlaying,
+  start() {
+    clearTimeout(timerID); timerID = null;
+    isPlaying = true; setPlayUI(true); visQ = []; ohGain = null;
+    if (!animId) animId = requestAnimationFrame(animLoop);
+  },
+  stop() { isPlaying = false; setPlayUI(false); stopSeq(); },
+  clock(n, t, dur) {
+    const b = Math.round(15 / dur);
+    if (b !== bpm && b >= 20 && b <= 400) { bpm = b; document.getElementById('bpm-disp').textContent = bpm; }
+    const s = n % 16;
+    playStep(s, t + (s % 2 ? swingAmt * dur * 4 : 0));
+  },
+  an(ch, p, v, t) { if (kanalPasst('seqCh', ch) && GM808[p]) trigSound(GM808[p], t, velAus(v)); },
+  aus() {},
+  flush() { choke(AC.currentTime); }
+});
+document.getElementById('btn-midi').addEventListener('click', async () => {
+  const b = document.getElementById('btn-midi');
+  if (!navigator.requestMIDIAccess) { b.textContent = 'kein Web MIDI'; return; }
+  try {
+    const z = await navigator.requestMIDIAccess();
+    const hook = () => z.inputs.forEach(inp => { inp.onmidimessage = m => {
+      const [st, p, v] = m.data;
+      if ((st & 0xF0) === 0x90 && v > 0 && GM808[p]) { if (AC.state !== 'running') AC.resume(); trigSound(GM808[p], AC.currentTime + 0.005, velAus(v)); }
+    }; });
+    hook(); z.onstatechange = hook;
+    b.classList.add('an'); b.textContent = 'MIDI: ' + z.inputs.size + ' Eingang' + (z.inputs.size === 1 ? '' : 'e');
+  } catch (e) { b.textContent = 'MIDI abgelehnt'; }
+});
+
+buildInstPanel();
+buildGrid();
+</script>
+</body>
+</html>
