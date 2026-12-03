@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unbenannt – Paint</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:#d4d0c8;user-select:none;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh;border:2px solid #fff;border-right-color:#808080;border-bottom-color:#808080}
+#titlebar{background:#000080;color:#fff;font-size:12px;font-weight:bold;padding:3px 6px;display:flex;align-items:center;gap:6px;flex-shrink:0}
+#menubar{background:#d4d0c8;border-bottom:1px solid #808080;display:flex;flex-shrink:0}
+.menu-item{padding:3px 8px;font-size:12px;cursor:pointer;position:relative}
+.menu-item:hover{background:#000080;color:#fff}
+.menu-item:hover .dropdown{display:block}
+.dropdown{display:none;position:absolute;top:100%;left:0;background:#d4d0c8;border:2px solid;border-color:#fff #808080 #808080 #fff;min-width:190px;z-index:200;box-shadow:2px 2px 4px rgba(0,0,0,.3)}
+.dropdown-item{padding:4px 20px;font-size:12px;cursor:pointer;white-space:nowrap;color:#000}
+.dropdown-item:hover{background:#000080;color:#fff}
+.dropdown-sep{border-bottom:1px solid #808080;margin:3px 0}
+.dropdown-key{float:right;color:#808080;font-size:11px;margin-left:16px}
+.dropdown-item:hover .dropdown-key{color:#ccc}
+#toolbar-area{display:flex;flex:1;overflow:hidden}
+#toolbox{background:#d4d0c8;border-right:2px solid;border-color:#fff #808080 #808080 #fff;width:54px;padding:3px;display:flex;flex-direction:column;gap:2px;flex-shrink:0}
+.tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.tool-btn{width:24px;height:24px;background:#d4d0c8;border:2px solid;border-color:#fff #808080 #808080 #fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1}
+.tool-btn:active,.tool-btn.active{border-color:#808080 #fff #fff #808080;background:#b8b4ac}
+.tool-section{border:1px solid #808080;padding:4px;margin-top:4px}
+#size-selector{display:flex;flex-direction:column;gap:4px;align-items:center}
+.size-dot{cursor:pointer;background:#000;border-radius:50%;opacity:.4}
+.size-dot.active{opacity:1}
+#canvas-wrap{flex:1;overflow:auto;background:#808080;padding:8px;position:relative}
+#canvas-holder{position:relative;display:inline-block;line-height:0}
+/* content-box, damit style.width exakt die Bildfläche (ohne Rahmen) ist */
+#canvas{display:block;box-sizing:content-box;border:2px solid;border-color:#808080 #fff #fff #808080;background:#ffffff;image-rendering:pixelated}
+#sel-overlay{position:absolute;pointer-events:none;display:none;top:0;left:0;
+  background:
+    linear-gradient(90deg,#000 50%,#fff 50%) 0 0/8px 1px repeat-x,
+    linear-gradient(90deg,#000 50%,#fff 50%) 0 100%/8px 1px repeat-x,
+    linear-gradient(0deg,#000 50%,#fff 50%) 0 0/1px 8px repeat-y,
+    linear-gradient(0deg,#000 50%,#fff 50%) 100% 0/1px 8px repeat-y;
+  animation:ants .6s linear infinite}
+@keyframes ants{to{background-position:8px 0,-8px 100%,0 -8px,100% 8px}}
+@media (prefers-reduced-motion:reduce){#sel-overlay{animation:none}}
+#statusbar{background:#d4d0c8;border-top:2px solid;border-color:#808080 #fff #fff #808080;display:flex;font-size:11px;height:22px;flex-shrink:0}
+.status-pane{padding:2px 8px;border-right:2px solid;border-color:#808080 #fff #fff #808080;display:flex;align-items:center;white-space:nowrap}
+.status-link{margin-left:auto;border-right:none}
+.status-link a{color:#000080}
+#colorbox{display:flex;flex-direction:column;gap:3px;padding:3px}
+#current-colors{position:relative;width:40px;height:32px;margin:2px auto}
+#bg-color-box{position:absolute;bottom:0;right:0;width:24px;height:24px;border:2px solid;border-color:#808080 #fff #fff #808080;cursor:pointer}
+#fg-color-box{position:absolute;top:0;left:0;width:24px;height:24px;border:2px solid;border-color:#fff #808080 #808080 #fff;cursor:pointer;z-index:1}
+.color-input{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0}
+#bottom-area{background:#d4d0c8;border-top:1px solid #808080;display:flex;align-items:center;padding:2px;flex-shrink:0}
+#palette{display:grid;grid-template-columns:repeat(16,16px);gap:1px;padding:2px}
+.color-swatch{width:16px;height:16px;border:1px solid #808080;cursor:pointer;border-style:outset}
+.color-swatch:hover{border-color:#000}
+.color-swatch:active{border-style:inset}
+#canvas-col{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+#canvas-wrap{min-height:0}
+#text-bar{display:none;align-items:center;gap:6px;padding:3px 6px;font-size:12px;background:#d4d0c8;border-bottom:1px solid #808080;flex-shrink:0;flex-wrap:wrap}
+#text-bar.show{display:flex}
+#text-bar select,#text-bar input{font-size:12px}
+#text-bar input[type=number]{width:56px}
+.tb-btn{width:24px;height:22px;background:#d4d0c8;border:2px solid;border-color:#fff #808080 #808080 #fff;cursor:pointer;font-size:12px;padding:0}
+.tb-btn.active{border-color:#808080 #fff #fff #808080;background:#b8b4ac}
+.tb-hint{color:#404040;font-size:11px}
+#text-edit{position:absolute;z-index:5;margin:0;padding:0;border:1px dashed #000;background:transparent;outline:none;resize:none;overflow:hidden;white-space:pre}
+#grid-overlay{position:absolute;pointer-events:none;display:none;top:0;left:0}
+#tool-options{min-height:24px}
+.opt-panel{display:none;flex-direction:column;gap:2px;align-items:stretch}
+.opt-panel.show{display:flex}
+.opt-panel + .opt-panel.show{margin-top:6px}
+.opt-btn{height:16px;background:#d4d0c8;border:1px solid transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:10px;padding:0;color:#000}
+.opt-btn.active{background:#000080;color:#fff;border-color:#000080}
+.opt-label{font-size:9px;text-align:center}
+#modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.15);display:none;align-items:center;justify-content:center;z-index:1000}
+#modal-bg.show{display:flex}
+#modal{background:#d4d0c8;border:2px solid;border-color:#fff #808080 #808080 #fff;box-shadow:2px 2px 6px rgba(0,0,0,.4);min-width:300px;font-size:12px}
+#modal-title{background:#000080;color:#fff;font-weight:bold;padding:3px 6px}
+#modal-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+#modal-body label{display:flex;align-items:center;gap:6px}
+#modal-body input[type=number]{width:72px}
+#modal-btns{display:flex;justify-content:flex-end;gap:6px;padding:0 12px 10px}
+#modal-btns button{min-width:72px;padding:3px 8px;background:#d4d0c8;border:2px solid;border-color:#fff #808080 #808080 #fff;font-size:12px;cursor:pointer}
+#modal-btns button:active{border-color:#808080 #fff #fff #808080}
+.anchor-grid{display:grid;grid-template-columns:repeat(3,22px);gap:2px}
+.anchor-grid button{width:22px;height:22px;background:#d4d0c8;border:1px solid #808080;cursor:pointer;padding:0}
+.anchor-grid button.active{background:#000080}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="titlebar">
+    <svg width="16" height="16" viewBox="0 0 16 16"><rect width="16" height="16" fill="#fff"/><rect x="1" y="1" width="14" height="14" fill="#ff0"/><path d="M4 8 Q8 2 12 8 Q8 14 4 8" fill="#f00"/></svg>
+    <span id="title-text">Unbenannt – Paint</span>
+  </div>
+  <div id="menubar">
+    <div class="menu-item">Datei<div class="dropdown">
+      <div class="dropdown-item" onclick="newCanvas()">Neu</div>
+      <div class="dropdown-item" onclick="openFileDialog()">Öffnen … <span class="dropdown-key">Strg+O</span></div>
+      <div class="dropdown-item" onclick="pasteFromMenu(true)">Aus Zwischenablage öffnen <span class="dropdown-key">Strg+Umschalt+V</span></div>
+      <div class="dropdown-sep"></div>
+      <div class="dropdown-item" onclick="saveImage(docFormat, false)">Speichern <span class="dropdown-key">Strg+S</span></div>
+      <div class="dropdown-item" onclick="saveImage('png', true)">Als PNG speichern …</div>
+      <div class="dropdown-item" onclick="saveImage('jpeg', true)">Als JPEG speichern …</div>
+    </div></div>
+    <div class="menu-item">Bearbeiten<div class="dropdown">
+      <div class="dropdown-item" onclick="undoLast()">Rückgängig <span class="dropdown-key">Strg+Z</span></div>
+      <div class="dropdown-item" onclick="redoLast()">Wiederholen <span class="dropdown-key">Strg+Y</span></div>
+      <div class="dropdown-sep"></div>
+      <div class="dropdown-item" onclick="cutSelection()">Ausschneiden <span class="dropdown-key">Strg+X</span></div>
+      <div class="dropdown-item" onclick="copySelection()">Kopieren <span class="dropdown-key">Strg+C</span></div>
+      <div class="dropdown-item" onclick="pasteFromMenu()">Einfügen <span class="dropdown-key">Strg+V</span></div>
+      <div class="dropdown-item" onclick="deleteSelection()">Löschen <span class="dropdown-key">Entf</span></div>
+      <div class="dropdown-item" onclick="selectAll()">Alles auswählen <span class="dropdown-key">Strg+A</span></div>
+      <div class="dropdown-sep"></div>
+      <div class="dropdown-item" onclick="clearCanvas()">Alles löschen</div>
+    </div></div>
+    <div class="menu-item">Bild<div class="dropdown">
+      <div class="dropdown-item" onclick="transformImage('cw')">90° nach rechts drehen <span class="dropdown-key">Strg+→</span></div>
+      <div class="dropdown-item" onclick="transformImage('ccw')">90° nach links drehen <span class="dropdown-key">Strg+←</span></div>
+      <div class="dropdown-item" onclick="transformImage('180')">Um 180° drehen <span class="dropdown-key">Strg+↑ / ↓</span></div>
+      <div class="dropdown-item" onclick="transformImage('fh')">Horizontal spiegeln <span class="dropdown-key">Strg+Umschalt+← / →</span></div>
+      <div class="dropdown-item" onclick="transformImage('fv')">Vertikal spiegeln <span class="dropdown-key">Strg+Umschalt+↑ / ↓</span></div>
+      <div class="dropdown-sep"></div>
+      <div class="dropdown-item" onclick="resizeDialog()">Bildgröße ändern …</div>
+      <div class="dropdown-item" onclick="canvasSizeDialog()">Leinwandgröße …</div>
+      <div class="dropdown-sep"></div>
+      <div class="dropdown-item" onclick="quickAdjust('gray')">Graustufen</div>
+      <div class="dropdown-item" onclick="quickAdjust('invert')">Farben invertieren</div>
+      <div class="dropdown-item" onclick="brightnessDialog()">Helligkeit / Kontrast …</div>
+      <div class="dropdown-sep"></div>
+      <div class="dropdown-item" onclick="selectionToNewImage()">Auswahl als neues Bild <span class="dropdown-key">Strg+Umschalt+X</span></div>
+      <div class="dropdown-item" onclick="selectionToNewWindow()">Auswahl in neuem Fenster</div>
+    </div></div>
+    <div class="menu-item">Ansicht<div class="dropdown">
+      <div class="dropdown-item" onclick="zoomIn()">Vergrößern <span class="dropdown-key">Strg++</span></div>
+      <div class="dropdown-item" onclick="zoomOut()">Verkleinern <span class="dropdown-key">Strg+−</span></div>
+      <div class="dropdown-item" onclick="resetZoom()">Normal (100%) <span class="dropdown-key">Strg+0</span></div>
+      <div class="dropdown-item" onclick="fitZoom()">An Fenster anpassen</div>
+      <div class="dropdown-sep"></div>
+      <div class="dropdown-item" id="menu-grid" onclick="toggleGrid()">✓ Pixelraster (ab 400 %) <span class="dropdown-key">Strg+G</span></div>
+    </div></div>
+    <div class="menu-item">?<div class="dropdown">
+      <div class="dropdown-item" onclick="showInfo()">Info &amp; Tastaturkürzel</div>
+      <div class="dropdown-item" onclick="window.open('https://itzwieseltal.wordpress.com','_blank')">itzwieseltal.wordpress.com</div>
+    </div></div>
+  </div>
+  <div id="toolbar-area">
+    <div id="toolbox">
+      <div class="tool-grid">
+        <button class="tool-btn"        id="tool-select"  onclick="setTool('select')"  title="Rechteckige Auswahl (S)">⬚</button>
+        <button class="tool-btn"        id="tool-pencil"  onclick="setTool('pencil')"  title="Stift (P)">✏️</button>
+        <button class="tool-btn"        id="tool-fill"    onclick="setTool('fill')"    title="Füllen (F)">🪣</button>
+        <button class="tool-btn"        id="tool-eraser"  onclick="setTool('eraser')"  title="Radierer (E)">🧹</button>
+        <button class="tool-btn"        id="tool-picker"  onclick="setTool('picker')"  title="Pipette (I)">💉</button>
+        <button class="tool-btn"        id="tool-line"    onclick="setTool('line')"    title="Linie (L)">╱</button>
+        <button class="tool-btn"        id="tool-rect"    onclick="setTool('rect')"    title="Rechteck (R, Umschalt = Quadrat)">▭</button>
+        <button class="tool-btn"        id="tool-ellipse" onclick="setTool('ellipse')" title="Ellipse (O, Umschalt = Kreis)">⬭</button>
+        <button class="tool-btn"        id="tool-rrect"   onclick="setTool('rrect')"   title="Abgerundetes Rechteck (U, Umschalt = Quadrat)">▢</button>
+        <button class="tool-btn"        id="tool-polygon" onclick="setTool('polygon')" title="Vieleck (G): Klicks setzen Ecken, Doppelklick/Enter oder Klick auf den Start schließt, Esc bricht ab">⬠</button>
+        <button class="tool-btn"        id="tool-spray"   onclick="setTool('spray')"   title="Sprühdose (A)">🌫</button>
+        <button class="tool-btn"        id="tool-text"    onclick="setTool('text')"    title="Text (T)">A</button>
+      </div>
+      <div class="tool-section" id="tool-options">
+        <div class="opt-panel" id="opt-size">
+        <div id="size-selector">
+          <div class="size-dot active" id="sz1" style="width:2px;height:2px"   onclick="setSize(2)"  title="2 px"></div>
+          <div class="size-dot"        id="sz2" style="width:5px;height:5px"   onclick="setSize(5)"  title="5 px"></div>
+          <div class="size-dot"        id="sz3" style="width:10px;height:10px" onclick="setSize(10)" title="10 px"></div>
+          <div class="size-dot"        id="sz4" style="width:16px;height:16px" onclick="setSize(16)" title="16 px"></div>
+        </div>
+        </div>
+        <div class="opt-panel" id="opt-shape">
+          <button class="opt-btn active" data-mode="stroke" title="Nur Umriss" tabindex="-1"><svg width="30" height="12"><rect x="2" y="2" width="26" height="8" fill="none" stroke="currentColor"/></svg></button>
+          <button class="opt-btn" data-mode="both" title="Umriss und Füllung (Füllung in der anderen Farbe)" tabindex="-1"><svg width="30" height="12"><rect x="2" y="2" width="26" height="8" fill="#808080" stroke="currentColor"/></svg></button>
+          <button class="opt-btn" data-mode="fill" title="Nur Füllung" tabindex="-1"><svg width="30" height="12"><rect x="2" y="2" width="26" height="8" fill="currentColor"/></svg></button>
+        </div>
+        <div class="opt-panel" id="opt-sel">
+          <button class="opt-btn active" data-sel="opaque" title="Auswahl deckend" tabindex="-1"><svg width="30" height="12"><rect x="2" y="1" width="26" height="10" fill="#fff" stroke="currentColor"/><circle cx="15" cy="6" r="3" fill="#c00"/></svg></button>
+          <button class="opt-btn" data-sel="transparent" title="Auswahl transparent: Hintergrundfarbe wird beim Verschieben/Einfügen ausgeblendet" tabindex="-1"><svg width="30" height="12"><rect x="2" y="1" width="26" height="10" fill="none" stroke="currentColor" stroke-dasharray="2 2"/><circle cx="15" cy="6" r="3" fill="#c00"/></svg></button>
+        </div>
+        <div class="opt-panel" id="opt-tol">
+          <div class="opt-label" title="Farbtoleranz beim Füllen">Toleranz</div>
+          <button class="opt-btn" data-tol="0" tabindex="-1">0</button>
+          <button class="opt-btn" data-tol="8" tabindex="-1">8</button>
+          <button class="opt-btn active" data-tol="24" tabindex="-1">24</button>
+          <button class="opt-btn" data-tol="48" tabindex="-1">48</button>
+          <button class="opt-btn" data-tol="96" tabindex="-1">96</button>
+        </div>
+      </div>
+      <div id="colorbox">
+        <div id="current-colors">
+          <div id="bg-color-box" style="background:#fff" title="Hintergrundfarbe (Rechtsklick auf Palette)"></div>
+          <div id="fg-color-box" style="background:#000" title="Vordergrundfarbe"></div>
+          <input type="color" class="color-input" id="fg-input" value="#000000" tabindex="-1">
+          <input type="color" class="color-input" id="bg-input" value="#ffffff" tabindex="-1">
+        </div>
+      </div>
+    </div>
+    <div id="canvas-col">
+      <div id="text-bar">
+        <span>Schrift:</span>
+        <select id="tb-font">
+          <option>sans-serif</option><option>serif</option><option>monospace</option>
+          <option>Arial</option><option>Verdana</option><option>Georgia</option>
+          <option>Times New Roman</option><option>Courier New</option><option>Comic Sans MS</option><option>Impact</option>
+        </select>
+        <input type="number" id="tb-size" min="6" max="400" value="24" title="Schriftgröße in Pixeln"> px
+        <button class="tb-btn" id="tb-bold" title="Fett"><b>F</b></button>
+        <button class="tb-btn" id="tb-italic" title="Kursiv"><i>K</i></button>
+        <span class="tb-hint">Klick in die Leinwand: Text beginnen · Strg+Enter oder Klick daneben: übernehmen · Esc: verwerfen</span>
+      </div>
+      <div id="canvas-wrap">
+        <div id="canvas-holder">
+          <canvas id="canvas" width="800" height="500"></canvas>
+          <div id="grid-overlay"></div>
+          <div id="sel-overlay"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="bottom-area">
+    <div id="palette"></div>
+  </div>
+  <div id="statusbar">
+    <div class="status-pane" id="status-tool">Auswahl</div>
+    <div class="status-pane" id="status-pos">0, 0</div>
+    <div class="status-pane" id="status-sel">–</div>
+    <div class="status-pane" id="status-size">800 × 500</div>
+    <div class="status-pane" id="status-zoom">100%</div>
+    <div class="status-pane status-link"><a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></div>
+  </div>
+</div>
+<input type="file" id="file-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg,image/gif,image/webp,image/bmp" style="display:none">
+<div id="modal-bg"><div id="modal" role="dialog" aria-modal="true">
+  <div id="modal-title"></div>
+  <div id="modal-body"></div>
+  <div id="modal-btns"><button id="modal-ok">OK</button><button id="modal-cancel">Abbrechen</button></div>
+</div></div>
+
+<script>
+'use strict';
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const selOverlay = document.getElementById('sel-overlay');
+const wrapEl = document.getElementById('canvas-wrap');
+const $ = id => document.getElementById(id);
+
+const UNDO_MAX = 25;
+const UNDO_BYTES_MAX = 400 * 1024 * 1024;   // große Fotos: Undo-Stapel nach Speicher begrenzen
+
+// Dokument: autoSize = Leinwand wächst mit dem Fenster (nur bei "Neu"),
+// nach Öffnen/Drehen/Zuschneiden hat das Bild seine feste Größe.
+let autoSize = true;
+let docName = 'Unbenannt';
+let docFormat = 'png';        // 'png' | 'jpeg' – Format für Strg+S
+let jpegQuality = 0.92;
+
+let fillTolerance = 24;       // Farbtoleranz beim Füllen (fängt Kantenglättung/JPEG-Rauschen ab)
+let shapeMode = 'stroke';     // 'stroke' | 'both' | 'fill'
+let fillColor = '#ffffff';    // Füllfarbe bei 'both' (jeweils die andere Farbe)
+let selTransparent = false, maskCache = null;
+let showGrid = true;
+let polyPoints = null;        // Ecken des Vielecks in Arbeit
+let textEdit = null;          // { ta, x, y, color } – Text wird gerade eingegeben
+const textOpts = { font: 'sans-serif', size: 24, bold: false, italic: false };
+let savedEntry = null;        // Undo-Eintrag zum Zeitpunkt des letzten Speicherns/Öffnens
+let modalOpen = false;
+
+let tool = 'select', brushSize = 2, fgColor = '#000000', bgColor = '#ffffff';
+let drawing = false, startX = 0, startY = 0, lastX = 0, lastY = 0;
+let drawColor = '#000000';
+let snapshot = null;          // Leinwand ohne schwebende Auswahl bzw. vor einer Form
+let undoStack = [], redoStack = [];
+let zoom = 1;
+let sprayTimer = null, sprayPos = { x: 0, y: 0 };
+
+let sel = null;               // {x,y,w,h}
+let selFloating = false;
+let selCanvas = null;         // Inhalt der schwebenden Auswahl
+let clipboard = null;         // interne Zwischenablage (Canvas)
+let preferInternal = false;   // true, wenn die interne Kopie nicht ins System übertragen wurde
+let selDragging = false, selDragOffX = 0, selDragOffY = 0;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------- Statusleiste ----------
+let flashTimer = null;
+function flashStatus(msg) {
+  const el = $('status-tool');
+  el.textContent = msg;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { el.textContent = toolName(tool); }, 1500);
+}
+
+// ---------- Palette & Farben ----------
+const colors = [
+  '#000000','#808080','#800000','#808000','#008000','#008080','#000080','#800080',
+  '#c0c0c0','#ffffff','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff',
+  '#ff8040','#804000','#80ff00','#004040','#0080ff','#8000ff','#ff0080','#ff80c0',
+  '#ffff80','#80ff80','#80ffff','#8080ff','#ff8080','#804040','#408040','#404080'
+];
+function setFg(c) { fgColor = c; $('fg-color-box').style.background = c; $('fg-input').value = c; }
+function setBg(c) {
+  bgColor = c; $('bg-color-box').style.background = c; $('bg-input').value = c;
+  if (selFloating && selTransparent) drawFloat();
+}
+colors.forEach(c => {
+  const sw = document.createElement('div');
+  sw.className = 'color-swatch';
+  sw.style.background = c;
+  sw.title = c + ' (links: Vordergrund, rechts: Hintergrund)';
+  sw.addEventListener('click', () => setFg(c));
+  sw.addEventListener('contextmenu', e => { e.preventDefault(); setBg(c); });
+  $('palette').appendChild(sw);
+});
+$('fg-color-box').addEventListener('click', () => $('fg-input').click());
+$('bg-color-box').addEventListener('click', () => $('bg-input').click());
+$('fg-input').addEventListener('input', e => setFg(e.target.value));
+$('bg-input').addEventListener('input', e => setBg(e.target.value));
+
+function hexToRgb(h) {
+  return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+}
+
+// ---------- Zustand / Undo / Redo ----------
+// Auf dem Undo-Stapel liegt immer der Zustand NACH jeder abgeschlossenen Aktion;
+// das oberste Element entspricht der aktuell festen Leinwand.
+function grabState() { return ctx.getImageData(0, 0, canvas.width, canvas.height); }
+// Einträge: { img: ImageData, auto, name, fmt } – die Bildgröße wird mit wiederhergestellt
+function restoreState(entry) {
+  const img = entry.img;
+  autoSize = entry.auto;
+  if (entry.name !== docName) setDocName(entry.name);
+  docFormat = entry.fmt;
+  let w = img.width, h = img.height;
+  if (autoSize) { w = Math.max(w, fitW()); h = Math.max(h, fitH()); }
+  if (w !== canvas.width || h !== canvas.height) {
+    canvas.width = w; canvas.height = h;
+    applyZoom();
+  }
+  if (w !== img.width || h !== img.height) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.putImageData(img, 0, 0);
+  updateTitle();
+}
+function saveUndo() {
+  undoStack.push({ img: grabState(), auto: autoSize, name: docName, fmt: docFormat });
+  let bytes = undoStack.reduce((n, e) => n + e.img.data.length, 0);
+  while (undoStack.length > 1 && (undoStack.length > UNDO_MAX || bytes > UNDO_BYTES_MAX)) {
+    bytes -= undoStack.shift().img.data.length;
+  }
+  redoStack = [];
+  updateTitle();
+}
+function cancelFloat() {
+  // Schwebende Auswahl/Einfügung verwerfen -> zurück zum letzten festen Zustand
+  if (undoStack.length) restoreState(undoStack[undoStack.length - 1]);
+  snapshot = null; selCanvas = null; selFloating = false;
+  clearSel();
+}
+function undoLast() {
+  stopDrawing(false);
+  if (polyPoints || textEdit) { endPending(false); return; }   // laufendes Vieleck/Text verwerfen
+  if (selFloating) { cancelFloat(); return; }
+  if (undoStack.length > 1) {
+    redoStack.push(undoStack.pop());
+    restoreState(undoStack[undoStack.length - 1]);
+  }
+  clearSel();
+}
+function redoLast() {
+  stopDrawing(false);
+  endPending(false);
+  if (selFloating) cancelFloat();
+  if (!redoStack.length) return;
+  const s = redoStack.pop();
+  undoStack.push(s);
+  restoreState(s);
+  clearSel();
+}
+
+// ---------- Werkzeuge ----------
+const TOOL_NAMES = { pencil:'Stift', fill:'Füllen', eraser:'Radierer', picker:'Pipette',
+                     line:'Linie', rect:'Rechteck', ellipse:'Ellipse', spray:'Sprühdose',
+                     text:'Text', select:'Rechteckige Auswahl',
+                     rrect:'Abgerundetes Rechteck', polygon:'Vieleck' };
+const toolName = t => TOOL_NAMES[t] || t;
+
+function setTool(t) {
+  endPending(true);
+  if (tool === 'select' && t !== 'select') { finishFloat(); clearSel(); }
+  tool = t;
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  const btn = $('tool-' + t);
+  if (btn) btn.classList.add('active');
+  $('status-tool').textContent = toolName(t);
+  canvas.style.cursor = t === 'text' ? 'text' : t === 'fill' ? 'cell' : 'crosshair';
+  updateToolOptions();
+}
+const SIZE_TOOLS  = ['pencil', 'eraser', 'line', 'rect', 'ellipse', 'rrect', 'polygon', 'spray'];
+const SHAPE_TOOLS = ['rect', 'ellipse', 'rrect', 'polygon'];
+function updateToolOptions() {
+  $('opt-size').classList.toggle('show', SIZE_TOOLS.includes(tool));
+  $('opt-shape').classList.toggle('show', SHAPE_TOOLS.includes(tool));
+  $('opt-sel').classList.toggle('show', tool === 'select');
+  $('opt-tol').classList.toggle('show', tool === 'fill');
+  $('text-bar').classList.toggle('show', tool === 'text');
+}
+function markOpt(panel, b) {
+  document.querySelectorAll(panel + ' .opt-btn').forEach(x => x.classList.toggle('active', x === b));
+}
+document.querySelectorAll('#opt-shape .opt-btn').forEach(b => b.addEventListener('click', () => {
+  shapeMode = b.dataset.mode; markOpt('#opt-shape', b);
+}));
+document.querySelectorAll('#opt-sel .opt-btn').forEach(b => b.addEventListener('click', () => {
+  selTransparent = b.dataset.sel === 'transparent'; markOpt('#opt-sel', b);
+  if (selFloating) drawFloat();
+}));
+document.querySelectorAll('#opt-tol .opt-btn').forEach(b => b.addEventListener('click', () => {
+  fillTolerance = +b.dataset.tol; markOpt('#opt-tol', b);
+}));
+
+function setSize(s) {
+  brushSize = s;
+  ['sz1','sz2','sz3','sz4'].forEach(id => $(id).classList.remove('active'));
+  const map = { 2:'sz1', 5:'sz2', 10:'sz3', 16:'sz4' };
+  if (map[s]) $(map[s]).classList.add('active');
+}
+
+// Mausposition in Leinwand-Pixeln (Rahmen und Zoom berücksichtigt)
+function getPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: Math.floor((e.clientX - r.left - canvas.clientLeft) / zoom),
+           y: Math.floor((e.clientY - r.top  - canvas.clientTop)  / zoom) };
+}
+const inCanvas = p => p.x >= 0 && p.y >= 0 && p.x < canvas.width && p.y < canvas.height;
+
+// ---------- Auswahl ----------
+function normSel(r) {
+  return { x: Math.min(r.x, r.x + r.w), y: Math.min(r.y, r.y + r.h), w: Math.abs(r.w), h: Math.abs(r.h) };
+}
+function clampSel(r) {
+  const s = normSel(r);
+  const x1 = clamp(s.x, 0, canvas.width),  y1 = clamp(s.y, 0, canvas.height);
+  const x2 = clamp(s.x + s.w, 0, canvas.width), y2 = clamp(s.y + s.h, 0, canvas.height);
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+}
+function insideSel(p) {
+  if (!sel) return false;
+  const s = normSel(sel);
+  return p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h;
+}
+
+function updateSelOverlay() {
+  if (!sel) { selOverlay.style.display = 'none'; return; }
+  const s = normSel(sel);
+  selOverlay.style.display = 'block';
+  selOverlay.style.left   = (canvas.offsetLeft + canvas.clientLeft + s.x * zoom) + 'px';
+  selOverlay.style.top    = (canvas.offsetTop  + canvas.clientTop  + s.y * zoom) + 'px';
+  selOverlay.style.width  = Math.max(1, s.w * zoom) + 'px';
+  selOverlay.style.height = Math.max(1, s.h * zoom) + 'px';
+  $('status-sel').textContent = s.w + ' × ' + s.h + ' px';
+}
+
+function clearSel() {
+  sel = null;
+  selOverlay.style.display = 'none';
+  $('status-sel').textContent = '–';
+}
+
+function cropCanvas(s) {
+  const c = document.createElement('canvas');
+  c.width = s.w; c.height = s.h;
+  c.getContext('2d').drawImage(canvas, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
+  return c;
+}
+
+function drawFloat() {
+  ctx.putImageData(snapshot, 0, 0);
+  ctx.drawImage(floatImage(), sel.x, sel.y);
+}
+// transparente Auswahl: Pixel in Hintergrundfarbe ausblenden (Ergebnis zwischengespeichert)
+function floatImage() {
+  if (!selTransparent) return selCanvas;
+  if (maskCache && maskCache.src === selCanvas && maskCache.bg === bgColor) return maskCache.c;
+  const c = cropToCopy(selCanvas), g = c.getContext('2d');
+  const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  const [br, bg, bb] = hexToRgb(bgColor), T = 8;
+  for (let i = 0; i < d.length; i += 4) {
+    if (Math.abs(d[i] - br) <= T && Math.abs(d[i + 1] - bg) <= T && Math.abs(d[i + 2] - bb) <= T) d[i + 3] = 0;
+  }
+  g.putImageData(id, 0, 0);
+  maskCache = { src: selCanvas, bg: bgColor, c };
+  return c;
+}
+
+function liftSelection() {
+  if (!sel || selFloating) return false;
+  const s = clampSel(sel);
+  if (s.w < 1 || s.h < 1) return false;
+  selCanvas = cropCanvas(s);
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(s.x, s.y, s.w, s.h);
+  snapshot = grabState();          // Hintergrund für das Verschieben
+  sel = s;
+  selFloating = true;
+  drawFloat();
+  return true;
+}
+
+// schwebende Auswahl fest einzeichnen (Auswahlrahmen bleibt bestehen)
+function commitFloat() {
+  if (!selFloating) return;
+  drawFloat();
+  snapshot = null; selCanvas = null; selFloating = false;
+}
+function finishFloat() {
+  if (selFloating) { commitFloat(); saveUndo(); }
+}
+
+function selectAll() {
+  setTool('select');
+  finishFloat();
+  sel = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+  updateSelOverlay();
+}
+
+function removeSelectionContent() {
+  if (selFloating) {
+    ctx.putImageData(snapshot, 0, 0);   // Leinwand ohne die schwebende Auswahl
+    snapshot = null; selCanvas = null; selFloating = false;
+  } else {
+    const s = clampSel(sel);
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+  }
+  saveUndo();
+  clearSel();
+}
+
+function copySelection() {
+  if (!sel) return false;
+  const s = clampSel(sel);
+  if (!selFloating && (s.w < 1 || s.h < 1)) return false;
+  const src = selFloating ? selCanvas : cropCanvas(s);
+  clipboard = cropToCopy(src);
+  writeSystemClipboard(clipboard);
+  flashStatus('Kopiert (' + clipboard.width + '×' + clipboard.height + ')');
+  return true;
+}
+function cropToCopy(src) {
+  const c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  c.getContext('2d').drawImage(src, 0, 0);
+  return c;
+}
+function cutSelection() {
+  if (!sel) return;
+  if (copySelection()) removeSelectionContent();
+}
+function deleteSelection() {
+  if (!sel) return;
+  removeSelectionContent();
+}
+
+// Interne Kopie zusätzlich in die Systemzwischenablage, damit Strg+V
+// immer das zuletzt Kopierte einfügt – egal ob aus Paint oder z.B. Screenshot-Tool.
+function writeSystemClipboard(c) {
+  preferInternal = true;
+  if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) return;
+  try {
+    const blob = new Promise(res => c.toBlob(res, 'image/png'));
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      .then(() => { preferInternal = false; })
+      .catch(() => { preferInternal = true; });
+  } catch (err) { preferInternal = true; }
+}
+
+function pasteCanvas(src) {
+  if (tool !== 'select') setTool('select');
+  finishFloat();
+  const x = clamp(Math.floor(wrapEl.scrollLeft / zoom) + 10, 0, Math.max(0, canvas.width  - 1));
+  const y = clamp(Math.floor(wrapEl.scrollTop  / zoom) + 10, 0, Math.max(0, canvas.height - 1));
+  snapshot = grabState();
+  selCanvas = src;
+  sel = { x, y, w: src.width, h: src.height };
+  selFloating = true;
+  drawFloat();
+  updateSelOverlay();
+}
+// Bild-Blob (Datei, Zwischenablage) -> Canvas
+function blobToCanvas(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext('2d').drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      resolve(c);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+// asNew=false: als schwebende Auswahl einfügen, asNew=true: als neues Bild öffnen
+function useClipCanvas(c, asNew) {
+  if (asNew) loadDocument(cropToCopy(c), 'Zwischenablage', 'png');
+  else pasteCanvas(c);
+}
+function useClipBlob(blob, asNew) {
+  blobToCanvas(blob).then(c => useClipCanvas(c, asNew),
+                          () => flashStatus('Bild konnte nicht gelesen werden'));
+}
+
+// Strg+V / Strg+Umschalt+V: normales paste-Ereignis – braucht keine Berechtigung, klappt auch in Firefox
+let pasteAsNew = false, pasteAsNewTimer = null;
+document.addEventListener('paste', e => {
+  if (modalOpen || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+  e.preventDefault();
+  const asNew = pasteAsNew;
+  pasteAsNew = false;
+  if (preferInternal && clipboard) { useClipCanvas(clipboard, asNew); return; }
+  const items = e.clipboardData ? Array.from(e.clipboardData.items) : [];
+  const it = items.find(i => i.kind === 'file' && i.type.startsWith('image/'));
+  if (it) { useClipBlob(it.getAsFile(), asNew); return; }
+  if (clipboard) { useClipCanvas(clipboard, asNew); return; }
+  flashStatus('Kein Bild in der Zwischenablage');
+});
+
+// Menü "Einfügen" / "Aus Zwischenablage öffnen": hier gibt es kein paste-Ereignis,
+// daher Clipboard-API mit Rückfall auf die interne Zwischenablage
+function pasteFromMenu(asNew = false) {
+  if (preferInternal && clipboard) { useClipCanvas(clipboard, asNew); return; }
+  const hint = asNew ? 'Strg+Umschalt+V' : 'Strg+V';
+  if (!navigator.clipboard || !navigator.clipboard.read) {
+    if (clipboard) useClipCanvas(clipboard, asNew);
+    else alert('Der Browser erlaubt hier keinen Zugriff auf die Zwischenablage.\nBitte ' + hint + ' verwenden.');
+    return;
+  }
+  navigator.clipboard.read().then(async items => {
+    for (const item of items) {
+      const type = item.types.find(t => t.startsWith('image/'));
+      if (type) { useClipBlob(await item.getType(type), asNew); return; }
+    }
+    if (clipboard) useClipCanvas(clipboard, asNew); else flashStatus('Kein Bild in der Zwischenablage');
+  }).catch(() => {
+    if (clipboard) useClipCanvas(clipboard, asNew);
+    else alert('Zugriff auf die Zwischenablage nicht möglich.\nBitte ' + hint + ' verwenden.');
+  });
+}
+
+// ---------- Füllen ----------
+function floodFill(sx, sy, color) {
+  const W = canvas.width, H = canvas.height;
+  if (sx < 0 || sy < 0 || sx >= W || sy >= H) return false;
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  const s = (sy * W + sx) * 4;
+  const tr = d[s], tg = d[s + 1], tb = d[s + 2];
+  const [fr, fg, fb] = hexToRgb(color);
+  if (tr === fr && tg === fg && tb === fb) return false;
+  const T = fillTolerance;
+  const seen = new Uint8Array(W * H);
+  const stack = new Int32Array(W * H);   // jeder Punkt kommt höchstens einmal auf den Stapel
+  let sp = 0;
+  const push = q => {
+    if (seen[q]) return;
+    const i = q * 4;
+    if (Math.abs(d[i] - tr) <= T && Math.abs(d[i + 1] - tg) <= T && Math.abs(d[i + 2] - tb) <= T) {
+      seen[q] = 1; stack[sp++] = q;
+    }
+  };
+  push(sy * W + sx);
+  while (sp) {
+    const q = stack[--sp], i = q * 4;
+    d[i] = fr; d[i + 1] = fg; d[i + 2] = fb; d[i + 3] = 255;
+    const x = q % W;
+    if (x > 0)     push(q - 1);
+    if (x < W - 1) push(q + 1);
+    if (q >= W)    push(q - W);
+    if (q < W * (H - 1)) push(q + W);
+  }
+  ctx.putImageData(img, 0, 0);
+  return true;
+}
+
+// ---------- Sprühdose ----------
+function doSpray() {
+  ctx.fillStyle = drawColor;
+  const r = brushSize * 3;
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
+    ctx.fillRect(Math.round(sprayPos.x + Math.cos(a) * d), Math.round(sprayPos.y + Math.sin(a) * d), 1, 1);
+  }
+}
+
+// ---------- Formen ----------
+function drawShape(p, shift) {
+  ctx.putImageData(snapshot, 0, 0);
+  ctx.strokeStyle = drawColor;
+  ctx.lineWidth = brushSize;
+  let dx = p.x - startX, dy = p.y - startY;
+  if (shift && tool !== 'line') {
+    const m = Math.max(Math.abs(dx), Math.abs(dy));
+    dx = Math.sign(dx || 1) * m; dy = Math.sign(dy || 1) * m;
+  }
+  ctx.beginPath();
+  if (tool === 'line') {
+    ctx.lineCap = 'round';
+    ctx.moveTo(startX + .5, startY + .5); ctx.lineTo(p.x + .5, p.y + .5);
+    ctx.stroke();
+    return;
+  }
+  if (tool === 'rect') {
+    ctx.lineJoin = 'miter';
+    ctx.rect(startX + .5, startY + .5, dx, dy);
+  } else if (tool === 'rrect') {
+    ctx.lineJoin = 'round';
+    roundRectPath(startX + .5, startY + .5, dx, dy);
+  } else {
+    ctx.ellipse(startX + dx / 2 + .5, startY + dy / 2 + .5, Math.abs(dx) / 2, Math.abs(dy) / 2, 0, 0, Math.PI * 2);
+  }
+  paintPath();
+}
+// aktuellen Pfad je nach Füllmodus zeichnen
+function paintPath() {
+  if (shapeMode !== 'stroke') { ctx.fillStyle = shapeMode === 'fill' ? drawColor : fillColor; ctx.fill(); }
+  if (shapeMode !== 'fill') ctx.stroke();
+}
+function roundRectPath(x, y, w, h) {
+  if (w < 0) { x += w; w = -w; }
+  if (h < 0) { y += h; h = -h; }
+  const r = Math.min(16, w / 2, h / 2);
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// ---------- Vieleck ----------
+function drawPoly(preview, closed) {
+  ctx.putImageData(snapshot, 0, 0);
+  ctx.strokeStyle = drawColor; ctx.lineWidth = brushSize;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  polyPoints.forEach((q, i) => i ? ctx.lineTo(q.x + .5, q.y + .5) : ctx.moveTo(q.x + .5, q.y + .5));
+  if (closed) { ctx.closePath(); paintPath(); return; }
+  if (preview) ctx.lineTo(preview.x + .5, preview.y + .5);
+  ctx.stroke();
+}
+function finishPolygon() {
+  if (!polyPoints) return;
+  polyPoints = polyPoints.filter((q, i, a) => !i || q.x !== a[i - 1].x || q.y !== a[i - 1].y);
+  if (polyPoints.length < 2) { cancelPolygon(); return; }
+  drawPoly(null, true);
+  polyPoints = null; snapshot = null;
+  saveUndo();
+}
+function cancelPolygon() {
+  if (!polyPoints) return;
+  ctx.putImageData(snapshot, 0, 0);
+  polyPoints = null; snapshot = null;
+}
+canvas.addEventListener('dblclick', () => { if (tool === 'polygon') finishPolygon(); });
+
+// ---------- Text direkt auf der Leinwand ----------
+const measureCtx = document.createElement('canvas').getContext('2d');
+const fontFamilyCss = f => /\s/.test(f) ? '"' + f + '"' : f;
+function textFont(scale) {
+  return (textOpts.italic ? 'italic ' : '') + (textOpts.bold ? 'bold ' : '') +
+         (textOpts.size * scale) + 'px ' + fontFamilyCss(textOpts.font);
+}
+function startText(p, color) {
+  commitText();
+  const ta = document.createElement('textarea');
+  ta.id = 'text-edit'; ta.spellcheck = false; ta.wrap = 'off';
+  $('canvas-holder').appendChild(ta);
+  textEdit = { ta, x: p.x, y: p.y, color };
+  ta.addEventListener('input', layoutTextEdit);
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); cancelText(); }
+    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); }
+  });
+  layoutTextEdit();
+  ta.focus();
+  setTimeout(() => { if (textEdit && textEdit.ta === ta) ta.focus(); }, 0);
+}
+function layoutTextEdit() {
+  if (!textEdit) return;
+  const { ta, x, y, color } = textEdit;
+  const lh = textOpts.size * 1.2;
+  ta.style.font = textFont(zoom);
+  ta.style.lineHeight = (lh * zoom) + 'px';      // nach font setzen (Kurzschreibweise setzt sie zurück)
+  ta.style.color = color;
+  ta.style.left = (canvas.offsetLeft + canvas.clientLeft + x * zoom - 1) + 'px';
+  ta.style.top  = (canvas.offsetTop  + canvas.clientTop  + y * zoom - 1) + 'px';
+  measureCtx.font = textFont(1);
+  const lines = ta.value.split('\n');
+  const w = Math.max(0, ...lines.map(l => measureCtx.measureText(l).width)) + textOpts.size;
+  ta.style.width  = Math.ceil(w * zoom) + 2 + 'px';
+  ta.style.height = Math.ceil(lines.length * lh * zoom) + 2 + 'px';
+}
+function commitText() {
+  if (!textEdit) return;
+  const { ta, x, y, color } = textEdit;
+  textEdit = null;
+  const txt = ta.value;
+  ta.remove();
+  if (!txt.trim()) return;
+  const lh = textOpts.size * 1.2;
+  ctx.save();
+  ctx.font = textFont(1); ctx.fillStyle = color; ctx.textBaseline = 'top';
+  // CSS zentriert die Schrift in der Zeilenhöhe -> gleicher Versatz wie im Eingabefeld
+  txt.split('\n').forEach((l, i) => ctx.fillText(l, x, y + (lh - textOpts.size) / 2 + i * lh));
+  ctx.restore();
+  saveUndo();
+}
+function cancelText() {
+  if (!textEdit) return;
+  textEdit.ta.remove();
+  textEdit = null;
+}
+function textBarChanged(refocus) {
+  layoutTextEdit();
+  if (refocus && textEdit) textEdit.ta.focus();
+}
+$('tb-font').addEventListener('change', e => { textOpts.font = e.target.value; textBarChanged(true); });
+$('tb-size').addEventListener('input', e => {
+  const v = parseInt(e.target.value, 10);
+  if (v >= 6 && v <= 400) { textOpts.size = v; textBarChanged(false); }
+});
+$('tb-bold').addEventListener('click', () => {
+  textOpts.bold = !textOpts.bold; $('tb-bold').classList.toggle('active', textOpts.bold); textBarChanged(true);
+});
+$('tb-italic').addEventListener('click', () => {
+  textOpts.italic = !textOpts.italic; $('tb-italic').classList.toggle('active', textOpts.italic); textBarChanged(true);
+});
+
+// offene Eingaben (Text, Vieleck) übernehmen bzw. verwerfen
+function endPending(commit) {
+  if (commit) { commitText(); finishPolygon(); }
+  else { cancelText(); cancelPolygon(); }
+}
+
+// ---------- Maus ----------
+canvas.addEventListener('mousedown', e => {
+  if (e.button !== 0 && e.button !== 2) return;
+  e.preventDefault();
+  const p = getPos(e);
+  const right = e.button === 2;
+  if (textEdit) { commitText(); return; }        // Klick neben den Text übernimmt ihn
+
+  if (tool === 'select') {
+    if (sel && insideSel(p)) {
+      if (!selFloating && !liftSelection()) return;
+      selDragging = true;
+      selDragOffX = p.x - sel.x; selDragOffY = p.y - sel.y;
+      canvas.style.cursor = 'move';
+      return;
+    }
+    finishFloat();
+    clearSel();
+    drawing = true;
+    startX = clamp(p.x, 0, canvas.width); startY = clamp(p.y, 0, canvas.height);
+    sel = { x: startX, y: startY, w: 0, h: 0 };
+    updateSelOverlay();
+    return;
+  }
+
+  if (tool === 'picker') {
+    if (!inCanvas(p)) return;
+    const d = ctx.getImageData(p.x, p.y, 1, 1).data;
+    const hex = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+    if (right) setBg(hex); else setFg(hex);
+    return;
+  }
+  if (tool === 'fill') {
+    if (floodFill(p.x, p.y, right ? bgColor : fgColor)) saveUndo();
+    return;
+  }
+  if (tool === 'text') {
+    if (inCanvas(p)) startText(p, right ? bgColor : fgColor);
+    return;
+  }
+  if (tool === 'polygon') {
+    if (!polyPoints) {
+      drawColor = right ? bgColor : fgColor; fillColor = right ? fgColor : bgColor;
+      snapshot = grabState();
+      polyPoints = [p];
+    } else {
+      const f = polyPoints[0];
+      if (polyPoints.length >= 3 && Math.hypot(p.x - f.x, p.y - f.y) <= Math.max(3, 4 / zoom)) { finishPolygon(); return; }
+      polyPoints.push(p);
+    }
+    drawPoly(p, false);
+    return;
+  }
+
+  drawColor = tool === 'eraser' ? (right ? fgColor : bgColor) : (right ? bgColor : fgColor);
+  fillColor = right ? fgColor : bgColor;
+  drawing = true;
+  startX = lastX = p.x; startY = lastY = p.y;
+
+  if (tool === 'spray') {
+    sprayPos = p;
+    doSpray();
+    sprayTimer = setInterval(doSpray, 30);
+    return;
+  }
+  if (tool === 'pencil' || tool === 'eraser') {
+    // Einzelklick erzeugt einen Punkt
+    ctx.fillStyle = drawColor;
+    ctx.beginPath();
+    ctx.arc(p.x + .5, p.y + .5, brushSize / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  // line / rect / ellipse
+  snapshot = grabState();
+});
+
+canvas.addEventListener('mousemove', e => {
+  const p = getPos(e);
+  $('status-pos').textContent = p.x + ', ' + p.y;
+  if (tool === 'select' && !drawing && !selDragging) canvas.style.cursor = insideSel(p) ? 'move' : 'crosshair';
+});
+
+// Bewegung und Loslassen am Dokument, damit Striche/Auswahl über den Rand hinaus weiterlaufen
+document.addEventListener('mousemove', e => {
+  if (tool === 'polygon' && polyPoints) { drawPoly(getPos(e), false); return; }
+  if (!drawing && !selDragging) return;
+  if (e.buttons === 0) { stopDrawing(true); return; }   // Maustaste außerhalb des Fensters losgelassen
+  const p = getPos(e);
+
+  if (selDragging) {
+    if (!selFloating || !sel) { selDragging = false; return; }   // z.B. per Tastatur ausgeschnitten
+    sel.x = p.x - selDragOffX; sel.y = p.y - selDragOffY;
+    drawFloat();
+    updateSelOverlay();
+    return;
+  }
+  if (tool === 'select') {
+    const x = clamp(p.x, 0, canvas.width), y = clamp(p.y, 0, canvas.height);
+    sel = { x: startX, y: startY, w: x - startX, h: y - startY };
+    updateSelOverlay();
+    return;
+  }
+  if (tool === 'pencil' || tool === 'eraser') {
+    ctx.strokeStyle = drawColor;
+    ctx.lineWidth = brushSize; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(lastX + .5, lastY + .5);
+    ctx.lineTo(p.x + .5, p.y + .5);
+    ctx.stroke();
+    lastX = p.x; lastY = p.y;
+  } else if (tool === 'spray') {
+    sprayPos = p;
+  } else if (tool === 'line' || tool === 'rect' || tool === 'ellipse') {
+    drawShape(p, e.shiftKey);
+  }
+});
+
+document.addEventListener('mouseup', () => stopDrawing(true));
+
+// Beendet die laufende Mausaktion; commit=false bricht ohne Undo-Eintrag ab (für Strg+Z mitten im Zeichnen)
+function stopDrawing(commit) {
+  if (selDragging) {
+    selDragging = false;
+    canvas.style.cursor = 'move';
+    return;
+  }
+  if (!drawing) return;
+  drawing = false;
+  clearInterval(sprayTimer); sprayTimer = null;
+  if (tool === 'select') {
+    const s = sel ? normSel(sel) : null;
+    if (!s || s.w < 1 || s.h < 1) clearSel(); else { sel = s; updateSelOverlay(); }
+    return;
+  }
+  snapshot = null;
+  if (commit) saveUndo();
+}
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- Leinwandgröße ----------
+// Bei "Neu" wächst die Leinwand mit dem Fenster, wird aber nie verkleinert (kein Datenverlust).
+// Geöffnete/gedrehte/zugeschnittene Bilder behalten ihre Größe.
+const fitW = () => Math.max(1, Math.floor((wrapEl.clientWidth  - 20) / zoom));
+const fitH = () => Math.max(1, Math.floor((wrapEl.clientHeight - 20) / zoom));
+function resizeCanvas() {
+  if (!autoSize) return;
+  const w = Math.max(canvas.width,  fitW());
+  const h = Math.max(canvas.height, fitH());
+  if (w === canvas.width && h === canvas.height) return;
+  endPending(true);
+  stopDrawing(true);
+  finishFloat();
+  const saved = grabState();
+  canvas.width = w; canvas.height = h;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.putImageData(saved, 0, 0);
+  applyZoom();
+}
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resizeCanvas, 100); });
+
+// ---------- Zoom ----------
+function applyZoom() {
+  canvas.style.width  = (canvas.width  * zoom) + 'px';
+  canvas.style.height = (canvas.height * zoom) + 'px';
+  $('status-zoom').textContent = Math.round(zoom * 100) + '%';
+  $('status-size').textContent = canvas.width + ' × ' + canvas.height;
+  updateSelOverlay();
+  updateGrid();
+  layoutTextEdit();
+}
+// Strg+Mausrad: Zoom an der Mausposition (der Punkt unter der Maus bleibt stehen)
+function zoomAt(f, cx, cy) {
+  const nz = clamp(zoom * f, 0.125, 8);
+  if (nz === zoom) return;
+  const r1 = canvas.getBoundingClientRect();
+  const px = (cx - r1.left - canvas.clientLeft) / zoom, py = (cy - r1.top - canvas.clientTop) / zoom;
+  zoom = nz;
+  applyZoom();
+  const r2 = canvas.getBoundingClientRect();
+  wrapEl.scrollLeft += r2.left + canvas.clientLeft + px * zoom - cx;
+  wrapEl.scrollTop  += r2.top  + canvas.clientTop  + py * zoom - cy;
+}
+let wheelAcc = 0;
+wrapEl.addEventListener('wheel', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  wheelAcc += e.deltaY * (e.deltaMode === 1 ? 40 : 1);
+  if (Math.abs(wheelAcc) < 40) return;           // Touchpad: kleine Schritte sammeln
+  const f = wheelAcc < 0 ? 2 : 0.5;
+  wheelAcc = 0;
+  zoomAt(f, e.clientX, e.clientY);
+}, { passive: false });
+// Pixelraster ab 400 %
+function updateGrid() {
+  const g = $('grid-overlay');
+  if (!showGrid || zoom < 4) { g.style.display = 'none'; return; }
+  g.style.display = 'block';
+  g.style.left = (canvas.offsetLeft + canvas.clientLeft) + 'px';
+  g.style.top  = (canvas.offsetTop  + canvas.clientTop)  + 'px';
+  g.style.width  = canvas.width  * zoom + 'px';
+  g.style.height = canvas.height * zoom + 'px';
+  g.style.backgroundImage = 'linear-gradient(to right, rgba(128,128,128,.45) 1px, transparent 1px),' +
+                            'linear-gradient(to bottom, rgba(128,128,128,.45) 1px, transparent 1px)';
+  g.style.backgroundSize = zoom + 'px ' + zoom + 'px';
+}
+function toggleGrid() {
+  showGrid = !showGrid;
+  $('menu-grid').firstChild.textContent = (showGrid ? '✓ ' : '') + 'Pixelraster (ab 400 %) ';
+  updateGrid();
+}
+function zoomIn()    { zoom = Math.min(8, zoom * 2);     applyZoom(); }
+function zoomOut()   { zoom = Math.max(0.125, zoom / 2); applyZoom(); }
+function resetZoom() { zoom = 1; applyZoom(); }
+// größte Zweierpotenz-Stufe (max. 100 %), bei der das ganze Bild sichtbar ist
+function fitZoom() {
+  const aw = wrapEl.clientWidth - 20, ah = wrapEl.clientHeight - 20;
+  zoom = 1;
+  while (zoom > 0.125 && (canvas.width * zoom > aw || canvas.height * zoom > ah)) zoom /= 2;
+  applyZoom();
+}
+
+// ---------- Dokument: Öffnen / Neues Bild ----------
+function setDocName(name) {
+  docName = String(name || 'Unbenannt').slice(0, 120);
+  updateTitle();
+}
+function isDirty() {
+  return selFloating || (undoStack.length > 0 && undoStack[undoStack.length - 1] !== savedEntry);
+}
+function markClean() { savedEntry = undoStack[undoStack.length - 1] || null; updateTitle(); }
+function updateTitle() {
+  const t = (isDirty() ? '*' : '') + docName + ' – Paint';
+  document.title = t;
+  $('title-text').textContent = t;
+}
+function confirmDiscard() {
+  return !isDirty() || confirm('Ungespeicherte Änderungen verwerfen?\n(Rückgängig bleibt möglich.)');
+}
+window.addEventListener('beforeunload', e => {
+  if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+});
+const docBase = () => docName.replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|]/g, '_') || 'zeichnung';
+
+// Ersetzt das Dokument durch src (Canvas). Undo bleibt möglich, außer resetHistory.
+function loadDocument(src, name, fmt, resetHistory, clean) {
+  endPending(true);
+  stopDrawing(false);
+  finishFloat();
+  clearSel();
+  autoSize = false;
+  canvas.width = src.width; canvas.height = src.height;
+  ctx.fillStyle = '#ffffff';                 // transparente PNGs auf Weiß
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(src, 0, 0);
+  setDocName(name);
+  docFormat = fmt === 'jpeg' ? 'jpeg' : 'png';
+  fitZoom();
+  wrapEl.scrollTo(0, 0);
+  if (resetHistory) { undoStack = []; redoStack = []; }
+  saveUndo();
+  if (clean) markClean();
+  flashStatus('Bild ' + canvas.width + '×' + canvas.height + ' geladen');
+}
+
+function openFileDialog() {
+  const inp = $('file-input');
+  inp.value = '';
+  inp.click();
+}
+function openFile(file) {
+  if (!file) return;
+  if (file.type && !file.type.startsWith('image/')) { flashStatus('Keine Bilddatei'); return; }
+  if (!confirmDiscard()) return;
+  blobToCanvas(file).then(
+    c => loadDocument(c, file.name, file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name) ? 'jpeg' : 'png', false, true),
+    () => alert('Die Datei „' + file.name + '“ konnte nicht als Bild gelesen werden.'));
+}
+$('file-input').addEventListener('change', e => openFile(e.target.files[0]));
+
+// Bilddatei per Drag & Drop öffnen
+document.addEventListener('dragover', e => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+  }
+});
+document.addEventListener('drop', e => {
+  if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  const f = Array.from(e.dataTransfer.files).find(f => f.type.startsWith('image/'));
+  if (f) openFile(f); else flashStatus('Keine Bilddatei');
+});
+
+// ---------- Drehen / Spiegeln ----------
+// op: 'cw' 90° rechts, 'ccw' 90° links, '180', 'fh' horizontal, 'fv' vertikal spiegeln
+function transformCanvas(src, op) {
+  const rot = op === 'cw' || op === 'ccw';
+  const c = document.createElement('canvas');
+  c.width  = rot ? src.height : src.width;
+  c.height = rot ? src.width  : src.height;
+  const g = c.getContext('2d');
+  if (op === 'cw')       { g.translate(c.width, 0);        g.rotate(Math.PI / 2); }
+  else if (op === 'ccw') { g.translate(0, c.height);       g.rotate(-Math.PI / 2); }
+  else if (op === '180') { g.translate(c.width, c.height); g.rotate(Math.PI); }
+  else if (op === 'fh')  { g.translate(c.width, 0);        g.scale(-1, 1); }
+  else if (op === 'fv')  { g.translate(0, c.height);       g.scale(1, -1); }
+  g.drawImage(src, 0, 0);
+  return c;
+}
+// Mit aktiver Auswahl wird nur die Auswahl gedreht, sonst das ganze Bild.
+function transformImage(op) {
+  endPending(true);
+  stopDrawing(false);
+  if (sel && tool === 'select') { transformSelection(op); return; }
+  finishFloat();
+  clearSel();
+  const out = transformCanvas(cropToCopy(canvas), op);
+  autoSize = false;
+  canvas.width = out.width; canvas.height = out.height;
+  ctx.drawImage(out, 0, 0);
+  applyZoom();
+  saveUndo();
+}
+function transformSelection(op) {
+  if (!selFloating && !liftSelection()) return;
+  const cx = sel.x + sel.w / 2, cy = sel.y + sel.h / 2;
+  selCanvas = transformCanvas(selCanvas, op);
+  sel = { x: Math.round(cx - selCanvas.width / 2), y: Math.round(cy - selCanvas.height / 2),
+          w: selCanvas.width, h: selCanvas.height };
+  drawFloat();
+  updateSelOverlay();
+}
+
+// Auswahl mit den Pfeiltasten verschieben (hebt sie dabei an, wie mit der Maus)
+function nudgeSelection(dx, dy) {
+  if (!selFloating && !liftSelection()) return;
+  sel.x += dx; sel.y += dy;
+  drawFloat();
+  updateSelOverlay();
+}
+
+// ---------- Auswahl als neues Bild ----------
+function selectionCanvas() {
+  if (!sel) { flashStatus('Erst mit dem Auswahlwerkzeug einen Bereich markieren'); return null; }
+  if (selFloating) return cropToCopy(selCanvas);
+  const s = clampSel(sel);
+  if (s.w < 1 || s.h < 1) return null;
+  return cropCanvas(s);
+}
+// im selben Fenster (Rückgängig holt das ursprüngliche Bild zurück)
+function selectionToNewImage() {
+  const c = selectionCanvas();
+  if (c) loadDocument(c, docBase() + '-ausschnitt.png', 'png');
+}
+// in einem neuen Fenster/Tab dieser Seite; Übergabe per postMessage (kein Speicher nötig)
+const pendingWindows = [];
+function selectionToNewWindow() {
+  const c = selectionCanvas();
+  if (!c) return;
+  const win = window.open(location.href, '_blank');
+  if (!win) { alert('Das neue Fenster wurde blockiert (Popup-Blocker).\nAlternativ: Bild → „Auswahl als neues Bild“.'); return; }
+  pendingWindows.push({ win, name: docBase() + '-ausschnitt.png',
+                        blob: new Promise(res => c.toBlob(res, 'image/png')) });
+}
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'paint-ready') {
+    const i = pendingWindows.findIndex(p => p.win === e.source);
+    if (i < 0) return;
+    const p = pendingWindows.splice(i, 1)[0];
+    p.blob.then(blob => { if (blob) e.source.postMessage({ type: 'paint-image', blob, name: p.name }, '*'); });
+  } else if (d.type === 'paint-image' && window.opener && e.source === window.opener && d.blob instanceof Blob) {
+    blobToCanvas(d.blob).then(c => loadDocument(c, typeof d.name === 'string' ? d.name : 'Ausschnitt.png', 'png', true),
+                              () => flashStatus('Bild konnte nicht übernommen werden'));
+  }
+});
+
+// ---------- Dialogfenster ----------
+let modalHandlers = null;
+function showDialog(title, html, onOk, onCancel, onReady) {
+  $('modal-title').textContent = title;
+  $('modal-body').innerHTML = html;
+  modalHandlers = { onOk, onCancel };
+  modalOpen = true;
+  $('modal-bg').classList.add('show');
+  if (onReady) onReady($('modal-body'));
+  const first = $('modal-body').querySelector('input,select');
+  (first || $('modal-ok')).focus();
+  if (first && first.type === 'number') first.select();
+}
+function closeDialog(ok) {
+  if (!modalOpen) return;
+  const h = modalHandlers;
+  if (ok && h.onOk && h.onOk($('modal-body')) === false) return;   // ungültig -> offen lassen
+  if (!ok && h.onCancel) h.onCancel();
+  modalOpen = false; modalHandlers = null;
+  $('modal-bg').classList.remove('show');
+  $('modal-body').innerHTML = '';
+}
+$('modal-ok').addEventListener('click', () => closeDialog(true));
+$('modal-cancel').addEventListener('click', () => closeDialog(false));
+$('modal').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeDialog(false); }
+  else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); closeDialog(true); }
+  e.stopPropagation();
+});
+const validSize = (w, h) => w >= 1 && h >= 1 && w <= 16384 && h <= 16384 && w * h <= 100e6;
+const SIZE_ERR = 'Ungültige Größe: 1 bis 16384 px je Seite, höchstens 100 Megapixel.';
+
+// ---------- Bildgröße / Leinwandgröße ----------
+// Skalieren; beim Glätten große Verkleinerungen in Halbierungsschritten (vermeidet Flimmern)
+function scaleCanvas(src, w, h, smooth) {
+  let cur = src;
+  if (smooth) {
+    while (cur.width >= w * 2 || cur.height >= h * 2) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(w, Math.floor(cur.width / 2)); c.height = Math.max(h, Math.floor(cur.height / 2));
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+      g.drawImage(cur, 0, 0, c.width, c.height);
+      cur = c;
+    }
+  }
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = smooth; g.imageSmoothingQuality = 'high';
+  g.drawImage(cur, 0, 0, w, h);
+  return c;
+}
+// Mit aktiver Auswahl wird die Auswahl skaliert, sonst das ganze Bild.
+function resizeDialog() {
+  endPending(true); stopDrawing(true);
+  const onSel = !!(sel && tool === 'select');
+  if (onSel) { if (!selFloating && !liftSelection()) return; }
+  else { finishFloat(); clearSel(); }
+  const w0 = onSel ? selCanvas.width : canvas.width, h0 = onSel ? selCanvas.height : canvas.height;
+  showDialog(onSel ? 'Auswahl skalieren' : 'Bildgröße ändern', `
+    <div>Aktuell: ${w0} × ${h0} px</div>
+    <label>Breite <input type="number" id="rs-w" min="1" max="16384" value="${w0}"> px</label>
+    <label>Höhe&nbsp;&nbsp; <input type="number" id="rs-h" min="1" max="16384" value="${h0}"> px</label>
+    <label>Prozent <input type="number" id="rs-p" min="1" max="1000" value="100"> %</label>
+    <label><input type="checkbox" id="rs-keep" checked> Seitenverhältnis beibehalten</label>
+    <label><input type="checkbox" id="rs-smooth" checked> Glätten (aus = harte Pixelkanten)</label>`,
+    () => {
+      const w = parseInt($('rs-w').value, 10), h = parseInt($('rs-h').value, 10);
+      if (!validSize(w, h)) { alert(SIZE_ERR); return false; }
+      const smooth = $('rs-smooth').checked;
+      if (onSel) {
+        selCanvas = scaleCanvas(selCanvas, w, h, smooth);
+        sel = { x: sel.x, y: sel.y, w, h };
+        drawFloat(); updateSelOverlay();
+      } else {
+        const out = scaleCanvas(cropToCopy(canvas), w, h, smooth);
+        autoSize = false;
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(out, 0, 0);
+        applyZoom(); saveUndo();
+      }
+    }, null,
+    () => {
+      const W = $('rs-w'), H = $('rs-h'), P = $('rs-p'), K = $('rs-keep');
+      W.addEventListener('input', () => {
+        if (K.checked) H.value = Math.max(1, Math.round(W.value * h0 / w0));
+        P.value = Math.round(W.value / w0 * 100);
+      });
+      H.addEventListener('input', () => {
+        if (K.checked) W.value = Math.max(1, Math.round(H.value * w0 / h0));
+        P.value = Math.round(H.value / h0 * 100);
+      });
+      P.addEventListener('input', () => {
+        const f = P.value / 100;
+        W.value = Math.max(1, Math.round(w0 * f)); H.value = Math.max(1, Math.round(h0 * f));
+      });
+    });
+}
+// Leinwand vergrößern/beschneiden ohne zu skalieren; neue Fläche in Hintergrundfarbe
+function canvasSizeDialog() {
+  endPending(true); stopDrawing(true); finishFloat(); clearSel();
+  const w0 = canvas.width, h0 = canvas.height;
+  let ax = 0, ay = 0;
+  const cells = [0, 1, 2].map(y => [0, 1, 2].map(x =>
+    `<button type="button" data-x="${x}" data-y="${y}"${x === 0 && y === 0 ? ' class="active"' : ''} title="Bild hier verankern"></button>`
+  ).join('')).join('');
+  showDialog('Leinwandgröße', `
+    <div>Aktuell: ${w0} × ${h0} px · neue Fläche erhält die Hintergrundfarbe</div>
+    <label>Breite <input type="number" id="cs-w" min="1" max="16384" value="${w0}"> px</label>
+    <label>Höhe&nbsp;&nbsp; <input type="number" id="cs-h" min="1" max="16384" value="${h0}"> px</label>
+    <div style="display:flex;gap:10px;align-items:center">Bild verankern: <div class="anchor-grid" id="cs-anchor">${cells}</div></div>`,
+    () => {
+      const w = parseInt($('cs-w').value, 10), h = parseInt($('cs-h').value, 10);
+      if (!validSize(w, h)) { alert(SIZE_ERR); return false; }
+      const old = cropToCopy(canvas);
+      autoSize = false;
+      canvas.width = w; canvas.height = h;
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(old, Math.floor(ax * (w - w0) / 2), Math.floor(ay * (h - h0) / 2));
+      applyZoom(); saveUndo();
+    }, null,
+    () => {
+      const btns = $('cs-anchor').querySelectorAll('button');
+      btns.forEach(b => b.addEventListener('click', () => {
+        ax = +b.dataset.x; ay = +b.dataset.y;
+        btns.forEach(x => x.classList.toggle('active', x === b));
+      }));
+    });
+}
+
+// ---------- Bildkorrekturen (Auswahl oder ganzes Bild) ----------
+function beginAdjust() {
+  endPending(true); stopDrawing(true);
+  if (sel && tool === 'select') {
+    if (!selFloating && !liftSelection()) return null;
+    return { sel: true, base: selCanvas.getContext('2d').getImageData(0, 0, selCanvas.width, selCanvas.height) };
+  }
+  finishFloat(); clearSel();
+  return { sel: false, base: grabState() };
+}
+function showAdjusted(t, img) {
+  if (t.sel) {
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    c.getContext('2d').putImageData(img, 0, 0);
+    selCanvas = c;
+    drawFloat();
+  } else ctx.putImageData(img, 0, 0);
+}
+function mapPixels(base, fn) {
+  const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height), d = out.data;
+  for (let i = 0; i < d.length; i += 4) fn(d, i);
+  return out;
+}
+function quickAdjust(kind) {
+  const t = beginAdjust();
+  if (!t) return;
+  const img = kind === 'gray'
+    ? mapPixels(t.base, (d, i) => { d[i] = d[i + 1] = d[i + 2] = Math.round(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]); })
+    : mapPixels(t.base, (d, i) => { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; });
+  showAdjusted(t, img);
+  if (!t.sel) saveUndo();
+}
+function brightnessDialog() {
+  const t = beginAdjust();
+  if (!t) return;
+  let raf = 0;
+  const render = () => {
+    raf = 0;
+    const b = +$('bc-b').value * 2.55, c = +$('bc-c').value * 2.55;
+    const f = (259 * (c + 255)) / (255 * (259 - c));
+    const lut = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) lut[v] = f * (v - 128) + 128 + b;
+    showAdjusted(t, mapPixels(t.base, (d, i) => { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }));
+    $('bc-bv').textContent = $('bc-b').value;
+    $('bc-cv').textContent = $('bc-c').value;
+  };
+  showDialog('Helligkeit / Kontrast', `
+    <label>Helligkeit <input type="range" id="bc-b" min="-100" max="100" value="0" style="flex:1"> <span id="bc-bv" style="width:30px;text-align:right">0</span></label>
+    <label>Kontrast&nbsp;&nbsp; <input type="range" id="bc-c" min="-100" max="100" value="0" style="flex:1"> <span id="bc-cv" style="width:30px;text-align:right">0</span></label>
+    <div style="color:#404040">${t.sel ? 'Wirkt auf die Auswahl.' : 'Wirkt auf das ganze Bild.'} Vorschau direkt in der Leinwand.</div>`,
+    () => { if (raf) { cancelAnimationFrame(raf); render(); } if (!t.sel) saveUndo(); },
+    () => { if (raf) cancelAnimationFrame(raf); showAdjusted(t, t.base); },
+    () => ['bc-b', 'bc-c'].forEach(id => $(id).addEventListener('input', () => { if (!raf) raf = requestAnimationFrame(render); })));
+}
+
+// ---------- Menüfunktionen ----------
+function clearCanvas() {
+  endPending(false);
+  stopDrawing(false);
+  if (selFloating) cancelFloat();
+  clearSel();
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  saveUndo();
+}
+function newCanvas() {
+  if (!confirmDiscard()) return;
+  endPending(false);
+  stopDrawing(false);
+  if (selFloating) cancelFloat();
+  clearSel();
+  zoom = 1;
+  autoSize = true;
+  canvas.width = Math.max(800, fitW()); canvas.height = Math.max(500, fitH());
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  setDocName('Unbenannt'); docFormat = 'png';
+  applyZoom();
+  saveUndo();
+  markClean();
+}
+
+// fmt: 'png' | 'jpeg'; ask=true fragt (bei JPEG) nach der Qualität
+async function saveImage(fmt, ask) {
+  endPending(true);
+  stopDrawing(true);
+  const jpeg = fmt === 'jpeg';
+  if (jpeg && ask) {
+    const r = prompt('JPEG-Qualität (1–100):', Math.round(jpegQuality * 100));
+    if (r === null) return;
+    const n = parseInt(r, 10);
+    if (!(n >= 1 && n <= 100)) { alert('Bitte eine Zahl von 1 bis 100 eingeben.'); return; }
+    jpegQuality = n / 100;
+  }
+  const mime = jpeg ? 'image/jpeg' : 'image/png';
+  const fname = docBase() + (jpeg ? '.jpg' : '.png');
+
+  // Chromium: echter "Speichern unter"-Dialog – zuerst öffnen, solange die Nutzergeste gilt
+  let handle = null;
+  if (window.showSaveFilePicker) {
+    try {
+      handle = await window.showSaveFilePicker({ suggestedName: fname, types: [{
+        description: jpeg ? 'JPEG-Bild' : 'PNG-Bild',
+        accept: { [mime]: jpeg ? ['.jpg', '.jpeg'] : ['.png'] } }] });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;   // abgebrochen
+      handle = null;                                   // z. B. im iframe nicht erlaubt -> Download
+    }
+  }
+
+  let src = canvas;
+  if (jpeg) {                                          // JPEG kennt keine Transparenz
+    src = document.createElement('canvas');
+    src.width = canvas.width; src.height = canvas.height;
+    const g = src.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, src.width, src.height);
+    g.drawImage(canvas, 0, 0);
+  }
+  const blob = await new Promise(res => src.toBlob(res, mime, jpeg ? jpegQuality : undefined));
+  if (!blob) { alert('Das Bild konnte nicht erzeugt werden.'); return; }
+
+  if (handle) {
+    try {
+      const w = await handle.createWritable();
+      await w.write(blob); await w.close();
+      docFormat = fmt; setDocName(handle.name); markClean();
+      flashStatus('Gespeichert: ' + handle.name);
+      return;
+    } catch (err) { /* Rückfall auf Download */ }
+  }
+  const a = document.createElement('a');
+  a.download = fname;
+  a.href = URL.createObjectURL(blob);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  docFormat = fmt; setDocName(fname); markClean();
+  flashStatus('Heruntergeladen: ' + fname);
+}
+function showInfo() {
+  alert('Paint-Klon\n\n' +
+    'Werkzeuge:\nS – Auswahl\nP – Stift\nF – Füllen\nE – Radierer\nI – Pipette\nL – Linie\n' +
+    'R – Rechteck (Umschalt = Quadrat)\nO – Ellipse (Umschalt = Kreis)\nA – Sprühdose\nT – Text (direkt auf der Leinwand, Strg+Enter übernimmt)\n' +
+    'U – Abgerundetes Rechteck\nG – Vieleck (Doppelklick/Enter schließt, Esc bricht ab)\n' +
+    'Formen: Umriss / Umriss+Füllung / Füllung im Optionsfeld unter den Werkzeugen\n\n' +
+    'Strg+Mausrad – Zoom an der Mausposition, Strg+G – Pixelraster (ab 400 %)\n' +
+    'Bild-Menü: Bildgröße, Leinwandgröße, Graustufen, Invertieren, Helligkeit/Kontrast\n\n' +
+    'Linke Maustaste = Vordergrundfarbe, rechte = Hintergrundfarbe\n\n' +
+    'Strg+O – Bild öffnen (PNG/JPEG, auch per Drag & Drop)\n' +
+    'Strg+Umschalt+V – Bild aus der Zwischenablage als neues Bild öffnen\n' +
+    'Strg+S – Speichern (PNG oder JPEG, je nach Bild)\n' +
+    'Strg+Umschalt+X – Auswahl als neues Bild\n' +
+    'Strg+← / Strg+→ – 90° nach links / rechts drehen, Strg+↑ / ↓ – 180°\n' +
+    'Strg+Umschalt+← / → – horizontal, Strg+Umschalt+↑ / ↓ – vertikal spiegeln\n' +
+    '  (mit Auswahl nur die Auswahl, sonst das ganze Bild)\n' +
+    'Pfeiltasten – Auswahl um 1 px verschieben, mit Umschalt um 10 px\n\n' +
+    'Strg+C/X/V – Kopieren/Ausschneiden/Einfügen\nStrg+A – Alles auswählen\n' +
+    'Strg+Z – Rückgängig, Strg+Y – Wiederholen\nStrg++ / Strg+− / Strg+0 – Zoom\n' +
+    'Entf – Auswahl löschen\nEsc – Auswahl aufheben\n\n' +
+    'Mehr Projekte: itzwieseltal.wordpress.com');
+}
+
+// ---------- Tastatur ----------
+document.addEventListener('keydown', e => {
+  if (modalOpen) return;
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+  if (arrow && ctrl && !e.altKey) {
+    // Strg+←/→ drehen 90°, Strg+↑/↓ 180°, mit Umschalt spiegeln (←/→ horizontal, ↑/↓ vertikal)
+    e.preventDefault();
+    if (drawing || selDragging) return;
+    const horiz = arrow[0] !== 0;
+    transformImage(e.shiftKey ? (horiz ? 'fh' : 'fv') : (horiz ? (arrow[0] > 0 ? 'cw' : 'ccw') : '180'));
+    return;
+  }
+  if (ctrl) {
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoLast(); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoLast(); }
+    else if (k === 'c') { if (sel) { e.preventDefault(); copySelection(); } }
+    else if (k === 'x' && e.shiftKey) { e.preventDefault(); selectionToNewImage(); }
+    else if (k === 'x') { if (sel) { e.preventDefault(); cutSelection(); } }
+    else if (k === 'a') { e.preventDefault(); selectAll(); }
+    else if (k === 's') { e.preventDefault(); saveImage(docFormat, false); }
+    else if (k === 'o') { e.preventDefault(); openFileDialog(); }
+    else if (k === 'g') { e.preventDefault(); toggleGrid(); }
+    else if (k === 'v' && e.shiftKey) {
+      // nicht abfangen: das folgende paste-Ereignis öffnet das Bild als neues Dokument
+      pasteAsNew = true;
+      clearTimeout(pasteAsNewTimer);
+      pasteAsNewTimer = setTimeout(() => { pasteAsNew = false; }, 500);
+    }
+    else if (k === '+' || k === '=') { e.preventDefault(); zoomIn(); }
+    else if (k === '-') { e.preventDefault(); zoomOut(); }
+    else if (k === '0') { e.preventDefault(); resetZoom(); }
+    // Strg+V wird bewusst nicht abgefangen -> löst das paste-Ereignis aus
+    return;
+  }
+  if (e.altKey) return;
+  if (polyPoints && k === 'Enter')  { e.preventDefault(); finishPolygon(); return; }
+  if (polyPoints && k === 'Escape') { e.preventDefault(); cancelPolygon(); return; }
+  // Pfeiltasten: Auswahl um 1 px verschieben (Umschalt: 10 px); ohne Auswahl normal scrollen
+  if (arrow && sel && tool === 'select' && !drawing && !selDragging) {
+    e.preventDefault();
+    const step = e.shiftKey ? 10 : 1;
+    nudgeSelection(arrow[0] * step, arrow[1] * step);
+    return;
+  }
+  if ((k === 'Delete' || k === 'Backspace') && sel) { e.preventDefault(); deleteSelection(); return; }
+  if (k === 'Escape') {
+    if (selDragging) return;
+    if (drawing && tool === 'select') { drawing = false; clearSel(); return; }
+    finishFloat(); clearSel(); return;
+  }
+  const tk = { p:'pencil', f:'fill', e:'eraser', i:'picker', l:'line', r:'rect', o:'ellipse', t:'text', s:'select', a:'spray', u:'rrect', g:'polygon' };
+  if (tk[k] && !drawing && !selDragging) setTool(tk[k]);
+});
+
+// ---------- Start ----------
+ctx.fillStyle = '#ffffff';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+setTool('select');
+applyZoom();
+saveUndo();
+markClean();
+window.addEventListener('load', () => {
+  resizeCanvas();
+  undoStack = []; redoStack = [];
+  saveUndo();
+  markClean();
+  // als "Auswahl in neuem Fenster" geöffnet? -> Bild beim öffnenden Fenster anfordern
+  if (window.opener) { try { window.opener.postMessage({ type: 'paint-ready' }, '*'); } catch (err) {} }
+});
+</script>
+</body>
+</html>
