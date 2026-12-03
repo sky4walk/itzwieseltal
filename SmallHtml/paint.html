@@ -86,6 +86,8 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:#d4d0c8;
 .anchor-grid{display:grid;grid-template-columns:repeat(3,22px);gap:2px}
 .anchor-grid button{width:22px;height:22px;background:#d4d0c8;border:1px solid #808080;cursor:pointer;padding:0}
 .anchor-grid button.active{background:#000080}
+#canvas.drop-insert{outline:3px dashed #000080;outline-offset:2px}
+#canvas-wrap.drop-open{box-shadow:inset 0 0 0 4px #000080}
 </style>
 </head>
 <body>
@@ -580,11 +582,12 @@ function writeSystemClipboard(c) {
   } catch (err) { preferInternal = true; }
 }
 
-function pasteCanvas(src) {
+// at: optionale Leinwandposition (linke obere Ecke), z. B. beim Hineinziehen
+function pasteCanvas(src, at) {
   if (tool !== 'select') setTool('select');
   finishFloat();
-  const x = clamp(Math.floor(wrapEl.scrollLeft / zoom) + 10, 0, Math.max(0, canvas.width  - 1));
-  const y = clamp(Math.floor(wrapEl.scrollTop  / zoom) + 10, 0, Math.max(0, canvas.height - 1));
+  const x = clamp(at ? at.x : Math.floor(wrapEl.scrollLeft / zoom) + 10, 0, Math.max(0, canvas.width  - 1));
+  const y = clamp(at ? at.y : Math.floor(wrapEl.scrollTop  / zoom) + 10, 0, Math.max(0, canvas.height - 1));
   snapshot = grabState();
   selCanvas = src;
   sel = { x, y, w: src.width, h: src.height };
@@ -621,7 +624,7 @@ function useClipBlob(blob, asNew) {
 // Strg+V / Strg+Umschalt+V: normales paste-Ereignis – braucht keine Berechtigung, klappt auch in Firefox
 let pasteAsNew = false, pasteAsNewTimer = null;
 document.addEventListener('paste', e => {
-  if (modalOpen || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+  if (modalOpen || isTextField(e.target)) return;
   e.preventDefault();
   const asNew = pasteAsNew;
   pasteAsNew = false;
@@ -855,6 +858,7 @@ canvas.addEventListener('mousedown', e => {
   e.preventDefault();
   const p = getPos(e);
   const right = e.button === 2;
+  releaseFocus();                                // sonst bleiben Tastenkürzel in einem Eingabefeld hängen
   if (textEdit) { commitText(); return; }        // Klick neben den Text übernimmt ihn
 
   if (tool === 'select') {
@@ -1130,19 +1134,111 @@ function openFile(file) {
     c => loadDocument(c, file.name, file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name) ? 'jpeg' : 'png', false, true),
     () => alert('Die Datei „' + file.name + '“ konnte nicht als Bild gelesen werden.'));
 }
-$('file-input').addEventListener('change', e => openFile(e.target.files[0]));
+$('file-input').addEventListener('change', e => { e.target.blur(); openFile(e.target.files[0]); });
 
-// Bilddatei per Drag & Drop öffnen
+// ---------- Drag & Drop ----------
+// Hineinziehen öffnet das Bild wie Datei → Öffnen.
+// Mit gedrückter Umschalttaste über der Leinwand: an der Mausposition als schwebende Auswahl einfügen.
+// Funktioniert mit Dateien (Explorer/Finder) und mit Bildern aus anderen Browser-Tabs.
+const isImgFile = f => f && (f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|ico|avif)$/i.test(f.name));
+function dragHasImage(dt) {
+  const t = Array.from(dt.types || []);
+  return t.includes('Files') || t.includes('text/uri-list') || t.includes('text/html');
+}
+function overCanvas(e) {
+  const r = canvas.getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+}
+function setDropHint(mode) {   // null | 'insert' | 'open'
+  canvas.classList.toggle('drop-insert', mode === 'insert');
+  wrapEl.classList.toggle('drop-open', mode === 'open');
+}
+// echte Texteingabe? (versteckte Datei-/Farbfelder, Regler, Knöpfe zählen nicht)
+const isTextField = el => !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
+  (el.tagName === 'INPUT' && !['file', 'color', 'range', 'checkbox', 'radio', 'button'].includes(el.type)));
+// Fokus von Eingabefeldern/Knöpfen nehmen, damit Tastenkürzel wieder bei der Seite landen
+function releaseFocus() {
+  const a = document.activeElement;
+  if (a && a !== document.body && !(textEdit && a === textEdit.ta) && typeof a.blur === 'function') a.blur();
+}
+
 document.addEventListener('dragover', e => {
-  if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
-    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
-  }
-});
-document.addEventListener('drop', e => {
-  if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+  const dt = e.dataTransfer;
+  if (!dt || modalOpen || !dragHasImage(dt)) return;
+  if (isTextField(e.target) && !Array.from(dt.types).includes('Files')) return;   // Text in Eingabefelder ziehen
   e.preventDefault();
-  const f = Array.from(e.dataTransfer.files).find(f => f.type.startsWith('image/'));
-  if (f) openFile(f); else flashStatus('Keine Bilddatei');
+  dt.dropEffect = 'copy';
+  const insert = e.shiftKey && overCanvas(e);
+  setDropHint(insert ? 'insert' : 'open');
+  $('status-tool').textContent = insert ? 'Loslassen: Bild hier einfügen'
+                                        : 'Loslassen: Bild öffnen (Umschalt über der Leinwand: einfügen)';
+  if (insert) $('status-pos').textContent = getPos(e).x + ', ' + getPos(e).y;
+});
+function endDragHint() {
+  setDropHint(null);
+  $('status-tool').textContent = toolName(tool);
+}
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) endDragHint(); });
+document.addEventListener('dragend', endDragHint);
+
+// Bild-URL aus einem Drag aus einer anderen Webseite (img-src bevorzugt, sonst Link)
+function dragImageUrl(dt) {
+  const html = dt.getData('text/html');
+  if (html) {
+    const img = new DOMParser().parseFromString(html, 'text/html').querySelector('img[src]');
+    if (img) return img.getAttribute('src');
+  }
+  const list = (dt.getData('text/uri-list') || '').split(/\r?\n/).find(l => l && !l.startsWith('#'));
+  return list ? list.trim() : null;
+}
+function urlToCanvas(url) {
+  return fetch(url, { mode: 'cors', credentials: 'omit' })
+    .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
+    .then(blobToCanvas);
+}
+function nameFromUrl(url) {
+  if (url.startsWith('data:')) return 'Bild.png';
+  try { return decodeURIComponent(new URL(url).pathname.split('/').pop()) || 'Bild.png'; }
+  catch (err) { return 'Bild.png'; }
+}
+// Bild an Leinwandposition p als schwebende Auswahl einfügen
+function dropInsert(c, p) {
+  if (tool !== 'select') setTool('select');
+  pasteCanvas(c, p);
+  flashStatus('Eingefügt (' + c.width + '×' + c.height + ') – mit der Maus oder den Pfeiltasten verschieben');
+}
+
+document.addEventListener('drop', e => {
+  const dt = e.dataTransfer;
+  if (!dt) return;
+  const files = Array.from(dt.files || []);
+  if (isTextField(e.target) && !files.length) return;
+  e.preventDefault();
+  setDropHint(null);
+  try { window.focus(); } catch (err) {}         // Fenster aktivieren, damit Pfeiltasten sofort wirken
+  releaseFocus();
+  if (modalOpen) return;
+  const insert = e.shiftKey && overCanvas(e);
+  const p = getPos(e);
+
+  const f = files.find(isImgFile);
+  if (f) {
+    if (!insert) { openFile(f); return; }
+    blobToCanvas(f).then(c => dropInsert(c, p),
+                         () => flashStatus('„' + f.name + '“ konnte nicht als Bild gelesen werden'));
+    return;
+  }
+  if (files.length) { flashStatus('Keine Bilddatei'); return; }
+
+  const url = dragImageUrl(dt);
+  if (!url || !/^(https?:|data:image\/|blob:)/i.test(url)) { flashStatus('Kein Bild erkannt'); return; }
+  flashStatus('Lade Bild …');
+  urlToCanvas(url).then(c => {
+    if (insert) dropInsert(c, p);
+    else if (confirmDiscard()) loadDocument(c, nameFromUrl(url), /\.jpe?g($|\?)/i.test(url) ? 'jpeg' : 'png', false, true);
+  }, () => alert('Das Bild konnte von dieser Webseite nicht geladen werden\n(die Seite erlaubt keinen Zugriff).\n\n' +
+                 'Tipp: Bild dort per Rechtsklick kopieren und hier mit Strg+V einfügen,\n' +
+                 'oder erst speichern und die Datei hineinziehen.'));
 });
 
 // ---------- Drehen / Spiegeln ----------
@@ -1509,7 +1605,10 @@ function showInfo() {
     'Strg+Mausrad – Zoom an der Mausposition, Strg+G – Pixelraster (ab 400 %)\n' +
     'Bild-Menü: Bildgröße, Leinwandgröße, Graustufen, Invertieren, Helligkeit/Kontrast\n\n' +
     'Linke Maustaste = Vordergrundfarbe, rechte = Hintergrundfarbe\n\n' +
-    'Strg+O – Bild öffnen (PNG/JPEG, auch per Drag & Drop)\n' +
+    'Strg+O – Bild öffnen (PNG/JPEG)\n' +
+    'Bild ins Fenster ziehen – öffnen wie mit Strg+O\n' +
+    '  (mit Umschalt auf die Leinwand ziehen – an der Mausposition einfügen;\n' +
+    '   klappt mit Dateien und mit Bildern aus anderen Browser-Tabs)\n' +
     'Strg+Umschalt+V – Bild aus der Zwischenablage als neues Bild öffnen\n' +
     'Strg+S – Speichern (PNG oder JPEG, je nach Bild)\n' +
     'Strg+Umschalt+X – Auswahl als neues Bild\n' +
@@ -1526,7 +1625,7 @@ function showInfo() {
 // ---------- Tastatur ----------
 document.addEventListener('keydown', e => {
   if (modalOpen) return;
-  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (isTextField(e.target)) return;
   const ctrl = e.ctrlKey || e.metaKey;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
