@@ -1000,15 +1000,26 @@ async function toLever(b, side) {
   await moveWorld(b, [target], 130);
   await tween(140, u => leverTilt[k] = u);
   await moveWorld(b, [[lx + (left ? 6 : -6), TRAY_Y - 9]], 120);
-  tween(200, u => leverTilt[k] = 1 - u).catch(() => {});
-  // in die Sammelrinne fallen und nach links bis hinter die letzte Kugel rollen
-  const slot = collectPos(collected.length);
-  const xDrop = Math.max(slot[0], left ? TRAY_C - 9 : TRAY_C + 9);
-  await fallTo(b, [xDrop, collFloor(xDrop) + BR + (slot[1] - collFloor(slot[0]) - BR)]);
-  await moveWorld(b, [slot], 150);
-  balls.splice(balls.indexOf(b), 1);
-  collected.push(b.color);
+  // Kugel ist unten am Hebel durch: der Hebel löst jetzt schon die nächste Kugel aus.
+  // Der Weg in die Sammelrinne läuft im Hintergrund weiter (Platz wird reserviert).
+  const slotIdx = collected.length + collectPending++;
+  const tail = (async () => {
+    try {
+      tween(200, u => leverTilt[k] = 1 - u).catch(() => {});
+      // in die Sammelrinne fallen und nach links bis hinter die letzte Kugel rollen
+      const slot = collectPos(slotIdx);
+      const xDrop = Math.max(slot[0], left ? TRAY_C - 9 : TRAY_C + 9);
+      await fallTo(b, [xDrop, collFloor(xDrop) + BR + (slot[1] - collFloor(slot[0]) - BR)]);
+      await moveWorld(b, [slot], 150);
+      const i = balls.indexOf(b); if (i >= 0) balls.splice(i, 1);
+      collected.push(b.color);
+    } catch (e) { if (e !== ABORT) console.error(e); }
+    finally { collectPending = Math.max(0, collectPending - 1); }
+  })();
+  collectTails.push(tail);
 }
+let collectPending = 0, collectTails = [];
+async function waitCollect() { const t = collectTails; collectTails = []; await Promise.all(t); }
 async function sideExit(b, side) {
   const p = ballWorld(b), x = side === 'links' ? -24 : WX1 - 16;
   await moveWorld(b, [[x, p[1] - 6]], 90);
@@ -1072,6 +1083,7 @@ async function runMachine() {
       sim.fromLeft = (side === 'links');
       await gateStep();
     }
+    await waitCollect();   // nachrollende Kugeln noch ankommen lassen
   } catch (err) {
     if (err !== ABORT) { console.error(err); log('Fehler: ' + err.message); }
   } finally {
@@ -1082,7 +1094,7 @@ async function runMachine() {
 }
 
 function ensureSim() {
-  if (!sim) { sim = initSim(); balls = []; collected = []; clearLog(); updateResultList([]); }
+  if (!sim) { sim = initSim(); balls = []; collected = []; collectPending = 0; collectTails = []; clearLog(); updateResultList([]); }
   if (sim.done) {
     const last = document.getElementById('log').lastElementChild, msg = 'Simulation ist beendet – bitte Reset drücken.';
     if (!last || last.textContent !== msg) log(msg);
@@ -1105,7 +1117,7 @@ function stepSim() {
 function pauseSim() { paused = true; }
 function resetSim() {
   runToken++; running = false; paused = false; stepMode = false; stepWaiter = null;
-  sim = null; balls = []; collected = []; leverTilt = { L: 0, R: 0 }; gateOpen = { L: 0, R: 0 };
+  sim = null; balls = []; collected = []; collectPending = 0; collectTails = []; leverTilt = { L: 0, R: 0 }; gateOpen = { L: 0, R: 0 };
   syncDisp(); setAnimating(false); updateResultList([]); clearLog(); drawSoon();
 }
 function clearBoard() { initGrid(); boardToText(); currentTask = null; showTaskExtra(); document.getElementById('task-box').hidden = true; resetSim(); }
