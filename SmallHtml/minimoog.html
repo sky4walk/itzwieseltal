@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minimoog-Werkbank</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--holz1:#7a4422;--holz2:#4e2a14;--schwarz:#151515;--schrift:#e9e3d2;--blau:#2f6fd0;--orange:#e88a1d;--akzent:#e88a1d}
+body{background:#121212;color:#ddd;font-family:Helvetica,Arial,sans-serif;font-size:13px;display:flex;justify-content:center;padding:14px}
+a{color:#f0a860}
+.geraet{width:100%;max-width:1240px}
+.kopf{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.kopf h1{font-size:20px;letter-spacing:.06em}
+.kopf h1 small{font-size:12px;color:#999;font-weight:400;letter-spacing:0}
+.kopf .rechts{margin-left:auto}
+select,button{background:#222;color:#eee;border:1px solid #555;border-radius:4px;font:inherit;font-size:12px;padding:4px 8px}
+button{cursor:pointer} button:hover{border-color:#999}
+button.an{background:var(--akzent);border-color:var(--akzent);color:#111}
+.leiste{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;padding:8px 10px;background:#1d1e20;border-radius:6px}
+.leiste .trenn{width:1px;height:20px;background:#444;margin:0 4px}
+.tabs{display:flex;gap:4px;margin-bottom:-1px}
+.tabs button{border-radius:6px 6px 0 0;border-bottom:none;background:#1b1c1e;padding:6px 14px}
+.tabs button.akt{background:var(--holz1);color:#fff;border-color:var(--holz1)}
+.seite{display:none}.seite.akt{display:block}
+/* Gehäuse mit Holzwangen */
+.holz{background:repeating-linear-gradient(95deg,var(--holz1) 0 7px,#6a3a1c 7px 11px,var(--holz2) 11px 13px,var(--holz1) 13px 22px);padding:12px 18px;border-radius:0 10px 10px 10px}
+.front{background:var(--schwarz);border-radius:4px;padding:10px 10px 6px;color:var(--schrift);box-shadow:inset 0 0 0 2px #2a2a2a}
+.front-reihe{display:flex;gap:0;overflow-x:auto}
+.sek{border-left:2px solid #444;padding:0 8px;display:flex;flex-direction:column;flex:0 0 auto}
+.sek:first-child{border-left:none}
+.sek > h3{font-size:10px;letter-spacing:.22em;text-align:center;font-weight:700;margin-bottom:6px;color:var(--schrift)}
+.zeilen{display:flex;flex-direction:column;gap:6px}
+.zeile{display:flex;gap:8px;align-items:flex-start}
+.knopf{display:flex;flex-direction:column;align-items:center;gap:2px;width:62px}
+.knopf label{font-size:8.5px;letter-spacing:.08em;text-align:center;font-weight:700;min-height:20px;display:flex;align-items:flex-end;text-transform:uppercase;line-height:1.1}
+.knopf .dreh{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3a3a3a,#050505 70%);border:2px solid #000;position:relative;cursor:ns-resize;touch-action:none;box-shadow:0 0 0 3px #2b2b2b,0 2px 3px #000}
+.knopf .dreh.klein{width:34px;height:34px}
+.knopf .dreh::after{content:'';position:absolute;left:50%;top:3px;width:2px;height:12px;margin-left:-1px;background:#eee;border-radius:1px;transform-origin:50% calc(var(--r,21px) - 3px);transform:rotate(var(--w,0deg))}
+.knopf output{font-size:9px;font-family:'Courier New',monospace;color:#cfc6ad;white-space:nowrap}
+.schalter{display:flex;flex-direction:column;align-items:center;gap:2px;width:52px}
+.schalter label{font-size:8.5px;letter-spacing:.06em;text-align:center;font-weight:700;min-height:20px;display:flex;align-items:flex-end;text-transform:uppercase;line-height:1.1}
+.schalter button{width:26px;height:36px;border-radius:3px;padding:0;background:linear-gradient(#1a3a70,#2f6fd0);border:1px solid #000;position:relative}
+.schalter button.orange{background:linear-gradient(#7a4410,#e88a1d)}
+.schalter button::after{content:'';position:absolute;left:3px;right:3px;height:14px;top:3px;background:#ffffff40;border-radius:2px;transition:top .08s}
+.schalter button.an::after{top:auto;bottom:3px;background:#ffffff90}
+.schalter span{font-size:8px;color:#aaa}
+/* unterer Teil: Räder und Klaviatur */
+.unten{display:flex;gap:12px;margin-top:10px;align-items:stretch}
+.raeder{background:var(--schwarz);border-radius:4px;padding:8px;display:flex;gap:10px;align-items:flex-end;color:var(--schrift)}
+.rad{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9px;letter-spacing:.1em;font-weight:700}
+.rad input{writing-mode:vertical-lr;direction:rtl;width:30px;height:110px;accent-color:#bbb}
+.links{display:flex;flex-direction:column;gap:6px}
+.tasten{position:relative;flex:1;height:130px;user-select:none;touch-action:none}
+.wt{position:absolute;bottom:0;background:linear-gradient(#f6f3ec,#ddd8cc);border:1px solid #777;border-radius:0 0 4px 4px;height:100%}
+.st{position:absolute;top:0;background:linear-gradient(#2a2a2a,#0a0a0a);border:1px solid #000;border-radius:0 0 3px 3px;height:62%;z-index:2}
+.wt.ged{background:#f3c48f}.st.ged{background:#8a5520}
+.wt.klingt{box-shadow:inset 0 -6px 0 var(--orange)}.st.klingt{box-shadow:inset 0 -5px 0 var(--orange)}
+.wt span{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:8px;color:#888;pointer-events:none}
+.seqlink{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px;padding:8px 12px;border-radius:6px;background:#0005;font-size:12px;color:#eee}
+.seqlink b{letter-spacing:.1em;text-transform:uppercase;font-size:11px}
+.seqlink label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+#seqStat{opacity:.8} #seqStat.an{opacity:1;color:#8e8}
+.hinweis{color:#999;font-size:12px;line-height:1.5}
+.karte{background:#1d1e20;border:1px solid #333;border-radius:0 8px 8px 8px;padding:14px}
+.mess{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:12px}
+.mess div{background:#262729;border-radius:5px;padding:8px}
+.mess b{display:block;font-size:10px;color:#999;letter-spacing:.1em;margin-bottom:3px;text-transform:uppercase}
+.mess span{font-family:'Courier New',monospace;font-size:16px;color:#f0b070}
+canvas{background:#0b0b0b;border-radius:5px;width:100%;display:block}
+.info{line-height:1.6;max-width:920px}
+.info h2{font-size:16px;margin:16px 0 6px;color:#f0b070}
+.info h2:first-child{margin-top:0}
+.info table{border-collapse:collapse;margin:6px 0}
+.info td,.info th{border:1px solid #3a3a3a;padding:3px 8px;text-align:left;font-size:12px}
+.info th{background:#26272a}
+.fuss{margin-top:12px;font-size:11px;color:#888;text-align:center}
+.logo{font-family:Georgia,serif;font-style:italic;font-size:22px;color:var(--schrift);letter-spacing:.02em;text-align:right;padding:4px 6px 0}
+.logo small{font-style:normal;font-family:Helvetica,Arial,sans-serif;font-size:10px;letter-spacing:.3em;margin-left:10px}
+</style>
+</head>
+<body>
+<div class="geraet">
+  <div class="kopf">
+    <h1>Minimoog-Werkbank <small>Moog Minimoog Model D (1970) im Browser</small></h1>
+    <div class="rechts"><a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></div>
+  </div>
+  <div class="leiste">
+    <button id="btnTon">🔊 Ton an</button>
+    <label>Klang <select id="klang"></select></label>
+    <div class="trenn"></div>
+    <button id="btnSichern">💾 Zustand sichern</button>
+    <button id="btnLaden">📂 Zustand laden</button>
+    <button id="btnBundle" title="Kopie dieser Seite mit dem aktuellen Klang eingebettet">📦 Alles in einer HTML-Datei</button>
+    <button id="btnAufnahme" title="Ausgang mitschneiden und als WAV speichern">⏺ Aufnahme</button>
+    <div class="trenn"></div>
+    <label title="Notenvorrang bei mehreren gedrückten Tasten">Vorrang <select id="prio"><option value="0">tiefste (Original)</option><option value="1">höchste</option><option value="2">letzte</option></select></label>
+    <label title="Pitch-Rad-Bereich">Bend <select id="bendRange"><option value="2">± 2</option><option value="5">± 5</option><option value="7">± 7</option><option value="12">± 12</option></select></label>
+    <button id="btnPanik">⏹ Panik</button>
+    <span id="meldung" class="hinweis"></span>
+  </div>
+  <div class="tabs">
+    <button class="akt" data-tab="t-panel">Bedienfeld</button>
+    <button data-tab="t-mess">Messwerte</button>
+    <button data-tab="t-info">Info &amp; Tasten</button>
+  </div>
+
+  <div class="seite akt" id="t-panel">
+    <div class="holz">
+      <div class="front">
+        <div class="front-reihe" id="front"></div>
+        <div class="logo">minimoog <small>MODEL D · WERKBANK</small></div>
+      </div>
+      <div class="unten">
+        <div class="raeder">
+          <div class="links" id="linksSchalter"></div>
+          <div class="rad"><input type="range" id="pitchRad" min="-1" max="1" step="0.01" value="0" title="Pitch-Rad (federt zurück)">PITCH</div>
+          <div class="rad"><input type="range" id="modRad" min="0" max="1" step="0.01" value="0" title="Modulationsrad: Menge der Modulation (Osz. 3 / Rauschen)">MOD</div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;gap:6px;align-items:center;color:#eee">
+            <button id="oktTief">◀ Okt</button><span id="oktAnz" class="hinweis">Lage 0</span><button id="oktHoch">Okt ▶</button>
+            <span class="hinweis" style="color:#ddd">44 Tasten F–C · Computertastatur: Y S X D C … / Q 2 W 3 E …</span>
+          </div>
+          <div class="tasten" id="tasten"></div>
+        </div>
+      </div>
+      <div class="seqlink">
+        <b>Sequencer</b>
+        <label title="Eine Spur aus sequencer.html (Ausgabe „→ Browser“) spielt den Minimoog; Pitchbend, Modulationsrad, CC 74 Filter, CC 71 Emphasis, CC 5 Glide"><input type="checkbox" id="seqIn" checked> Noten empfangen</label>
+        <label>Kanal <select id="seqCh"></select></label>
+        <label style="display:none"><input type="checkbox" id="seqSync"></label>
+        <span id="seqStat"></span>
+        <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sequencer.html" target="sequencer" rel="noopener" style="color:#f0b070">Sequencer öffnen</a>
+        <button id="btnMidi">MIDI-Eingang</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="seite" id="t-mess">
+    <div class="karte">
+      <div class="mess">
+        <div><b>Note</b><span id="mNote">—</span></div><div><b>Grundfrequenz</b><span id="mFreq">—</span></div>
+        <div><b>Gate / gehalten</b><span id="mGate">—</span></div><div><b>Filterkontur</b><span id="mFe">—</span></div>
+        <div><b>Lautstärkekontur</b><span id="mLe">—</span></div><div><b>Filter-Eckfrequenz</b><span id="mFc">—</span></div>
+        <div><b>Räder</b><span id="mRad">—</span></div><div><b>Audio</b><span id="mAudio">—</span></div>
+      </div>
+      <canvas id="oszi" width="1100" height="220"></canvas>
+      <div style="height:8px"></div>
+      <canvas id="spektrum" width="1100" height="180"></canvas>
+      <p class="hinweis" style="margin-top:8px">Oszillogramm (auf den Nulldurchgang getriggert) und Spektrum 20 Hz – 20 kHz am Ausgang. Zum Stimmen der Oszillatoren: A-440 einschalten bzw. zwei Oszillatoren allein im Mischer lassen und die Schwebung im Oszillogramm beobachten.</p>
+    </div>
+  </div>
+
+  <div class="seite" id="t-info">
+    <div class="karte info">
+      <h2>Der Minimoog Model D</h2>
+      <p>Robert Moog und seine Ingenieure Bill Hemsath, Jim Scott und Chad Hunt brachten 1970 mit dem Minimoog die großen Modularsysteme in ein tragbares Gerät: feste Verdrahtung statt Patchkabel, alles Wichtige auf einer schwenkbaren Frontplatte. Er wurde bis 1982 gebaut und prägte Funk, Progressive Rock, Jazz-Fusion und frühe elektronische Musik. Später kamen Neuauflagen.</p>
+      <h2>Technische Daten (Original)</h2>
+      <table>
+        <tr><th>Klaviatur</th><td>44 Tasten (F–C), Tiefnoten-Vorrang, Single-Trigger</td></tr>
+        <tr><th>Oszillatoren</th><td>3 VCOs, Range LO, 32′, 16′, 8′, 4′, 2′ (0,1 Hz – 20 kHz); Osz. 2 und 3 verstimmbar; Wellen: Dreieck, Dreieck-Sägezahn (Osz. 1/2) bzw. umgekehrter Sägezahn (Osz. 3), Sägezahn, Rechteck, breiter und schmaler Puls; Osz. 3 ohne Tastatursteuerung als LFO</td></tr>
+        <tr><th>Mischer</th><td>Osz. 1–3, externer Eingang, Rauschen (weiß/rosa), jeweils mit Schalter</td></tr>
+        <tr><th>Filter</th><td>Moog-Kaskadenfilter, 24 dB/Okt, 10 Hz – 20 kHz, Emphasis bis Eigenschwingung, Kontur bis 4 Oktaven, Tastatursteuerung 1/3, 2/3, beide = 1:1</td></tr>
+        <tr><th>Konturen</th><td>Filter und Lautstärke je Attack (1 ms – 10 s), Decay (4 ms – 35 s), Sustain; mit Decay-Schalter ist die Ausklingzeit gleich der Decay-Zeit</td></tr>
+        <tr><th>Spielhilfen</th><td>Pitch- und Modulationsrad, Glide, Modulation aus Osz. 3 und Rauschen (Mod Mix) auf Oszillatoren und/oder Filter</td></tr>
+      </table>
+      <h2>So ist der Klang nachgebaut</h2>
+      <p>Der Klangkern läuft als AudioWorklet und rechnet jede Probe: bandbegrenzte Wellenformen (PolyBLEP), eine kleine Langzeitdrift je Oszillator (Regler „Drift“, beim Original Temperaturdrift), ein Mischer, der bei hohen Pegeln weich sättigt, und das Kaskadenfilter mit vier Stufen und Sättigung in jeder Stufe, zweifach überabgetastet. Der externe Eingang ist als Rückkopplung verdrahtet: Der Ausgang geht zurück in den Mischer, das entspricht dem bekannten Trick, das Kopfhörersignal in den externen Eingang zu stecken. Das macht den Klang dicker und kräftiger. Wie das Original startet der Minimoog die Konturen nur beim ersten Anschlag (Single-Trigger); weitere Tasten bei gehaltener Taste wechseln nur die Tonhöhe (mit Glide gleitend).</p>
+      <h2>Tasten</h2>
+      <table>
+        <tr><th>Computertastatur</th><td>untere Reihe Y S X D C V G B H N J M , = C bis C, obere Reihe Q 2 W 3 E R 5 T 6 Z 7 U I eine Oktave höher</td></tr>
+        <tr><th>Pfeil ← / →</th><td>Pitch-Rad (federt zurück)</td></tr>
+        <tr><th>Pfeil ↑ / ↓</th><td>Modulationsrad hoch/runter</td></tr>
+        <tr><th>Bild ↑ / Bild ↓</th><td>Lage der Klaviatur um eine Oktave</td></tr>
+        <tr><th>Esc</th><td>Panik</td></tr>
+        <tr><th>Regler</th><td>ziehen, Mausrad oder Pfeiltasten bei Fokus; Doppelklick = Grundstellung</td></tr>
+      </table>
+      <h2>Joypad / Gamepad</h2>
+      <table>
+        <tr><th>Linker Stick links/rechts</th><td>Pitch-Rad</td></tr>
+        <tr><th>Rechter Stick hoch</th><td>Modulationsrad</td></tr>
+        <tr><th>A / B / X / Y (0–3)</th><td>Noten C, E, G, C′ (Akkord ergibt mit Tiefnoten-Vorrang den Grundton)</td></tr>
+        <tr><th>LB / RB (4, 5)</th><td>Lage eine Oktave tiefer/höher</td></tr>
+        <tr><th>Steuerkreuz ←/→</th><td>vorheriger/nächster Klang</td></tr>
+        <tr><th>Steuerkreuz ↑/↓</th><td>Glide an/aus, Decay an/aus</td></tr>
+      </table>
+      <h2>Zusammenspiel mit dem Sequencer</h2>
+      <p>In <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sequencer.html" target="sequencer">sequencer.html</a> eine Spur auf „→ Browser“ und Kanal 5 stellen (Voreinstellung hier). Pitchbend, Modulationsrad (CC 1), CC 74 (Filter), CC 71 (Emphasis) und CC 5 (Glide) werden ausgewertet. Der Minimoog hat keinen eigenen Sequencer, deshalb folgt er nur den Noten, nicht dem Takt.</p>
+      <h2>Zustand</h2>
+      <p>„Zustand sichern“ schreibt alle Regler und Schalter als JSON (Format <code>minimoog-werkbank</code>), „Alles in einer HTML-Datei“ bettet den Klang in eine Kopie dieser Seite ein. „Aufnahme“ schneidet den Ausgang als WAV-Datei mit. Im Browser wird nichts gespeichert.</p>
+    </div>
+  </div>
+  <div class="fuss">Minimoog-Werkbank · Nachbildung ohne Original-Bauteile · verwandt mit <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sh101.html">SH-101</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/mc202.html">MC-202</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/tr606.html">TR-606</a> ·
+    <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></div>
+</div>
+<script>
+const PAGE_SRC=document.documentElement.outerHTML;
+/* ---------- Kopplung an sequencer.html (BroadcastChannel „smallcircuits-midi“) ----------
+   Gleiche Herkunft (sky4walk.github.io) genügt, kein Treiber, kein virtuelles Kabel. Der Sequencer schickt
+   · rohe MIDI-Bytes mit Soll-Zeit {d:[…], at:ms seit 1970} – von Spuren mit Ausgabe „→ Browser“
+   · einen Takt je Sechzehntel {clk:n, at, dur} – n = Takt × 16 + Sechzehntel, jedes Pattern startet auf der Eins
+   · {clkStop:1} beim Anhalten, {flush:1} zum Verstummen, {ping:1} als Rundruf.
+   Diese Seite meldet sich mit {hello:id, audio:bereit}. Alle Zeiten werden in Audiozeit umgerechnet und
+   vorausgeplant – das klappt auch, wenn einer der beiden Tabs im Hintergrund liegt. */
+function seqKopplung(id,h){
+  const L={bc:null,seen:0,clk:0,last:null,slave:false,halt:false,LAT:.03};
+  const el=x=>document.getElementById(x);
+  const bereit=()=>{ const c=h.ctx(); return !!(c&&c.state==='running'&&h.ok()) };
+  const zuAudio=at=>{ const c=h.ctx(); return c.currentTime+Math.max(0,(at-(performance.timeOrigin+performance.now()))/1000)+L.LAT };
+  const hallo=()=>{ if(L.bc) L.bc.postMessage({hello:id,audio:bereit()}) };
+  function zeige(){
+    const s=el('seqStat'); if(!s) return;
+    if(!L.bc){ s.textContent='Dieser Browser kennt keinen BroadcastChannel.'; return }
+    const teile=[], alter=L.seen?(Date.now()-L.seen)/1000:-1;
+    if(L.slave) teile.push('● läuft im Takt des Sequencers');
+    else if(L.halt) teile.push('Takt angehalten – im Sequencer Stopp/Start');
+    if(el('seqIn').checked&&alter>=0) teile.push(alter<3?'● Noten vom Sequencer':'Noten zuletzt vor '+Math.round(alter)+' s');
+    if(!teile.length) teile.push('wartet auf sequencer.html');
+    if(!bereit()) teile.push('hier einmal klicken, damit der Ton angeht');
+    s.textContent=teile.join(' · ');
+    s.classList.toggle('an',L.slave||(alter>=0&&alter<3));
+  }
+  function stopp(){ if(L.slave){ L.slave=false; h.stop() } L.last=null; zeige() }
+  L.stopp=stopp; L.zeige=zeige;
+  if(!('BroadcastChannel' in window)){ zeige(); return L }
+  L.bc=new BroadcastChannel('smallcircuits-midi');
+  L.bc.onmessage=e=>{
+    const m=e.data||{};
+    if(m.ping){ hallo(); return }
+    if(m.hello) return;
+    if(m.clkStop){ L.halt=false; stopp(); return }
+    if(m.clk!=null){
+      if(!el('seqSync').checked) return;
+      h.wecke();
+      if(!h.ctx()||!h.ok()) return;
+      L.clk=Date.now();
+      if(L.slave&&!h.running()){ L.slave=false; L.halt=true; zeige() }   // hier von Hand angehalten
+      if(L.halt) return;
+      const sprung=L.last==null||m.clk!==L.last+1; L.last=m.clk;
+      if(!L.slave){ L.slave=true; h.start(); zeige() }
+      h.clock(m.clk,zuAudio(m.at),m.dur,sprung);
+      return;
+    }
+    if(!el('seqIn').checked) return;
+    if(m.flush){ if(h.ctx()&&h.ok()) h.flush(); return }
+    if(!m.d||!m.d.length) return;
+    h.wecke(); if(!h.ctx()||!h.ok()) return;
+    const neu=!L.seen; L.seen=Date.now(); if(neu) zeige();
+    const d=m.d, st=d[0]&0xF0, ch=d[0]&15, t=typeof m.at==='number'?zuAudio(m.at):h.ctx().currentTime;
+    if(st===0x90&&d[2]>0) h.an(ch,d[1],d[2],t);
+    else if(st===0x80||st===0x90) h.aus(ch,d[1],t);
+    else if(st===0xB0){ if(d[1]===120||d[1]===123) h.flush(ch); else if(h.cc) h.cc(ch,d[1],d[2],t) }
+    else if(st===0xE0&&h.bend) h.bend(ch,((d[2]<<7)|d[1])/8192-1,t);
+  };
+  hallo(); zeige();
+  setInterval(()=>{ hallo(); if(L.slave&&Date.now()-L.clk>4000) stopp(); zeige() },1000);
+  el('seqIn').addEventListener('change',()=>{ if(!el('seqIn').checked&&h.ctx()&&h.ok()) h.flush(); zeige() });
+  el('seqSync').addEventListener('change',()=>{ if(!el('seqSync').checked) stopp(); L.halt=false; zeige() });
+  // Browser geben Ton erst nach einer Bedienung im Tab frei
+  const frei=()=>{ h.wecke(); const c=h.ctx(); if(c&&c.state!=='running') c.resume().then(()=>{ hallo(); zeige() },()=>{}); setTimeout(()=>{ hallo(); zeige() },300) };
+  document.addEventListener('pointerdown',frei); document.addEventListener('keydown',frei);
+  return L;
+}
+const SEQ_KANAELE=(std,ohneAus)=>(ohneAus?'':'<option value="-2">aus</option>')+'<option value="-1">Omni</option>'+
+  Array.from({length:16},(_,i)=>`<option value="${i}"${i===std?' selected':''}>${i+1}</option>`).join('');
+const kanalPasst=(sel,ch)=>{ const v=+document.getElementById(sel).value; return v===-1||v===ch };
+
+/* ---------- Web-MIDI-Eingang (Keyboard, z. B. MPK mini) ---------- */
+function midiEingang(btnId,h){
+  const b=document.getElementById(btnId);
+  b.addEventListener('click',async()=>{
+    if(!navigator.requestMIDIAccess){ b.textContent='kein Web MIDI'; return }
+    await h.wecke();
+    try{
+      const z=await navigator.requestMIDIAccess();
+      const hook=()=>z.inputs.forEach(inp=>{ inp.onmidimessage=e=>{
+        const d=e.data, c=d[0]&0xF0, ch=d[0]&15;
+        if(!h.passt(ch)) return;
+        const t=h.ctx().currentTime+0.005;
+        if(c===0x90&&d[2]>0) h.an(ch,d[1],d[2],t);
+        else if(c===0x80||c===0x90) h.aus(ch,d[1],t);
+        else if(c===0xB0){ if(d[1]===120||d[1]===123) h.flush(); else if(h.cc) h.cc(ch,d[1],d[2],t) }
+        else if(c===0xE0&&h.bend) h.bend(ch,((d[2]<<7)|d[1])/8192-1,t);
+      } });
+      hook(); z.onstatechange=hook;
+      b.classList.add('an'); b.textContent='MIDI: '+z.inputs.size+' Eingang'+(z.inputs.size===1?'':'e');
+    }catch(e){ b.textContent='MIDI abgelehnt' }
+  });
+}
+
+/* ---------- Dateien ---------- */
+function ladeHerunter(name,inhalt,typ){
+  const blob=inhalt instanceof Blob?inhalt:new Blob([inhalt],{type:typ||'application/octet-stream'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function waehleDatei(accept){
+  return new Promise(res=>{
+    const i=document.createElement('input'); i.type='file'; i.accept=accept||'';
+    i.onchange=()=>res(i.files[0]||null); i.click();
+  });
+}
+async function leseText(f){
+  if(/\.gz$/i.test(f.name)&&'DecompressionStream' in window)
+    return await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return await f.text();
+}
+/* „Alles in einer HTML-Datei“: Kopie dieser Seite mit eingebettetem Zustand */
+function bundleHTML(src,id,daten){
+  const auf='<scr'+'ipt id="'+id+'">', zu='</scr'+'ipt>';
+  let h=src.replace(new RegExp('<scr'+'ipt id="'+id+'">[\\s\\S]*?</scr'+'ipt>\\s*'),'');
+  const js='const BUNDLE='+JSON.stringify(daten).replace(/<\//g,'<\\/')+';';
+  const k=h.indexOf('<scr'+'ipt');
+  return '<!DOCTYPE html>\n'+(k<0?h+auf+js+zu:h.slice(0,k)+auf+js+zu+'\n'+h.slice(k));
+}
+
+/* ---------- Computertastatur als Klaviatur (Lage unabhängig vom Tastaturlayout) ---------- */
+const PC_TASTEN={KeyZ:0,KeyS:1,KeyX:2,KeyD:3,KeyC:4,KeyV:5,KeyG:6,KeyB:7,KeyH:8,KeyN:9,KeyJ:10,KeyM:11,Comma:12,KeyL:13,Period:14,
+  KeyQ:12,Digit2:13,KeyW:14,Digit3:15,KeyE:16,KeyR:17,Digit5:18,KeyT:19,Digit6:20,KeyY:21,Digit7:22,KeyU:23,KeyI:24,Digit9:25,KeyO:26,Digit0:27,KeyP:28};
+const imTextfeld=e=>{ const t=e.target; return t&&(t.tagName==='INPUT'&&!/range|checkbox|radio|button/.test(t.type)||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable) };
+const NOTENNAMEN=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','H'];
+const notenName=n=>n==null?'—':NOTENNAMEN[((n%12)+12)%12]+(Math.floor(n/12)-1);
+
+/* ---------- Gamepad ---------- */
+function gamepadLesen(){
+  const ps=navigator.getGamepads?navigator.getGamepads():[];
+  for(const p of ps) if(p&&p.connected) return p;
+  return null;
+}
+
+const ENGINE_SRC=`/* ===== Minimoog-Model-D-Klangkern als AudioWorklet =====
+   Drei VCOs (Range LO/32′…2′, sechs Wellenformen), Mischer mit Sättigung, Rauschen (weiß/rosa),
+   externer Eingang als „Rückkopplung“ (Ausgang zurück in den Mischer, der bekannte Kopfhörer-Trick),
+   Moog-Kaskadenfilter (vier Transistorstufen mit tanh, 24 dB/Okt, 2-fach überabgetastet),
+   zwei ADS-Hüllkurven mit Decay-Schalter, Glide, Modulationsrad über Oszillator 3/Rauschen,
+   Single-Trigger und Tiefnoten-Vorrang wie beim Original. Alle Ereignisse sample-genau. */
+class Minimoog extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.P = {
+      tune: 0, glide: 0, glideAn: 1, modMix: 0, oscMod: 0, filtMod: 0, osc3Ctl: 1, bendRange: 2, prio: 0,
+      r1: 3, w1: 2, r2: 3, w2: 2, f2: 0, r3: 3, w3: 2, f3: 0,
+      m1: 1, l1: 0.8, m2: 1, l2: 0.6, m3: 0, l3: 0.6, mn: 0, ln: 0, rosa: 0, mx: 0, lx: 0,
+      cutoff: 0.45, emph: 0.25, amount: 0.5, kb1: 0, kb2: 0,
+      fA: 0.05, fD: 0.45, fS: 0.3, lA: 0.02, lD: 0.45, lS: 0.9, decay: 1,
+      vol: 0.7, a440: 0, drift: 0.25
+    };
+    this.ev = []; this.stack = [];
+    this.gate = false; this.cur = 48; this.target = 48;
+    this.ph = [0, 0.33, 0.66]; this.dr = [0, 0, 0]; this.drZ = [0, 0, 0];
+    this.fe = 0; this.fst = 0; this.le = 0; this.lst = 0;
+    this.s = [0, 0, 0, 0]; this.y4 = 0; this.xp = 0; this.fb = 0;
+    this.b = [0, 0, 0, 0, 0, 0, 0]; this.seed = 98765; this.bend = 0; this.wheel = 0;
+    this.a440ph = 0; this.mon = 0; this.dcx = 0; this.dcy = 0;
+    this.port.onmessage = e => {
+      const m = e.data;
+      if (m.t === 'p') { Object.assign(this.P, m.p); return; }
+      if (m.t === 'panic') { this.ev = []; this.stack = []; this.gate = false; this.fst = this.lst = 3; return; }
+      let i = this.ev.length; while (i > 0 && this.ev[i - 1].time > (m.time || 0)) i--;
+      this.ev.splice(i, 0, m);
+    };
+  }
+  rnd() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x3fffffff - 1; }
+  wahl() {   // Notenvorrang: 0 tief (Original), 1 hoch, 2 zuletzt
+    const s = this.stack, p = this.P.prio | 0;
+    return p === 0 ? Math.min(...s) : p === 1 ? Math.max(...s) : s[s.length - 1];
+  }
+  doEvent(m) {
+    if (m.t === 'on') {
+      const war = this.stack.length > 0;
+      const k = this.stack.indexOf(m.n); if (k >= 0) this.stack.splice(k, 1);
+      this.stack.push(m.n);
+      this.target = this.wahl();
+      if (!(this.P.glideAn && this.P.glide > 0.001) || (!war && m.glide === false)) this.cur = this.target;
+      if (!war) { this.gate = true; this.fst = 1; this.lst = 1; }   // Single-Trigger: nur der erste Anschlag startet die Hüllkurven
+    } else if (m.t === 'off') {
+      const k = this.stack.indexOf(m.n); if (k < 0) return;
+      this.stack.splice(k, 1);
+      if (!this.stack.length) { this.gate = false; this.fst = 3; this.lst = 3; }
+      else { this.target = this.wahl(); if (!(this.P.glideAn && this.P.glide > 0.001)) this.cur = this.target; }
+    } else if (m.t === 'alloff') { this.stack = []; this.gate = false; this.fst = this.lst = 3; }
+    else if (m.t === 'bend') { if (m.x != null) this.bend = m.x; if (m.y != null) this.wheel = m.y; }
+  }
+  /* PolyBLEP-Korrektur */
+  bl(t, dt) {
+    if (t < dt) { t /= dt; return t + t - t * t - 1; }
+    if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; }
+    return 0;
+  }
+  welle(w, p, dt, o3) {
+    switch (w | 0) {
+      case 0: return 1 - 4 * Math.abs(p - 0.5);                                           // Dreieck
+      case 1: if (o3) return -(2 * p - 1 - this.bl(p, dt));                               // Osz. 3: umgekehrter Sägezahn
+              { const t = 1 - 4 * Math.abs(p - 0.5), s = 2 * p - 1 - this.bl(p, dt); return 0.5 * t + 0.6 * s; }   // Dreieck-Sägezahn
+      case 2: return 2 * p - 1 - this.bl(p, dt);                                         // Sägezahn
+      default: {
+        const w2 = [0.5, 0.3, 0.12][(w | 0) - 3] || 0.5;                                  // Rechteck, breiter, schmaler Puls
+        let v = p < w2 ? 1 : -1; v += this.bl(p, dt); v -= this.bl((p - w2 + 1) % 1, dt); return v;
+      }
+    }
+  }
+  process(inputs, outputs) {
+    const out = outputs[0][0]; if (!out) return true;
+    const P = this.P, sr = sampleRate, N = out.length, ev = this.ev;
+    // Hüllkurven: Attack 1 ms…10 s, Decay 4 ms…35 s
+    const ta = x => 0.001 * Math.pow(10000, x), td = x => 0.004 * Math.pow(35 / 0.004, x);
+    const cfA = 1 - Math.exp(-1 / (ta(P.fA) / 1.466 * sr)), cfD = 1 - Math.exp(-1 / (td(P.fD) / 4 * sr));
+    const clA = 1 - Math.exp(-1 / (ta(P.lA) / 1.466 * sr)), clD = 1 - Math.exp(-1 / (td(P.lD) / 4 * sr));
+    const cRf = P.decay ? cfD : 1 - Math.exp(-1 / (0.006 * sr)), cRl = P.decay ? clD : 1 - Math.exp(-1 / (0.006 * sr));
+    const tg = P.glideAn && P.glide > 0.001 ? 0.002 * Math.pow(5 / 0.002, P.glide) / 3 : 0;
+    const cg = tg ? 1 - Math.exp(-1 / (tg * sr)) : 1;
+    const rOkt = [-6, -2, -1, 0, 1, 2];   // LO, 32′, 16′, 8′, 4′, 2′
+    const kbF = (P.kb1 ? 1 / 3 : 0) + (P.kb2 ? 2 / 3 : 0);
+    const k = Math.min(1, P.emph) * 4.15;
+    const OS = 2, srOS = sr * OS;
+    const dk = 1 - Math.exp(-1 / (0.7 * sr));
+    let t = currentTime;
+    for (let i = 0; i < N; i++, t += 1 / sr) {
+      while (ev.length && ev[0].time <= t) this.doEvent(ev.shift());
+      // Hüllkurven (ADS, Release = Decay bei Decay-Schalter AN)
+      if (this.fst === 1) { this.fe += (1.3 - this.fe) * cfA; if (this.fe >= 1) { this.fe = 1; this.fst = 2; } }
+      else if (this.fst === 2) this.fe += (P.fS - this.fe) * cfD;
+      else if (this.fst === 3) { this.fe -= this.fe * cRf; if (this.fe < 1e-6) { this.fe = 0; this.fst = 0; } }
+      if (this.lst === 1) { this.le += (1.3 - this.le) * clA; if (this.le >= 1) { this.le = 1; this.lst = 2; } }
+      else if (this.lst === 2) this.le += (P.lS - this.le) * clD;
+      else if (this.lst === 3) { this.le -= this.le * cRl; if (this.le < 1e-6) { this.le = 0; this.lst = 0; } }
+      // Glide
+      this.cur += (this.target - this.cur) * cg;
+      // Rauschen weiß und rosa (Paul-Kellet-Filter)
+      const w = this.rnd(), b = this.b;
+      b[0] = 0.99886 * b[0] + w * 0.0555179; b[1] = 0.99332 * b[1] + w * 0.0750759; b[2] = 0.969 * b[2] + w * 0.153852;
+      b[3] = 0.8665 * b[3] + w * 0.3104856; b[4] = 0.55 * b[4] + w * 0.5329522; b[5] = -0.7616 * b[5] - w * 0.016898;
+      const rosa = (b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + w * 0.5362) * 0.11; b[6] = w * 0.115926;
+      const noise = P.rosa ? rosa : w * 0.6;
+      // Oszillator 3 zuerst: er ist auch Modulationsquelle
+      const basis = this.cur + P.tune + this.bend * P.bendRange;
+      for (let o = 0; o < 3; o++) { this.drZ[o] += (this.rnd() - this.drZ[o]) * 0.00002; this.dr[o] = this.drZ[o] * P.drift * 0.6; }
+      const n3 = (P.osc3Ctl ? basis : 48 + P.tune) + rOkt[P.r3 | 0] * 12 + P.f3 + this.dr[2];
+      const f3 = 440 * Math.pow(2, (n3 - 69) / 12) * (P.r3 === 0 ? 0.5 : 1), dt3 = Math.min(0.45, f3 / sr);
+      this.ph[2] += dt3; if (this.ph[2] >= 1) this.ph[2] -= 1;
+      const o3 = this.welle(P.w3, this.ph[2], dt3, true);
+      const modQ = (o3 * (1 - P.modMix) + noise * 1.4 * P.modMix) * this.wheel;
+      const pm = P.oscMod ? modQ * 7 : 0;   // bis ± Quinte
+      const f1 = 440 * Math.pow(2, (basis + rOkt[P.r1 | 0] * 12 + this.dr[0] + pm - 69) / 12) * (P.r1 === 0 ? 0.5 : 1);
+      const f2 = 440 * Math.pow(2, (basis + rOkt[P.r2 | 0] * 12 + P.f2 + this.dr[1] + pm - 69) / 12) * (P.r2 === 0 ? 0.5 : 1);
+      const dt1 = Math.min(0.45, f1 / sr), dt2 = Math.min(0.45, f2 / sr);
+      this.ph[0] += dt1; if (this.ph[0] >= 1) this.ph[0] -= 1;
+      this.ph[1] += dt2; if (this.ph[1] >= 1) this.ph[1] -= 1;
+      // Mischer (sättigt bei hohen Pegeln – Teil des Klangs)
+      let mix = 0;
+      if (P.m1) mix += this.welle(P.w1, this.ph[0], dt1, false) * P.l1;
+      if (P.m2) mix += this.welle(P.w2, this.ph[1], dt2, false) * P.l2;
+      if (P.m3) mix += o3 * P.l3;
+      if (P.mn) mix += noise * P.ln * 1.5;
+      if (P.mx) mix += this.fb * P.lx * 1.3;
+      if (P.a440) { this.a440ph += 440 / sr; if (this.a440ph >= 1) this.a440ph -= 1; }
+      const x = Math.tanh(mix * 0.55) * 0.9;
+      // Filter: Eckfrequenz 10 Hz … 20 kHz, Kontur bis 4 Oktaven
+      const okt = Math.log2(10) + P.cutoff * 11 + P.amount * 4 * this.fe + kbF * (this.cur + this.bend * P.bendRange - 60) / 12 + (P.filtMod ? modQ * 3 : 0);
+      let fc = Math.pow(2, okt); if (fc > 20000) fc = 20000; if (fc < 8) fc = 8;
+      const g = Math.tan(Math.PI * fc / srOS), G = g / (1 + g), s = this.s;
+      let y = 0;
+      for (let o = 0; o < OS; o++) {
+        const xi = this.xp + (x - this.xp) * (o + 1) / OS;
+        let u = Math.tanh(1.8 * (xi - k * (this.y4 - 0.25 * xi)));
+        for (let st = 0; st < 4; st++) { const v = (Math.tanh(u) - s[st]) * G; const ys = v + s[st]; s[st] = ys + v; u = ys; }
+        this.y4 = u; y += u;
+      }
+      this.xp = x; y /= OS;
+      let a = y * this.le * 1.25;
+      // Gleichanteil weg (Hochpass 0,7 s)
+      this.dcy += (a - this.dcy) * dk; a -= this.dcy;
+      this.fb = a;
+      let o = Math.tanh(a * P.vol * 1.4) * 0.85;
+      if (P.a440) o = Math.sin(2 * Math.PI * this.a440ph) * 0.25 * P.vol;
+      out[i] = o;
+    }
+    for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out);
+    if (++this.mon >= 12) {
+      this.mon = 0;
+      const okt = Math.log2(10) + P.cutoff * 11 + P.amount * 4 * this.fe + kbF * (this.cur - 60) / 12;
+      this.port.postMessage({ mon: 1, note: this.cur + P.tune, gate: this.gate, fe: this.fe, le: this.le, fst: this.fst, lst: this.lst, fc: Math.min(20000, Math.pow(2, okt)), held: this.stack.slice(), wheel: this.wheel, bend: this.bend });
+    }
+    return true;
+  }
+}
+registerProcessor('minimoog', Minimoog);
+`;
+
+const GRUND={tune:0,glide:0,glideAn:1,modMix:0,oscMod:0,filtMod:0,osc3Ctl:1,bendRange:2,prio:0,
+  r1:3,w1:2,r2:3,w2:2,f2:0,r3:3,w3:2,f3:0,m1:1,l1:0.8,m2:0,l2:0.6,m3:0,l3:0.6,mn:0,ln:0.3,rosa:0,mx:0,lx:0.3,
+  cutoff:0.45,emph:0.25,amount:0.5,kb1:0,kb2:0,fA:0.05,fD:0.45,fS:0.3,lA:0.02,lD:0.45,lS:0.9,decay:1,vol:0.7,a440:0,drift:0.25};
+const P=Object.assign({},GRUND);
+const KLAENGE=[
+  ['Klassischer Bass',{r1:2,w1:2,m1:1,l1:0.9,r2:2,w2:2,f2:0.08,m2:1,l2:0.8,r3:1,w3:3,m3:1,l3:0.5,cutoff:0.32,emph:0.2,amount:0.55,fA:0,fD:0.36,fS:0.15,lA:0,lD:0.42,lS:0.85,decay:0,glide:0}],
+  ['Lead mit Glide',{r1:3,w1:2,m1:1,l1:0.9,r2:3,w2:2,f2:-0.1,m2:1,l2:0.8,r3:4,w3:3,m3:0,cutoff:0.5,emph:0.35,amount:0.5,kb1:1,fA:0.12,fD:0.5,fS:0.55,lA:0.05,lD:0.5,lS:1,glide:0.35,decay:1}],
+  ['Fetter Bass (Rückkopplung)',{r1:2,w1:2,m1:1,l1:1,r2:2,w2:3,f2:0.05,m2:1,l2:0.9,m3:0,mx:1,lx:0.45,cutoff:0.3,emph:0.15,amount:0.6,fA:0,fD:0.38,fS:0.25,lA:0,lD:0.4,lS:0.9,decay:0}],
+  ['Flöte mit Vibrato (Rad)',{r1:4,w1:0,m1:1,l1:0.9,m2:0,m3:0,mn:1,ln:0.08,rosa:1,cutoff:0.55,emph:0.1,amount:0.2,kb1:1,fA:0.2,fD:0.5,fS:0.8,lA:0.25,lD:0.5,lS:0.9,osc3Ctl:0,r3:0,w3:0,f3:3,oscMod:1,modMix:0,decay:1}],
+  ['Bläser',{r1:3,w1:2,m1:1,l1:0.8,r2:3,w2:2,f2:0.12,m2:1,l2:0.8,r3:3,w3:2,f3:-0.1,m3:1,l3:0.7,cutoff:0.38,emph:0.1,amount:0.65,kb1:1,fA:0.3,fD:0.45,fS:0.55,lA:0.18,lD:0.5,lS:0.9,decay:1}],
+  ['Pfeifendes Filter',{m1:0,m2:0,m3:0,mn:0,cutoff:0.42,emph:1,amount:0.15,kb1:1,kb2:1,fA:0.05,fD:0.5,fS:0.6,lA:0.08,lD:0.5,lS:1,glide:0.25,decay:1}],
+  ['Wobble (Osz. 3 als LFO)',{r1:2,w1:2,m1:1,l1:0.9,r2:2,w2:4,f2:0.07,m2:1,l2:0.7,osc3Ctl:0,r3:0,w3:0,f3:5,m3:0,filtMod:1,modMix:0,cutoff:0.35,emph:0.55,amount:0.3,fA:0,fD:0.5,fS:0.8,lA:0,lD:0.5,lS:1,decay:1,_rad:0.7}],
+  ['Perkussion (Rauschen + Dreieck)',{r1:2,w1:0,m1:1,l1:0.9,m2:0,m3:0,mn:1,ln:0.5,rosa:0,cutoff:0.3,emph:0.4,amount:0.7,kb1:1,kb2:1,fA:0,fD:0.25,fS:0,lA:0,lD:0.3,lS:0,decay:1}],
+  ['Quinten-Pad',{r1:3,w1:1,m1:1,l1:0.8,r2:3,w2:1,f2:7,m2:1,l2:0.7,r3:2,w3:5,m3:1,l3:0.5,cutoff:0.45,emph:0.2,amount:0.35,fA:0.55,fD:0.65,fS:0.7,lA:0.5,lD:0.65,lS:0.9,decay:1}],
+  ['LO-Drone',{r1:1,w1:2,m1:1,l1:0.8,r2:1,w2:3,f2:0.3,m2:1,l2:0.7,osc3Ctl:0,r3:0,w3:1,f3:-4,m3:0,filtMod:1,oscMod:0,cutoff:0.3,emph:0.6,amount:0.2,fA:0.4,fD:0.7,fS:1,lA:0.4,lD:0.7,lS:1,decay:1,_rad:0.5}]
+];
+
+/* ===== Audio ===== */
+let AC=null,node=null,ana=null,bereit=null,mon={};
+function initAudio(){
+  if(bereit) return bereit;
+  bereit=(async()=>{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    const url=URL.createObjectURL(new Blob([ENGINE_SRC],{type:'application/javascript'}));
+    await AC.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    node=new AudioWorkletNode(AC,'minimoog',{numberOfInputs:0,outputChannelCount:[1]});
+    node.port.onmessage=e=>{ if(e.data.mon) mon=e.data };
+    ana=AC.createAnalyser(); ana.fftSize=4096; node.connect(ana); ana.connect(AC.destination);
+    sendeAlle(); eRad(); tonKnopf();
+  })().catch(e=>{ meldung('Audio-Fehler: '+e.message); bereit=null; throw e });
+  return bereit;
+}
+const jetzt=()=>AC?AC.currentTime:0;
+function sendeAlle(){ if(node) node.port.postMessage({t:'p',p:Object.assign({},P)}) }
+function sende(k){ if(node) node.port.postMessage({t:'p',p:{[k]:P[k]}}) }
+function eOn(n,t){ if(node) node.port.postMessage({t:'on',n,time:t==null?jetzt():t}) }
+function eOff(n,t){ if(node) node.port.postMessage({t:'off',n,time:t==null?jetzt():t}) }
+let pitch=0, rad=0;
+function eRad(){ if(node) node.port.postMessage({t:'bend',x:pitch,y:rad,time:0}) }
+function tonKnopf(){ const b=document.getElementById('btnTon'); const an=AC&&AC.state==='running'; b.classList.toggle('an',an); b.textContent=an?'🔊 Ton ist an':'🔊 Ton an' }
+async function wecke(){ await initAudio(); if(AC.state!=='running') await AC.resume(); tonKnopf() }
+function meldung(t){ const m=document.getElementById('meldung'); m.textContent=t; clearTimeout(meldung.t); meldung.t=setTimeout(()=>m.textContent='',5000) }
+
+/* ===== Frontplatte ===== */
+const RANGE=['LO','32′','16′','8′','4′','2′'], WELLE12=['△','△⟋','⟋','⊓','▭ breit','▯ schmal'], WELLE3=['△','⟍ umgek.','⟋','⊓','▭ breit','▯ schmal'];
+const K=(k,l,o)=>Object.assign({typ:'k',k,l},o||{}), S=(k,l,o)=>Object.assign({typ:'s',k,l},o||{});
+const FRONT=[
+  ['CONTROLLERS',[[K('tune','Tune',{min:-2.5,max:2.5,fmt:v=>(v>0?'+':'')+v.toFixed(2)}),K('glide','Glide'),K('modMix','Mod Mix',{fmt:v=>v<0.05?'Osz 3':v>0.95?'Noise':(v*10).toFixed(1)})],
+    [S('oscMod','Osc. Mod.'),S('osc3Ctl','Osc. 3 Ctl.',{farbe:'orange'}),K('drift','Drift',{klein:1})]]],
+  ['OSCILLATOR BANK',[[K('r1','Range',{min:0,max:5,step:1,fmt:v=>RANGE[v]}),K('tune','Osz. 1',{nur:1,min:-2.5,max:2.5,fmt:()=>'(Tune)',stumm:1}),K('w1','Waveform',{min:0,max:5,step:1,fmt:v=>WELLE12[v]})],
+    [K('r2','Range',{min:0,max:5,step:1,fmt:v=>RANGE[v]}),K('f2','Frequency',{min:-7,max:7,fmt:v=>(v>0?'+':'')+v.toFixed(2)}),K('w2','Waveform',{min:0,max:5,step:1,fmt:v=>WELLE12[v]})],
+    [K('r3','Range',{min:0,max:5,step:1,fmt:v=>RANGE[v]}),K('f3','Frequency',{min:-7,max:7,fmt:v=>(v>0?'+':'')+v.toFixed(2)}),K('w3','Waveform',{min:0,max:5,step:1,fmt:v=>WELLE3[v]})]]],
+  ['MIXER',[[K('l1','Osz. 1'),S('m1','an')],[K('lx','Extern / Rückk.'),S('mx','an',{farbe:'orange'})],[K('l2','Osz. 2'),S('m2','an')],[K('ln','Noise'),S('mn','an',{farbe:'orange'}),S('rosa','weiß/rosa')],[K('l3','Osz. 3'),S('m3','an')]]],
+  ['MODIFIERS',[[K('cutoff','Cutoff',{fmt:v=>(v*10-5).toFixed(1)}),K('emph','Emphasis'),K('amount','Amount of Contour')],
+    [S('filtMod','Filter Mod.'),S('kb1','Kbd. Ctl. 1',{farbe:'orange'}),S('kb2','Kbd. Ctl. 2',{farbe:'orange'})],
+    [K('fA','Attack',{fmt:zeitA}),K('fD','Decay',{fmt:zeitD}),K('fS','Sustain')],
+    [K('lA','Attack',{fmt:zeitA}),K('lD','Decay',{fmt:zeitD}),K('lS','Sustain')]]],
+  ['OUTPUT',[[K('vol','Volume')],[S('a440','A-440',{farbe:'orange'})]]]
+];
+function zeitA(v){ const s=0.001*Math.pow(10000,v); return s<1?Math.round(s*1000)+' ms':s.toFixed(1)+' s' }
+function zeitD(v){ const s=0.004*Math.pow(35/0.004,v); return s<1?Math.round(s*1000)+' ms':s.toFixed(1)+' s' }
+const reg={};
+function baueKnopf(c,ziel){
+  const d=document.createElement('div');
+  if(c.typ==='s'){
+    d.className='schalter'; d.innerHTML=`<label>${c.l}</label><button class="${c.farbe==='orange'?'orange':''}"></button>`;
+    d.querySelector('button').onclick=()=>{ P[c.k]=P[c.k]?0:1; sende(c.k); zeige(c.k) };
+    ziel.appendChild(d); (reg[c.k]=reg[c.k]||[]).push({c,d}); return;
+  }
+  const min=c.min??0,max=c.max??1;
+  d.className='knopf'; d.innerHTML=`<label>${c.l}</label><div class="dreh${c.klein?' klein':''}" tabindex="0"></div><output></output>`;
+  const dr=d.querySelector('.dreh'); if(c.klein) dr.style.setProperty('--r','17px');
+  if(c.stumm){ dr.style.opacity=.35; dr.style.cursor='default'; dr.title='Osz. 1 folgt dem Tune-Regler' }
+  const setze=v=>{ v=Math.max(min,Math.min(max,v)); if(c.step) v=Math.round(v/c.step)*c.step; P[c.k]=v; sende(c.k); zeige(c.k) };
+  if(!c.stumm){
+    let y0=0,v0=0;
+    dr.addEventListener('pointerdown',e=>{ dr.setPointerCapture(e.pointerId); y0=e.clientY; v0=P[c.k] });
+    dr.addEventListener('pointermove',e=>{ if(!dr.hasPointerCapture(e.pointerId)) return; setze(v0+(y0-e.clientY)/(c.step?40:160)*(max-min)) });
+    dr.addEventListener('wheel',e=>{ e.preventDefault(); setze(P[c.k]-Math.sign(e.deltaY)*(c.step||(max-min)/50)) },{passive:false});
+    dr.addEventListener('dblclick',()=>setze(GRUND[c.k]));
+    dr.addEventListener('keydown',e=>{ const d0=c.step||(max-min)/50; if(e.key==='ArrowUp'||e.key==='ArrowRight'){ e.preventDefault(); e.stopPropagation(); setze(P[c.k]+d0) } if(e.key==='ArrowDown'||e.key==='ArrowLeft'){ e.preventDefault(); e.stopPropagation(); setze(P[c.k]-d0) } });
+  }
+  ziel.appendChild(d); (reg[c.k]=reg[c.k]||[]).push({c,d,min,max});
+}
+function zeige(k){
+  (reg[k]||[]).forEach(({c,d,min,max})=>{
+    const v=P[k];
+    if(c.typ==='s'){ d.querySelector('button').classList.toggle('an',!!v); return }
+    const f=(v-min)/(max-min); d.querySelector('.dreh').style.setProperty('--w',(-150+300*f)+'deg');
+    d.querySelector('output').textContent=c.fmt?c.fmt(v):(v*10).toFixed(1);
+  });
+}
+const zeigeAlle=()=>Object.keys(reg).forEach(zeige);
+(function(){
+  const fr=document.getElementById('front');
+  FRONT.forEach(([t,zeilen])=>{ const s=document.createElement('div'); s.className='sek'; s.innerHTML='<h3>'+t+'</h3>';
+    const z=document.createElement('div'); z.className='zeilen'; s.appendChild(z);
+    zeilen.forEach(zl=>{ const r=document.createElement('div'); r.className='zeile'; zl.forEach(c=>baueKnopf(c,r)); z.appendChild(r) });
+    if(t==='MODIFIERS'){ const ls=z.children; const tx=(i,txt)=>{ const h=document.createElement('div'); h.style.cssText='font-size:9px;letter-spacing:.2em;text-align:center;color:#cfc6ad;margin-top:2px'; h.textContent=txt; z.insertBefore(h,ls[i]) }; tx(3,'LOUDNESS CONTOUR'); tx(2,'FILTER CONTOUR') }
+    fr.appendChild(s) });
+  const li=document.getElementById('linksSchalter');
+  baueKnopf(S('glideAn','Glide',{farbe:'orange'}),li); baueKnopf(S('decay','Decay',{farbe:'orange'}),li);
+  const ks=document.getElementById('klang'); KLAENGE.forEach(([n],i)=>ks.add(new Option(n,i))); ks.onchange=()=>ladeKlang(+ks.value);
+})();
+function ladeKlang(i){
+  const k=KLAENGE[i][1];
+  const halten={bendRange:P.bendRange,prio:P.prio,vol:P.vol,drift:P.drift};
+  Object.assign(P,GRUND,halten); for(const x in k) if(x[0]!=='_') P[x]=k[x];
+  if(k._rad!=null){ rad=k._rad; document.getElementById('modRad').value=rad; eRad() }
+  sendeAlle(); zeigeAlle(); document.getElementById('klang').value=i;
+}
+
+/* ===== Räder ===== */
+const pr=document.getElementById('pitchRad'), mr=document.getElementById('modRad');
+pr.oninput=()=>{ pitch=+pr.value; eRad() };
+const pitchZurueck=()=>{ pr.value=0; pitch=0; eRad() };
+pr.addEventListener('pointerup',pitchZurueck); pr.addEventListener('pointercancel',pitchZurueck);
+mr.oninput=()=>{ rad=+mr.value; eRad() };
+document.getElementById('prio').onchange=e=>{ P.prio=+e.target.value; sende('prio') };
+document.getElementById('bendRange').onchange=e=>{ P.bendRange=+e.target.value; sende('bendRange') };
+
+/* ===== Klaviatur: 44 Tasten F–C ===== */
+const N_TASTEN=44; let lage=0; const BASIS=41;   // F2 … C6 in Lage 0
+const gedrueckt=new Set(); let tastenEl=[];
+const schwarz=n=>[1,3,6,8,10].includes(((n%12)+12)%12);
+function baueTasten(){
+  const box=document.getElementById('tasten'); box.innerHTML=''; tastenEl=[];
+  let wn=0; for(let i=0;i<N_TASTEN;i++) if(!schwarz(BASIS+i)) wn++;
+  const bw=100/wn; let w=0;
+  for(let i=0;i<N_TASTEN;i++){ const n0=BASIS+i, d=document.createElement('div');
+    if(schwarz(n0)){ d.className='st'; d.style.left=(w*bw-bw*0.32)+'%'; d.style.width=(bw*0.64)+'%' }
+    else { d.className='wt'; d.style.left=(w*bw)+'%'; d.style.width=bw+'%'; if(n0%12===0) d.innerHTML='<span></span>'; w++ }
+    d.dataset.i=i; tastenEl.push(d); box.appendChild(d) }
+  beschrifte();
+  const zeiger=new Map();
+  const finde=(x,y)=>{ const el=document.elementFromPoint(x,y); return el&&el.parentNode===box?+el.dataset.i:null };
+  box.addEventListener('pointerdown',async e=>{ e.preventDefault(); await wecke(); const i=finde(e.clientX,e.clientY); if(i==null) return; box.setPointerCapture(e.pointerId); zeiger.set(e.pointerId,BASIS+i+lage*12); tasteAn(BASIS+i+lage*12) });
+  box.addEventListener('pointermove',e=>{ if(!zeiger.has(e.pointerId)) return; const i=finde(e.clientX,e.clientY); if(i==null) return; const n=BASIS+i+lage*12, a=zeiger.get(e.pointerId); if(n===a) return; tasteAn(n); tasteAus(a); zeiger.set(e.pointerId,n) });
+  const los=e=>{ if(!zeiger.has(e.pointerId)) return; tasteAus(zeiger.get(e.pointerId)); zeiger.delete(e.pointerId) };
+  box.addEventListener('pointerup',los); box.addEventListener('pointercancel',los);
+}
+function beschrifte(){ tastenEl.forEach((d,i)=>{ const s=d.querySelector('span'); if(s) s.textContent=notenName(BASIS+i+lage*12) }); document.getElementById('oktAnz').textContent='Lage '+(lage>0?'+':'')+lage }
+function zeichneTasten(){ const k=new Set(mon.held||[]); tastenEl.forEach((d,i)=>{ const n=BASIS+i+lage*12; d.classList.toggle('ged',gedrueckt.has(n)); d.classList.toggle('klingt',k.has(n)&&n===Math.round(mon.note-P.tune)) }) }
+function tasteAn(n){ if(gedrueckt.has(n)) return; gedrueckt.add(n); eOn(n) }
+function tasteAus(n){ if(!gedrueckt.delete(n)) return; eOff(n) }
+function setzeLage(l){ lage=Math.max(-3,Math.min(3,l)); beschrifte() }
+document.getElementById('oktTief').onclick=()=>setzeLage(lage-1);
+document.getElementById('oktHoch').onclick=()=>setzeLage(lage+1);
+
+/* ===== Bedienung ===== */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('akt',x===b));
+  document.querySelectorAll('.seite').forEach(s=>s.classList.toggle('akt',s.id===b.dataset.tab)) });
+document.getElementById('btnTon').onclick=()=>wecke();
+function panik(){ if(node) node.port.postMessage({t:'panic'}); gedrueckt.clear() }
+document.getElementById('btnPanik').onclick=panik;
+document.addEventListener('keydown',async e=>{
+  if(imTextfeld(e)||e.ctrlKey||e.metaKey||e.altKey) return;
+  if(e.target&&e.target.classList&&e.target.classList.contains('dreh')&&/Arrow/.test(e.key)) return;
+  if(e.code==='Escape'){ panik(); return }
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){ e.preventDefault(); pitch=e.code==='ArrowLeft'?-1:1; pr.value=pitch; eRad(); return }
+  if(e.code==='ArrowUp'||e.code==='ArrowDown'){ e.preventDefault(); rad=Math.max(0,Math.min(1,rad+(e.code==='ArrowUp'?0.1:-0.1))); mr.value=rad; eRad(); return }
+  if(e.code==='PageUp'||e.code==='PageDown'){ e.preventDefault(); setzeLage(lage+(e.code==='PageUp'?1:-1)); return }
+  const o=PC_TASTEN[e.code]; if(o==null||e.repeat) return;
+  e.preventDefault(); await wecke(); tasteAn(48+o+lage*12);
+});
+document.addEventListener('keyup',e=>{
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){ pitchZurueck(); return }
+  const o=PC_TASTEN[e.code]; if(o==null) return;
+  for(let l=-3;l<=3;l++){ const n=48+o+l*12; if(gedrueckt.has(n)) tasteAus(n) }
+});
+window.addEventListener('blur',()=>[...gedrueckt].forEach(tasteAus));
+
+/* ===== Aufnahme als WAV ===== */
+let rec=null;
+document.getElementById('btnAufnahme').onclick=async()=>{
+  const b=document.getElementById('btnAufnahme');
+  if(rec){ // beenden
+    rec.sp.disconnect(); node.disconnect(rec.sp);
+    const len=rec.teile.reduce((a,x)=>a+x.length,0), alles=new Float32Array(len); let o=0; rec.teile.forEach(x=>{ alles.set(x,o); o+=x.length });
+    ladeHerunter('minimoog-aufnahme.wav',wav16(alles,AC.sampleRate),'audio/wav');
+    rec=null; b.classList.remove('an'); b.textContent='⏺ Aufnahme'; return }
+  await wecke();
+  const sp=AC.createScriptProcessor(4096,1,1), teile=[];
+  sp.onaudioprocess=e=>teile.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  node.connect(sp); sp.connect(AC.destination); rec={sp,teile};
+  b.classList.add('an'); b.textContent='⏹ Aufnahme beenden';
+};
+function wav16(d,sr){
+  const n=d.length, ab=new ArrayBuffer(44+n*2), v=new DataView(ab), s=(o,t)=>{ for(let i=0;i<t.length;i++) v.setUint8(o+i,t.charCodeAt(i)) };
+  s(0,'RIFF'); v.setUint32(4,36+n*2,true); s(8,'WAVE'); s(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); s(36,'data'); v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++) v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);
+  return new Blob([ab],{type:'audio/wav'});
+}
+
+/* ===== Zustand ===== */
+function zustand(){ return {format:'minimoog-werkbank',version:1,regler:Object.assign({},P),rad,lage} }
+function setzeZustand(z){
+  if(!z||z.format!=='minimoog-werkbank') throw new Error('Das ist kein Zustand der Minimoog-Werkbank'+(z&&z.format?' (sondern „'+z.format+'“)':'')+'.');
+  if(z.version>1) throw new Error('Der Zustand stammt aus einer neueren Fassung.');
+  Object.assign(P,GRUND,z.regler||{}); rad=+z.rad||0; mr.value=rad; setzeLage(z.lage|0);
+  document.getElementById('prio').value=P.prio; document.getElementById('bendRange').value=P.bendRange;
+  sendeAlle(); eRad(); zeigeAlle();
+}
+document.getElementById('btnSichern').onclick=()=>ladeHerunter('minimoog-zustand.json',JSON.stringify(zustand(),null,1),'application/json');
+document.getElementById('btnLaden').onclick=async()=>{ const f=await waehleDatei('.json,.gz'); if(!f) return; try{ setzeZustand(JSON.parse(await leseText(f))); meldung('Zustand geladen: '+f.name) }catch(e){ meldung('Laden ging nicht: '+e.message) } };
+document.getElementById('btnBundle').onclick=()=>ladeHerunter('minimoog-mit-zustand.html',bundleHTML(PAGE_SRC,'minimoogbundle',zustand()),'text/html');
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',async e=>{ e.preventDefault(); const f=e.dataTransfer.files[0]; if(!f) return; try{ setzeZustand(JSON.parse(await leseText(f))); meldung('Zustand geladen: '+f.name) }catch(x){ meldung('Laden ging nicht: '+x.message) } });
+
+/* ===== Sequencer-Kopplung und MIDI ===== */
+const MIDI_HAND={ an(ch,p,v,t){ eOn(p,t) }, aus(ch,p,t){ eOff(p,t) },
+  cc(ch,c,v){ if(c===1){ rad=v/127; mr.value=rad; eRad() } else if(c===74){ P.cutoff=v/127; sende('cutoff'); zeige('cutoff') } else if(c===71){ P.emph=v/127; sende('emph'); zeige('emph') } else if(c===5){ P.glide=v/127; sende('glide'); zeige('glide') } },
+  bend(ch,x){ pitch=x; pr.value=x; eRad() } };
+document.getElementById('seqCh').innerHTML=SEQ_KANAELE(4,true);
+seqKopplung('minimoog',{
+  ctx:()=>AC, ok:()=>!!node, wecke(){ initAudio() }, running:()=>true,
+  start(){}, stop(){}, clock(){},
+  an(ch,p,v,t){ if(kanalPasst('seqCh',ch)) MIDI_HAND.an(ch,p,v,t) },
+  aus(ch,p,t){ if(kanalPasst('seqCh',ch)) MIDI_HAND.aus(ch,p,t) },
+  cc(ch,c,v,t){ if(kanalPasst('seqCh',ch)) MIDI_HAND.cc(ch,c,v,t) },
+  bend(ch,x){ if(kanalPasst('seqCh',ch)) MIDI_HAND.bend(ch,x) },
+  flush(){ if(node) node.port.postMessage({t:'alloff',time:0}) }
+});
+midiEingang('btnMidi',{ wecke, ctx:()=>AC, passt:ch=>ch!==9, an:MIDI_HAND.an, aus:MIDI_HAND.aus, cc:MIDI_HAND.cc, bend:MIDI_HAND.bend, flush:()=>node&&node.port.postMessage({t:'alloff',time:0}) });
+
+/* ===== Anzeige-Schleife, Gamepad ===== */
+let tBuf=null,fBuf=null,padAlt=[],padPitch=false;
+function schleife(){
+  requestAnimationFrame(schleife);
+  gamepad(); zeichneTasten();
+  if(!ana||!document.getElementById('t-mess').classList.contains('akt')) return;
+  if(!tBuf){ tBuf=new Float32Array(ana.fftSize); fBuf=new Float32Array(ana.frequencyBinCount) }
+  ana.getFloatTimeDomainData(tBuf);
+  const osz=document.getElementById('oszi'), spk=document.getElementById('spektrum');
+  let g=osz.getContext('2d'), W=osz.width, H=osz.height;
+  g.fillStyle='#0b0b0b'; g.fillRect(0,0,W,H);
+  let s0=0; for(let i=1;i<tBuf.length/2;i++) if(tBuf[i-1]<0&&tBuf[i]>=0){ s0=i; break }
+  g.strokeStyle='#f0a050'; g.lineWidth=2; g.beginPath(); const n=Math.min(1400,tBuf.length-s0);
+  for(let i=0;i<n;i++){ const x=i/n*W, y=H/2-tBuf[s0+i]*H*0.45; i?g.lineTo(x,y):g.moveTo(x,y) } g.stroke();
+  ana.getFloatFrequencyData(fBuf); g=spk.getContext('2d'); W=spk.width; H=spk.height; g.fillStyle='#0b0b0b'; g.fillRect(0,0,W,H);
+  const ny=AC.sampleRate/2; g.fillStyle='#e88a1d';
+  for(let x=0;x<W;x++){ const f=20*Math.pow(1000,x/W), b=Math.min(fBuf.length-1,Math.round(f/ny*fBuf.length)); const h=(Math.max(-110,fBuf[b])+110)/110*H; g.fillRect(x,H-h,1,h) }
+  const set=(id,t)=>document.getElementById(id).textContent=t, phase=['ruht','Attack','Decay/Sustain','Ausklang'];
+  if(mon.note!=null){ set('mNote',notenName(Math.round(mon.note))); set('mFreq',(440*Math.pow(2,(mon.note-69)/12)).toFixed(1)+' Hz');
+    set('mGate',(mon.gate?'AN':'aus')+' · '+((mon.held||[]).map(notenName).join(' ')||'—')); set('mFe',phase[mon.fst]+' '+mon.fe.toFixed(2)); set('mLe',phase[mon.lst]+' '+mon.le.toFixed(2));
+    set('mFc',Math.round(mon.fc)+' Hz'); set('mRad','Pitch '+mon.bend.toFixed(2)+' · Mod '+mon.wheel.toFixed(2)) }
+  set('mAudio',AC.state+' · '+AC.sampleRate+' Hz');
+}
+const PAD_NOTEN={0:60,1:64,2:67,3:72};
+function gamepad(){
+  const p=gamepadLesen(); if(!p) return;
+  const b=p.buttons.map(x=>x.pressed), neu=i=>b[i]&&!padAlt[i], los=i=>!b[i]&&padAlt[i];
+  for(const i in PAD_NOTEN){ if(neu(+i)) wecke().then(()=>tasteAn(PAD_NOTEN[i]+lage*12)); if(los(+i)) [-3,-2,-1,0,1,2,3].forEach(l=>tasteAus(PAD_NOTEN[i]+l*12)) }
+  if(neu(4)) setzeLage(lage-1); if(neu(5)) setzeLage(lage+1);
+  if(neu(14)||neu(15)){ const i=(+document.getElementById('klang').value+(neu(15)?1:KLAENGE.length-1))%KLAENGE.length; ladeKlang(i) }
+  if(neu(12)){ P.glideAn^=1; sende('glideAn'); zeige('glideAn') }
+  if(neu(13)){ P.decay^=1; sende('decay'); zeige('decay') }
+  const ax=p.axes[0]||0, x=Math.abs(ax)<0.12?0:ax;
+  if(x!==0||padPitch){ padPitch=x!==0; pitch=x; pr.value=x; eRad() }
+  const ry=p.axes[3]||0; if(ry<-0.12){ rad=Math.min(1,-ry); mr.value=rad; eRad() }
+  padAlt=b;
+}
+
+baueTasten(); ladeKlang(0);
+if(typeof BUNDLE!=='undefined'){ try{ setzeZustand(BUNDLE); meldung('Eingebetteter Zustand geladen – einmal klicken, dann klingt es.') }catch(e){ meldung(e.message) } }
+requestAnimationFrame(schleife);
+</script>
+</body>
+</html>
