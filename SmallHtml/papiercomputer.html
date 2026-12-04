@@ -1,0 +1,2195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Papiercomputer-Werkbank</title>
+<style>
+:root{--bg:#1c2025;--fg:#e6e2d8;--dim:#98a1aa;--card:#262b32;--line:#39414b;--acc:#f0b54a;
+--paper:#fffdf6;--cellbg:#f6cf8e;--cellhi:#ffe7b3;--red:#d8352a;--ink:#2b2418;--blue:#1d3f8f}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);border-top:1px solid var(--line)}
+h1{margin:0;font-size:1.4rem}
+header p{margin:2px 0 0;color:var(--dim);font-size:.9rem}
+a{color:var(--acc)}
+main{max-width:1260px;margin:0 auto;padding:16px}
+h2{font-size:1rem;margin:0 0 8px;color:var(--acc)}
+h3{font-size:.95rem;margin:14px 0 6px}
+.mono,textarea,pre,code,kbd{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+button,select,input[type=number],input[type=text]{font:inherit;font-size:.88rem;background:#323943;color:var(--fg);border:1px solid #4a525c;border-radius:5px;padding:4px 9px}
+button{cursor:pointer}
+button:hover{background:#3b434e}
+button.on{background:#5a4a20;border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}
+input[type=number]{width:5.5em}
+label{font-size:.86rem;color:var(--dim)}
+.bar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.bar .grp{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding-right:10px;border-right:1px solid var(--line)}
+.bar .grp:last-child{border-right:0}
+.msg{min-height:1.4em;color:var(--acc);font-size:.88rem;margin-top:6px}
+kbd{background:#333a43;border:1px solid #4a525c;border-radius:3px;padding:0 4px;font-size:.8rem}
+table.t{border-collapse:collapse;font-size:.88rem;width:100%}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+table.t th{color:var(--dim);font-weight:600}
+
+/* ---------- der Papierbogen ---------- */
+.stage{position:relative;height:100vh;height:100dvh;overflow:hidden;background:var(--bg)}
+.stage:fullscreen{background:var(--bg)}
+.sheet{background:var(--paper);color:var(--ink);border:6px solid var(--red);border-radius:18px;padding:14px 18px 16px;width:1240px;box-shadow:0 6px 22px #000a;position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-select:none}
+.shead{text-align:center;margin-bottom:10px}
+.shead .t1{font:900 2.1rem/1 "Arial Black",Impact,system-ui,sans-serif;letter-spacing:-.02em;color:var(--blue)}
+.shead .t1 span{color:var(--red)}
+.shead .t2{font-size:.86rem;color:#5b4c33}
+.sgrid{display:grid;grid-template-columns:250px 150px minmax(280px,1fr) minmax(450px,1.4fr);gap:0 14px;align-items:start}
+.lbl{background:var(--cellbg);border:2px solid #b98a45;border-radius:8px;padding:4px 10px;font-weight:700;font-size:.92rem;letter-spacing:.02em;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.lbl small{font-size:.6rem;line-height:1.05;text-align:center;font-weight:700}
+.memcol{position:relative}
+.memwrap{position:relative;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+.shead a{color:var(--blue)}
+.tobench{margin-top:4px}.tobench a{color:var(--blue);font-weight:700}
+.mrow{display:grid;grid-template-columns:1fr 46px;gap:4px;margin-bottom:4px}
+.cell,.num{background:var(--cellbg);border:2px solid #b98a45;border-radius:7px;height:31px;display:flex;align-items:center}
+.cell{padding:0 10px;font:700 1.08rem/1 ui-monospace,Consolas,monospace;cursor:text;white-space:nowrap;overflow:hidden}
+.cell.bad{color:#b00;text-decoration:underline wavy #b00}
+.cell input{width:100%;font:inherit;background:#fff;color:var(--ink);border:1px solid #b98a45;padding:2px 4px;border-radius:3px}
+.num{justify-content:center;font:900 1.15rem/1 "Arial Black",system-ui,sans-serif;cursor:pointer;position:relative}
+.num.bp::before{content:"";position:absolute;left:-7px;top:50%;width:11px;height:11px;margin-top:-5.5px;border-radius:50%;background:#e01b1b;box-shadow:0 0 0 2px #fff}
+.mrow.cur .cell{background:var(--cellhi);border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset}
+.mrow.cur .num{background:var(--red);color:#fff;border-color:var(--red)}
+.cnt{position:absolute;right:52px;font-size:.6rem;color:#8a6a35;font-family:ui-monospace,monospace;pointer-events:none}
+.pen{position:absolute;left:100%;top:0;width:150px;height:40px;margin-left:12px;pointer-events:none;transition:top .28s ease;z-index:3}
+.pen.fast{transition:none}
+.pen .pl{position:absolute;left:42px;top:29px;font-size:.62rem;color:#555;white-space:nowrap;transform:rotate(-8deg);transform-origin:left}
+.mid{display:flex;flex-direction:column;gap:9px}
+.hint{font-size:.74rem;color:#6b5a3c;line-height:1.35}
+.tape{display:flex;gap:2px;justify-content:center;margin:4px 0 2px;flex-wrap:nowrap}
+.tc{width:22px;height:26px;border:1.5px solid #b98a45;border-radius:4px;background:#fff;display:flex;align-items:center;justify-content:center;font:900 .95rem/1 ui-monospace,Consolas,monospace;color:#2b2418;position:relative;flex:none}
+.tc.z{color:#c9b48c;font-weight:400}
+.tc.head{background:#ffe7b3;border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
+.tc.head::before{content:"▼";position:absolute;top:-15px;font-size:.7rem;color:var(--red)}
+.tape.big .tc{width:26px;height:34px;font-size:1.15rem;background:#fffdf6;color:#2b2418}
+.tape.big .tc.z{color:#c9b48c}
+.tape.big .tc.head{background:#ffe7b3}
+.tape.big{margin-top:18px}
+.tminfo{font-size:.8rem;height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmstate{display:inline-block;background:var(--blue);color:#fff;border-radius:10px;padding:0 8px;font-size:.8rem;margin-left:6px}
+.box{background:var(--cellbg);border:2px solid #b98a45;border-radius:10px;padding:9px 12px}
+.box h4{margin:0 0 6px;font-size:.98rem}
+.disp{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:.9rem;align-items:baseline}
+.disp b{font:900 1.3rem/1.1 ui-monospace,Consolas,monospace;white-space:nowrap}
+.state{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:700;font-size:.82rem;background:#fff6;border:1px solid #b98a45}
+.state.laeuft{background:#2e8b3a;color:#fff;border-color:#2e8b3a}
+.state.halt{background:var(--blue);color:#fff;border-color:var(--blue)}
+.state.fehler{background:var(--red);color:#fff;border-color:var(--red)}
+.state.pause{background:#c88a14;color:#fff;border-color:#c88a14}
+.explain{font-size:.86rem;height:6.6em;overflow:auto}
+.cmds{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:.86rem}
+.cmds div{padding:1px 3px;border-radius:4px}
+.cmds .k{font:900 1rem/1.25 ui-monospace,Consolas,monospace;text-align:center;min-width:3.4em}
+.cmds .act{background:#fff;box-shadow:0 0 0 2px var(--red)}
+.paperbtns{display:flex;flex-wrap:wrap;gap:6px}
+.paperbtns button{background:#fff;color:var(--ink);border:2px solid #b98a45;font-weight:700}
+.paperbtns button:hover{background:var(--cellhi)}
+.reg{display:grid;grid-template-columns:52px 1fr 54px 30px;gap:4px;margin-bottom:5px;align-items:stretch;height:var(--rh,76px)}
+.rname{background:var(--cellbg);border:2px solid #b98a45;border-radius:8px;display:flex;align-items:center;justify-content:center;font:900 calc(var(--rh,76px)*.46)/1 "Arial Black",Impact,sans-serif;color:var(--red);-webkit-text-stroke:1.2px #4a0e09;cursor:pointer}
+.rname.sel{box-shadow:0 0 0 3px var(--blue)}
+.rbox{background:var(--cellbg);border:2px solid #b98a45;border-radius:8px;height:100%;cursor:pointer;position:relative;overflow:hidden}
+.rbox svg{width:100%;height:100%;display:block}
+.rbox.flash{animation:flash .5s}
+@keyframes flash{from{background:#fff3c4}to{background:var(--cellbg)}}
+.rval{background:#fff;border:2px solid #b98a45;border-radius:8px;display:flex;align-items:center;justify-content:center;font:900 1.35rem/1 ui-monospace,Consolas,monospace;cursor:pointer}
+.rpm{display:flex;flex-direction:column;gap:3px}
+.rpm button{flex:1;padding:0;background:#fff;color:var(--ink);border:2px solid #b98a45;font-weight:900;font-size:1rem;line-height:1}
+.match.neu{animation:drop .35s ease-out}
+@keyframes drop{from{opacity:0;transform:translateY(-14px)}to{opacity:1}}
+.more{font:700 13px system-ui,sans-serif;fill:#6b4a14}
+
+/* ---------- Tabs ---------- */
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:-1px}
+.tabs button{border-radius:7px 7px 0 0;border-bottom:0;background:#262b32}
+.tabs button.on{background:var(--card);border-color:var(--line);color:var(--acc)}
+.tabbody{border-top-left-radius:0}
+.pane{display:none}.pane.on{display:block}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+textarea{width:100%;min-height:380px;background:#14171b;color:#e8e3d4;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:.88rem;line-height:1.4;tab-size:8}
+pre{background:#14171b;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:.8rem;max-height:340px;overflow:auto;margin:6px 0}
+.err{color:#ff8a7a}
+.ok{color:#8fd88f}
+.task{border:1px solid var(--line);border-radius:7px;padding:8px 10px;margin-bottom:10px;background:#20252b}
+.task h3{margin:0 0 4px}
+.task .res{font-size:.84rem;margin-top:6px}
+.task.done{border-color:#4f8f4f}
+.dbgregs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.dbgregs label{display:flex;gap:4px;align-items:center}
+.list{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.list tr.cur td{background:#4a3a14}
+.drop{outline:3px dashed var(--acc);outline-offset:-6px}
+footer{color:var(--dim);font-size:.85rem;text-align:center;padding:10px 0 26px}
+.hide{display:none!important}
+
+#printArea{display:none}
+@page{size:A4 landscape;margin:6mm}
+@media print{
+ html,body{background:#fff!important;margin:0}
+ body>*{display:none!important}
+ body>#printArea{display:block!important}
+ #printArea img{display:block;width:100%;height:auto;max-height:196mm;object-fit:contain}
+}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+<div class="sheet" id="sheet">
+ <div class="shead">
+  <div class="t1">DER KNOW-HOW-<span>PAPIERCOMPUTER</span></div>
+  <div class="t2">nach dem Know-how-Computer von Wolfgang Back (WDR) und Ulrich Rohde (PC Magazin), 1983 · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></div>
+ </div>
+ <div class="sgrid">
+  <div class="memcol">
+   <div class="lbl">PROGRAMM&shy;SPEICHER <small>ZELLEN-<br>NUMMERN</small></div>
+   <div class="memwrap" id="memwrap"><div id="mem"></div></div>
+    <div class="pen" id="pen">
+     <svg viewBox="0 0 150 40" width="150" height="40" aria-hidden="true">
+      <g transform="rotate(-8 75 20)">
+       <polygon points="2,20 14,17.5 14,22.5" fill="#333"/>
+       <rect x="14" y="16.3" width="20" height="7.4" rx="1.5" fill="url(#chrom)"/>
+       <rect x="34" y="15" width="84" height="10" rx="4" fill="#1b1b1b"/>
+       <rect x="36" y="16.2" width="80" height="2" rx="1" fill="#555"/>
+       <rect x="118" y="15.6" width="26" height="8.8" rx="2" fill="url(#chrom)"/>
+       <rect x="92" y="12" width="40" height="3.2" rx="1.2" fill="url(#chrom)"/>
+      </g>
+      <defs><linearGradient id="chrom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f4"/><stop offset=".5" stop-color="#9a9a9a"/><stop offset="1" stop-color="#d8d8d8"/></linearGradient></defs>
+     </svg>
+     <div class="pl">Programmzähler PZ</div>
+    </div>
+  </div>
+  <div></div>
+  <div class="mid">
+   <div class="box">
+    <h4>Anzeige</h4>
+    <div class="disp">
+     <span>Zustand</span><span><span class="state" id="dState">bereit</span></span>
+     <span>PZ</span><b id="dPc">1</b>
+     <span>Befehl</span><b id="dCmd">–</b>
+     <span>Schritte</span><b id="dSteps">0</b>
+    </div>
+   </div>
+   <div class="box">
+    <h4>Was ist gerade passiert?</h4>
+    <div class="explain" id="explain">Legen Sie Streichhölzer in die Register und drücken Sie „Einzelschritt“. Der Kugelschreiber zeigt auf die Zelle, die als Nächstes dran ist.</div>
+   </div>
+   <div class="box noprint">
+    <div class="paperbtns">
+     <button id="pRun">▶ Starten</button><button id="pStep">⏭ Schritt</button><button id="pReset">↺ Reset</button>
+    </div>
+   </div>
+   <div class="box">
+    <h4>Die Befehle:</h4>
+    <div class="cmds" id="cmds"></div>
+   </div>
+   <div class="box hide" id="tmBox">
+    <h4>Turingband <span class="tmstate" id="tmState">Start</span></h4>
+    <div class="tape" id="tmTapeSheet"></div>
+    <div class="tminfo" id="tmInfo"></div>
+   </div>
+   <div class="hint">Zelle anklicken = beschreiben · Nummer = Haltepunkt · Holzfeld: Klick +1, Rechtsklick −1
+    <div class="tobench noprint"><a href="#bar" id="lnkBench">▼ Werkbank: Assembler, Debugger, Aufgaben</a></div></div>
+  </div>
+  <div>
+   <div class="lbl">DATENREGISTER</div>
+   <div id="regs"></div>
+  </div>
+ </div>
+</div>
+</div>
+
+
+<header>
+ <h1>Papiercomputer-Werkbank</h1>
+ <p>Der Know-how-Computer des WDR Computerclubs (1983) zum Mitspielen – mit Kugelschreiber, Streichhölzern, Assembler und Debugger ·
+ <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+ <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></p>
+</header>
+<main>
+
+<div class="card noprint" id="bar">
+ <div class="bar">
+  <div class="grp">
+   <button id="bRun" title="Start / Pause (Enter)">▶ Starten</button>
+   <button id="bStep" title="Einzelschritt (Leertaste)">⏭ Einzelschritt</button>
+   <button id="bReset" title="Programmzähler auf die erste Zelle (R)">↺ Reset</button>
+   <button id="bCold" title="Speicher und Register leeren">⏻ Kaltstart</button>
+   <button id="bFull" title="Bogen im Vollbild">⛶ Vollbild</button>
+  </div>
+  <div class="grp">
+   <label for="selSpeed">Tempo</label>
+   <select id="selSpeed">
+    <option value="1500">gemütlich (1,5 s)</option>
+    <option value="700" selected>normal (0,7 s)</option>
+    <option value="300">flott (0,3 s)</option>
+    <option value="80">schnell (80 ms)</option>
+    <option value="15">sehr schnell</option>
+    <option value="0">Turbo</option>
+   </select>
+   <label><input type="checkbox" id="chkSound"> Ton</label>
+  </div>
+  <div class="grp">
+   <button id="bSnapSave" title="Zustand als Datei sichern">💾 Zustand sichern</button>
+   <button id="bSnapLoad" title="Zustand aus Datei laden">📂 Zustand laden</button>
+   <span title="Schnellspeicher im Browser (Bild↓ sichert Platz 1, Ende lädt Platz 1)">Platz
+    <select id="selSlot"><option>1</option><option>2</option><option>3</option></select>
+    <button id="bSlotSave">sichern</button><button id="bSlotLoad">laden</button></span>
+  </div>
+  <div class="grp">
+   <button id="bBundle" title="Kopie dieser Seite mit Programm (und optional Zustand) eingebettet">📦 Alles in einer HTML-Datei</button>
+   <label><input type="checkbox" id="chkBundleState" checked> mit Zustand</label>
+  </div>
+  <div class="grp">
+   <label for="selPrint">Bogen</label>
+   <select id="selPrint"><option value="voll">mit Programm und Hölzern</option><option value="programm">mit Programm, Register leer</option><option value="leer">leer zum Selbstausfüllen</option></select>
+   <button id="bPrint" title="Bogen auf A4 quer drucken">🖨 Drucken</button>
+   <button id="bPdf" title="Bogen als PDF-Datei (A4 quer)">📄 PDF</button>
+   <button id="bPng" title="Bogen als Bild">📷 PNG</button>
+  </div>
+ </div>
+ <div class="bar" style="margin-top:8px">
+  <div class="grp">
+   <label for="selSyntax">Schreibweise</label>
+   <select id="selSyntax"><option value="wdr">WDR-Bogen (+ − S 0 Stop)</option><option value="mn">Mnemonics (inc dec jmp isz stp)</option></select>
+  </div>
+  <div class="grp">
+   <label for="selBase">Zellen zählen ab</label>
+   <select id="selBase"><option value="1">1 (Bogen)</option><option value="0">0 (Python/Aldenhövel)</option></select>
+  </div>
+  <div class="grp">
+   <label for="selRegs">Register</label>
+   <select id="selRegs"><option value="8">8</option><option value="10">10</option><option value="16">16</option></select>
+   <select id="selRegNames"><option value="num">1, 2, 3 …</option><option value="let">A … H, X, Y</option></select>
+  </div>
+  <div class="grp">
+   <label for="selDec">„−“ auf leerem Register</label>
+   <select id="selDec"><option value="bleibt">bleibt 0</option><option value="fehler">Fehler, anhalten</option></select>
+  </div>
+  <div class="grp">
+   <label for="selMem">Zellen</label>
+   <select id="selMem"><option>21</option><option>32</option><option>50</option><option>100</option><option>200</option></select>
+  </div>
+ </div>
+ <div class="msg" id="msg"></div>
+</div>
+
+<div class="tabs noprint" id="tabs">
+ <button data-p="asm" class="on">Assembler</button>
+ <button data-p="dbg">Debugger</button>
+ <button data-p="tm">Turingmaschine</button>
+ <button data-p="auf">Aufgaben</button>
+ <button data-p="info">Info &amp; Tasten</button>
+</div>
+<div class="card tabbody noprint">
+
+<!-- Assembler -->
+<div class="pane on" id="p-asm">
+ <div class="two">
+  <div>
+   <textarea id="src" spellcheck="false"></textarea>
+   <div class="bar" style="margin-top:6px">
+    <button id="bAsm">⇩ In den Programmspeicher übersetzen</button>
+    <button id="bDis">⇧ Programmspeicher als Quelltext</button>
+    <label>Sprünge zählen ab <select id="selAsmBase"><option value="auto">automatisch</option><option value="1">1</option><option value="0">0</option></select></label>
+   </div>
+   <div id="asmOut" class="msg"></div>
+  </div>
+  <div>
+   <h2>Beispiele</h2>
+   <div class="bar">
+    <select id="selSample" style="max-width:100%"></select>
+    <button id="bSample">Laden</button>
+   </div>
+   <div id="sampleInfo" style="font-size:.86rem;color:var(--dim);margin:6px 0 10px"></div>
+   <h2>Dateien</h2>
+   <div class="bar">
+    <button id="bOpen">📂 Datei öffnen …</button>
+    <button id="bSaveTxt">⬇ Quelltext speichern</button>
+   </div>
+   <div style="font-size:.84rem;color:var(--dim);margin:6px 0">Programme (.txt, .asm), Zustände (.json), ZIP- und .gz-Archive – auch per Drag &amp; Drop auf die Seite. Die Beispiele des Python-Projekts „5-Instruction-Computer“ laufen direkt.</div>
+   <div class="bar hide" id="zipBar"><label>Aus Archiv:</label><select id="selZip" style="max-width:100%"></select><button id="bZip">Laden</button></div>
+   <h2 style="margin-top:12px">Assembler-Sprache</h2>
+   <table class="t">
+    <tr><th>Schreibweise</th><th>Bedeutung</th></tr>
+    <tr><td class="mono">+ 1 · inc 1 · inc A</td><td>Streichholz in Register 1 dazulegen, PZ + 1</td></tr>
+    <tr><td class="mono">− 2 · - 2 · dec 2</td><td>Streichholz aus Register 2 wegnehmen, PZ + 1</td></tr>
+    <tr><td class="mono">S 4 · jmp 4 · S marke</td><td>PZ auf Zelle 4 bzw. die Marke setzen</td></tr>
+    <tr><td class="mono">0 2 · isz 2</td><td>Register 2 leer? Dann PZ + 2, sonst PZ + 1</td></tr>
+    <tr><td class="mono">Stop · stp</td><td>Anhalten</td></tr>
+    <tr><td class="mono">marke:</td><td>Sprungmarke für die nächste Zelle</td></tr>
+    <tr><td class="mono">; # //</td><td>Kommentar bis Zeilenende, Leerzeilen sind erlaubt</td></tr>
+   </table>
+   <h3>Makros (werden in die 5 Grundbefehle übersetzt)</h3>
+   <table class="t">
+    <tr><td class="mono">clr R</td><td>Register R leeren (4 Zellen)</td></tr>
+    <tr><td class="mono">mov Z Q T</td><td>Z := Q, Q bleibt erhalten, T ist Hilfsregister</td></tr>
+    <tr><td class="mono">add Z Q T</td><td>Z := Z + Q, Q bleibt erhalten</td></tr>
+    <tr><td class="mono">sub Z Q T</td><td>Z := Z − Q (nicht unter 0), Q bleibt erhalten</td></tr>
+   </table>
+  </div>
+ </div>
+</div>
+
+<!-- Debugger -->
+<div class="pane" id="p-dbg">
+ <div class="two">
+  <div>
+   <h2>Programmliste</h2>
+   <div class="list"><table class="t" id="dbgList"></table></div>
+   <div class="bar" style="margin-top:6px">
+    <button id="bClrBp">Alle Haltepunkte löschen</button>
+    <button id="bClrCnt">Zähler zurücksetzen</button>
+    <label>Lauf bis Zelle <input type="number" id="inUntil" min="0" value="1"></label><button id="bUntil">▶</button>
+   </div>
+  </div>
+  <div>
+   <h2>Register &amp; Programmzähler</h2>
+   <div class="dbgregs" id="dbgRegs"></div>
+   <div class="bar" style="margin-top:6px">
+    <label>PZ <input type="number" id="inPc" min="0"></label>
+    <label>Schritte <span class="mono" id="dbgSteps">0</span></label>
+    <label>Schrittgrenze <input type="number" id="inMax" value="1000000" min="1" style="width:8em"></label>
+   </div>
+   <h2 style="margin-top:12px">Wächter</h2>
+   <div class="bar">
+    <label>Register <select id="wReg"></select></label>
+    <select id="wCond"><option value="chg">ändert sich</option><option value="eq">wird gleich</option><option value="gt">wird größer als</option></select>
+    <input type="number" id="wVal" value="0" min="0" style="width:4.5em">
+    <button id="bWAdd">+ Wächter</button>
+   </div>
+   <div id="wList" style="font-size:.86rem;margin-top:4px"></div>
+   <h2 style="margin-top:12px">Ablaufprotokoll (Trace)</h2>
+   <div class="bar"><label><input type="checkbox" id="chkTrace" checked> mitschreiben (letzte 5000 Schritte)</label><button id="bTraceDl">⬇ als .txt</button><button id="bTraceClr">leeren</button></div>
+   <pre id="trace"></pre>
+  </div>
+ </div>
+</div>
+
+<!-- Turingmaschine -->
+<div class="pane" id="p-tm">
+ <div class="two">
+  <div>
+   <div class="bar"><select id="selTm"></select><button id="bTmSample">Beispiel laden</button></div>
+   <div id="tmSampleInfo" style="font-size:.86rem;color:var(--dim);margin:6px 0"></div>
+   <textarea id="tmTable" spellcheck="false" style="min-height:240px"></textarea>
+   <div class="bar" style="margin-top:6px">
+    <label>Startband <input type="text" id="tmTape" style="width:16em" placeholder="z. B. 1 0 1 [1]  – leer = nur Nullen"></label>
+   </div>
+   <div class="bar" style="margin-top:6px">
+    <button id="bTmCompile">⇩ Übersetzen und auf den Bogen</button>
+    <button id="bTmTape">↺ Band neu setzen</button>
+    <button id="bTmRun">▶ Turbo bis Halt</button>
+   </div>
+   <div id="tmOut" class="msg"></div>
+  </div>
+  <div>
+   <h2>Das Band</h2>
+   <div class="tape big" id="tmTapeBig"></div>
+   <div id="tmInfoBig" style="text-align:center;margin:6px 0 12px;color:var(--dim)">Noch keine Turingmaschine geladen.</div>
+   <h2>So steckt das Band in den Registern</h2>
+   <p style="font-size:.88rem;margin-top:0">Der Papiercomputer hat kein Band – nur Register mit Streichhölzern. Der Übersetzer packt das Band deshalb in drei Zahlen:
+   <b>Register 3</b> ist das Symbol unter dem Kopf, <b>Register 1</b> alles links davon und <b>Register 2</b> alles rechts davon, jeweils als Binärzahl, bei der das Feld direkt neben dem Kopf das niedrigste Bit ist.
+   Kopf nach rechts heißt dann: R1 := 2·R1 + R3, R3 := R2 mod 2, R2 := R2 div 2 – Verdoppeln und Halbieren, reine Streichholzschleifen mit <b>Register 4</b> als Ablage.
+   Jeder Zustand wird ein Programmabschnitt, der mit <span class="mono">0 3</span> nach dem gelesenen Symbol verzweigt. Weil der Papiercomputer keine Unterprogramme kennt, bekommt jede Kombination aus Richtung und Folgezustand ihre eigene Kopie der Bewegungsroutine.</p>
+   <h3>Tabellenformat</h3>
+   <table class="t">
+    <tr><td class="mono">start A</td><td>Startzustand (sonst der erste)</td></tr>
+    <tr><td class="mono">A 0 -> 1 R B</td><td>Zustand A liest 0: schreibe 1, Kopf nach rechts, weiter mit B</td></tr>
+    <tr><td class="mono">L R N</td><td>links, rechts, stehen bleiben</td></tr>
+    <tr><td class="mono">H, Halt, Stop</td><td>Haltezustand; fehlt eine Regel, hält die Maschine auch</td></tr>
+    <tr><td class="mono">0 1 _</td><td>Symbole, _ ist das leere Feld (= 0)</td></tr>
+   </table>
+   <p style="font-size:.84rem;color:var(--dim)">Achtung, Exponent: Läuft der Kopf über n beschriebene Felder, kostet jeder Schritt rund 2ⁿ Streichholzbewegungen. Kleine Maschinen sind im Turbo trotzdem sofort fertig.</p>
+  </div>
+ </div>
+</div>
+
+<!-- Aufgaben -->
+<div class="pane" id="p-auf">
+ <p style="margin-top:0">Schreiben Sie ein Programm in den Programmspeicher (direkt auf dem Bogen oder mit dem Assembler) und lassen Sie es prüfen. Die Prüfung läuft auf einer zweiten, unsichtbaren Maschine mit mehreren Startwerten. Register, die in der Aufgabe nicht genannt sind, starten leer.</p>
+ <label><input type="checkbox" id="chkStrict"> Streng: übrige Register mit Zufallswerten füllen (wie auf echtem Papier – man weiß nie, was noch herumliegt)</label>
+ <div id="tasks" style="margin-top:10px"></div>
+</div>
+
+<!-- Info -->
+<div class="pane" id="p-info">
+ <div class="two">
+  <div>
+   <h2>Der Know-how-Computer</h2>
+   <p>1983 stellten Wolfgang Back und Ulrich Rohde im <b>WDR Computerclub</b> einen Computer vor, den sich jeder leisten konnte: einen bedruckten Papierbogen. Er hat einen <b>Programmspeicher</b> mit nummerierten Zellen, acht <b>Datenregister</b> und kennt genau fünf Befehle. Als Programmzähler dient ein Kugelschreiber, dessen Spitze auf die aktuelle Zelle zeigt; die Zahlen in den Registern werden mit Streichhölzern gelegt. Der Bogen erschien auch im PC Magazin und wurde später als „Know How Computer“ in Namibia im Schulunterricht eingesetzt.</p>
+   <p>Der Clou: Man <i>ist</i> der Prozessor. Lesen, Ausführen, Programmzähler weiterschieben – genau der Befehlszyklus, den jede CPU millionenfach pro Sekunde abarbeitet. Das Beispielprogramm auf dem Bogen addiert Register 2 auf Register 1, indem es so lange ein Holz von 2 nach 1 umlegt, bis 2 leer ist.</p>
+   <h3>So wenig reicht für alles</h3>
+   <p>Der Papiercomputer ist eine <b>Registermaschine</b> (auch Zähler- oder Minsky-Maschine). Marvin Minsky zeigte in den 1960er-Jahren, dass solche Maschinen mit „um eins erhöhen“, „um eins verringern“ und „springe, wenn null“ alles berechnen können, was überhaupt berechenbar ist – sofern Register und Speicher groß genug sind. Multiplikation, Division, Vergleiche: alles setzt sich aus den fünf Befehlen zusammen. Die Makros im Assembler und die Aufgaben zeigen, wie. Im Tab „Turingmaschine“ läuft sogar eine echte Turingmaschine auf dem Bogen: Ein Übersetzer packt ihr Band in die Register 1–3 und macht aus der Zustandstabelle Hunderte von <span class="mono">+ − S 0</span>-Befehlen.</p>
+   <h3>Diese Werkbank</h3>
+   <p>Die Seite versteht drei Dialekte: den originalen WDR-Bogen (<span class="mono">+ − S 0 Stop</span>, Zellen ab 1, Register 1–8), die englischen Mnemonics der Namibia-Fassung und von <a href="https://marianaldenhoevel.github.io/PapierComputer/" target="_blank" rel="noopener">Marian Aldenhövels Papiercomputer</a> (<span class="mono">inc dec jmp isz stp</span>, Zellen ab 0, mit Labels; seine vier Beispielprogramme sind unter „Beispiele“ unverändert eingebaut) sowie die Python-Umsetzung „5-Instruction-Computer“ (Register A–F, X, Y; deren Beispiele, GPL-2.0, sind unter „Beispiele“ eingebaut). Offen gelassen hat der Originalbogen, was „−“ bei einem leeren Register tut – das ist umschaltbar.</p>
+   <h3>Verwandte Werkbänke</h3>
+   <p><a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/kenbak1.html">KENBAK-1</a> · <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/binaerwerk.html">Binärwerk</a> · <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/murmelwerk.html">Murmelwerk 110</a> · Artikel und mehr auf <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></p>
+  </div>
+  <div>
+   <h2>Tasten</h2>
+   <table class="t">
+    <tr><th>Taste</th><th>Gamepad</th><th>Funktion</th></tr>
+    <tr><td><kbd>Leertaste</kbd></td><td>A</td><td>Einzelschritt</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>B / Start</td><td>Starten / Pause</td></tr>
+    <tr><td><kbd>R</kbd></td><td>X</td><td>Reset (PZ auf erste Zelle)</td></tr>
+    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Steuerkreuz ↑↓ / Stick</td><td>Register wählen</td></tr>
+    <tr><td><kbd>→</kbd> <kbd>+</kbd></td><td>Steuerkreuz →</td><td>Streichholz dazulegen</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>−</kbd></td><td>Steuerkreuz ←</td><td>Streichholz wegnehmen</td></tr>
+    <tr><td><kbd>0</kbd></td><td>Y</td><td>gewähltes Register leeren</td></tr>
+    <tr><td><kbd>Bild↓</kbd> / <kbd>Ende</kbd></td><td>LB / RB</td><td>Schnellspeicher Platz 1 sichern / laden</td></tr>
+    <tr><td><kbd>F11</kbd></td><td></td><td>Vollbild (Browser)</td></tr>
+   </table>
+   <p style="font-size:.86rem;color:var(--dim)">Solange ein Eingabefeld den Fokus hat, gehen die Tasten an das Feld. Gamepad: <span id="padInfo">keins erkannt</span>.</p>
+   <h3>Auf dem Bogen</h3>
+   <ul style="font-size:.9rem;padding-left:18px">
+    <li>Zelle anklicken und Befehl tippen, <kbd>Enter</kbd> springt in die nächste Zelle, <kbd>↑</kbd>/<kbd>↓</kbd> wechseln, <kbd>Esc</kbd> bricht ab, leere Eingabe löscht die Zelle.</li>
+    <li>Zellennummer anklicken: Haltepunkt (roter Punkt).</li>
+    <li>Streichholzfeld: Klick = +1, Rechtsklick = −1; Zahl rechts anklicken zum direkten Eingeben; große rote Ziffer wählt das Register für Tastatur und Gamepad.</li>
+    <li>„Start“ nach einem Stop beginnt automatisch wieder bei der ersten Zelle.</li>
+   </ul>
+  </div>
+ </div>
+</div>
+</div>
+
+<input type="file" id="fileIn" class="hide" accept=".txt,.asm,.pc,.wdr,.json,.zip,.gz,text/plain">
+<footer>Papiercomputer-Werkbank · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></footer>
+</main>
+
+<script>
+'use strict';
+const PAGE_SRC = document.documentElement.outerHTML;
+
+/*CORE-BEGIN*/
+// ============ Kern: Befehle, Assembler, Maschine ============
+const REG_LETTERS = ['A','B','C','D','E','F','G','H','X','Y'];
+const OP_SYN = {'+':'inc','inc':'inc','-':'dec','−':'dec','–':'dec','dec':'dec','s':'jmp','jmp':'jmp','jump':'jmp',
+  '0':'isz','isz':'isz','stop':'stp','stp':'stp','halt':'stp','hlt':'stp'};
+const MACROS = {clr:'clr',leer:'clr',mov:'mov',kopiere:'mov',add:'add',addiere:'add',sub:'sub',subtrahiere:'sub'};
+const MAXREGS = 16;
+
+function parseReg(tok, regCount){
+  if(tok==null||tok==='') throw new Error('Registerangabe fehlt');
+  const t=String(tok).toUpperCase();
+  let n;
+  if(/^\d+$/.test(t)) n=parseInt(t,10);
+  else if(/^R\d+$/.test(t)) n=parseInt(t.slice(1),10);
+  else { const i=REG_LETTERS.indexOf(t); if(i<0) throw new Error('Unbekanntes Register „'+tok+'“'); n=i+1; }
+  if(n<1||n>regCount) throw new Error('Register '+tok+' gibt es nicht (1–'+regCount+')');
+  return n;
+}
+
+// zerlegt eine Befehlszeile ohne Kommentar/Marke in [op, args...]
+function splitInstr(s){
+  s=s.trim(); if(!s) return null;
+  const toks=s.split(/[\s,]+/).filter(Boolean);
+  const k=toks[0].toLowerCase();
+  if(OP_SYN[k]||MACROS[k]) return toks;
+  let m;
+  if((m=/^([+\-−–])(\S+)$/.exec(toks[0]))) return [m[1],m[2],...toks.slice(1)];
+  if((m=/^0(\S+)$/.exec(toks[0]))) return ['0',m[1],...toks.slice(1)];
+  if((m=/^[sS](\d+)$/.exec(toks[0]))) return ['S',m[1],...toks.slice(1)];
+  return toks;
+}
+
+// eine einzelne Zelle (ohne Marken) lesen
+function parseCell(text, cfg){
+  const s=text.replace(/(;|#|\/\/).*$/,'').trim();
+  if(!s) return null;
+  const t=splitInstr(s);
+  const op=OP_SYN[t[0].toLowerCase()];
+  try{
+    if(!op) throw new Error('unbekannter Befehl');
+    if(op==='stp'){ if(t.length>1) throw new Error('Stop hat keinen Operanden'); return {op}; }
+    if(t.length!==2) throw new Error('genau ein Operand erwartet');
+    if(op==='jmp'){ if(!/^\d+$/.test(t[1])) throw new Error('Sprungziel muss eine Zellennummer sein'); const a=parseInt(t[1],10)-cfg.base; if(a<0) throw new Error('Zelle gibt es nicht'); return {op,arg:a}; }
+    return {op,arg:parseReg(t[1],cfg.regCount)};
+  }catch(e){ return {op:'bad',text:text.trim(),err:e.message}; }
+}
+
+function regName(r,cfg){ return (cfg.regNames==='let' && r<=REG_LETTERS.length) ? REG_LETTERS[r-1] : String(r); }
+
+function formatCell(c,cfg){
+  if(!c) return '';
+  if(c.op==='bad') return c.text;
+  const R=()=>regName(c.arg,cfg);
+  if(cfg.syntax==='wdr'){
+    switch(c.op){case 'inc':return '+ '+R();case 'dec':return '− '+R();case 'jmp':return 'S '+(c.arg+cfg.base);case 'isz':return '0 '+R();case 'stp':return 'Stop';}
+  } else {
+    switch(c.op){case 'inc':return 'inc '+R();case 'dec':return 'dec '+R();case 'jmp':return 'jmp '+(c.arg+cfg.base);case 'isz':return 'isz '+R();case 'stp':return 'stp';}
+  }
+  return '?';
+}
+
+// Makros in Grundbefehle auflösen. Rückgabe: Liste {labels, op, a, line}
+function expandMacro(kind, args, labels, line, uid){
+  const L=s=>'§'+uid+s;
+  const need=n=>{ if(args.length!==n) throw new Error(kind+' braucht '+n+' Register'); };
+  const out=[]; let first=labels;
+  const E=(op,a,lab)=>{ out.push({labels:(first||[]).concat(lab?[{name:lab,line}]:[]),op,a,line}); first=null; };
+  const clr=(r,p)=>{ E('jmp',L(p+'t')); E('dec',r,L(p+'d')); E('isz',r,L(p+'t')); E('jmp',L(p+'d')); };
+  if(kind==='clr'){ need(1); clr(args[0],'c'); return out; }
+  need(3);
+  const [Z,Q,T]=args;
+  if(new Set(args.map(a=>String(a).toUpperCase())).size!==3) throw new Error(kind+': die drei Register müssen verschieden sein');
+  if(kind==='mov') clr(Z,'z');
+  clr(T,'h');
+  E('jmp',L('t1'));
+  E('dec',Q,L('b'));
+  if(kind==='sub'){ E('inc',T); E('isz',Z); E('dec',Z); }
+  else { E('inc',Z); E('inc',T); }
+  E('isz',Q,L('t1')); E('jmp',L('b')); E('jmp',L('t2'));
+  E('dec',T,L('c')); E('inc',Q);
+  E('isz',T,L('t2')); E('jmp',L('c'));
+  return out;
+}
+
+// Assembler: Quelltext -> Programmspeicher
+function assemble(src, cfg, baseOpt){
+  const lines=src.split(/\r?\n/);
+  const errors=[]; const items=[]; let pending=[];
+  let usesLabels=false, usesWdr=false, usesMn=false, usesLetters=false, jmpZero=false, uid=0;
+  lines.forEach((raw,i)=>{
+    let s=raw.replace(/(;|#|\/\/).*$/,'').trim();
+    let m;
+    while((m=/^([A-Za-z_À-ɏ][\w.À-ɏ]*)\s*:\s*/.exec(s))){ pending.push({name:m[1],line:i+1}); s=s.slice(m[0].length); usesLabels=true; }
+    if(!s) return;
+    items.push({labels:pending,text:s,line:i+1}); pending=[];
+  });
+  const basic=[];
+  for(const it of items){
+    try{
+      const t=splitInstr(it.text);
+      const k=t[0].toLowerCase();
+      if(MACROS[k]){
+        const args=t.slice(1); args.forEach(a=>{ parseReg(a,MAXREGS); if(/^[a-z]$/i.test(a)) usesLetters=true; });
+        basic.push(...expandMacro(MACROS[k],args,it.labels,it.line,++uid));
+        continue;
+      }
+      const op=OP_SYN[k];
+      if(!op) throw new Error('Unbekannter Befehl „'+t[0]+'“');
+      if(/^[a-z]+$/i.test(t[0])&&k!=='s'&&k!=='stop') usesMn=true; else usesWdr=true;
+      if(op==='stp'){ if(t.length>1) throw new Error('Stop hat keinen Operanden'); basic.push({labels:it.labels,op,line:it.line}); continue; }
+      if(t.length<2) throw new Error('Operand fehlt');
+      if(t.length>2) throw new Error('Zu viele Operanden');
+      if(op==='jmp'){ if(t[1]==='0') jmpZero=true; basic.push({labels:it.labels,op,a:t[1],line:it.line}); continue; }
+      parseReg(t[1],MAXREGS);
+      if(/^[a-z]$/i.test(t[1])) usesLetters=true;
+      basic.push({labels:it.labels,op,a:t[1],line:it.line});
+    }catch(e){ errors.push({line:it.line,msg:e.message}); }
+  }
+  // Zählweise bestimmen
+  let base;
+  if(baseOpt==='0'||baseOpt===0) base=0; else if(baseOpt==='1'||baseOpt===1) base=1;
+  else if(jmpZero) base=0;
+  else if(usesMn && usesLetters && !usesWdr) base=0;
+  else base=cfg.base;
+  // Marken sammeln
+  const labels={};
+  basic.forEach((b,i)=>b.labels.forEach(l=>{ if(labels[l.name]!==undefined) errors.push({line:l.line,msg:'Marke „'+l.name+'“ doppelt'}); labels[l.name]=i; }));
+  pending.forEach(l=>{ labels[l.name]=basic.length; });
+  const prog=[]; let maxReg=0;
+  basic.forEach(b=>{
+    try{
+      if(b.op==='stp'){ prog.push({op:'stp',line:b.line}); return; }
+      if(b.op==='jmp'){
+        let a;
+        if(/^\d+$/.test(b.a)){ a=parseInt(b.a,10)-base; if(a<0) throw new Error('Sprungziel '+b.a+' gibt es nicht'); }
+        else { if(labels[b.a]===undefined) throw new Error('Unbekannte Marke „'+b.a+'“'); a=labels[b.a]; }
+        prog.push({op:'jmp',arg:a,line:b.line}); return;
+      }
+      const r=parseReg(b.a,MAXREGS); maxReg=Math.max(maxReg,r);
+      prog.push({op:b.op,arg:r,line:b.line});
+    }catch(e){ errors.push({line:b.line,msg:e.message}); }
+  });
+  errors.sort((a,b)=>a.line-b.line);
+  return {ok:errors.length===0,program:prog,errors,base,maxReg,usesLetters,labels};
+}
+
+// Programmspeicher -> Quelltext
+function disassemble(mem,cfg){
+  let last=mem.length; while(last>0&&!mem[last-1]) last--;
+  const out=['; Papiercomputer – Zellen zählen ab '+cfg.base];
+  for(let i=0;i<last;i++){ const t=formatCell(mem[i],cfg); out.push((t||(cfg.syntax==='wdr'?'S '+(i+1+cfg.base):'jmp '+(i+1+cfg.base))).padEnd(14)+'; Zelle '+(i+cfg.base)+(mem[i]?'':' (leer)')); }
+  return out.join('\n')+'\n';
+}
+
+class PapierCPU{
+  constructor(){ this.mem=[]; this.regs=new Array(MAXREGS).fill(0); this.regCount=8; this.pc=0; this.status='bereit'; this.fault=''; this.steps=0; this.decZero='bleibt'; this.counts=[]; }
+  fail(msg){ this.status='fehler'; this.fault=msg; return {fault:msg,pc:this.pc}; }
+  step(){
+    if(this.status==='halt'||this.status==='fehler') return null;
+    const pc=this.pc;
+    if(pc<0||pc>=this.mem.length) return this.fail('Der Programmzähler zeigt hinter den Programmspeicher.');
+    const c=this.mem[pc];
+    if(!c) return this.fail('Die Zelle ist leer – es gibt nichts auszuführen.');
+    if(c.op==='bad') return this.fail('In der Zelle steht kein gültiger Befehl: „'+c.text+'“.');
+    if(c.op!=='jmp'&&c.op!=='stp'&&(c.arg<1||c.arg>this.regCount)) return this.fail('Register '+c.arg+' gibt es bei dieser Einstellung nicht.');
+    if(c.op==='dec'&&this.regs[c.arg-1]===0&&this.decZero==='fehler') return this.fail('Register '+c.arg+' ist leer – es gibt kein Streichholz zum Wegnehmen.');
+    const info={pc,op:c.op,arg:c.arg,before:c.op==='jmp'||c.op==='stp'?null:this.regs[c.arg-1]};
+    this.counts[pc]=(this.counts[pc]||0)+1; this.steps++;
+    switch(c.op){
+      case 'inc': this.regs[c.arg-1]++; this.pc++; break;
+      case 'dec':
+        if(this.regs[c.arg-1]===0) info.empty=true;
+        else this.regs[c.arg-1]--;
+        this.pc++; break;
+      case 'jmp': this.pc=c.arg; break;
+      case 'isz': this.pc+= this.regs[c.arg-1]===0?2:1; break;
+      case 'stp': this.status='halt'; break;
+    }
+    info.after=info.before===null?null:this.regs[c.arg-1];
+    info.newPc=this.pc;
+    return info;
+  }
+}
+
+// Programm auf eigener Maschine laufen lassen (für Aufgaben/Tests)
+function runProgram(mem,regs,opt){
+  const m=new PapierCPU(); m.mem=mem; m.regCount=opt.regCount||8; m.decZero=opt.decZero||'bleibt';
+  regs.forEach((v,i)=>m.regs[i]=v);
+  const max=opt.maxSteps||1000000;
+  while(m.status!=='halt'&&m.status!=='fehler'&&m.steps<max) m.step();
+  return {status:m.steps>=max&&m.status!=='halt'?'limit':m.status,fault:m.fault,regs:m.regs.slice(),steps:m.steps,pc:m.pc};
+}
+
+// ============ Turingmaschine -> Papiercomputer ============
+// Band mit Symbolen 0/1: Register 1 = L (links vom Kopf, nächstes Feld = niedrigstes Bit),
+// Register 2 = R (rechts vom Kopf, ebenso), Register 3 = S (Symbol unter dem Kopf), Register 4 = Hilfsregister T.
+const TM_HALT=/^(h|halt|stop|ende|end)$/i;
+function parseTM(text){
+  const rules={}, order=[], errors=[]; let start=null;
+  const sym=c=>c==='_'?0:(c==='0'||c==='1')?+c:null;
+  text.split(/\r?\n/).forEach((raw,i)=>{
+    const s=raw.replace(/(;|#|\/\/).*$/,'').trim(); if(!s) return;
+    let m=/^start\s*[:=]?\s*(\S+)$/i.exec(s); if(m){ start=m[1]; return; }
+    const t=s.replace(/->|→|=>|[,:()]/g,' ').trim().split(/\s+/);
+    const E=msg=>errors.push({line:i+1,msg});
+    if(t.length!==5) return E('Erwartet: Zustand Symbol -> Schreibe Richtung Folgezustand');
+    const [st,rd,wr,dr,nx]=t, r=sym(rd), w=sym(wr);
+    const d=/^(r|>|rechts)$/i.test(dr)?'R':/^(l|<|links)$/i.test(dr)?'L':/^(n|-|=|\*|bleibt)$/i.test(dr)?'N':null;
+    if(r===null||w===null) return E('Symbole müssen 0, 1 oder _ (leer = 0) sein');
+    if(!d) return E('Richtung muss L, R oder N sein');
+    if(!/^\w+$/.test(st)||!/^\w+$/.test(nx)) return E('Zustandsnamen bestehen aus Buchstaben, Ziffern und _');
+    if(TM_HALT.test(st)) return E('Der Haltezustand „'+st+'“ hat keine Regeln');
+    if(!rules[st]){ rules[st]=[null,null]; order.push(st); }
+    if(rules[st][r]) return E('Für '+st+' / '+r+' gibt es schon eine Regel');
+    rules[st][r]={w,d,n:TM_HALT.test(nx)?null:nx};
+  });
+  // Folgezustände ohne eigene Regeln halten an
+  order.slice().forEach(st=>rules[st].forEach(r=>{ if(r&&r.n!==null&&!rules[r.n]){ rules[r.n]=[null,null]; order.push(r.n); } }));
+  if(!order.length) errors.push({line:0,msg:'Keine Regeln gefunden'});
+  start=start||order[0];
+  if(start&&!rules[start]) errors.push({line:0,msg:'Startzustand „'+start+'“ kommt in keiner Regel vor'});
+  return {rules,order,start,errors};
+}
+// Kopf um ein Feld bewegen: dir 'R' -> S an L anhängen, neues S aus R; 'L' spiegelbildlich
+function tmMove(p,dir){
+  const a=dir==='R'?1:2, b=dir==='R'?2:1, A=a===1?'L':'R', B=b===1?'L':'R';
+  return [
+    ['','S '+p+'d1t','Kopf nach '+(dir==='R'?'rechts':'links')+': '+A+' verdoppeln (über 4)'],
+    [p+'d1','- '+a],['','+ 4'],['','+ 4'],[p+'d1t','0 '+a],['','S '+p+'d1'],
+    ['','S '+p+'d2t',A+' aus 4 zurückholen'],[p+'d2','- 4'],['','+ '+a],[p+'d2t','0 4'],['','S '+p+'d2'],
+    ['','0 3','Kopfsymbol an '+A+' anhängen'],['','S '+p+'s1'],['','S '+p+'h1'],[p+'s1','- 3'],['','+ '+a],
+    [p+'h1','0 '+b,B+' halbieren, Rest wird neues Kopfsymbol'],['','S '+p+'h2'],['','S '+p+'h4'],
+    [p+'h2','- '+b],['','0 '+b],['','S '+p+'h3'],['','+ 3','ungerade: Symbol 1'],['','S '+p+'h4'],
+    [p+'h3','- '+b],['','+ 4'],['','S '+p+'h1'],
+    [p+'h4','S '+p+'h5t',B+' aus 4 zurückholen'],[p+'h5','- 4'],['','+ '+b],[p+'h5t','0 4'],['','S '+p+'h5']
+  ];
+}
+function compileTM(tm){
+  const lab=s=>'Z_'+s, rows=[], entries=[], tails=new Map();
+  const D={R:'rechts',L:'links',N:'bleibt'};
+  rows.push(['','S '+lab(tm.start),'Start im Zustand '+tm.start]);
+  const rule=(st,read,r,label)=>{
+    if(!r){ rows.push([label,'Stop',st+' liest '+read+': keine Regel, Halt']); return; }
+    const cmt=st+' liest '+read+': schreibe '+r.w+', '+D[r.d]+', weiter '+(r.n===null?'Halt':r.n);
+    const out=[];
+    if(read===0&&r.w===1) out.push('+ 3'); else if(read===1&&r.w===0) out.push('- 3');
+    if(r.d==='N') out.push(r.n===null?'Stop':'S '+lab(r.n));
+    else { const k='M'+r.d+'_'+(r.n===null?'HALT':r.n); tails.set(k,r); out.push('S '+k); }
+    out.forEach((ins,i)=>rows.push([i?'':label,ins,i?'':cmt]));
+  };
+  for(const st of tm.order){
+    const [r0,r1]=tm.rules[st];
+    entries.push({label:lab(st),kind:'state',name:st});
+    rows.push([lab(st),'0 3','Zustand '+st+': Symbol unter dem Kopf?']);
+    rows.push(['',r1?'S '+lab(st)+'_1':'Stop',r1?'1 gelesen':'1 gelesen: keine Regel, Halt']);
+    rule(st,0,r0,lab(st)+'_0');
+    if(r1) rule(st,1,r1,lab(st)+'_1');
+  }
+  for(const [k,r] of tails){
+    entries.push({label:k,kind:'tail',dir:r.d,next:r.n});
+    const mv=tmMove(k+'_',r.d); mv[0][0]=k; rows.push(...mv);
+    rows.push(['',r.n===null?'Stop':'S '+lab(r.n),r.n===null?'Halt':'weiter in Zustand '+r.n]);
+  }
+  const src=['; Turingmaschine, übersetzt in die fünf Befehle des Papiercomputers',
+    '; Register 1 = Band links vom Kopf, 2 = Band rechts vom Kopf (je als Binärzahl,',
+    ';   nächstes Feld = niedrigstes Bit), 3 = Symbol unter dem Kopf, 4 = Hilfsregister','']
+    .concat(rows.map(([l,ins,c])=>((l?l+':':'').padEnd(10)+' '+ins).padEnd(24)+(c?'; '+c:'')));
+  return {source:src.join('\n')+'\n',entries};
+}
+// Band-Text wie "11[0]1" -> Registerwerte
+function tapeToRegs(txt){
+  const s=txt.replace(/\s+/g,'').replace(/_/g,'0');
+  if(/[^01\[\]]/.test(s)) throw new Error('Band darf nur 0, 1, _ und [ ] enthalten');
+  let pos=s.indexOf('['), bits;
+  if(pos<0){ bits=s; pos=0; } else { if(s[pos+2]!==']'||s.indexOf('[',pos+1)>=0) throw new Error('Kopf als [x] um genau ein Feld markieren'); bits=s.slice(0,pos)+s[pos+1]+s.slice(pos+3); }
+  if(!bits.length) return {L:0,S:0,R:0};
+  let L=0,R=0;
+  for(let i=0;i<pos;i++) L=L*2+ +bits[i];                       // links: das Feld am Kopf ist das niedrigste Bit
+  for(let i=bits.length-1;i>pos;i--) R=R*2+ +bits[i];            // rechts: ebenso
+  return {L,S:+bits[pos],R};
+}
+function bitAt(x,k){ return k>52?0:Math.floor(x/Math.pow(2,k))%2; }
+/*CORE-END*/
+
+/*DATA-BEGIN*/
+// ============ Beispiele und Aufgaben ============
+const MA = (name,src,regs,info)=>({group:'Marian Aldenhövels Papiercomputer (Mnemonics, Zählung ab 0)',name,src,base:0,regs,info,regNames:'let',regCount:10,syntax:'mn'});
+const PY = (name,src,regs,info)=>({group:'Python-Projekt „5-Instruction-Computer“ (Zählung ab 0, GPL-2.0)',name,src,base:0,regs,info,regNames:'let',regCount:10});
+const SAMPLES=[
+ {group:'WDR-Bogen',name:'Addition (Originalbogen)',base:1,regs:{1:3,2:4},info:'Das Programm vom Originalbogen: Register 2 wird Holz für Holz nach Register 1 umgelegt. Ergebnis in Register 1.',
+  src:`; Das Additionsprogramm vom Originalbogen
+; Register 1 := Register 1 + Register 2
+S 4
++ 1
+- 2
+0 2
+S 2
+Stop
+`},
+ {group:'WDR-Bogen',name:'Addition mit Sprungmarken',base:1,regs:{1:3,2:4},info:'Dasselbe Programm, aber mit Marken und Kommentaren – der Assembler setzt die Zellennummern ein.',
+  src:`; R1 := R1 + R2   (R2 ist danach leer)
+        S pruefe      ; erst nachsehen, ob noch etwas da ist
+weiter: + 1           ; ein Holz nach Register 1 ...
+        - 2           ; ... und aus Register 2 weg
+pruefe: 0 2           ; Register 2 leer?
+        S weiter      ;   nein: weiter umlegen
+        Stop          ;   ja: fertig
+`},
+ {group:'WDR-Bogen',name:'Register 1 leeren',base:1,regs:{1:6},info:'Die kleinste nützliche Schleife.',
+  src:`; Register 1 leeren
+      S test
+weg:  - 1
+test: 0 1
+      S weg
+      Stop
+`},
+ {group:'WDR-Bogen',name:'Kopieren R2 := R1 (R1 bleibt)',base:1,regs:{1:5},info:'Kopieren geht nur über ein Hilfsregister: R1 wird nach R2 und R3 umgelegt und danach aus R3 wiederhergestellt.',
+  src:`; R2 := R1, R1 bleibt erhalten, R3 ist Hilfsregister
+      S t2          ; R2 leeren
+w2:   - 2
+t2:   0 2
+      S w2
+      S t3          ; R3 leeren
+w3:   - 3
+t3:   0 3
+      S w3
+      S t1          ; R1 nach R2 und R3 verteilen
+w1:   - 1
+      + 2
+      + 3
+t1:   0 1
+      S w1
+      S t4          ; R1 aus R3 zurückholen
+w4:   - 3
+      + 1
+t4:   0 3
+      S w4
+      Stop
+`},
+ {group:'WDR-Bogen',name:'Subtraktion R1 := R1 − R2',base:1,regs:{1:7,2:3},info:'Ist R2 größer, bleibt R1 bei 0 stehen. Der Trick „0 1 / − 1“ nimmt nur ein Holz weg, wenn eins da ist.',
+  src:`; R1 := R1 - R2  (nicht unter 0)
+      S t
+w:    - 2
+      0 1         ; R1 schon leer?
+      - 1         ;   nein: ein Holz weg
+t:    0 2
+      S w
+      Stop
+`},
+ {group:'WDR-Bogen',name:'Multiplikation R3 := R1 · R2',base:1,regs:{1:3,2:4},info:'Zwei geschachtelte Schleifen: für jedes Holz in R1 wird R2 einmal auf R3 addiert. R4 merkt sich R2.',
+  src:`; R3 := R1 * R2   (R1 wird verbraucht, R2 bleibt, R4 Hilfsregister)
+        S t3          ; R3 leeren
+w3:     - 3
+t3:     0 3
+        S w3
+        S t4          ; R4 leeren
+w4:     - 4
+t4:     0 4
+        S w4
+        S ta
+aussen: - 1           ; für jedes Holz in R1 ...
+        S tb
+innen:  - 2           ; ... R2 auf R3 addieren, Kopie in R4
+        + 3
+        + 4
+tb:     0 2
+        S innen
+        S tc
+zurueck: - 4          ; R2 aus R4 wiederherstellen
+        + 2
+tc:     0 4
+        S zurueck
+ta:     0 1
+        S aussen
+        Stop
+`},
+ {group:'WDR-Bogen',name:'Division mit Rest',base:1,regs:{1:17,2:5},info:'R3 := R1 div R2, R4 := R1 mod R2 (R2 > 0). R5 hält R2 zwischendurch fest.',
+  src:`; R3 := R1 / R2,  R4 := Rest,  R5 Hilfsregister, R1 wird verbraucht
+        S t3
+w3:     - 3
+t3:     0 3
+        S w3
+        S t4
+w4:     - 4
+t4:     0 4
+        S w4
+        S t5
+w5:     - 5
+t5:     0 5
+        S w5
+nimm:   0 2           ; R2 ganz abgezogen?
+        S einer       ;   nein: nächstes Holz
+        + 3           ;   ja: Quotient + 1
+        S t6          ; R2 aus R5 zurückholen
+z6:     - 5
+        + 2
+t6:     0 5
+        S z6
+        S t7          ; Zwischenstand R4 leeren
+z7:     - 4
+t7:     0 4
+        S z7
+        S nimm
+einer:  - 2
+        + 5
+        0 1           ; ist R1 schon leer?
+        S ab
+        Stop          ;   ja: Rest steht in R4
+ab:     - 1
+        + 4
+        S nimm
+`},
+ {group:'WDR-Bogen',name:'Blinker (Endlosschleife)',base:1,regs:{},info:'Legt in Register 1 ein Holz hin und nimmt es wieder weg – für immer. Mit Pause anhalten.',
+  src:`; läuft endlos
+an:   + 1
+      - 1
+      S an
+`},
+ {group:'Makros',name:'R3 := R1 + R2 mit Makros',base:1,regs:{1:4,2:3},info:'mov und add werden vom Assembler in Grundbefehle übersetzt – schauen Sie sich den Programmspeicher danach an.',
+  src:`; Hochsprache light: Makros werden zu + - S 0 Stop
+; R3 := R1 + R2, R1 und R2 bleiben erhalten, R8 Hilfsregister
+      mov 3 1 8
+      add 3 2 8
+      Stop
+`},
+ {group:'Makros',name:'Abstand |R1 − R2| nach R3',base:1,regs:{1:3,2:8},info:'Zweimal sub und einmal add: (R1−R2) + (R2−R1), jeweils nicht unter 0.',
+  src:`; R3 := |R1 - R2|  (R4, R8 Hilfsregister)
+      mov 3 1 8     ; R3 := R1
+      sub 3 2 8     ; R3 := R1 - R2
+      mov 4 2 8     ; R4 := R2
+      sub 4 1 8     ; R4 := R2 - R1
+      add 3 4 8     ; eins von beiden ist 0
+      Stop
+`},
+ MA("Register A nullen",`; Dieses Programm nullt das Register A
+
+whileA: isz A ; Ist A=0?
+jmp decA      ; Nein, weiter bei decA
+jmp done      ; Ja, Sprung zum Ende
+decA: dec A   ; A um eins verringern
+jmp whileA    ; Sprung zum Anfang, wieder testen.
+
+done:
+stp           ; Fertig.
+`,{"1": 7},"Leert Register A in einer Schleife."),
+ MA("Register A nach Register B kopieren",`; Dieses Programm kopiert das Register A nach B
+; Es benutzt dabei das Register X und zerstört den Wert, der
+; dort gespeichert sein könnte.
+
+; Zuerst wird B ausgenullt.
+whileB: isz B ; Ist B=0?
+jmp decB      ; Nein, weiter bei decB
+jmp clearX    ; Ja, Sprung zum nächsten Abschnitt
+decB: dec B   ; B um eins verringern
+jmp whileB    ; Sprung zum Anfang, wieder testen.
+
+; Dann wird das temporär genutzte Register
+; X genullt.
+clearX:
+isz X
+jmp decX
+jmp processA
+decX:
+dec X
+jmp clearX
+
+; Wir kopieren den Wert aus A nach X und C
+processA:
+isz A
+jmp inc
+jmp restoreA
+inc:
+dec A
+inc B
+inc X
+jmp processA
+
+; Wir restaurieren den Wert in A aus X.
+restoreA:
+isz X
+jmp incA
+jmp done
+incA:
+inc A
+dec X
+jmp restoreA
+
+done:
+stp           ; Fertig.
+`,{"1": 5, "2": 3, "9": 2},"Kopiert A nach B \u00fcber X als Zwischenablage. B und X werden vorher geleert, weil Register nach einem Kaltstart beliebige Werte enthalten k\u00f6nnen."),
+ MA("C=A+B",`; Dieses Programm addiert die Werte in Register A und B und
+; speichert das Ergebnis in Register C. Es benutzt dabei das Register X
+; und zerstört den Wert, der dort gespeichert sein könnte.
+
+; Im ersten Schritt wird das Zielregister C ausgenullt.
+clearC:
+isz C
+jmp decC
+jmp clearX
+decC:
+dec C
+jmp clearC
+
+; Dann wird X genullt.
+clearX:
+isz X
+jmp decX
+jmp processA
+decX:
+dec X
+jmp clearX
+
+; Wir kopieren den Wert aus A nach X und C
+processA:
+isz A
+jmp inc
+jmp restoreA
+inc:
+dec A
+inc X
+inc C
+jmp processA
+
+; Jetzt steht A in X und C, aber A=0
+; Wir restaurieren den Wert in A aus X.
+restoreA:
+isz X
+jmp incA
+jmp processB
+incA:
+inc A
+dec X
+jmp restoreA
+
+; Jetzt kopieren wir den Wert aus B nach X und C
+; X ist 0, wird also wieder eine Sicherheitskopie.
+; Und in C steht nachher die Summe.
+processB:
+isz B
+jmp inc2
+jmp restoreB
+inc2:
+dec B
+inc X
+inc C
+jmp processB
+
+; Wir restaurieren den Wert in B aus X.
+restoreB:
+isz X
+jmp incB
+jmp done
+incB:
+inc B
+dec X
+jmp restoreB
+
+; Fertig.
+done: stp;
+`,{"1": 4, "2": 3, "3": 9, "9": 6},"Addiert A und B nach C; A und B bleiben erhalten, X ist Hilfsregister. In C und X liegen absichtlich \u201ealte\u201c H\u00f6lzer."),
+ MA("C=A-B",`; Dieses Programm berechnet die Differenz von A und B und
+; speichert sie in Register C. Ist B größer als A, so ist
+; das Ergebnis 0. Es benutzt dabei das Register X
+; und zerstört den Wert, der dort gespeichert sein könnte.
+
+; Im ersten Schritt wird das Zielregister C ausgenullt.
+clearC:
+isz C
+jmp decC
+jmp clearX
+decC:
+dec C
+jmp clearC
+
+; Dann wird X genullt.
+clearX:
+isz X
+jmp decX
+jmp processA
+decX:
+dec X
+jmp clearX
+
+; Wir kopieren den Wert aus A nach X und C
+processA:
+isz A
+jmp inc
+jmp restoreA
+inc:
+dec A
+inc X
+inc C
+jmp processA
+
+; Jetzt steht A in X und C, aber A=0
+; Wir restaurieren den Wert in A aus X.
+restoreA:
+isz X
+jmp incA
+jmp processB
+incA:
+inc A
+dec X
+jmp restoreA
+
+; Jetzt kopieren wir den Wert aus B nach X und
+; verringern dabei C. X startet bei 0, wird also
+; wieder eine Sicherheitskopie. Und in C steht
+; nachher die Differenz.
+processB:
+isz B
+jmp checkC
+jmp restoreB
+checkC:
+isz C
+jmp dec
+jmp restoreB
+dec:
+dec B
+inc X
+dec C
+jmp processB
+
+; Wir restaurieren den Wert in B aus X.
+restoreB:
+isz X
+jmp incB
+jmp done
+incB:
+inc B
+dec X
+jmp restoreB
+
+; Fertig.
+done: stp;
+`,{"1": 9, "2": 4, "3": 2, "9": 5},"Differenz A \u2212 B nach C (nicht unter 0); A und B bleiben erhalten, X ist Hilfsregister."),
+ PY('hello_world – A blinkt',`inc a
+dec a
+jmp 0`,{},'Schaltet Register A endlos zwischen 0 und 1 um.'),
+ PY('simple_add – A := A + B',`isz b
+jmp 3
+stp
+dec b
+inc a
+jmp 0`,{1:3,2:4},'Addiert B auf A.'),
+ PY('simple_subtract – A := A − B',`isz a
+jmp 3
+stp
+isz b
+jmp 6
+stp
+dec a
+dec b
+jmp 0`,{1:7,2:3},'Zieht B von A ab, solange beide nicht leer sind.'),
+ PY('signed_subtract – A − B mit Vorzeichen in X',`isz a
+jmp 5
+isz b
+jmp 11
+stp
+isz b
+jmp 8
+stp
+dec a
+dec b
+jmp 0
+inc x
+dec b
+inc a
+isz b
+jmp 12
+stp`,{1:3,2:5},'Ist das Ergebnis negativ, wird X auf 1 gesetzt und der Betrag steht in A.'),
+ PY('unsigned_multiply – C := A · B',`isz b
+jmp 3
+stp
+dec b
+isz a
+jmp 7
+jmp 11
+dec a
+inc c
+inc d
+jmp 4
+isz b
+jmp 14
+stp
+isz d
+jmp 17
+jmp 0
+dec d
+inc a
+jmp 14`,{1:3,2:4},'Multipliziert A mit B, Ergebnis in C, D als Hilfsregister.'),
+ PY('and – X := A ∧ B',`isz a
+jmp 3
+stp
+isz b
+jmp 6
+stp
+inc x
+stp`,{1:1,2:1},'Boolesche Funktion: X wird 1, wenn A und B nicht leer sind.'),
+ PY('or – X := A ∨ B',`isz a
+jmp 5
+isz b
+jmp 5
+stp
+inc x
+stp`,{1:0,2:1},'X wird 1, wenn A oder B nicht leer ist.'),
+ PY('xor – X := A ⊕ B',`isz a
+jmp 7
+isz b
+jmp 5
+stp
+inc x
+stp
+isz b
+stp
+jmp 5`,{1:1,2:0},'X wird 1, wenn genau eins von A und B nicht leer ist.'),
+ PY('not – X := ¬A',`isz a
+stp
+inc x
+stp`,{1:0},'X wird 1, wenn A leer ist.'),
+ PY('nand – X := ¬(A ∧ B)',`isz a
+jmp 4
+inc x
+stp
+isz b
+stp
+jmp 2`,{1:1,2:0},''),
+ PY('nor – X := ¬(A ∨ B)',`isz a
+stp
+isz b
+stp
+inc x
+stp`,{1:0,2:0},''),
+ PY('xnor – X := A ↔ B',`isz a
+jmp 5
+isz b
+stp
+jmp 8
+isz b
+jmp 8
+stp
+inc x
+stp`,{1:1,2:1},''),
+ PY('imply – X := A → B',`isz a
+jmp 4
+inc x
+stp
+isz b
+jmp 2
+stp`,{1:1,2:0},''),
+ PY('nimply – X := A ∧ ¬B',`isz a
+jmp 3
+stp
+isz b
+stp
+inc x
+stp`,{1:1,2:0},''),
+];
+
+const TASKS=[
+ {id:'null',titel:'1. Aufräumen',text:'Leeren Sie Register 1.',
+  tests:[[0],[1],[5],[12]],check:(r,i)=>r[0]===0,soll:i=>'R1 = 0',sample:'Register 1 leeren'},
+ {id:'add',titel:'2. Addieren wie auf dem Bogen',text:'R1 := R1 + R2.',
+  tests:[[0,0],[3,4],[0,5],[7,0],[9,9]],check:(r,i)=>r[0]===i[0]+i[1],soll:i=>'R1 = '+(i[0]+i[1]),sample:'Addition (Originalbogen)'},
+ {id:'dbl',titel:'3. Verdoppeln',text:'R2 := 2 · R1. R1 darf dabei verbraucht werden.',
+  tests:[[0],[1],[4],[11]],check:(r,i)=>r[1]===2*i[0],soll:i=>'R2 = '+2*i[0],
+  loesung:`      S t2
+w2:   - 2
+t2:   0 2
+      S w2
+      S t
+w:    - 1
+      + 2
+      + 2
+t:    0 1
+      S w
+      Stop
+`},
+ {id:'copy',titel:'4. Kopieren ohne Verlust',text:'R2 := R1, und R1 muss am Ende wieder seinen alten Wert haben. Tipp: Sie brauchen ein Hilfsregister (z. B. R3).',
+  tests:[[0,0],[5,0],[3,7],[1,2]],check:(r,i)=>r[1]===i[0]&&r[0]===i[0],soll:i=>'R1 = '+i[0]+', R2 = '+i[0],sample:'Kopieren R2 := R1 (R1 bleibt)'},
+ {id:'sub',titel:'5. Subtrahieren',text:'R1 := R1 − R2. Ist R2 größer als R1, soll 0 herauskommen.',
+  tests:[[7,3],[3,7],[5,5],[0,2],[6,0]],check:(r,i)=>r[0]===Math.max(0,i[0]-i[1]),soll:i=>'R1 = '+Math.max(0,i[0]-i[1]),sample:'Subtraktion R1 := R1 − R2'},
+ {id:'par',titel:'6. Gerade oder ungerade?',text:'R2 := 1, wenn R1 ungerade ist, sonst 0.',
+  tests:[[0],[1],[2],[7],[10]],check:(r,i)=>r[1]===i[0]%2,soll:i=>'R2 = '+i[0]%2,
+  loesung:`; R2 := R1 mod 2
+        S t2
+w2:     - 2
+t2:     0 2
+        S w2
+gerade: 0 1        ; leer bei geradem Stand -> gerade
+        S g1
+        Stop
+g1:     - 1
+        0 1        ; jetzt leer -> ungerade
+        S g2
+        + 2
+        Stop
+g2:     - 1
+        S gerade
+`},
+ {id:'eq',titel:'7. Gleich?',text:'R3 := 1, wenn R1 = R2, sonst 0. R1 und R2 dürfen verbraucht werden.',
+  tests:[[0,0],[3,3],[2,5],[5,2],[0,1]],check:(r,i)=>r[2]===(i[0]===i[1]?1:0),soll:i=>'R3 = '+(i[0]===i[1]?1:0),
+  loesung:`; R3 := (R1 = R2)
+      S t3
+w3:   - 3
+t3:   0 3
+      S w3
+loop: 0 1
+      S n1
+      0 2          ; R1 leer: R2 auch leer?
+      Stop         ;   nein -> ungleich
+      + 3          ;   ja   -> gleich
+      Stop
+n1:   0 2          ; R1 nicht leer: R2 leer?
+      S beide
+      Stop         ;   ja -> ungleich
+beide: - 1
+      - 2
+      S loop
+`},
+ {id:'max',titel:'8. Das Größere',text:'R3 := max(R1, R2).',
+  tests:[[3,5],[5,3],[4,4],[0,6],[2,0]],check:(r,i)=>r[2]===Math.max(i[0],i[1]),soll:i=>'R3 = '+Math.max(i[0],i[1]),
+  loesung:`; R3 := max(R1, R2)
+       S t3
+w3:    - 3
+t3:    0 3
+       S w3
+beide: 0 1
+       S r1voll
+       S rest2       ; R1 leer: Rest von R2 dazu
+r1voll: 0 2
+       S zwei
+       S rest1       ; R2 leer: Rest von R1 dazu
+zwei:  - 1
+       - 2
+       + 3
+       S beide
+rest1: 0 1
+       S r1w
+       Stop
+r1w:   - 1
+       + 3
+       S rest1
+rest2: 0 2
+       S r2w
+       Stop
+r2w:   - 2
+       + 3
+       S rest2
+`},
+ {id:'mul',titel:'9. Multiplizieren',text:'R3 := R1 · R2. R1 und R2 dürfen verändert werden, R4 steht als Hilfsregister bereit.',
+  tests:[[0,5],[3,4],[1,7],[6,6],[5,0]],check:(r,i)=>r[2]===i[0]*i[1],soll:i=>'R3 = '+i[0]*i[1],sample:'Multiplikation R3 := R1 · R2'},
+ {id:'div',titel:'10. Teilen mit Rest',text:'R3 := R1 div R2 und R4 := R1 mod R2 (R2 ist nie 0). R5 darf als Hilfsregister benutzt werden.',
+  tests:[[17,5],[4,2],[3,7],[0,3],[9,1]],check:(r,i)=>r[2]===Math.floor(i[0]/i[1])&&r[3]===i[0]%i[1],soll:i=>'R3 = '+Math.floor(i[0]/i[1])+', R4 = '+i[0]%i[1],sample:'Division mit Rest'},
+];
+
+const TM_SAMPLES=[
+ {name:'Busy Beaver, 2 Zustände',tape:'',info:'Der fleißige Biber: Wie viele Einsen kann eine Maschine mit 2 Zuständen auf ein leeres Band schreiben, bevor sie anhält? Antwort: 4, nach 6 Schritten.',
+  table:`; Busy Beaver mit 2 Zuständen (Tibor Radó, 1962)
+start A
+A 0 -> 1 R B
+A 1 -> 1 L B
+B 0 -> 1 L A
+B 1 -> 1 R H
+`},
+ {name:'Busy Beaver, 3 Zustände',tape:'',info:'Der Rekordhalter mit 3 Zuständen schreibt 6 Einsen. Auf dem Papiercomputer sind das schon einige tausend Bogen-Schritte – Turbo empfohlen.',
+  table:`; Busy Beaver mit 3 Zuständen
+start A
+A 0 -> 1 R B
+A 1 -> 1 R H
+B 0 -> 0 R C
+B 1 -> 1 R B
+C 0 -> 1 L C
+C 1 -> 1 L A
+`},
+ {name:'Binärzahl + 1',tape:'1 0 1 [1]',info:'Der Kopf steht auf der letzten Stelle von 1011 (= 11). Aus Einsen werden Nullen, bis eine Null zur Eins wird: 1100 (= 12).',
+  table:`; Binäre Addition von 1, Kopf steht auf der niedrigsten Stelle
+start A
+A 1 -> 0 L A      ; Übertrag weitertragen
+A 0 -> 1 N H      ; Übertrag abgeben, fertig
+`},
+ {name:'Unäre Addition 3 + 2',tape:'[1] 1 1 0 1 1',info:'Zahlen als Strichliste: 111 und 11, getrennt durch eine 0. Die Maschine füllt die Lücke und löscht dafür am Ende einen Strich: 11111.',
+  table:`; Unäre Addition: 111 0 11  ->  11111
+start A
+A 1 -> 1 R A      ; über die erste Zahl laufen
+A 0 -> 1 R B      ; Lücke füllen
+B 1 -> 1 R B      ; über die zweite Zahl laufen
+B 0 -> 0 L C      ; Ende gefunden, einen Schritt zurück
+C 1 -> 0 N H      ; letzten Strich löschen
+`},
+ {name:'Parität einer Strichliste',tape:'[1] 1 1 1 1',info:'Läuft über die Striche und merkt sich im Zustand, ob es bisher gerade (A) oder ungerade (B) viele waren. Am Ende schreibt sie das Ergebnis aufs Band: 5 Striche → 1.',
+  table:`; Parität: hängt 1 an, wenn die Zahl der Striche ungerade ist, sonst 0
+start A
+A 1 -> 1 R B      ; gerade -> ungerade
+B 1 -> 1 R A      ; ungerade -> gerade
+A 0 -> 0 N H      ; gerade: 0 stehen lassen
+B 0 -> 1 N H      ; ungerade: 1 schreiben
+`},
+];
+/*DATA-END*/
+
+// ============ Zustand der Seite ============
+const $=id=>document.getElementById(id);
+const cfg={syntax:'wdr',base:1,regCount:8,regNames:'num',decZero:'bleibt',memSize:21};
+const cpu=new PapierCPU();
+cpu.mem=new Array(cfg.memSize).fill(null);
+const bps=new Set();
+let watches=[];
+let selReg=1;
+let running=false, runTimer=null, skipBpOnce=false, lastInfo=null;
+const TRACE_MAX=5000; let trace=[];
+let shownRegs=[];
+let tm=null;   // geladene Turingmaschine (Übersetzung, Einsprünge, Zähler)
+
+function msg(t,isErr){ const m=$('msg'); m.textContent=t||''; m.style.color=isErr?'#ff8a7a':''; if(t){ clearTimeout(msg.t); msg.t=setTimeout(()=>{ if(m.textContent===t) m.textContent=''; },6000);} }
+function syncCpuCfg(){ cpu.regCount=cfg.regCount; cpu.decZero=cfg.decZero; }
+
+// ============ Streichhölzer ============
+function hash(n){ n=(n^61)^(n>>>16); n=(n+(n<<3))|0; n^=n>>>4; n=Math.imul(n,0x27d4eb2d); n^=n>>>15; return (n>>>0)/4294967296; }
+function jit(seed,amp){ return (hash(seed)*2-1)*amp; }
+function matchEl(x,y,rot,cls){
+  return `<g class="match${cls?' '+cls:''}"><g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})">`+
+    `<rect x="-1.7" y="-14" width="3.4" height="29" rx="1" fill="#e6bd78" stroke="#a8782f" stroke-width=".6"/>`+
+    `<ellipse cx="0" cy="-14" rx="2.7" ry="3.8" fill="#c8321f" stroke="#7a1a0e" stroke-width=".5"/></g></g>`;
+}
+// liefert SVG-Inhalt für n Streichhölzer im Feld 330x76 (Strichliste in Fünfergruppen)
+// bis 15 Hölzer groß in einer Reihe, darüber kleiner in zwei Reihen
+function matchesSVG(n,seed,newIdx){
+  const big=n<=15, sc=big?1.75:1, groupW=48*sc, perRow=big?3:6, cap=big?15:60, shown=Math.min(n,cap);
+  let s='';
+  for(let i=0;i<shown;i++){
+    const g=Math.floor(i/5), k=i%5, row=Math.floor(g/perRow), col=g%perRow;
+    const gx=10+col*groupW, gy=big?38:20+row*37;
+    const sd=seed*1000+i*7;
+    const cls=i===newIdx?'neu':'';
+    const el=k===4?matchEl(18,0,62+jit(sd,6),''):matchEl(k*10+jit(sd,1.5),jit(sd+1,1.5),jit(sd+2,7),'');
+    s+=`<g class="match${cls?' '+cls:''}"><g transform="translate(${gx.toFixed(1)} ${gy}) scale(${sc})">${el}</g></g>`;
+  }
+  if(n>cap) s+=`<text x="322" y="70" text-anchor="end" class="more">+${n-cap}</text>`;
+  return s;
+}
+
+// ============ Bogen zeichnen ============
+function renderCmds(){
+  const w=cfg.syntax==='wdr';
+  const rows=[
+    ['inc',w?'+ =':'inc','Addiere 1 zum Inhalt von Datenregister XX und erhöhe PZ um 1'],
+    ['dec',w?'− =':'dec','Subtrahiere 1 vom Inhalt von Datenregister XX und erhöhe PZ um 1'],
+    ['jmp',w?'S =':'jmp','Setze PZ auf XX'],
+    ['isz',w?'0 =':'isz','Prüfe, ob der Inhalt von Datenregister XX gleich 0 ist. Wenn ja, erhöhe PZ um 2; wenn nein, erhöhe PZ um 1'],
+    ['stp',w?'Stop =':'stp','Stop'],
+  ];
+  $('cmds').innerHTML=rows.map(r=>`<div class="k" data-op="${r[0]}">${r[1]}</div><div data-op="${r[0]}">${r[2]}</div>`).join('');
+}
+function renderMem(){
+  const h=[];
+  for(let i=0;i<cpu.mem.length;i++){
+    const c=cpu.mem[i];
+    h.push(`<div class="mrow" data-i="${i}"><div class="cell${c&&c.op==='bad'?' bad':''}" data-i="${i}" title="${c&&c.err?c.err.replace(/"/g,'&quot;'):''}">${esc(formatCell(c,cfg))}</div><div class="num${bps.has(i)?' bp':''}" data-i="${i}">${i+cfg.base}</div></div>`);
+  }
+  $('mem').innerHTML=h.join('');
+  layoutSheet();
+  updateView(true);
+}
+// ---- Blatt an das Fenster anpassen ----
+const VISIBLE_ROWS=21, ROW_H=35;
+function keepVisible(row){
+  const w=$('memwrap'); if(w.scrollHeight<=w.clientHeight+1) return;
+  const t=row.offsetTop, b=t+row.offsetHeight;
+  if(t<w.scrollTop+ROW_H||b>w.scrollTop+w.clientHeight-ROW_H) w.scrollTop=t-w.clientHeight/2+ROW_H/2;
+}
+function placePen(){
+  const w=$('memwrap'), row=$('mem').children[cpu.pc], pen=$('pen');
+  if(!row){ pen.style.opacity=.35; return; }
+  const y=row.offsetTop-w.scrollTop;
+  const inside=y>-row.offsetHeight/2&&y<w.clientHeight-row.offsetHeight/2;
+  pen.style.top=(w.offsetTop+Math.max(0,Math.min(w.clientHeight-row.offsetHeight,y))+row.offsetHeight/2-20)+'px';
+  pen.style.opacity=inside?1:.35;
+}
+function layoutSheet(){
+  const area=VISIBLE_ROWS*ROW_H-4;
+  $('memwrap').style.maxHeight=area+'px';
+  const n=cfg.regCount;
+  $('regs').style.setProperty('--rh',Math.min(76,Math.floor((area-5*(n-1))/n))+'px');
+  fitSheet(true);
+}
+let fitting=false;
+function fitSheet(adjustWidth){
+  if(fitting) return; fitting=true;
+  const st=$('stage'), sh=$('sheet');
+  const vw=st.clientWidth, vh=st.clientHeight;
+  // Breite so wählen, dass das Blatt das Seitenverhältnis des Fensters annimmt
+  // (nur bei echten Layoutänderungen, sonst schaukelt sich Breite <-> Zeilenumbruch auf)
+  for(let k=0;adjustWidth&&k<3;k++){
+    const want=Math.round(Math.min(2400,Math.max(1150,sh.offsetHeight*vw/vh)));
+    if(Math.abs(want-sh.offsetWidth)<3) break;
+    sh.style.width=want+'px';
+  }
+  fitting=false;
+  const W=sh.offsetWidth, H=sh.offsetHeight;
+  const s=Math.min(vw/W,vh/H);
+  sh.style.transform=`translate(${Math.max(0,(vw-W*s)/2)}px,${Math.max(0,(vh-H*s)/2)}px) scale(${s})`;
+}
+function esc(s){ return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function renderRegs(){
+  const h=[];
+  for(let r=1;r<=cfg.regCount;r++){
+    h.push(`<div class="reg" data-r="${r}"><div class="rname${r===selReg?' sel':''}" data-r="${r}" title="Register wählen">${regName(r,cfg)}</div>`+
+      `<div class="rbox" data-r="${r}" title="Klick: +1, Rechtsklick: −1"><svg viewBox="0 0 330 76" preserveAspectRatio="xMinYMid meet"></svg></div>`+
+      `<div class="rval" data-r="${r}" title="Wert eingeben">0</div><div class="rpm"><button data-r="${r}" data-d="1" title="+1">+</button><button data-r="${r}" data-d="-1" title="−1">−</button></div></div>`);
+  }
+  $('regs').innerHTML=h.join('');
+  layoutSheet();
+  shownRegs=[];
+  updateRegs(true);
+}
+function updateRegs(force,animate){
+  const rows=$('regs').children;
+  for(let r=1;r<=cfg.regCount;r++){
+    const v=cpu.regs[r-1];
+    if(!force&&shownRegs[r]===v) continue;
+    const row=rows[r-1]; if(!row) continue;
+    const prev=shownRegs[r];
+    row.querySelector('svg').innerHTML=matchesSVG(v,r,animate&&prev!==undefined&&v===prev+1?v-1:-1);
+    row.querySelector('.rval').textContent=v;
+    if(animate&&prev!==undefined&&v<prev){ const b=row.querySelector('.rbox'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+    shownRegs[r]=v;
+  }
+}
+const STATE_TXT={bereit:'bereit',laeuft:'läuft',pause:'angehalten',halt:'Stop',fehler:'Fehler'};
+function viewState(){ return running?'laeuft':(cpu.status==='bereit'&&cpu.steps>0?'pause':cpu.status); }
+function updateView(fast){
+  const rows=$('mem').children;
+  const prevCur=$('mem').querySelector('.mrow.cur'); if(prevCur) prevCur.classList.remove('cur');
+  const row=rows[cpu.pc];
+  const pen=$('pen');
+  pen.classList.toggle('fast',!!fast||speedMs()<60);
+  if(row){ row.classList.add('cur'); keepVisible(row); placePen(); }
+  else { pen.style.opacity=.35; }
+  const st=viewState();
+  const ds=$('dState'); ds.textContent=STATE_TXT[st]; ds.className='state '+st;
+  $('dPc').textContent=cpu.pc+cfg.base;
+  const c=cpu.mem[cpu.pc];
+  $('dCmd').textContent=c?formatCell(c,cfg):'–';
+  $('dSteps').textContent=cpu.steps.toLocaleString('de-DE');
+  document.querySelectorAll('#cmds [data-op]').forEach(e=>e.classList.toggle('act',!!(c&&e.dataset.op===c.op)));
+  const runTxt=running?'⏸ Pause':'▶ Starten';
+  $('bRun').textContent=runTxt; $('pRun').textContent=runTxt;
+  updateRegs(false,!fast);
+  if(tm) renderTape();
+  if(activePane==='dbg') updateDbg();
+}
+
+function explain(info){
+  if(!info) return '';
+  const z=n=>'Zelle '+(n+cfg.base);
+  if(info.fault) return '<b>Fehler in '+z(info.pc)+':</b> '+esc(info.fault)+' Mit Reset beginnt das Programm von vorn.';
+  const R='Register '+regName(info.arg,cfg);
+  switch(info.op){
+    case 'inc': return `<b>${z(info.pc)}: ${esc(formatCell({op:'inc',arg:info.arg},cfg))}</b> – ein Streichholz in ${R} dazulegen (${info.before} → ${info.after}) und den Stift eine Zelle weiter auf ${z(info.newPc)}.`;
+    case 'dec': return info.empty?`<b>${z(info.pc)}: ${esc(formatCell({op:'dec',arg:info.arg},cfg))}</b> – ${R} ist schon leer, also bleibt es bei 0. Stift weiter auf ${z(info.newPc)}.`
+      :`<b>${z(info.pc)}: ${esc(formatCell({op:'dec',arg:info.arg},cfg))}</b> – ein Streichholz aus ${R} wegnehmen (${info.before} → ${info.after}) und den Stift weiter auf ${z(info.newPc)}.`;
+    case 'jmp': return `<b>${z(info.pc)}: ${esc(formatCell({op:'jmp',arg:info.newPc},cfg))}</b> – Sprung: den Stift auf ${z(info.newPc)} setzen.`;
+    case 'isz': return info.before===0?`<b>${z(info.pc)}: ${esc(formatCell({op:'isz',arg:info.arg},cfg))}</b> – ${R} ist leer. Also PZ um 2 erhöhen: die nächste Zelle wird übersprungen, weiter bei ${z(info.newPc)}.`
+      :`<b>${z(info.pc)}: ${esc(formatCell({op:'isz',arg:info.arg},cfg))}</b> – in ${R} liegen ${info.before} Hölzer, nicht null. Also PZ um 1 erhöhen auf ${z(info.newPc)}.`;
+    case 'stp': return `<b>${z(info.pc)}: Stop</b> – das Programm ist fertig nach ${cpu.steps.toLocaleString('de-DE')} Schritten. Das Ergebnis liegt in den Registern.`;
+  }
+  return '';
+}
+
+// ============ Ausführung ============
+function speedMs(){ return +$('selSpeed').value; }
+let audio=null;
+function tick(op){
+  if(!$('chkSound').checked) return;
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audio.createOscillator(), g=audio.createGain(), t=audio.currentTime;
+    o.type='square'; o.frequency.value={inc:880,dec:520,jmp:330,isz:660,stp:220}[op]||440;
+    g.gain.setValueAtTime(.06,t); g.gain.exponentialRampToValueAtTime(.0005,t+.05);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t+.06);
+  }catch(e){}
+}
+function pushTrace(info){
+  if(!$('chkTrace').checked||!info) return;
+  trace.push([cpu.steps,info.pc,info.op,info.arg,info.before,info.after,info.newPc,info.fault||'']);
+  if(trace.length>TRACE_MAX*1.2) trace=trace.slice(-TRACE_MAX);
+}
+// ein Schritt mit Haltepunkt- und Wächterprüfung; false = anhalten
+function stepCore(){
+  if(cpu.status==='halt'||cpu.status==='fehler') return false;
+  if(bps.has(cpu.pc)&&!skipBpOnce){ stopRun('Haltepunkt in Zelle '+(cpu.pc+cfg.base)+'.'); return false; }
+  skipBpOnce=false;
+  const before=watches.length?cpu.regs.slice():null;
+  const info=cpu.step(); lastInfo=info; pushTrace(info);
+  if(!info) return false;
+  if(tm&&!info.fault&&tm.isState[info.newPc]) tm.steps++;
+  if(info.fault){ stopRun(); return false; }
+  if(cpu.status==='halt'){ stopRun(); return false; }
+  if(before){
+    for(const w of watches){
+      const a=before[w.reg-1], b=cpu.regs[w.reg-1];
+      if(a===b) continue;
+      if(w.cond==='chg'||(w.cond==='eq'&&b===w.val)||(w.cond==='gt'&&b>w.val)){ stopRun('Wächter: Register '+regName(w.reg,cfg)+' ist jetzt '+b+'.'); return false; }
+    }
+  }
+  if(cpu.steps>=+$('inMax').value){ stopRun('Schrittgrenze erreicht – Endlosschleife? Mit Start geht es weiter.'); $('inMax').value=+$('inMax').value*2; return false; }
+  return true;
+}
+function doStep(){
+  if(cpu.status==='halt'||cpu.status==='fehler'){ msg(cpu.status==='halt'?'Das Programm ist beendet – Reset drücken, um neu zu beginnen.':'Fehler – bitte Reset drücken.'); return; }
+  const ok=stepCore();
+  if(lastInfo) tick(lastInfo.op);
+  $('explain').innerHTML=explain(lastInfo);
+  updateView(false);
+  return ok;
+}
+function startRun(){
+  if(running) return;
+  if(cpu.status==='halt'||cpu.status==='fehler') resetPc(true);
+  running=true; skipBpOnce=true; msg('');
+  updateView(true);
+  schedule();
+}
+function schedule(){
+  if(!running) return;
+  const ms=speedMs();
+  if(ms>0) runTimer=setTimeout(()=>{ runTimer=null; if(!running) return; doStep(); schedule(); },ms);
+  else runTimer=requestAnimationFrame(turbo);
+}
+function turbo(){
+  runTimer=null; if(!running) return;
+  const t0=performance.now();
+  outer: while(performance.now()-t0<14){ for(let k=0;k<5000;k++){ if(!stepCore()) break outer; } }
+  $('explain').innerHTML=running?'Turbo: '+cpu.steps.toLocaleString('de-DE')+' Schritte …':explain(lastInfo);
+  updateView(true);
+  if(running) runTimer=requestAnimationFrame(turbo);
+}
+function stopRun(why){
+  const was=running; running=false;
+  if(runTimer){ clearTimeout(runTimer); cancelAnimationFrame(runTimer); runTimer=null; }
+  if(why){ msg(why); if(lastInfo&&!lastInfo.fault) $('explain').innerHTML=explain(lastInfo)+'<br><i>'+esc(why)+'</i>'; else $('explain').innerHTML='<i>'+esc(why)+'</i>'; }
+  else if(lastInfo) $('explain').innerHTML=explain(lastInfo);
+  if(was) updateView(true);
+}
+function toggleRun(){ if(running) stopRun('Angehalten.'); else startRun(); }
+function resetPc(quiet){
+  stopRun(); cpu.pc=0; cpu.status='bereit'; cpu.fault=''; cpu.steps=0; lastInfo=null;
+  if(tm) tm.steps=0;
+  if(!quiet) $('explain').innerHTML='Reset: Der Stift zeigt wieder auf die erste Zelle. Programm und Register bleiben, wie sie sind.';
+  updateView(false);
+}
+function coldStart(){
+  if(!confirm('Programmspeicher und alle Register leeren?')) return;
+  stopRun(); cpu.mem=new Array(cfg.memSize).fill(null); cpu.regs.fill(0); cpu.counts=[]; bps.clear(); trace=[];
+  resetPc(true); renderMem(); $('explain').textContent='Kaltstart: ein frischer, leerer Bogen.';
+}
+
+// ============ Speicher & Register bearbeiten ============
+function setMem(program){
+  const need=program.length;
+  const size=[21,32,50,100,200].find(s=>s>=need)||need; cfg.memSize=size;
+  cpu.mem=new Array(size).fill(null);
+  program.forEach((p,i)=>cpu.mem[i]=p.op==='stp'?{op:'stp'}:{op:p.op,arg:p.arg});
+  cpu.counts=[];
+  [...bps].forEach(b=>{ if(b>=size) bps.delete(b); });
+}
+function resizeMem(n){
+  let last=cpu.mem.length; while(last>0&&!cpu.mem[last-1]) last--;
+  if(n<last){ msg('Das Programm braucht '+last+' Zellen – kleiner geht nicht.',true); n=[21,32,50,100,200].find(s=>s>=last)||last; }
+  cfg.memSize=n; const m=new Array(n).fill(null); for(let i=0;i<Math.min(n,cpu.mem.length);i++) m[i]=cpu.mem[i]; cpu.mem=m;
+  syncUi(); renderMem();
+}
+function setReg(r,v){ cpu.regs[r-1]=Math.max(0,Math.min(9999,v|0)); updateRegs(false,true); if(activePane==='dbg') updateDbg(); }
+function selectReg(r){ selReg=Math.max(1,Math.min(cfg.regCount,r)); document.querySelectorAll('.rname').forEach(e=>e.classList.toggle('sel',+e.dataset.r===selReg)); }
+
+let editing=null;
+function editCell(i){
+  if(running) stopRun('Angehalten zum Schreiben.');
+  if(i<0||i>=cpu.mem.length) return;
+  finishEdit(true);
+  const cell=$('mem').querySelector(`.cell[data-i="${i}"]`);
+  const inp=document.createElement('input'); inp.type='text'; inp.value=formatCell(cpu.mem[i],cfg);
+  cell.textContent=''; cell.appendChild(inp); inp.focus(); inp.select();
+  editing={i,inp};
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Enter'||e.key==='ArrowDown'){ e.preventDefault(); finishEdit(true); editCell(i+1); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); finishEdit(true); editCell(i-1); }
+    else if(e.key==='Escape'){ e.preventDefault(); finishEdit(false); }
+  });
+  inp.addEventListener('blur',()=>setTimeout(()=>{ if(editing&&editing.inp===inp) finishEdit(true); },0));
+}
+function finishEdit(save){
+  if(!editing) return;
+  const {i,inp}=editing; editing=null;
+  if(save){ cpu.mem[i]=parseCell(inp.value,cfg); if(cpu.mem[i]&&cpu.mem[i].op==='bad') msg('Zelle '+(i+cfg.base)+': '+cpu.mem[i].err,true); }
+  const cell=$('mem').querySelector(`.cell[data-i="${i}"]`);
+  if(cell){ cell.textContent=formatCell(cpu.mem[i],cfg); cell.classList.toggle('bad',!!(cpu.mem[i]&&cpu.mem[i].op==='bad')); cell.title=cpu.mem[i]&&cpu.mem[i].err||''; }
+  updateView(true);
+}
+function toggleBp(i){ if(bps.has(i)) bps.delete(i); else bps.add(i); const n=$('mem').querySelector(`.num[data-i="${i}"]`); if(n) n.classList.toggle('bp',bps.has(i)); if(activePane==='dbg') updateDbg(true); }
+
+$('mem').addEventListener('click',e=>{
+  const n=e.target.closest('.num'); if(n){ toggleBp(+n.dataset.i); return; }
+  const c=e.target.closest('.cell'); if(c&&!c.querySelector('input')) editCell(+c.dataset.i);
+});
+$('regs').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-d]'); if(b){ setReg(+b.dataset.r,cpu.regs[b.dataset.r-1]+(+b.dataset.d)); selectReg(+b.dataset.r); return; }
+  const box=e.target.closest('.rbox'); if(box){ setReg(+box.dataset.r,cpu.regs[box.dataset.r-1]+1); selectReg(+box.dataset.r); return; }
+  const nm=e.target.closest('.rname'); if(nm){ selectReg(+nm.dataset.r); return; }
+  const v=e.target.closest('.rval'); if(v){ const r=+v.dataset.r; const a=prompt('Wie viele Streichhölzer in Register '+regName(r,cfg)+'?',cpu.regs[r-1]); if(a!==null&&/^\s*\d+\s*$/.test(a)) setReg(r,parseInt(a,10)); }
+});
+$('regs').addEventListener('contextmenu',e=>{ const box=e.target.closest('.rbox'); if(box){ e.preventDefault(); setReg(+box.dataset.r,cpu.regs[box.dataset.r-1]-1); selectReg(+box.dataset.r); } });
+
+// ============ Einstellungen ============
+function syncUi(){
+  $('selSyntax').value=cfg.syntax; $('selBase').value=String(cfg.base); $('selRegs').value=String(cfg.regCount);
+  $('selRegNames').value=cfg.regNames; $('selDec').value=cfg.decZero;
+  if(![...$('selMem').options].some(o=>+o.value===cfg.memSize)){ const o=document.createElement('option'); o.textContent=cfg.memSize; $('selMem').appendChild(o); }
+  $('selMem').value=String(cfg.memSize);
+  syncCpuCfg();
+}
+function onCfg(){
+  const oldRegs=cfg.regCount;
+  cfg.syntax=$('selSyntax').value; cfg.base=+$('selBase').value; cfg.regCount=+$('selRegs').value; cfg.regNames=$('selRegNames').value; cfg.decZero=$('selDec').value;
+  syncCpuCfg(); renderCmds();
+  if(oldRegs!==cfg.regCount){ if(selReg>cfg.regCount) selReg=1; fillRegSelects(); }
+  renderRegs(); renderMem();
+}
+['selSyntax','selBase','selRegs','selRegNames','selDec'].forEach(id=>$(id).addEventListener('change',onCfg));
+$('selMem').addEventListener('change',()=>resizeMem(+$('selMem').value));
+$('selSpeed').addEventListener('change',()=>{ if(running){ if(runTimer){ clearTimeout(runTimer); cancelAnimationFrame(runTimer); runTimer=null; } schedule(); } });
+
+// ============ Assembler-Tab ============
+function doAssemble(src,baseOpt,quiet,keepTm){
+  if(!keepTm&&tm){ tm=null; $('tmBox').classList.add('hide'); fitSheet(true); }
+  const res=assemble(src,cfg,baseOpt===undefined?$('selAsmBase').value:baseOpt);
+  const out=$('asmOut');
+  if(!res.ok){
+    out.innerHTML='<span class="err">'+res.errors.map(e=>'Zeile '+e.line+': '+esc(e.msg)).join('<br>')+'</span>';
+    return false;
+  }
+  stopRun();
+  const notes=[];
+  if(res.base!==cfg.base){ cfg.base=res.base; notes.push('Zählung jetzt ab '+res.base); }
+  if(res.maxReg>cfg.regCount){ cfg.regCount=res.maxReg<=10?10:16; notes.push(cfg.regCount+' Register eingeschaltet'); fillRegSelects(); }
+  if(res.usesLetters&&cfg.regNames!=='let'){ cfg.regNames='let'; notes.push('Registernamen A–H, X, Y'); }
+  setMem(res.program); syncUi(); renderCmds(); renderRegs();
+  cpu.pc=0; cpu.status='bereit'; cpu.fault=''; cpu.steps=0; lastInfo=null;
+  renderMem();
+  out.innerHTML='<span class="ok">'+res.program.length+' Zellen geschrieben.</span>'+(notes.length?' '+esc(notes.join(', '))+'.':'');
+  if(!quiet) $('explain').textContent='Neues Programm im Speicher. Der Stift steht auf der ersten Zelle.';
+  return true;
+}
+$('bAsm').onclick=()=>doAssemble($('src').value);
+$('bDis').onclick=()=>{ $('src').value=disassemble(cpu.mem,cfg); $('asmOut').textContent='Programmspeicher als Quelltext übernommen.'; };
+function fillSamples(){
+  const sel=$('selSample'); sel.innerHTML='';
+  const groups={};
+  SAMPLES.forEach((s,i)=>{ if(!groups[s.group]){ groups[s.group]=document.createElement('optgroup'); groups[s.group].label=s.group; sel.appendChild(groups[s.group]); } const o=document.createElement('option'); o.value=i; o.textContent=s.name; groups[s.group].appendChild(o); });
+  sel.onchange=()=>{ $('sampleInfo').textContent=SAMPLES[sel.value].info||''; };
+  sel.onchange();
+}
+function loadSample(s){
+  stopRun();
+  cfg.syntax=s.syntax||'wdr'; cfg.regNames=s.regNames||'num'; cfg.regCount=Math.max(s.regCount||8,8);
+  cfg.base=s.base;
+  syncUi(); fillRegSelects();
+  $('src').value=s.src;
+  cpu.regs.fill(0); Object.entries(s.regs||{}).forEach(([r,v])=>cpu.regs[r-1]=v);
+  doAssemble(s.src,String(s.base),true);
+  $('explain').textContent='Beispiel „'+s.name+'“ geladen. '+(s.info||'');
+}
+$('bSample').onclick=()=>loadSample(SAMPLES[$('selSample').value]);
+$('bSaveTxt').onclick=()=>download(new Blob([$('src').value],{type:'text/plain'}),'papiercomputer-programm.txt');
+$('bOpen').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=e=>{ const f=e.target.files[0]; if(f) loadFile(f); e.target.value=''; };
+
+// ============ Dateien, Archive ============
+function download(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); }
+async function inflateRaw(data,fmt){ return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer()); }
+function readZip(buf){
+  const dv=new DataView(buf); let e=buf.byteLength-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50) e--;
+  if(e<0) throw new Error('Kein gültiges ZIP-Archiv');
+  const n=dv.getUint16(e+10,true); let p=dv.getUint32(e+16,true); const out=[];
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50) break;
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), lo=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(new Uint8Array(buf,p+46,nl)); p+=46+nl+el+cl;
+    if(name.endsWith('/')) continue;
+    const lnl=dv.getUint16(lo+26,true), lel=dv.getUint16(lo+28,true);
+    out.push({name,method,data:new Uint8Array(buf,lo+30+lnl+lel,csize)});
+  }
+  return out;
+}
+let zipEntries=[];
+async function zipEntryText(en){ if(en.method===0) return new TextDecoder().decode(en.data); if(en.method===8) return new TextDecoder().decode(await inflateRaw(en.data,'deflate-raw')); throw new Error('Packverfahren '+en.method+' wird nicht unterstützt'); }
+async function loadFile(f){
+  try{
+    const name=f.name.toLowerCase();
+    if(name.endsWith('.zip')){
+      zipEntries=readZip(await f.arrayBuffer()).filter(en=>/\.(txt|asm|pc|wdr|json)$/i.test(en.name));
+      if(!zipEntries.length) throw new Error('Im Archiv sind keine Programme (.txt, .asm, .json).');
+      const sel=$('selZip'); sel.innerHTML=zipEntries.map((en,i)=>`<option value="${i}">${esc(en.name)}</option>`).join('');
+      $('zipBar').classList.remove('hide'); showPane('asm');
+      msg(zipEntries.length+' Dateien im Archiv – bitte auswählen und laden.');
+      return;
+    }
+    if(name.endsWith('.gz')){
+      const data=await inflateRaw(new Uint8Array(await f.arrayBuffer()),'gzip');
+      return loadText(new TextDecoder().decode(data),f.name.slice(0,-3));
+    }
+    loadText(await f.text(),f.name);
+  }catch(e){ msg('Laden fehlgeschlagen: '+e.message,true); }
+}
+function loadText(text,name){
+  if(/\.json$/i.test(name)||/^\s*\{/.test(text)){ restore(JSON.parse(text)); msg('Zustand „'+name+'“ geladen.'); return; }
+  $('src').value=text;
+  showPane('asm');
+  if(doAssemble(text,$('selAsmBase').value)) msg('„'+name+'“ geladen und übersetzt.');
+}
+$('bZip').onclick=async()=>{ try{ const en=zipEntries[$('selZip').value]; loadText(await zipEntryText(en),en.name); }catch(e){ msg('Fehler: '+e.message,true); } };
+document.addEventListener('dragover',e=>{ e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave',e=>{ if(!e.relatedTarget) document.body.classList.remove('drop'); });
+document.addEventListener('drop',e=>{ e.preventDefault(); document.body.classList.remove('drop'); const f=e.dataTransfer.files[0]; if(f) loadFile(f); });
+
+// ============ Zustand ============
+function snapshot(){
+  return {format:'papiercomputer-werkbank',version:1,cfg:{...cfg},mem:cpu.mem.map(c=>c?{...c}:null),regs:cpu.regs.slice(),
+    pc:cpu.pc,steps:cpu.steps,status:cpu.status,fault:cpu.fault,counts:cpu.counts.slice(),bps:[...bps],watches:watches.slice(),
+    source:$('src').value,selReg,explain:$('explain').innerHTML,tm:tm?{name:tm.name,table:tm.table,tape:tm.tape,ent:tm.ent,steps:tm.steps}:null};
+}
+function restore(s){
+  if(!s||s.format!=='papiercomputer-werkbank') throw new Error('Das ist kein Zustand der Papiercomputer-Werkbank.');
+  if(s.version>1) throw new Error('Der Zustand stammt aus einer neueren Version (v'+s.version+').');
+  stopRun();
+  Object.assign(cfg,s.cfg||{});
+  const sm=s.mem||[];
+  cpu.mem=Array.from({length:Math.max(sm.length,cfg.memSize)},(_,i)=>sm[i]?{...sm[i]}:null);
+  cpu.regs=new Array(MAXREGS).fill(0); (s.regs||[]).forEach((v,i)=>cpu.regs[i]=v|0);
+  cpu.pc=s.pc|0; cpu.steps=s.steps|0; cpu.status=s.status||'bereit'; cpu.fault=s.fault||''; cpu.counts=s.counts||[];
+  bps.clear(); (s.bps||[]).forEach(b=>bps.add(b)); watches=s.watches||[];
+  if(typeof s.source==='string') $('src').value=s.source;
+  selReg=s.selReg||1; lastInfo=null;
+  setTm(s.tm||null);
+  syncUi(); fillRegSelects(); renderCmds(); renderRegs(); renderMem(); renderWatches();
+  $('explain').innerHTML=s.explain||'Zustand geladen.';
+}
+$('bSnapSave').onclick=()=>{ stopRun(); download(new Blob([JSON.stringify(snapshot(),null,1)],{type:'application/json'}),'papiercomputer-zustand.json'); };
+$('bSnapLoad').onclick=()=>$('fileIn').click();
+function idb(){ return new Promise((res,rej)=>{ try{ const r=indexedDB.open('papiercomputer-werkbank',1); r.onupgradeneeded=()=>r.result.createObjectStore('slots'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
+async function slotSave(n){
+  try{ const db=await idb(); await new Promise((res,rej)=>{ const tx=db.transaction('slots','readwrite'); tx.objectStore('slots').put(JSON.stringify(snapshot()),'slot'+n); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); }); msg('Platz '+n+' gesichert.'); }
+  catch(e){ msg('Schnellspeicher nicht verfügbar – bitte „Zustand sichern“ benutzen.',true); }
+}
+async function slotLoad(n){
+  try{ const db=await idb(); const v=await new Promise((res,rej)=>{ const r=db.transaction('slots').objectStore('slots').get('slot'+n); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+    if(!v){ msg('Platz '+n+' ist leer.'); return; } restore(JSON.parse(v)); msg('Platz '+n+' geladen.'); }
+  catch(e){ msg('Schnellspeicher nicht verfügbar: '+e.message,true); }
+}
+$('bSlotSave').onclick=()=>slotSave($('selSlot').value);
+$('bSlotLoad').onclick=()=>slotLoad($('selSlot').value);
+
+// Alles in einer HTML-Datei
+function saveBundle(){
+  stopRun();
+  const withState=$('chkBundleState').checked;
+  const data={version:1,cfg:{...cfg},source:$('src').value,mem:cpu.mem,regs:cpu.regs.slice(0,cfg.regCount),state:withState?snapshot():null,
+    tm:tm?{name:tm.name,table:tm.table,tape:tm.tape,ent:tm.ent,steps:0}:null};
+  const open='<scr'+'ipt id="pcbundle">', close='</scr'+'ipt>';
+  let html=PAGE_SRC;
+  const a=html.indexOf(open); if(a>=0){ const b=html.indexOf(close,a); html=html.slice(0,a)+html.slice(b+close.length); }
+  const json=JSON.stringify(data).replace(/<\//g,'<\\/').replace(/<!--/g,'<\\!--');
+  const i=html.indexOf('<scr'+'ipt');
+  html=html.slice(0,i)+open+'const BUNDLE='+json+';'+close+'\n'+html.slice(i);
+  download(new Blob(['<!DOCTYPE html>\n'+html],{type:'text/html'}),'papiercomputer-mein-programm.html');
+  msg('HTML-Datei mit eingebettetem Programm'+(withState?' und Zustand':'')+' gespeichert.');
+}
+$('bBundle').onclick=saveBundle;
+function applyBundle(B){
+  if(B.state){ restore(B.state); return; }
+  Object.assign(cfg,B.cfg||{});
+  cpu.mem=(B.mem||[]).map(c=>c?{...c}:null); if(cpu.mem.length<cfg.memSize) cpu.mem=Array.from({length:cfg.memSize},(_,i)=>cpu.mem[i]||null);
+  (B.regs||[]).forEach((v,i)=>cpu.regs[i]=v);
+  $('src').value=B.source||'';
+  setTm(B.tm||null);
+  syncUi(); fillRegSelects(); renderCmds(); renderRegs(); renderMem();
+  $('explain').textContent='Programm aus der gespeicherten Datei geladen.';
+}
+
+// ============ Bild & Druck ============
+// Druckbogen im Format A4 quer (1485 x 1050 = 297 x 210 mm bei 5 px/mm)
+// mode: 'voll' = Programm, Stift und Streichhölzer · 'programm' = Programm, Register leer · 'leer' = leerer Bogen
+function printSheetSVG(mode){
+  const W=1485,H=1050, C='#f6cf8e', B='#b98a45', RED='#d8352a', INK='#2b2418', BLUE='#1d3f8f';
+  const withProg=mode!=='leer', withRegs=mode==='voll';
+  let last=cpu.mem.length; while(last>0&&!cpu.mem[last-1]) last--;
+  const n=withProg?Math.max(21,last):21, base=withProg?cfg.base:1;
+  const top=158, bottom=H-70, rowH=Math.min(40,(bottom-top)/n), boxH=Math.max(6,rowH-5), fs=Math.min(22,boxH*.68);
+  const wdr=!withProg||cfg.syntax==='wdr';
+  const T=(x,y,t,o='')=>`<text x="${x}" y="${y}" ${o}>${esc(t)}</text>`;
+  const lbl=(x,y,w,t)=>`<rect x="${x}" y="${y}" width="${w}" height="34" rx="9" fill="${C}" stroke="${B}" stroke-width="2.5"/>`+T(x+14,y+24,t,'font-size="18" font-weight="700" fill="'+INK+'"');
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Arial, Helvetica, sans-serif">`;
+  s+=`<rect width="${W}" height="${H}" fill="#fff"/><rect x="10" y="10" width="${W-20}" height="${H-20}" rx="28" fill="#fffdf6" stroke="${RED}" stroke-width="8"/>`;
+  s+=`<text x="${W/2}" y="66" text-anchor="middle" font-size="44" font-weight="900" fill="${BLUE}" font-family="Arial Black, Arial, sans-serif">DER KNOW-HOW-<tspan fill="${RED}">PAPIERCOMPUTER</tspan></text>`;
+  s+=T(W/2,96,'nach dem Know-how-Computer von Wolfgang Back (WDR) und Ulrich Rohde (PC Magazin), 1983','text-anchor="middle" font-size="16" fill="#5b4c33"');
+  // Programmspeicher
+  s+=lbl(40,116,360,'PROGRAMMSPEICHER')+T(392,128,'ZELLEN-','text-anchor="end" font-size="9" font-weight="700"')+T(392,139,'NUMMERN','text-anchor="end" font-size="9" font-weight="700"');
+  for(let i=0;i<n;i++){
+    const y=top+i*rowH, cur=mode==='voll'&&i===cpu.pc;
+    s+=`<rect x="40" y="${y}" width="290" height="${boxH}" rx="7" fill="${cur?'#ffe7b3':C}" stroke="${cur?RED:B}" stroke-width="2.2"/>`;
+    if(withProg&&cpu.mem[i]) s+=T(54,y+boxH/2+fs*.36,formatCell(cpu.mem[i],cfg),`font-family="Consolas, 'Courier New', monospace" font-size="${fs}" font-weight="700" fill="${INK}"`);
+    s+=`<rect x="336" y="${y}" width="64" height="${boxH}" rx="7" fill="${cur?RED:C}" stroke="${cur?RED:B}" stroke-width="2.2"/>`;
+    s+=T(368,y+boxH/2+fs*.38,String(i+base),`text-anchor="middle" font-size="${fs}" font-weight="900" fill="${cur?'#fff':INK}"`);
+  }
+  // Kugelschreiber
+  if(mode!=='leer'){
+    const pc=mode==='voll'?cpu.pc:0;
+    if(pc<n){ const y=top+pc*rowH+boxH/2;
+      s+=`<g transform="translate(408 ${y}) rotate(-10)"><polygon points="0,0 16,-3.2 16,3.2" fill="#333"/><rect x="16" y="-4.6" width="26" height="9.2" fill="#b5b5b5"/><rect x="42" y="-6.5" width="112" height="13" rx="5" fill="#1b1b1b"/><rect x="154" y="-5.6" width="34" height="11.2" fill="#c4c4c4"/><rect x="118" y="-10.5" width="52" height="4" fill="#9a9a9a"/></g>`;
+      s+=T(470,y+26,'Programmzähler PZ','font-size="12" fill="#555" transform="rotate(-10 470 '+(y+26)+')"'); }
+  }
+  // Mitte: Befehle, Anleitung, Notizen
+  const mx=640, mw=470;
+  s+=`<rect x="${mx}" y="116" width="${mw}" height="372" rx="12" fill="${C}" stroke="${B}" stroke-width="2.5"/>`+T(mx+18,148,'Die Befehle:','font-size="22" font-weight="700" fill="'+INK+'"');
+  const cmds=[[wdr?'+':'inc','Addiere 1 zum Inhalt von Datenregister XX','und erhöhe PZ um 1'],
+    [wdr?'−':'dec','Subtrahiere 1 vom Inhalt von Datenregister XX','und erhöhe PZ um 1'],
+    [wdr?'S':'jmp','Setze PZ auf XX',''],
+    [wdr?'0':'isz','Prüfe, ob Datenregister XX leer ist. Wenn ja,','erhöhe PZ um 2; wenn nein, erhöhe PZ um 1'],
+    [wdr?'Stop':'stp','Stop – das Programm ist fertig','']];
+  cmds.forEach((c,i)=>{ const y=192+i*58; s+=T(mx+100,y,c[0]+' =','text-anchor="end" font-family="Consolas, monospace" font-size="22" font-weight="900" fill="'+INK+'"')+T(mx+112,y,c[1],'font-size="15.5" fill="'+INK+'"')+(c[2]?T(mx+112,y+21,c[2],'font-size="15.5" fill="'+INK+'"'):''); });
+  s+=`<rect x="${mx}" y="506" width="${mw}" height="236" rx="12" fill="#fff" stroke="${B}" stroke-width="2.5"/>`+T(mx+18,538,'So wird gerechnet:','font-size="20" font-weight="700" fill="'+INK+'"');
+  ['1. Streichhölzer als Startwerte in die Register legen.','2. Kugelschreiber auf die erste Zelle des Programms.','3. Befehl in der Zelle lesen, im Kasten nachsehen.','4. Streichholz dazulegen oder wegnehmen und den','    Stift weiterschieben – genau wie der Befehl sagt.','5. Wiederholen, bis Stop erreicht ist. Das Ergebnis','    liegt dann in den Registern.']
+    .forEach((t,i)=>{ const ind=/^ /.test(t); s+=T(mx+(ind?42:20),572+i*25,t.trim(),'font-size="16" fill="'+INK+'"'); });
+  s+=`<rect x="${mx}" y="760" width="${mw}" height="${H-62-760}" rx="12" fill="#fff" stroke="${B}" stroke-width="2.5"/>`+T(mx+18,790,'Notizen:','font-size="18" font-weight="700" fill="'+INK+'"');
+  for(let y=826;y<H-74;y+=32) s+=`<line x1="${mx+18}" y1="${y}" x2="${mx+mw-18}" y2="${y}" stroke="#d8c8a8" stroke-width="1.2"/>`;
+  // Datenregister
+  const rx=1135, rw=310, nr=cfg.regCount, rh=Math.min(104,(bottom+boxH-top+6)/nr), rbh=rh-8;
+  s+=lbl(rx,116,rw,'DATENREGISTER');
+  for(let r=1;r<=nr;r++){
+    const y=top+(r-1)*rh;
+    s+=`<rect x="${rx}" y="${y}" width="62" height="${rbh}" rx="9" fill="${C}" stroke="${B}" stroke-width="2.2"/>`;
+    s+=T(rx+31,y+rbh/2+rbh*.2,regName(r,cfg),`text-anchor="middle" font-size="${Math.min(48,rbh*.58)}" font-weight="900" font-family="Arial Black, Arial, sans-serif" fill="${RED}" stroke="#4a0e09" stroke-width="1.2"`);
+    s+=`<rect x="${rx+68}" y="${y}" width="${rw-68}" height="${rbh}" rx="9" fill="${C}" stroke="${B}" stroke-width="2.2"/>`;
+    if(withRegs&&cpu.regs[r-1]) s+=`<svg x="${rx+72}" y="${y+2}" width="${rw-120}" height="${rbh-4}" viewBox="0 0 330 76" preserveAspectRatio="xMinYMid meet">${matchesSVG(cpu.regs[r-1],r,-1).replace(/ class="[^"]*"/g,'')}</svg>`;
+    if(withRegs) s+=T(rx+rw-12,y+rbh-10,String(cpu.regs[r-1]),`text-anchor="end" font-family="Consolas, monospace" font-size="${Math.min(22,rbh*.3)}" font-weight="900" fill="${INK}"`);
+  }
+  s+=T(W/2,H-30,'Papiercomputer-Werkbank · itzwieseltal.wordpress.com','text-anchor="middle" font-size="14" fill="#8a7a5c"');
+  return s+'</svg>';
+}
+function svgToCanvas(svg,w,h){
+  return new Promise((res,rej)=>{ const img=new Image();
+    img.onload=()=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.drawImage(img,0,0,w,h); res(c); };
+    img.onerror=()=>rej(new Error('Bild konnte nicht erzeugt werden'));
+    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); });
+}
+// minimaler PDF-Schreiber: eine Seite A4 quer mit einem JPEG-Bild
+function jpegPdf(jpg,pxW,pxH){
+  const enc=new TextEncoder(), parts=[], offs=[]; let len=0;
+  const add=x=>{ const b=typeof x==='string'?enc.encode(x):x; parts.push(b); len+=b.length; };
+  const obj=(n,body)=>{ offs[n]=len; add(n+' 0 obj\n'); body(); add('\nendobj\n'); };
+  const PW=842, PH=595, m=12, iw=PW-2*m, ih=iw*pxH/pxW, iy=(PH-ih)/2;
+  const content=`q ${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${m} ${iy.toFixed(2)} cm /Im0 Do Q`;
+  add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1,()=>add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2,()=>add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+  obj(3,()=>add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`));
+  obj(4,()=>{ add(`<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); add(jpg); add('\nendstream'); });
+  obj(5,()=>add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+  obj(6,()=>add('<< /Title (Papiercomputer) /Creator (Papiercomputer-Werkbank, itzwieseltal.wordpress.com) >>'));
+  const xref=len;
+  add('xref\n0 7\n0000000000 65535 f \n'+[1,2,3,4,5,6].map(n=>String(offs[n]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(parts,{type:'application/pdf'});
+}
+const PRINT_NAMES={voll:'papiercomputer',programm:'papiercomputer-programm',leer:'papiercomputer-leer'};
+$('bPdf').onclick=async()=>{
+  try{ stopRun(); msg('PDF wird erzeugt …');
+    const mode=$('selPrint').value, w=3508, h=2480;   // A4 quer bei 300 dpi
+    const c=await svgToCanvas(printSheetSVG(mode),w,h);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+    const jpg=new Uint8Array(await blob.arrayBuffer());
+    download(jpegPdf(jpg,w,h),PRINT_NAMES[mode]+'.pdf'); msg('PDF gespeichert (A4 quer).');
+  }catch(e){ msg('PDF fehlgeschlagen: '+e.message,true); }
+};
+$('bPng').onclick=async()=>{
+  try{ const c=await svgToCanvas(printSheetSVG($('selPrint').value),2970,2100); c.toBlob(b=>download(b,PRINT_NAMES[$('selPrint').value]+'.png'),'image/png'); }
+  catch(e){ msg(e.message,true); }
+};
+function buildPrintArea(){
+  let pa=$('printArea'); if(!pa){ pa=document.createElement('div'); pa.id='printArea'; document.body.appendChild(pa); }
+  pa.innerHTML='<img alt="Papiercomputer-Bogen" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(printSheetSVG($('selPrint').value))+'">';
+}
+window.addEventListener('beforeprint',()=>{ stopRun(); buildPrintArea(); });
+$('bPrint').onclick=()=>{ stopRun(); buildPrintArea(); const img=$('printArea').querySelector('img'); const go=()=>window.print(); if(img.complete) go(); else img.onload=go; };
+$('bFull').onclick=()=>{ const s=$('stage'); if(document.fullscreenElement) document.exitFullscreen(); else if(s.requestFullscreen) s.requestFullscreen().catch(()=>msg('Vollbild nicht möglich.',true)); };
+document.addEventListener('fullscreenchange',()=>{ fitSheet(true); updateView(true); });
+window.addEventListener('beforeprint',()=>{ $('memwrap').scrollTop=0; });
+
+// ============ Bedienleiste ============
+$('bRun').onclick=$('pRun').onclick=toggleRun;
+$('bStep').onclick=$('pStep').onclick=()=>{ if(running) stopRun(); else { skipBpOnce=true; doStep(); } };
+$('bReset').onclick=$('pReset').onclick=()=>resetPc(false);
+$('bCold').onclick=coldStart;
+
+// ============ Tabs ============
+let activePane='asm';
+function showPane(p){ activePane=p; document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p)); document.querySelectorAll('.pane').forEach(d=>d.classList.toggle('on',d.id==='p-'+p)); if(p==='dbg') updateDbg(true); if(p==='tm') renderTape(); }
+$('tabs').onclick=e=>{ const b=e.target.closest('button'); if(b) showPane(b.dataset.p); };
+
+// ============ Debugger ============
+function fillRegSelects(){
+  $('wReg').innerHTML=Array.from({length:cfg.regCount},(_,i)=>`<option value="${i+1}">${regName(i+1,cfg)}</option>`).join('');
+  const d=$('dbgRegs'); d.innerHTML=Array.from({length:cfg.regCount},(_,i)=>`<label>${regName(i+1,cfg)} <input type="number" min="0" data-r="${i+1}"></label>`).join('');
+}
+$('dbgRegs').addEventListener('change',e=>{ const r=+e.target.dataset.r; if(r) { setReg(r,+e.target.value); } });
+$('inPc').addEventListener('change',()=>{ const v=+$('inPc').value-cfg.base; if(v>=0&&v<cpu.mem.length){ cpu.pc=v; if(cpu.status!=='bereit'){ cpu.status='bereit'; cpu.fault=''; } updateView(false); } });
+let dbgListKey='';
+function updateDbg(full){
+  document.querySelectorAll('#dbgRegs input').forEach(inp=>{ if(document.activeElement!==inp) inp.value=cpu.regs[inp.dataset.r-1]; });
+  if(document.activeElement!==$('inPc')) $('inPc').value=cpu.pc+cfg.base;
+  $('dbgSteps').textContent=cpu.steps.toLocaleString('de-DE');
+  let last=cpu.mem.length; while(last>0&&!cpu.mem[last-1]) last--;
+  const key=last+'|'+cfg.syntax+cfg.base+cfg.regNames+'|'+cpu.mem.slice(0,last).map(c=>c?c.op+c.arg:'').join(',')+'|'+[...bps].join(',');
+  const tb=$('dbgList');
+  if(full||key!==dbgListKey){
+    dbgListKey=key;
+    let h='<tr><th>HP</th><th>Zelle</th><th>Befehl</th><th>Mnemonic</th><th>ausgeführt</th></tr>';
+    for(let i=0;i<Math.max(last,1);i++){
+      const c=cpu.mem[i];
+      h+=`<tr data-i="${i}"><td><input type="checkbox" data-bp="${i}"${bps.has(i)?' checked':''}></td><td>${i+cfg.base}</td><td class="mono">${esc(formatCell(c,cfg))||'<i>leer</i>'}</td><td class="mono">${esc(formatCell(c,{...cfg,syntax:cfg.syntax==='wdr'?'mn':'wdr'}))}</td><td class="mono" data-cnt="${i}"></td></tr>`;
+    }
+    tb.innerHTML=h;
+  }
+  tb.querySelectorAll('tr[data-i]').forEach(tr=>{ const i=+tr.dataset.i; tr.classList.toggle('cur',i===cpu.pc); tr.lastChild.textContent=cpu.counts[i]?cpu.counts[i].toLocaleString('de-DE'):''; });
+  renderTrace();
+}
+$('dbgList').addEventListener('change',e=>{ const i=e.target.dataset.bp; if(i!==undefined) toggleBp(+i); });
+$('bClrBp').onclick=()=>{ bps.clear(); renderMem(); updateDbg(true); };
+$('bClrCnt').onclick=()=>{ cpu.counts=[]; updateDbg(true); };
+$('bUntil').onclick=()=>{ const t=+$('inUntil').value-cfg.base; if(t<0||t>=cpu.mem.length){ msg('Diese Zelle gibt es nicht.',true); return; } const had=bps.has(t); bps.add(t); const restore=()=>{ if(!had) bps.delete(t); }; startRun(); const iv=setInterval(()=>{ if(!running){ clearInterval(iv); restore(); renderMem(); } },30); };
+function renderWatches(){ $('wList').innerHTML=watches.length?watches.map((w,i)=>`<div>Register ${regName(w.reg,cfg)} ${w.cond==='chg'?'ändert sich':w.cond==='eq'?'wird '+w.val:'wird größer als '+w.val} <button data-w="${i}">✕</button></div>`).join(''):'<i style="color:var(--dim)">keine</i>'; }
+$('bWAdd').onclick=()=>{ watches.push({reg:+$('wReg').value,cond:$('wCond').value,val:+$('wVal').value}); renderWatches(); };
+$('wList').onclick=e=>{ const b=e.target.closest('button[data-w]'); if(b){ watches.splice(+b.dataset.w,1); renderWatches(); } };
+function traceLine(t){
+  const [n,pc,op,arg,b,a,np,f]=t;
+  const ins=formatCell(op==='stp'?{op}:op==='jmp'?{op,arg:np}:{op,arg},cfg);
+  return String(n).padStart(8)+'  Zelle '+String(pc+cfg.base).padStart(3)+'  '+ins.padEnd(9)+(f?'  FEHLER: '+f:(b!==null&&b!==undefined?'  '+regName(arg,cfg)+': '+b+' → '+a:'')+'  → PZ '+(np+cfg.base));
+}
+function renderTrace(){ $('trace').textContent=trace.slice(-200).map(traceLine).join('\n')||'(noch nichts aufgezeichnet)'; $('trace').scrollTop=1e9; }
+$('bTraceDl').onclick=()=>download(new Blob([trace.slice(-TRACE_MAX).map(traceLine).join('\n')+'\n'],{type:'text/plain'}),'papiercomputer-trace.txt');
+$('bTraceClr').onclick=()=>{ trace=[]; renderTrace(); };
+
+// ============ Aufgaben ============
+const solved=new Set();
+function renderTasks(){
+  $('tasks').innerHTML=TASKS.map((t,i)=>`<div class="task${solved.has(t.id)?' done':''}" id="task-${t.id}"><h3>${solved.has(t.id)?'✅ ':''}${esc(t.titel)}</h3><div>${esc(t.text)}</div>
+   <div class="bar" style="margin-top:6px"><button data-check="${i}">Prüfen</button><button data-sol="${i}">Musterlösung laden</button></div><div class="res" id="res-${t.id}"></div></div>`).join('');
+}
+function taskSolution(t){ if(t.loesung) return t.loesung; const s=SAMPLES.find(x=>x.name===t.sample); return s?s.src:''; }
+function checkTask(t){
+  const strict=$('chkStrict').checked;
+  let last=cpu.mem.length; while(last>0&&!cpu.mem[last-1]) last--;
+  if(!last) return '<span class="err">Der Programmspeicher ist leer.</span>';
+  const rows=[]; let ok=true;
+  for(const inp of t.tests){
+    const regs=new Array(MAXREGS).fill(0);
+    if(strict) for(let r=inp.length;r<cfg.regCount;r++) regs[r]=Math.floor(Math.random()*8);
+    inp.forEach((v,i)=>regs[i]=v);
+    const res=runProgram(cpu.mem.map(c=>c),regs,{regCount:cfg.regCount,decZero:cfg.decZero,maxSteps:200000});
+    const good=res.status==='halt'&&t.check(res.regs,inp);
+    ok=ok&&good;
+    const ein=inp.map((v,i)=>'R'+(i+1)+'='+v).join(', ');
+    let ist=res.status==='halt'?res.regs.slice(0,Math.max(inp.length,4)).map((v,i)=>'R'+(i+1)+'='+v).join(', ')+' ('+res.steps+' Schritte)':res.status==='limit'?'hält nicht an (Endlosschleife?)':'Fehler: '+res.fault;
+    rows.push(`<tr><td>${good?'✔':'✘'}</td><td>${ein}</td><td>${t.soll(inp)}</td><td>${esc(ist)}</td></tr>`);
+  }
+  if(ok){ solved.add(t.id); }
+  return (ok?'<span class="ok"><b>Alle Tests bestanden!</b></span>':'<span class="err"><b>Noch nicht ganz.</b></span>')+`<table class="t"><tr><th></th><th>Start</th><th>Soll</th><th>Ist</th></tr>${rows.join('')}</table>`;
+}
+$('tasks').onclick=e=>{
+  const c=e.target.closest('button[data-check]');
+  if(c){ const t=TASKS[c.dataset.check]; const html=checkTask(t); const wasSolved=solved.has(t.id); renderTasks(); $('res-'+t.id).innerHTML=html; return; }
+  const s=e.target.closest('button[data-sol]');
+  if(s){ const t=TASKS[s.dataset.sol]; if(!confirm('Musterlösung in Assembler und Programmspeicher laden? Das aktuelle Programm wird überschrieben.')) return;
+    cfg.syntax='wdr'; cfg.regNames='num'; if(cfg.regCount<8) cfg.regCount=8; syncUi(); fillRegSelects(); renderCmds(); renderRegs();
+    $('src').value=taskSolution(t); doAssemble($('src').value,'1',true); $('explain').textContent='Musterlösung „'+t.titel+'“ geladen. Legen Sie Startwerte in die Register und drücken Sie Start.'; }
+};
+
+// ============ Turingmaschine ============
+function setTm(t){
+  tm=t?{...t,steps:t.steps||0}:null;
+  if(tm){ tm.isState=[]; tm.ent.forEach(e=>{ if(e.kind==='state') tm.isState[e.idx]=true; }); $('tmTable').value=tm.table; $('tmTape').value=tm.tape; }
+  const was=$('tmBox').classList.contains('hide');
+  $('tmBox').classList.toggle('hide',!tm);
+  renderTape();
+  if(was===!!tm) fitSheet(true);
+}
+function tmPhase(){
+  if(!tm) return {st:'–',txt:''};
+  if(cpu.status==='halt') return {st:'Halt',txt:'Die Turingmaschine hat angehalten.'};
+  if(cpu.status==='fehler') return {st:'Fehler',txt:cpu.fault};
+  let e=null; for(const x of tm.ent){ if(x.idx<=cpu.pc) e=x; else break; }
+  if(!e) return {st:'Start',txt:'Gleich geht es los im Startzustand.'};
+  if(e.kind==='state') return {st:e.name,txt:'Zustand '+e.name+' prüft das Symbol unter dem Kopf (Register 3).'};
+  return {st:e.next===null?'→ Halt':'→ '+e.next,txt:'Kopf wandert nach '+(e.dir==='R'?'rechts':'links')+' (Verdoppeln und Halbieren), danach '+(e.next===null?'Halt':'Zustand '+e.next)+'.'};
+}
+function tapeHTML(K){
+  const L=cpu.regs[0], R=cpu.regs[1], S=cpu.regs[2];
+  let s='';
+  for(let d=-K;d<=K;d++){
+    let v=d===0?S:d<0?bitAt(L,-d-1):bitAt(R,d-1);
+    const bad=d===0&&S>1;
+    s+=`<div class="tc${d===0?' head':''}${v===0?' z':''}" title="${d===0?'Register 3':d<0?'Register 1, Bit '+(-d-1):'Register 2, Bit '+(d-1)}">${bad?'?':v}</div>`;
+  }
+  return s;
+}
+function renderTape(){
+  if(!tm){ $('tmTapeBig').innerHTML=''; $('tmInfoBig').textContent='Noch keine Turingmaschine geladen.'; return; }
+  const p=tmPhase();
+  $('tmTapeSheet').innerHTML=tapeHTML(9);
+  $('tmState').textContent=p.st;
+  const txt='Übergänge: '+tm.steps.toLocaleString('de-DE')+' · Bogen-Schritte: '+cpu.steps.toLocaleString('de-DE')+(cpu.regs[2]>1?' · Register 3 ist kein Bandsymbol mehr!':'');
+  $('tmInfo').textContent=txt;
+  if(activePane==='tm'){ $('tmTapeBig').innerHTML=tapeHTML(8); $('tmInfoBig').innerHTML='<b>'+esc(tm.name)+'</b> · Zustand '+esc(p.st)+'<br>'+esc(p.txt)+'<br>'+txt; }
+}
+function setTape(){
+  const t=tapeToRegs(tm?tm.tape:$('tmTape').value);
+  cpu.regs.fill(0); cpu.regs[0]=t.L; cpu.regs[1]=t.R; cpu.regs[2]=t.S;
+}
+function loadTM(name){
+  const out=$('tmOut');
+  const p=parseTM($('tmTable').value);
+  if(p.errors.length){ out.innerHTML='<span class="err">'+p.errors.map(e=>(e.line?'Zeile '+e.line+': ':'')+esc(e.msg)).join('<br>')+'</span>'; return; }
+  let t; try{ t=tapeToRegs($('tmTape').value); }catch(e){ out.innerHTML='<span class="err">'+esc(e.message)+'</span>'; return; }
+  const c=compileTM(p);
+  stopRun();
+  cfg.syntax='wdr'; cfg.regNames='num'; if(cfg.regCount<8) cfg.regCount=8; cfg.base=1; syncUi(); fillRegSelects(); renderCmds(); renderRegs();
+  $('src').value=c.source;
+  if(!doAssemble(c.source,'1',true,true)){ out.innerHTML='<span class="err">Interner Übersetzungsfehler.</span>'; return; }
+  const res=assemble(c.source,cfg,'1');
+  const ent=c.entries.map(e=>({...e,idx:res.labels[e.label]})).sort((a,b)=>a.idx-b.idx);
+  setTm({name:name||'Eigene Turingmaschine',table:$('tmTable').value,tape:$('tmTape').value,ent});
+  cpu.regs.fill(0); cpu.regs[0]=t.L; cpu.regs[1]=t.R; cpu.regs[2]=t.S;
+  resetPc(true); updateRegs(true);
+  const n=p.order.length;
+  out.innerHTML='<span class="ok">'+n+(n===1?' Zustand':' Zustände')+' → '+res.program.length+' Zellen im Programmspeicher.</span> Das Band steht in den Registern 1–3.';
+  $('explain').innerHTML='Turingmaschine „'+esc(tm.name)+'“ ist übersetzt: '+res.program.length+' Zellen aus nur fünf Befehlen. Register 1–3 halten das Band. Tempo „sehr schnell“ oder Turbo empfohlen.';
+  renderTape();
+}
+function fillTmSamples(){
+  $('selTm').innerHTML=TM_SAMPLES.map((s,i)=>`<option value="${i}">${esc(s.name)}</option>`).join('');
+  $('selTm').onchange=()=>{ $('tmSampleInfo').textContent=TM_SAMPLES[$('selTm').value].info; };
+  $('selTm').onchange();
+}
+$('bTmSample').onclick=()=>{ const s=TM_SAMPLES[$('selTm').value]; $('tmTable').value=s.table; $('tmTape').value=s.tape; loadTM(s.name); };
+$('bTmCompile').onclick=()=>loadTM(TM_SAMPLES.some(s=>s.table===$('tmTable').value)?TM_SAMPLES.find(s=>s.table===$('tmTable').value).name:'Eigene Turingmaschine');
+$('bTmTape').onclick=()=>{ if(!tm){ $('tmOut').textContent='Erst eine Turingmaschine übersetzen.'; return; } try{ tm.tape=$('tmTape').value; setTape(); resetPc(true); updateRegs(true); renderTape(); $('explain').textContent='Band neu gesetzt, der Stift steht wieder am Anfang.'; }catch(e){ $('tmOut').innerHTML='<span class="err">'+esc(e.message)+'</span>'; } };
+$('bTmRun').onclick=()=>{ if(!tm){ $('tmOut').textContent='Erst eine Turingmaschine übersetzen.'; return; } $('selSpeed').value='0'; startRun(); };
+
+// ============ Tastatur & Gamepad ============
+function typingTarget(e){ const t=e.target; return t&&(t.tagName==='INPUT'&&t.type!=='checkbox'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable); }
+document.addEventListener('keydown',e=>{
+  if(typingTarget(e)||e.ctrlKey||e.metaKey||e.altKey) return;
+  let h=true;
+  switch(e.key){
+    case ' ': if(running) stopRun(); else { skipBpOnce=true; doStep(); } break;
+    case 'Enter': toggleRun(); break;
+    case 'r': case 'R': resetPc(false); break;
+    case 'ArrowUp': selectReg(selReg-1); break;
+    case 'ArrowDown': selectReg(selReg+1); break;
+    case 'ArrowRight': case '+': setReg(selReg,cpu.regs[selReg-1]+1); break;
+    case 'ArrowLeft': case '-': setReg(selReg,cpu.regs[selReg-1]-1); break;
+    case '0': setReg(selReg,0); break;
+    case 'PageDown': slotSave(1); break;
+    case 'End': slotLoad(1); break;
+    default: h=false;
+  }
+  if(h) e.preventDefault();
+});
+const padPrev={};
+function pollPads(){
+  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  let name='';
+  for(const p of pads){ if(!p) continue; name=name||p.id;
+    const prev=padPrev[p.index]||{};
+    const now={};
+    p.buttons.forEach((b,i)=>now['b'+i]=b.pressed);
+    const ax=p.axes[0]||0, ay=p.axes[1]||0;
+    now.up=now.b12||ay<-.4; now.down=now.b13||ay>.4; now.left=now.b14||ax<-.4; now.right=now.b15||ax>.4;
+    const hit=k=>now[k]&&!prev[k];
+    if(hit('b0')){ if(running) stopRun(); else { skipBpOnce=true; doStep(); } }
+    if(hit('b1')||hit('b9')) toggleRun();
+    if(hit('b2')) resetPc(false);
+    if(hit('b3')) setReg(selReg,0);
+    if(hit('b4')) slotSave(1);
+    if(hit('b5')) slotLoad(1);
+    if(hit('up')) selectReg(selReg-1);
+    if(hit('down')) selectReg(selReg+1);
+    if(hit('left')) setReg(selReg,cpu.regs[selReg-1]-1);
+    if(hit('right')) setReg(selReg,cpu.regs[selReg-1]+1);
+    padPrev[p.index]=now;
+  }
+  const pi=$('padInfo'); const t=name?name.slice(0,60):'keins erkannt'; if(pi.textContent!==t) pi.textContent=t;
+  requestAnimationFrame(pollPads);
+}
+window.addEventListener('resize',()=>{ fitSheet(true); updateView(true); });
+$('memwrap').addEventListener('scroll',()=>{ $('pen').classList.add('fast'); placePen(); });
+try{ new ResizeObserver(()=>fitSheet()).observe($('sheet')); }catch(e){}
+$('lnkBench').onclick=e=>{ e.preventDefault(); $('bar').scrollIntoView({behavior:'smooth'}); };
+
+// ============ Start ============
+fillSamples(); fillTmSamples(); fillRegSelects(); renderWatches(); renderTasks(); renderCmds();
+if(typeof BUNDLE!=='undefined'){
+  try{ applyBundle(BUNDLE); }catch(e){ msg('Eingebettetes Programm defekt: '+e.message,true); }
+} else {
+  syncUi(); renderRegs();
+  loadSample(SAMPLES[0]);
+  $('explain').innerHTML='Das Additionsprogramm vom Originalbogen ist geladen: Register 1 = 3, Register 2 = 4. Drücken Sie <b>Einzelschritt</b> und schauen Sie dem Kugelschreiber zu.';
+}
+requestAnimationFrame(pollPads);
+</script>
+</body>
+</html>
