@@ -50,6 +50,11 @@ textarea{width:100%;min-height:80px;background:#151310;color:var(--ink);border:1
 .hxgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
 #hxLog{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#f3ecd8;color:#222;border-radius:4px;padding:6px 8px;min-height:60px;max-height:200px;overflow:auto;white-space:pre-wrap}
 #hxPrintArea{display:none}
+.stage svg#smsvg,.stage svg#rfsvg,.stage svg#absvg{height:auto;width:100%;max-width:700px;min-height:0;max-height:calc(100vh - 150px)}
+#smsvg .smkey,#smsvg .smclr,#smsvg .smrel{cursor:pointer}
+#absvg .abhit,#rfsvg .rfhit,#rfsvg .rfadd{cursor:pointer}
+#abLog,#rfLog,#smLog{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#f3ecd8;color:#222;border-radius:4px;padding:6px 8px;min-height:60px;max-height:220px;overflow:auto;white-space:pre-wrap}
+.grpin select{background:#1b1814;color:var(--ink);border:1px solid #5a4e40;border-radius:6px;padding:5px 6px}
 @media print{
   body.hxprinting{background:#fff!important;color:#000}
   body.hxprinting > *:not(#hxPrintArea){display:none!important}
@@ -68,11 +73,13 @@ kbd{background:#3a332b;border:1px solid #5a4e40;border-radius:3px;padding:0 4px;
 <body>
 <header>
   <h1>Addiator-Werkbank</h1>
-  <p>Zahlenschieber nach dem Addiator-Prinzip – vom Standard über den Duplex bis zum Astro für Grad, Minuten und Sekunden</p>
+  <p>Zahlenschieber nach dem Addiator-Prinzip – vom Standard über den Duplex bis zum Astro für Grad, Minuten und Sekunden, dazu die mechanische Sumlock, römischer Abakus, Suanpan, Soroban, Stschoty und der Rechentisch nach Adam Ries</p>
 </header>
 <nav>
   <button class="on" data-tab="werk">Werkbank</button>
   <button data-tab="hexa">Hexamatic/16</button>
+  <button data-tab="abak">Abakus</button>
+  <button data-tab="sum">Sumlock</button>
   <button data-tab="hist">Geschichte &amp; Bedienung</button>
   <button data-tab="dbg">Debug</button>
 </nav>
@@ -157,10 +164,175 @@ kbd{background:#3a332b;border:1px solid #5a4e40;border-radius:3px;padding:0 4px;
   </div>
 </section>
 
+<section class="tab" id="tab-abak">
+  <div class="toolbar">
+    <label>Gerät <select id="abModel">
+      <option value="roman">Römischer Handabakus</option>
+      <option value="suanpan">Suanpan (China, 2/5)</option>
+      <option value="suanhex">Suanpan hexadezimal (16 liang = 1 jin)</option>
+      <option value="soroban">Soroban (Japan, 1/4)</option>
+      <option value="soroban5">Soroban, ältere Form (1/5)</option>
+      <option value="schoty">Stschoty (Russland)</option>
+      <option value="ries">Rechentisch nach Adam Ries</option>
+      <option value="nepo">Nepohualtzintzin (Azteken, Rekonstruktion)</option>
+    </select></label>
+    <button class="btn" id="abZeroBtn">⟲ Alles zurück</button>
+    <button class="btn" id="rfNorm" style="display:none">Bündeln / Tauschen</button>
+    <label>Tempo <select id="abSpeed"><option value="0.5">langsam</option><option value="1" selected>normal</option><option value="3">schnell</option><option value="1000">sofort</option></select></label>
+    <span class="small" id="abHint">Knopf antippen: Er wird zur Mittelleiste geschoben oder wieder zurück.</span>
+  </div>
+  <div class="wrap" id="abRomWrap">
+    <div class="stage"><svg id="absvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="side">
+      <div class="box">
+        <h3>Römischer Handabakus</h3>
+        <div class="small">Bronzeplatte mit sieben Dezimalspalten von I bis zur Million. Jede hat oben einen Fünferknopf und unten vier Einerknöpfe. Daneben liegt die Unzenspalte Θ (1/12) mit einem Sechserknopf und fünf Einzelknöpfen. Ganz rechts ist die Bruchspalte: Ɛ semuncia (1/24), Ɔ sicilicus (1/48) und zwei Knöpfe Z sextula (je 1/72). Gezählt wird, was an der Mittelleiste liegt.</div>
+        <div style="margin-top:8px">Anzeige: <span class="res" id="abVal"></span></div>
+        <div class="small" id="abValPlain"></div>
+        <div class="small" id="abCtlInfo" style="color:#e2a060"></div>
+      </div>
+      <div class="box">
+        <h3>Zahl eingeben</h3>
+        <div class="grpin">
+          <label>Ganze Zahl (römisch oder arabisch) <input type="text" id="abInt" placeholder="z. B. MMXXVI" autocomplete="off" style="width:150px"></label>
+        </div>
+        <div class="grpin">
+          <label>Unzen Θ <select id="abU"></select></label>
+          <label>Ɛ semuncia <span><input type="checkbox" id="abSe"> 1/24</span></label>
+          <label>Ɔ sicilicus <span><input type="checkbox" id="abSi"> 1/48</span></label>
+          <label>Z sextulae <select id="abSx"><option value="0">0</option><option value="1">1 (1/72)</option><option value="2">2 (1/36)</option></select></label>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn acc" id="abAdd">+ hinzulegen</button>
+          <button class="btn acc" id="abSub">− wegnehmen</button>
+        </div>
+        <div class="small" style="margin-top:4px"><kbd>Enter</kbd> im Zahlfeld = hinzulegen, <kbd>Umschalt</kbd>+<kbd>Enter</kbd> = wegnehmen. Gerechnet wird von rechts nach links: erst die Brüche, dann die Unzen, dann I, X, C …</div>
+      </div>
+      <div class="box"><h3>Ablauf</h3><div id="abLog"></div></div>
+      <div class="box">
+        <h3>Rechenstreifen</h3>
+        <div class="tape" id="abTape"></div>
+        <div style="margin-top:6px"><button class="btn" id="abTapeClr">Streifen leeren</button></div>
+      </div>
+      <div class="box">
+        <h3>Übung</h3>
+        <div id="abTaskBox" class="tape" style="min-height:40px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn" id="abTNew">Neue Aufgabe</button>
+          <button class="btn" id="abTChk">Prüfen</button>
+          <button class="btn" id="abTDemo">Vorführen</button>
+        </div>
+        <div class="fb" id="abTFb"></div>
+      </div>
+    </div>
+  </div>
+  <div class="wrap" id="rfWrap" style="display:none">
+    <div class="stage"><svg id="rfsvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="side">
+      <div class="box">
+        <h3 id="rfName"></h3>
+        <div class="small" id="rfInfo"></div>
+        <div style="margin-top:8px">Anzeige: <span class="res" id="rfVal"></span></div>
+        <div class="small" id="rfValPlain"></div>
+        <div class="small" id="rfCtlInfo" style="color:#e2a060"></div>
+      </div>
+      <div class="box">
+        <h3>Zahl eingeben</h3>
+        <div class="grpin" id="rfIn"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn acc" id="rfAdd">+ hinzulegen</button>
+          <button class="btn acc" id="rfSub">− wegnehmen</button>
+        </div>
+        <div class="small" style="margin-top:4px"><kbd>Enter</kbd> = hinzulegen, <kbd>Umschalt</kbd>+<kbd>Enter</kbd> = wegnehmen. Gerechnet wird Stelle für Stelle von rechts (bzw. unten) nach links (bzw. oben).</div>
+      </div>
+      <div class="box"><h3>Ablauf</h3><div id="rfLog"></div></div>
+      <div class="box">
+        <h3>Rechenstreifen</h3>
+        <div class="tape" id="rfTape"></div>
+        <div style="margin-top:6px"><button class="btn" id="rfTapeClr">Streifen leeren</button></div>
+      </div>
+      <div class="box">
+        <h3>Übung</h3>
+        <div id="rfTaskBox" class="tape" style="min-height:40px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn" id="rfTNew">Neue Aufgabe</button>
+          <button class="btn" id="rfTChk">Prüfen</button>
+          <button class="btn" id="rfTDemo">Vorführen</button>
+        </div>
+        <div class="fb" id="rfTFb"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tab" id="tab-sum">
+  <div class="toolbar">
+    <button class="btn" id="smClrBtn">⟲ Löschhebel ziehen</button>
+    <button class="btn" id="smRelBtn">Freigabetaste</button>
+    <label>Tempo <select id="smSpeed"><option value="0.5">langsam</option><option value="1" selected>normal</option><option value="3">schnell</option><option value="1000">sofort</option></select></label>
+    <span class="small">Taste gedrückt halten, bis sie ganz unten ist. Wer zu früh loslässt, löst die Sperre aus.</span>
+  </div>
+  <div class="wrap">
+    <div class="stage"><svg id="smsvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="side">
+      <div class="box">
+        <h3>Sumlock (mechanisch, Bell Punch)</h3>
+        <div class="small">Tastenaddierer mit Volltastatur nach dem Comptometer-Prinzip: Jede Stelle hat eine Spalte mit den Tasten 1 bis 9. Ein Tastendruck addiert sofort, ohne Kurbel und ohne Plustaste. Mehrstellige Zahlen tastet man mit mehreren Fingern auf einmal. Die Sperre („lock“) sorgt dafür, dass eine halb gedrückte Taste keinen falschen Wert hinterlässt: Die Tastatur blockiert, bis die Taste ganz durchgedrückt, die Freigabetaste gedrückt oder der Löschhebel gezogen ist. Die Freigabetaste lässt das Zählwerk stehen, der Löschhebel stellt es auf null. Die kleinen roten Ziffern auf den Tasten sind die Neunerkomplemente für die Subtraktion. Stellenzahl und Farben sind hier vereinfacht.</div>
+        <div style="margin-top:8px">Zählwerk: <span class="res" id="smVal"></span></div>
+        <div class="small" id="smValNote" style="color:#e2a060"></div>
+      </div>
+      <div class="box">
+        <h3>Eintasten</h3>
+        <div class="grpin">
+          <label>Zahl A <input type="text" id="smA" value="347" autocomplete="off" style="width:120px"></label>
+          <label>Zahl B (für ×) <input type="text" id="smB" value="26" autocomplete="off" style="width:90px"></label>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn acc" id="smAdd">+ A eintasten</button>
+          <button class="btn acc" id="smSub">− A (Komplement)</button>
+          <button class="btn" id="smMul">A × B vorführen</button>
+        </div>
+        <div class="small" style="margin-top:4px">Alle Tasten einer Zahl werden gleichzeitig gedrückt, wie es geübte Bürokräfte taten. Multipliziert wird durch wiederholtes Drücken: erst A so oft, wie die Einerziffer von B sagt, dann um eine Spalte nach links versetzt für die Zehnerziffer und so weiter.</div>
+      </div>
+      <div class="box"><h3>Ablauf</h3><div id="smLog"></div></div>
+      <div class="box">
+        <h3>Rechenstreifen</h3>
+        <div class="tape" id="smTape"></div>
+        <div style="margin-top:6px"><button class="btn" id="smTapeClr">Streifen leeren</button></div>
+      </div>
+      <div class="box">
+        <h3>Übung</h3>
+        <div id="smTaskBox" class="tape" style="min-height:40px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn" id="smTNew">Neue Aufgabe</button>
+          <button class="btn" id="smTChk">Prüfen</button>
+          <button class="btn" id="smTDemo">Vorführen</button>
+        </div>
+        <div class="fb" id="smTFb"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="tab" id="tab-hist">
  <div class="hist">
   <h2>Der Zahlenschieber</h2>
   <p>Ein Zahlenschieber besteht aus mehreren gezahnten Metallstreifen, einem pro Stelle. Die Streifen liegen nebeneinander in einem flachen Gehäuse. Man setzt einen Stift in eine Kerbe neben der gewünschten Ziffer und zieht den Streifen damit bis zum Anschlag. Der Streifen rückt dabei genau um diese Ziffer weiter. Oben im Sichtfenster steht danach die Summe. Das Prinzip geht auf das 17. Jahrhundert zurück. In der Literatur heißt es „Pendelsystem nach Perrault“, nach dem Franzosen Claude Perrault.</p>
+  <h2>Nachfolger mit Tasten: die Sumlock</h2>
+  <p>Die Bell Punch Company in London, benannt nach ihrer Fahrkartenzange mit Klingel, verkaufte ab den 1930er-Jahren Tastenaddierer unter den Namen „Plus“ und „Sumlock“. Sie arbeiten wie der amerikanische Comptometer mit einer Volltastatur: eine Tastenspalte mit 1 bis 9 für jede Stelle. Ein Tastendruck dreht das Zählrad der Spalte sofort um den Tastenwert weiter, Überträge laufen von selbst nach links. Wie beim Addiator wird also jede Ziffer direkt in ihrer Stelle eingegeben, nur mit Tasten statt mit dem Stift. Die namensgebende Sperre verhindert Fehler durch halb gedrückte Tasten. Subtrahiert wird mit dem Komplement, wofür die Tasten kleine Zusatzziffern tragen. Multipliziert wird durch wiederholtes Drücken mit versetzten Spalten. Aus diesem Umfeld entstand 1961 die ANITA, der erste vollelektronische Tischrechner, mit derselben Volltastatur.</p>
+  <h2>Vorläufer: der römische Handabakus</h2>
+  <p>Lange vor den Zahlenschiebern rechneten die Römer mit Knöpfen, die in Schlitzen einer Bronzeplatte gleiten. Älter noch ist das Rechenbrett mit losen Steinchen. Diese hießen <i>calculi</i>, und von ihnen kommt unser Wort „kalkulieren“. Vom Handabakus sind nur sehr wenige Originale erhalten, etwa im Museo Nazionale Romano in Rom und im Cabinet des Médailles in Paris. Die bekannten Nachbildungen gehen auf diese Stücke zurück.</p>
+  <p>Die Platte hat sieben Dezimalspalten, beschriftet mit I, X, C, dem Tausenderzeichen (oft wie ∞ geschrieben, eigentlich CIↃ), ((I)) für 10 000, (((I))) für 100 000 und dem eingerahmten X für eine Million. In jeder Spalte liegt oben ein Knopf mit dem Wert 5 und unten liegen vier Knöpfe mit dem Wert 1. Das ist dasselbe 4+1-Prinzip wie beim japanischen Soroban. Die achte Spalte zählt Unzen, also Zwölftel des As: unten fünf Knöpfe zu je 1/12, oben ein Knopf zu 6/12. Ganz rechts liegt eine Bruchspalte mit drei kurzen Schlitzen: semuncia (1/24), sicilicus (1/48) und zwei sextulae zu je 1/72. Wie diese Spalte genau gelesen wurde, beschreibt die Literatur nicht ganz einheitlich. Die Werkbank folgt hier der verbreiteten Lesart.</p>
+  <p>Ein Rechenwerk gibt es nicht. Den Übertrag macht man von Hand wie später beim Addiator-Haken: Fünf Einer tauscht man gegen den Fünferknopf, und eine volle Spalte gibt einen Knopf an die linke Nachbarspalte weiter. Eine Ziffer Null brauchte der Abakus nicht, denn eine leere Spalte ist einfach leer. Lautete das Ergebnis „nichts“, schrieb man <i>nulla</i>. Eine Eigenheit der Bruchspalte zeigt auch der Nachbau: Ein Rest von 1/144 lässt sich mit den vorhandenen Knöpfen nicht legen. Entsteht er beim Rechnen, wird er verworfen und angezeigt.</p>
+  <h2>Weitere Abakus-Geräte im Reiter „Abakus“</h2>
+  <ul>
+   <li><b>Suanpan</b> (China): je Stange 2 obere Kugeln zu 5 und 5 untere zu 1. Spätestens seit der Ming-Zeit verbreitet. Eine Stange zählt bis 15, deshalb eignet er sich auch für die alte Gewichtseinheit jin mit 16 liang und damit für das Sechzehnersystem.</li>
+   <li><b>Soroban</b> (Japan): aus dem Suanpan entstanden, zunächst mit 1/5 Kugeln, seit etwa den 1930ern mit 1/4 wie der römische Handabakus. Der Cranmer-Abakus für Blinde ist ein Soroban mit gebremsten Kugeln.</li>
+   <li><b>Stschoty</b> (Russland): waagrechte Drähte mit je zehn Kugeln, die mittleren beiden dunkel. Eine Reihe mit vier Kugeln zählt Viertelkopeken. In Geschäften war er bis in die 1990er-Jahre im Gebrauch.</li>
+   <li><b>Rechentisch</b>: In Mitteleuropa rechnete man vom Spätmittelalter bis ins 17. Jahrhundert „auf den Linien“ mit Rechenpfennigen. Adam Ries beschreibt das 1518 in „Rechenung auff der linihen“. Viele Rechenpfennige wurden in Nürnberg geprägt.</li>
+   <li><b>Nepohualtzintzin</b> (Azteken): ein Rechenrahmen im Zwanzigersystem. Er ist nur aus Rekonstruktionen bekannt. Die Werkbank folgt der verbreiteten Fassung mit 3 + 4 Kugeln je Stange.</li>
+  </ul>
+  <p class="small">Nicht nachgebaut sind die Salamis-Tafel, der Gerbert-Abakus und die Yupana, weil zu wenig über ihre Bedienung bekannt ist. Auch der Lee-Abakus fehlt: Er ist ein Soroban und ein Suanpan in einem Rahmen.</p>
   <h2>Der Haken: Übertrag von Hand</h2>
   <p>Eigentlich hat der Addiator kein Rechenwerk. Er macht den Übertrag aber mit einem einfachen Trick. Würde die Stelle beim Ziehen über die 9 hinauslaufen, ist die Kerbe rot (oder anders farbig) unterlegt. Dann schiebt man den Stift stattdessen nach <i>oben</i> und führt ihn um den Haken in den Schlitz der linken Nachbarspalte. Diese rückt dabei um eins weiter. Nach oben schieben zieht <span class="res" style="font-size:15px">10 − d</span> ab, und über den Haken kommt 1 in die nächste Stelle. Zusammen ist das genau „+d mit Übertrag“. Für die Subtraktion gibt es ein eigenes Feld. Dort ist alles gespiegelt, und der Haken nimmt eine Einheit von links weg (das „Borgen“).</p>
   <h2>Addiator, Berlin und Wolfach</h2>
@@ -903,6 +1075,585 @@ function hxPrintSheets(){
   ${hxSheetSlider()}${hxCheck()}
   <p style="font-size:9pt"><b>Rechnen:</b> Die Ziffer der ersten Zahl auf der Hüllenskala suchen. Den Schieber so stellen, dass die Ziffer der zweiten Zahl im Schlitz darunter steht, schwarz zu schwarz. Das Ergebnis im kleinen Fenster ablesen. Ist es rot, die nächste Stelle auf der roten Skala einstellen, dann rot zu rot. Ist bei der Addition das letzte Ergebnis rot, eine 1 voranstellen. Ist es bei der Subtraktion rot, ist das Ergebnis negativ und steht als Komplement da.<br>Beispiele: 1A62 + 35FC = 505E · 1A62 − 35FC = E466 = −1B9A</p></div>`;
 }
+
+/* ================= Römischer Handabakus ================= */
+const AW=580, AH=320, AB_UP=[26,96], AB_LOT=138, AB_LOB=[274,298];
+const abX=c=>c<8?56+c*60:540;
+const AB_LBL=['|X|','(((I)))','((I))','∞','C','X','I','Θ'];
+const AB_NAME=['Millionen |X|','Hunderttausender (((I)))','Zehntausender ((I))','Tausender ∞','Hunderter C','Zehner X','Einer I'];
+const AB_UNC=['','·',':','∴','∷','⁙','S','S·','S:','S∴','S∷','S⁙'];
+/* Rest unter einer Unze in 1/144: Belegung semuncia(6) sicilicus(3) sextulae(2 je) */
+const AB_FR=[{se:0,si:0,sx:0},{se:0,si:0,sx:0,lost:1},{se:0,si:0,sx:1},{se:0,si:1,sx:0},{se:0,si:0,sx:2},{se:0,si:1,sx:1},
+  {se:1,si:0,sx:0},{se:0,si:1,sx:2},{se:1,si:0,sx:1},{se:1,si:1,sx:0},{se:1,si:0,sx:2},{se:1,si:1,sx:1}];
+const abZeroSt=()=>({d:[0,0,0,0,0,0,0],u:0,se:0,si:0,sx:0});
+const abCl=s=>({d:s.d.slice(),u:s.u,se:s.se,si:s.si,sx:s.sx});
+let ab=abZeroSt(), abPos=null, abHL=-1, abBusy=false, abSpd=1, abCtl=0, abTask=null;
+const abIntOf=st=>st.d.reduce((a,v)=>a*10+v,0);
+const abFracOf=st=>st.se*6+st.si*3+st.sx*2;
+const abUnits=(st=ab)=>abIntOf(st)*144+st.u*12+abFracOf(st);
+function romanPlain(n){ const t=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+  let s=''; for(const [v,c] of t) while(n>=v){ s+=c; n-=v; } return s; }
+function romanNum(n){ if(n<4000) return romanPlain(n); return [...romanPlain(Math.floor(n/1000))].map(c=>c+'̅').join('')+romanPlain(n%1000); }
+function parseRoman(s){ s=s.trim().toUpperCase(); if(s==='') return {v:0,ok:true}; if(/^\d+$/.test(s)) return {v:parseInt(s,10),ok:true};
+  if(!/^[IVXLCDM]+$/.test(s)) return null; const V={I:1,V:5,X:10,L:50,C:100,D:500,M:1000}; let t=0;
+  for(let i=0;i<s.length;i++){ const a=V[s[i]], b=V[s[i+1]]||0; t+=a<b?-a:a; } return {v:t,ok:t>0&&romanPlain(t)===s}; }
+const abFrText=(u,se,si,sx)=>[AB_UNC[u],se?'Ɛ':'',si?'Ɔ':'',sx?'Z'.repeat(sx):''].filter(Boolean).join(' ');
+function abFmtState(st){ const r=romanNum(abIntOf(st)), f=abFrText(st.u,st.se,st.si,st.sx); return (r||f)?[r,f].filter(Boolean).join(' '):'nulla'; }
+function abFmtUnits(U){ const n=Math.floor(U/144), rest=U%144, c=AB_FR[rest%12];
+  return abFmtState({d:String(n).padStart(7,'0').split('').map(Number),u:Math.floor(rest/12),se:c.se,si:c.si,sx:c.sx}); }
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+function abPlain(U){ const n=Math.floor(U/144), r=U%144; if(!r) return String(n); const g=gcd(r,144); return (n?n+' ':'')+(r/g)+'/'+(144/g); }
+const abDec=U=>(U/144).toLocaleString('de-DE',{maximumFractionDigits:4});
+
+function abLayout(st){ const P={};
+  for(let c=0;c<8;c++){ const x=abX(c), v=c<7?st.d[c]:st.u, five=c<7?5:6, n=c<7?4:5, lob=AB_LOB[c<7?0:1], lo=v%five;
+    P[c+':u:0']={x,y:v>=five?AB_UP[1]-13:AB_UP[0]+13};
+    for(let k=0;k<n;k++) P[`${c}:l:${k}`]={x,y:k<lo?AB_LOT+13+k*24:lob-13-(n-1-k)*24}; }
+  const x=abX(8);
+  P['8:se:0']={x,y:st.se?39:73}; P['8:si:0']={x,y:st.si?125:159};
+  for(let k=0;k<2;k++) P['8:sx:'+k]={x,y:k<st.sx?211+k*24:285-(1-k)*24};
+  return P; }
+function abRender(){
+  const P=abPos||abLayout(ab); let s='';
+  s+=`<defs><linearGradient id="abBr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f7444"/><stop offset=".5" stop-color="#6b5430"/><stop offset="1" stop-color="#40301a"/></linearGradient>
+  <radialGradient id="abBead" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#c8a468"/><stop offset=".55" stop-color="#6e5228"/><stop offset="1" stop-color="#2e200e"/></radialGradient>
+  <filter id="absh"><feDropShadow dx="2" dy="4" stdDeviation="4" flood-opacity=".5"/></filter></defs>`;
+  s+=`<rect x="6" y="6" width="${AW-12}" height="${AH-12}" rx="10" fill="url(#abBr)" stroke="#20150a" stroke-width="2" filter="url(#absh)"/>`;
+  if(abHL>=0){ const x=abX(abHL); s+=`<rect x="${x-27}" y="15" width="54" height="${AH-30}" rx="8" fill="#ffd54a22" stroke="#ffb000" stroke-width="2"/>`; }
+  const slot=(x,y0,y1)=>`<rect x="${x-8}" y="${y0}" width="16" height="${y1-y0}" rx="8" fill="#1a1109" stroke="#00000090"/><rect x="${x-8}" y="${y0}" width="16" height="${y1-y0}" rx="8" fill="none" stroke="#c9a86a55" stroke-width=".8" transform="translate(.8 .8)"/>`;
+  for(let c=0;c<8;c++){ const x=abX(c); s+=slot(x,AB_UP[0],AB_UP[1])+slot(x,AB_LOT,AB_LOB[c<7?0:1]); }
+  s+=slot(540,26,86)+slot(540,112,172)+slot(540,198,298);
+  const eng=(x,y,t,fs)=>`<text x="${x+.8}" y="${y+.8}" text-anchor="middle" font-family="Georgia,serif" font-size="${fs}" font-weight="700" fill="#c7a56b" opacity=".55">${t}</text><text x="${x}" y="${y}" text-anchor="middle" font-family="Georgia,serif" font-size="${fs}" font-weight="700" fill="#1e1308">${t}</text>`;
+  for(let c=0;c<8;c++){ const x=abX(c), t=AB_LBL[c];
+    if(c===0){ s+=eng(x,124,'X',16)+`<path d="M${x-9} 127V109H${x+9}V127" fill="none" stroke="#1e1308" stroke-width="1.8"/>`; }
+    else s+=eng(x,124,t,t.length>3?11:t.length>2?13:16); }
+  s+=eng(514,61,'Ɛ',15)+eng(514,147,'Ɔ',15)+eng(514,253,'Z',15);
+  for(const key in P){ const p=P[key];
+    s+=`<circle class="abhit" data-key="${key}" cx="${p.x}" cy="${p.y.toFixed(1)}" r="11.5" fill="url(#abBead)" stroke="#1a1006" stroke-width="1"/>`;
+    s+=`<ellipse cx="${p.x-3.5}" cy="${(p.y-4).toFixed(1)}" rx="4" ry="2.5" fill="#f0d8a0" opacity=".45" pointer-events="none"/>`; }
+  s+=`<text x="${AW/2}" y="${AH-12}" text-anchor="middle" font-family="Georgia,serif" font-size="10" letter-spacing="3" fill="#1e1308" opacity=".7">ABACVS · NACHBILDVNG</text>`;
+  const sv=$('absvg'); sv.setAttribute('viewBox',`0 0 ${AW} ${AH}`); sv.innerHTML=s;
+  abReadout();
+}
+function abReadout(){
+  const U=abUnits();
+  $('abVal').textContent=abFmtState(ab);
+  $('abValPlain').textContent=`= ${abPlain(U)}  (≈ ${abDec(U)})`;
+  let w='';
+  if(abFracOf(ab)>=12) w+='Die Bruchspalte zeigt eine Unze oder mehr. Man könnte sie gegen einen Unzenknopf tauschen. ';
+  if(abCtl!==U) w+=`Exakt gerechnet wären es ${abPlain(abCtl)}. Die Differenz entsteht durch einen nicht darstellbaren Rest (1/144) oder einen Überlauf.`;
+  $('abCtlInfo').textContent=w;
+}
+function abAnim(ms,fn){ return new Promise(res=>{ const dur=ms/abSpd; if(dur<5){ fn(1); abRender(); res(); return; }
+  const t0=performance.now(); (function st(t){ const k=Math.max(0,Math.min(1,(t-t0)/dur)); fn(ease(k)); abRender(); if(k<1) requestAnimationFrame(st); else res(); })(t0); }); }
+const abWait=ms=>new Promise(r=>setTimeout(r,ms/abSpd));
+async function abSet(st,ms){
+  const from=abPos||abLayout(ab); ab=abCl(st); const to=abLayout(ab);
+  await abAnim(ms,k=>{ abPos={}; for(const key in to){ const a=from[key], b=to[key]; abPos[key]={x:b.x,y:a.y+(b.y-a.y)*k}; } });
+  abPos=null; abRender();
+}
+function abLogLine(t,clear){ const el=$('abLog'); if(clear) el.textContent=''; el.textContent+=t+'\n'; el.scrollTop=1e9; }
+function abTapeLine(t){ const el=$('abTape'); el.textContent+=t+'\n'; el.scrollTop=el.scrollHeight; }
+
+/* Ein Rechenschritt je Spalte, von rechts nach links */
+async function abOp(sign,inp,quiet){
+  const U=inp.int*144+inp.u*12+inp.f, pm=sign>0?'+':'−';
+  if(sign<0 && U>abUnits()){ abLogLine('Wegnehmen geht nicht: Das Ergebnis wäre negativ, und negative Zahlen kennt der Abakus nicht.'); return false; }
+  abLogLine(`${sign>0?'Hinzulegen':'Wegnehmen'}: ${abFmtUnits(U)} (${abPlain(U)})`,true);
+  if(!quiet) abTapeLine(pm+' '+abFmtUnits(U)+'   ('+abPlain(U)+')');
+  const st=abCl(ab); let carry=0;
+  if(inp.f){
+    const old=abFrText(0,st.se,st.si,st.sx)||'leer', f0=abFracOf(st); let r;
+    if(sign>0){ r=f0+inp.f; carry=Math.floor(r/12); r%=12; } else { r=f0-inp.f; while(r<0){ r+=12; carry++; } }
+    const c=AB_FR[r]; st.se=c.se; st.si=c.si; st.sx=c.sx;
+    abHL=8; await abSet(st,450);
+    abLogLine(`Bruchspalte: ${old} ${pm} ${inp.f<12?abFrText(0,AB_FR[inp.f].se,AB_FR[inp.f].si,AB_FR[inp.f].sx):inp.f+'/144'} → ${abFrText(0,st.se,st.si,st.sx)||'leer'}`
+      +(carry?(sign>0?` · ${carry} Unze${carry>1?'n':''} Übertrag`:` · ${carry} Unze${carry>1?'n':''} geborgt`):'')
+      +(c.lost?' · Rest 1/144 lässt sich nicht legen und entfällt':''));
+    await abWait(300);
+  }
+  const step=async(col,old,amt,base,five,name)=>{
+    const cin=carry; let v=old+sign*amt+(sign>0?cin:-cin); carry=0;
+    while(v>=base){ v-=base; carry++; } while(v<0){ v+=base; carry++; }
+    const tot=amt+cin, swap = sign>0 ? (old%five)+(tot%five)>=five : (old%five)<(tot%five);
+    let txt=`${name}: ${old} ${pm} ${amt}${cin?(sign>0?` + ${cin} Übertrag`:` − ${cin} geborgt`):''} → ${v}`;
+    if(swap) txt+= sign>0?' · fünf Einzelknöpfe gegen den oberen Knopf getauscht':' · oberen Knopf in Einzelknöpfe aufgelöst';
+    if(carry) txt+= sign>0?` · Spalte voll, ${carry} Knopf nach links weitergeben`:' · 1 von der linken Spalte borgen';
+    abHL=col; const s2=abCl(ab); if(col===7) s2.u=v; else s2.d[col]=v; await abSet(s2,420); abLogLine(txt); await abWait(260);
+    return v;
+  };
+  if(inp.u||carry){ st.u=await step(7,ab.u,inp.u,12,6,'Unzen Θ'); }
+  const dig=String(inp.int).padStart(7,'0').split('').map(Number);
+  for(let c=6;c>=0;c--){ if(dig[c]||carry) await step(c,ab.d[c],dig[c],10,5,AB_NAME[c]); }
+  if(carry) abLogLine('Übertrag links hinaus: Die Platte ist voll, der Übertrag geht verloren.');
+  abCtl+=sign*U; abHL=-1; abRender();
+  abLogLine('= '+abFmtState(ab)+'  ('+abPlain(abUnits())+')');
+  if(!quiet) abTapeLine('= '+abFmtState(ab)+'   ('+abPlain(abUnits())+')');
+  return true;
+}
+function abReadInput(){
+  const el=$('abInt'), p=parseRoman(el.value);
+  const bad=m=>{ el.style.borderColor='#e03020'; el.title=m; abLogLine('! '+m,true); return null; };
+  if(!p) return bad('Nur römische Zeichen I V X L C D M oder Ziffern 0–9.');
+  if(!p.ok) return bad(`Ungewöhnliche Schreibweise. Gemeint ist wohl ${romanPlain(p.v)} (${p.v}).`);
+  if(p.v>9999999) return bad('Zu groß: Die Platte reicht bis 9 999 999.');
+  el.style.borderColor=''; el.title='';
+  return {int:p.v,u:+$('abU').value,f:($('abSe').checked?6:0)+($('abSi').checked?3:0)+(+$('abSx').value)*2};
+}
+async function abRun(fn){ if(abBusy) return; abBusy=true; document.querySelectorAll('#tab-abak .btn').forEach(b=>b.disabled=true);
+  try{ await fn(); } finally{ abBusy=false; abHL=-1; document.querySelectorAll('#tab-abak .btn').forEach(b=>b.disabled=false); abRender(); } }
+async function abZeroAnim(){ abLogLine('Alle Knöpfe von der Mittelleiste wegschieben',true); await abSet(abZeroSt(),450); abCtl=0; abRender(); }
+function abUnitsToInp(U){ const r=U%144; return {int:Math.floor(U/144),u:Math.floor(r/12),f:r%12}; }
+function abNewTask(){
+  const items=[]; let run=0; const n=3+rnd(2);
+  for(let k=0;k<n;k++){
+    const U=(1+rnd(1500))*144+rnd(12)*12+[0,0,0,3,6][rnd(5)];
+    let sign=(k>0&&Math.random()<0.35&&U<=run)?-1:1; run+=sign*U; items.push([sign,U]); }
+  abTask={items,exp:run};
+  $('abTaskBox').textContent='Erst alle Knöpfe zurück, dann rechnen:\n'+items.map(([s,U])=>(s>0?'+ ':'− ')+abFmtUnits(U)+'   ('+abPlain(U)+')').join('\n');
+  $('abTFb').textContent=''; $('abTFb').className='fb';
+}
+(function abInit(){
+  const us=$('abU'); for(let i=0;i<12;i++){ const o=document.createElement('option'); o.value=i; o.textContent=i?`${i}/12  ${AB_UNC[i]}`:'0'; us.appendChild(o); }
+  $('absvg').addEventListener('pointerdown',e=>{
+    const t=e.target; if(!t.classList||!t.classList.contains('abhit')||abBusy) return; e.preventDefault();
+    const [cs,kind,ns]=t.dataset.key.split(':'), c=+cs, n=+ns, st=abCl(ab);
+    if(c<8){ const five=c<7?5:6; let v=c<7?st.d[c]:st.u;
+      if(kind==='u') v=v>=five?v-five:v+five; else { const up=v>=five?five:0, lo=v%five; v=up+(n<lo?n:n+1); }
+      if(c<7) st.d[c]=v; else st.u=v; }
+    else if(kind==='se') st.se^=1; else if(kind==='si') st.si^=1; else st.sx=n<st.sx?n:n+1;
+    abRun(async()=>{ await abSet(st,200); abCtl=abUnits(); abLogLine('Von Hand gelegt: '+abFmtState(ab)+'  ('+abPlain(abCtl)+')',true); });
+  });
+  $('abZeroBtn').onclick=()=>abRun(async()=>{ await abZeroAnim(); abTapeLine('nulla (alle Knöpfe zurück)'); });
+  $('abSpeed').onchange=e=>{ abSpd=+e.target.value; };
+  $('abAdd').onclick=()=>{ const i=abReadInput(); if(i) abRun(()=>abOp(1,i)); };
+  $('abSub').onclick=()=>{ const i=abReadInput(); if(i) abRun(()=>abOp(-1,i)); };
+  $('abInt').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); e.shiftKey?$('abSub').click():$('abAdd').click(); } });
+  $('abTapeClr').onclick=()=>{ $('abTape').textContent=''; };
+  $('abTNew').onclick=()=>{ if(!abBusy) abNewTask(); };
+  $('abTChk').onclick=()=>{ if(!abTask){ $('abTFb').textContent='Erst eine Aufgabe erzeugen.'; return; }
+    const ok=abUnits()===abTask.exp; $('abTFb').className='fb '+(ok?'ok':'bad');
+    $('abTFb').textContent=ok?'Richtig: '+abFmtUnits(abTask.exp)+' ('+abPlain(abTask.exp)+')':'Noch nicht. Auf der Platte liegt '+abFmtState(ab)+' ('+abPlain(abUnits())+').'; };
+  $('abTDemo').onclick=()=>abRun(async()=>{ if(!abTask) abNewTask(); await abZeroAnim(); abTapeLine('— Vorführung —');
+    for(const [s,U] of abTask.items){ await abOp(s,abUnitsToInp(U)); await abWait(400); }
+    $('abTFb').className='fb ok'; $('abTFb').textContent='Ergebnis: '+abFmtUnits(abTask.exp)+' ('+abPlain(abTask.exp)+')'; });
+  abRender(); abLogLine('Bereit. Knöpfe antippen oder eine Zahl hinzulegen.',true);
+})();
+
+/* ================= Weitere Abakus-Geräte (gemeinsame Mechanik) ================= */
+const RF={
+  suanpan:{name:'Suanpan (China)',kind:'rods',bead:'round',n:13,radix:10,uv:5,upN:2,loN:5,fmt:'dec',col:['#a0442c','#4a160c'],lim:99999,
+    info:'Chinesischer Rechenrahmen, spätestens seit der Ming-Zeit verbreitet. Je Stange zählen die oberen 2 Kugeln je 5 und die unteren 5 Kugeln je 1. Gezählt wird, was am Querbalken liegt. Im Zehnersystem braucht man die Extrakugeln nur für Zwischenstände, eine Stange kann kurz bis 15 zeigen. „Bündeln / Tauschen“ räumt solche Stände auf.'},
+  suanhex:{name:'Suanpan hexadezimal',kind:'rods',bead:'round',n:10,radix:16,uv:5,upN:2,loN:5,fmt:'hex',col:['#a0442c','#4a160c'],lim:0xFFFFF,
+    info:'Derselbe Suanpan im Sechzehnersystem. Die alte chinesische Gewichtseinheit jin hatte 16 liang, darum braucht eine Stelle die Werte 0 bis 15. Genau so weit reichen 2 obere und 5 untere Kugeln. So wird der Suanpan zum Hex-Rechner, passend zum Hexadat und zum Hexamatic.'},
+  soroban:{name:'Soroban (Japan)',kind:'rods',bead:'diamond',n:13,radix:10,uv:5,upN:1,loN:4,fmt:'dec',col:['#e6c690','#8a6230'],lim:99999,
+    info:'Heutige japanische Form mit 1 oberen Kugel (5) und 4 unteren Kugeln (je 1), seit etwa den 1930ern. Die rautenförmigen Kugeln lassen sich schnell mit Daumen und Zeigefinger schieben. Die Punkte auf dem Balken markieren jede dritte Stelle. Der Cranmer-Abakus für Blinde ist ein Soroban mit gebremsten Kugeln.'},
+  soroban5:{name:'Soroban, ältere Form (1/5)',kind:'rods',bead:'diamond',n:13,radix:10,uv:5,upN:1,loN:5,fmt:'dec',col:['#d9b47a','#7a5224'],lim:99999,
+    info:'Übergangsform zwischen Suanpan und heutigem Soroban mit 1 oberen und 5 unteren Kugeln. Mit der fünften unteren Kugel kann eine Stange kurz 10 zeigen, bevor man tauscht.'},
+  nepo:{name:'Nepohualtzintzin (Rekonstruktion)',kind:'rods',bead:'round',n:11,radix:20,uv:5,upN:3,loN:4,fmt:'b20',col:['#6f8f4a','#26381a'],lim:159999,
+    info:'Rechenrahmen der Azteken im Zwanzigersystem, hier nach einer verbreiteten Rekonstruktion: 3 obere Kugeln zu je 5 und 4 untere zu je 1, also 0 bis 19 je Stelle. Wie das Original genau aussah und bedient wurde, ist nicht gesichert. Eingabe dezimal oder in Zwanzigerstellen mit Punkten, z. B. 1.12.5.'},
+  schoty:{name:'Stschoty (Russland)',kind:'schoty',fmt:'rub',lim:40000,
+    info:'Russischer Rechenrahmen mit waagrechten Drähten zu je zehn Kugeln. Die beiden mittleren sind dunkel, damit man die Fünf auf einen Blick sieht. Gezählt wird hier, was nach links geschoben ist. Die Reihe mit nur vier Kugeln zählt Viertelkopeken (Poluschka) und trennt Rubel und Kopeken. 100 Kopeken ergeben einen Rubel. Eine volle Reihe gibt eine Kugel an die Reihe darüber weiter.'},
+  ries:{name:'Rechentisch nach Adam Ries',kind:'board',fmt:'dec',lim:20000,
+    info:'Rechnen „auf den Linien“ nach Adam Ries (1518): Die Linien zählen von unten 1, 10, 100, 1000 (mit einem Kreuz markiert) und 10 000, die Zwischenräume darüber 5, 50, 500 … Man legt Rechenpfennige und „erhebt“ danach: Fünf Pfennige auf einer Linie werden zu einem im Zwischenraum darüber, zwei in einem Zwischenraum zu einem auf der nächsten Linie. Linie oder Zwischenraum antippen legt einen Pfennig, einen Pfennig antippen nimmt ihn weg.'}
+};
+let rfKey=null, rfM=null, rf=[], rfPos=null, rfHL=-1, rfCtl=0, rfTask=null, rfG={}, rfMax=1, abCur='roman';
+const SUP='⁰¹²³⁴⁵⁶⁷⁸⁹', sup=n=>String(n).split('').map(c=>SUP[+c]).join('');
+const rfVal=c=>c.up*(c.uv||0)+c.lo;
+function rfCanon(c,v){ if(c.uv){ c.up=Math.min(c.upN,Math.floor(v/c.uv)); c.lo=v-c.up*c.uv; } else { c.up=0; c.lo=v; } }
+const rfClone=()=>rf.map(c=>({...c}));
+const rfUnits=()=>rf.reduce((s,c)=>s+rfVal(c)*c.w,0);
+function rfGlyph(v){ return rfM.fmt==='hex'&&v<16?'0123456789ABCDEF'[v]:String(v); }
+function rfColName(i){ const c=rf[i];
+  if(rfM.kind==='schoty') return c.lbl;
+  const k=rf.length-1-i;
+  if(rfM.kind==='board') return ['Einerlinie','Zehnerlinie','Hunderterlinie','Tausenderlinie','Zehntausenderlinie'][k];
+  if(rfM.fmt==='hex') return 'Stelle 16'+sup(k);
+  if(rfM.fmt==='b20') return 'Stelle 20'+sup(k);
+  return ['Einer','Zehner','Hunderter','Tausender','Zehntausender','Hunderttausender'][k]||('Stelle 10'+sup(k)); }
+function rfFmt(U){
+  if(rfM.fmt==='hex') return U.toString(16).toUpperCase()+' h';
+  if(rfM.fmt==='b20'){ const d=[]; let u=U; do{ d.unshift(u%20); u=Math.floor(u/20); }while(u>0); return d.join('.')+' (₂₀)'; }
+  if(rfM.fmt==='rub'){ const r=Math.floor(U/400), k=Math.floor(U%400/4), q=U%4; return `${r.toLocaleString('de-DE')} Rbl. ${k}${['','¼','½','¾'][q]} Kop.`; }
+  return U.toLocaleString('de-DE'); }
+function rfBuild(key){
+  rfKey=key; rfM=RF[key]; const M=rfM; const cols=[];
+  if(M.kind==='rods') for(let i=0;i<M.n;i++) cols.push({radix:M.radix,uv:M.uv,upN:M.upN,loN:M.loN});
+  else if(M.kind==='schoty'){
+    ['1 000 000','100 000','10 000','1 000','100','10','1'].forEach((l,i)=>cols.push({radix:10,uv:0,upN:0,loN:10,row:i,lbl:l+' Rbl.'}));
+    cols.push({radix:10,uv:0,upN:0,loN:10,row:8,lbl:'10 Kop.'},{radix:10,uv:0,upN:0,loN:10,row:9,lbl:'1 Kop.'},{radix:4,uv:0,upN:0,loN:4,row:7,lbl:'¼ Kop.'});
+  } else for(let i=0;i<5;i++) cols.push({radix:10,uv:5,upN:9,loN:9});
+  let w=1; for(let i=cols.length-1;i>=0;i--){ cols[i].w=w; w*=cols[i].radix; } rfMax=w;
+  rf=cols.map(c=>({...c,up:0,lo:0})); rfPos=null; rfCtl=0; rfHL=-1; rfTask=null;
+  const G=rfG={};
+  if(M.kind==='rods'){ G.x=i=>40+i*46; G.W=80+(M.n-1)*46; G.upTop=36; G.beam=G.upTop+M.upN*22+20; G.BT=10; G.loTop=G.beam+G.BT; G.loBot=G.loTop+M.loN*22+20; G.H=G.loBot+48; }
+  else if(M.kind==='schoty'){ G.L=112; G.R=G.L+10*24+150; G.W=G.R+24; G.rowY=r=>40+r*30; G.H=40+9*30+40; }
+  else { G.W=600; G.H=380; G.lineY=j=>G.H-40-j*62; G.cx0=150; }
+}
+function rfLayout(st){ const P={}, M=rfM, G=rfG;
+  st.forEach((c,i)=>{
+    if(M.kind==='rods'){ const x=G.x(i);
+      for(let k=0;k<c.upN;k++) P[`${i}:u:${k}`]={x,y:k<c.up?G.beam-11-k*22:G.upTop+11+(c.upN-1-k)*22,t:'bead'};
+      for(let k=0;k<c.loN;k++) P[`${i}:l:${k}`]={x,y:k<c.lo?G.loTop+11+k*22:G.loBot-11-(c.loN-1-k)*22,t:'bead'}; }
+    else if(M.kind==='schoty'){ const y=G.rowY(c.row);
+      for(let k=0;k<c.loN;k++) P[`${i}:l:${k}`]={x:k<c.lo?G.L+12+k*24:G.R-12-(c.loN-1-k)*24,y,t:'sbead',dark:c.loN===10&&(k===4||k===5)}; }
+    else { const y=G.lineY(st.length-1-i);
+      for(let k=0;k<c.lo;k++) P[`${i}:l:${k}`]={x:G.cx0+k*27,y,t:'coin'};
+      for(let k=0;k<c.up;k++) P[`${i}:u:${k}`]={x:G.cx0+k*27,y:y-31,t:'coin'}; }
+  });
+  return P; }
+function rfRender(){
+  const M=rfM, G=rfG, P=rfPos||rfLayout(rf), bc=M.col||['#d8c08a','#6a4a20']; let s='';
+  s+=`<defs><linearGradient id="rfWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a4a24"/><stop offset="1" stop-color="#3e2210"/></linearGradient>
+  <radialGradient id="rfBead" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${bc[0]}"/><stop offset="1" stop-color="${bc[1]}"/></radialGradient>
+  <radialGradient id="rfBeadL" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#f1dcb0"/><stop offset="1" stop-color="#9a7440"/></radialGradient>
+  <radialGradient id="rfBeadD" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#6a3a1a"/><stop offset="1" stop-color="#1e0e04"/></radialGradient>
+  <radialGradient id="rfCoin" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#f4dc8c"/><stop offset="1" stop-color="#8a6420"/></radialGradient>
+  <filter id="rfsh"><feDropShadow dx="2" dy="4" stdDeviation="4" flood-opacity=".5"/></filter></defs>`;
+  if(M.kind==='rods'){
+    s+=`<rect x="8" y="14" width="${G.W-16}" height="${G.loBot+12-14}" rx="8" fill="url(#rfWood)" stroke="#1e0e04" stroke-width="2" filter="url(#rfsh)"/>`;
+    s+=`<rect x="20" y="${G.upTop-4}" width="${G.W-40}" height="${G.loBot-G.upTop+8}" fill="#2a1a0e"/>`;
+    if(rfHL>=0){ const x=G.x(rfHL); s+=`<rect x="${x-22}" y="${G.upTop-6}" width="44" height="${G.loBot-G.upTop+12}" fill="#ffd54a22" stroke="#ffb000" stroke-width="2"/>`; }
+    rf.forEach((c,i)=>{ s+=`<line x1="${G.x(i)}" y1="${G.upTop-4}" x2="${G.x(i)}" y2="${G.loBot+4}" stroke="#c9b38a" stroke-width="3"/>`; });
+    s+=`<rect x="20" y="${G.beam}" width="${G.W-40}" height="${G.BT}" fill="#5a341a" stroke="#1e0e04"/>`;
+    rf.forEach((c,i)=>{ if((rf.length-1-i)%3===0) s+=`<circle cx="${G.x(i)}" cy="${G.beam+G.BT/2}" r="2.6" fill="#f2e6c8"/>`;
+      s+=`<text x="${G.x(i)}" y="${G.loBot+36}" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="15" fill="${rfVal(c)>=c.radix?'#ff8a6a':'#efe6d2'}">${rfGlyph(rfVal(c))}</text>`; });
+  } else if(M.kind==='schoty'){
+    s+=`<rect x="8" y="10" width="${G.W-16}" height="${G.H-20}" rx="10" fill="url(#rfWood)" stroke="#1e0e04" stroke-width="2" filter="url(#rfsh)"/>`;
+    s+=`<rect x="${G.L-8}" y="22" width="${G.R-G.L+16}" height="${G.H-44}" fill="#2a1a0e"/>`;
+    rf.forEach((c,i)=>{ const y=G.rowY(c.row);
+      if(rfHL===i) s+=`<rect x="${G.L-8}" y="${y-14}" width="${G.R-G.L+16}" height="28" fill="#ffd54a22" stroke="#ffb000" stroke-width="2"/>`;
+      s+=`<line x1="${G.L-8}" y1="${y}" x2="${G.R+8}" y2="${y}" stroke="#c9b38a" stroke-width="2.5"/>`;
+      s+=`<text x="${G.L-14}" y="${y+4}" text-anchor="end" font-size="11" font-weight="600" fill="#f2e2c0">${c.lbl}</text>`; });
+  } else {
+    s+=`<rect x="8" y="8" width="${G.W-16}" height="${G.H-16}" rx="6" fill="#2f4a32" stroke="#5a3a1a" stroke-width="10" filter="url(#rfsh)"/>`;
+    rf.forEach((c,i)=>{ const j=rf.length-1-i, y=G.lineY(j);
+      if(rfHL===i) s+=`<rect x="20" y="${y-46}" width="${G.W-40}" height="60" fill="#ffd54a1c" stroke="#ffb000" stroke-width="2"/>`;
+      s+=`<rect class="rfadd" data-add="${i}:u" x="20" y="${y-46}" width="${G.W-40}" height="30" fill="transparent"/>`;
+      s+=`<rect class="rfadd" data-add="${i}:l" x="20" y="${y-15}" width="${G.W-40}" height="30" fill="transparent"/>`;
+      s+=`<line x1="100" y1="${y}" x2="${G.W-30}" y2="${y}" stroke="#e8e2cc" stroke-width="2" pointer-events="none"/>`;
+      s+=`<text x="60" y="${y+5}" text-anchor="middle" font-family="Georgia,serif" font-size="15" font-weight="700" fill="#f4efdc" pointer-events="none">${(10**j).toLocaleString('de-DE')}</text>`;
+      s+=`<text x="60" y="${y-26}" text-anchor="middle" font-family="Georgia,serif" font-size="12" fill="#b9c9b0" pointer-events="none">${(5*10**j).toLocaleString('de-DE')}</text>`;
+      if(j===3) s+=`<text x="124" y="${y+7}" text-anchor="middle" font-size="20" font-weight="700" fill="#f4efdc" pointer-events="none">×</text>`; });
+    s+=`<text x="${G.W/2}" y="26" text-anchor="middle" font-family="Georgia,serif" font-size="12" fill="#b9c9b0" letter-spacing="2">RECHENUNG AUFF DER LINIHEN</text>`;
+  }
+  for(const key in P){ const p=P[key], o=p.o??1;
+    if(p.t==='bead'){
+      if(M.bead==='diamond') s+=`<path class="rfhit" data-key="${key}" d="M${p.x-18} ${p.y.toFixed(1)}L${p.x} ${(p.y-10).toFixed(1)}L${p.x+18} ${p.y.toFixed(1)}L${p.x} ${(p.y+10).toFixed(1)}Z" fill="url(#rfBead)" stroke="#1e0e04" opacity="${o}"/>`;
+      else s+=`<ellipse class="rfhit" data-key="${key}" cx="${p.x}" cy="${p.y.toFixed(1)}" rx="18" ry="10" fill="url(#rfBead)" stroke="#1e0e04" opacity="${o}"/>`; }
+    else if(p.t==='sbead') s+=`<ellipse class="rfhit" data-key="${key}" cx="${p.x.toFixed(1)}" cy="${p.y}" rx="11" ry="12" fill="url(#${p.dark?'rfBeadD':'rfBeadL'})" stroke="#1e0e04" opacity="${o}"/>`;
+    else s+=`<g opacity="${o}"><circle class="rfhit" data-key="${key}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="12" fill="url(#rfCoin)" stroke="#4a3008"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8" fill="none" stroke="#7a5a18" stroke-width=".8" pointer-events="none"/></g>`;
+  }
+  const sv=$('rfsvg'); sv.setAttribute('viewBox',`0 0 ${G.W} ${G.H}`); sv.innerHTML=s;
+  rfReadout();
+}
+function rfReadout(){
+  const U=rfUnits(); $('rfVal').textContent=rfFmt(U);
+  $('rfValPlain').textContent=(rfM.fmt==='dec'?'':'dezimal '+U.toLocaleString('de-DE')+(rfM.fmt==='rub'?' Viertelkopeken':''));
+  let w=''; const canon=rf.every(c=>{ const v=rfVal(c); if(v>=c.radix) return false; const t={...c}; rfCanon(t,v); return t.up===c.up&&t.lo===c.lo; });
+  if(!canon) w+='Noch nicht gebündelt: Mit „Bündeln / Tauschen“ wird aufgeräumt. ';
+  if(rfCtl!==U) w+='Exakt gerechnet wären es '+rfFmt(rfCtl)+' (Überlauf links hinaus).';
+  $('rfCtlInfo').textContent=w; }
+function rfAnim(ms,fn){ return new Promise(res=>{ const dur=ms/abSpd; if(dur<5){ fn(1); rfRender(); res(); return; }
+  const t0=performance.now(); (function st(t){ const k=Math.max(0,Math.min(1,(t-t0)/dur)); fn(ease(k)); rfRender(); if(k<1) requestAnimationFrame(st); else res(); })(t0); }); }
+async function rfSet(st,ms){
+  const from=rfPos||rfLayout(rf); rf=st.map(c=>({...c})); const to=rfLayout(rf);
+  await rfAnim(ms,k=>{ rfPos={};
+    for(const key in to){ const a=from[key], b=to[key]; rfPos[key]=a?{...b,x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k}:{...b,o:k}; }
+    for(const key in from) if(!to[key]) rfPos[key]={...from[key],o:1-k}; });
+  rfPos=null; rfRender(); }
+function rfLogLine(t,clear){ const el=$('rfLog'); if(clear) el.textContent=''; el.textContent+=t+'\n'; el.scrollTop=1e9; }
+function rfTapeLine(t){ const el=$('rfTape'); el.textContent+=t+'\n'; el.scrollTop=el.scrollHeight; }
+
+async function rfOp(sign,U,quiet){
+  const pm=sign>0?'+':'−', M=rfM;
+  if(sign<0&&U>rfUnits()){ rfLogLine('Wegnehmen geht nicht: Das Ergebnis wäre negativ.',true); return false; }
+  rfLogLine(`${sign>0?'Hinzulegen':'Wegnehmen'}: ${rfFmt(U)}`,true);
+  if(!quiet) rfTapeLine(pm+' '+rfFmt(U));
+  const digs=rf.map(c=>Math.floor(U/c.w)%c.radix); let carry=0;
+  for(let i=rf.length-1;i>=0;i--){
+    const d=digs[i]; if(!d&&!carry) continue; rfHL=i; const name=rfColName(i);
+    if(M.kind==='board'&&sign>0){
+      const s1=rfClone(); s1[i].up+=Math.floor(d/5); s1[i].lo+=d%5+carry; const cin=carry; carry=0;
+      await rfSet(s1,380);
+      rfLogLine(`${name}: ${d} legen${cin?` und ${cin} Pfennig${cin>1?'e':''} Übertrag von unten`:''} → ${s1[i].lo} auf der Linie, ${s1[i].up} im Zwischenraum`);
+      let up=s1[i].up, lo=s1[i].lo; const msg=[];
+      if(lo>=5){ const k=Math.floor(lo/5); lo-=5*k; up+=k; msg.push(`${5*k} auf der Linie → ${k} in den Zwischenraum`); }
+      if(up>=2){ const k=Math.floor(up/2); up-=2*k; carry=k; msg.push(`${2*k} im Zwischenraum → ${k} auf die nächste Linie`); }
+      if(msg.length){ const s2=rfClone(); s2[i].up=up; s2[i].lo=lo; await abWait(250); await rfSet(s2,380); rfLogLine('  erheben: '+msg.join(', ')); }
+      await abWait(250); continue; }
+    const c=rf[i], old=rfVal(c), cin=carry; let v=old+sign*d+(sign>0?cin:-cin); carry=0;
+    while(v>=c.radix){ v-=c.radix; carry++; } while(v<0){ v+=c.radix; carry++; }
+    const tot=d+cin;
+    let txt=`${name}: ${rfGlyph(old)} ${pm} ${rfGlyph(d)}${cin?(sign>0?` + ${cin} Übertrag`:` − ${cin} geborgt`):''} → ${rfGlyph(v)}`;
+    if(c.uv){ if(sign>0&&(old%c.uv)+(tot%c.uv)>=c.uv) txt+=M.kind==='board'?' · fünf Pfennige zu einem darüber erhoben':' · fünf untere Kugeln gegen eine obere getauscht';
+      if(sign<0&&(old%c.uv)<(tot%c.uv)) txt+=M.kind==='board'?' · einen Pfennig aus dem Zwischenraum in fünf auf der Linie aufgelöst':' · eine obere Kugel in fünf untere aufgelöst'; }
+    if(carry) txt+= sign>0?(M.kind==='schoty'?` · Reihe voll: zurückschieben, ${carry} Kugel in der Reihe darüber`:` · ${carry} Übertrag nach links`):(M.kind==='board'?' · von der Linie darüber aufgelöst':' · von der nächsten Stelle geborgt');
+    const s=rfClone(); rfCanon(s[i],v); await rfSet(s,420); rfLogLine(txt); await abWait(250);
+  }
+  if(carry&&sign>0) rfLogLine('Übertrag links hinaus: Das Gerät ist voll, der Übertrag geht verloren.');
+  rfCtl+=sign*U; rfHL=-1; rfRender();
+  rfLogLine('= '+rfFmt(rfUnits()));
+  if(!quiet) rfTapeLine('= '+rfFmt(rfUnits()));
+  return true; }
+async function rfNormalize(){
+  rfLogLine('Bündeln / Tauschen von rechts nach links',true); let carry=0, any=false;
+  for(let i=rf.length-1;i>=0;i--){ const c=rf[i], old=rfVal(c); let v=old+carry; carry=Math.floor(v/c.radix); v%=c.radix;
+    const t={...c}; rfCanon(t,v); if(t.up===c.up&&t.lo===c.lo&&!carry) continue; any=true;
+    rfHL=i; const s=rfClone(); s[i]=t; await rfSet(s,380);
+    rfLogLine(`${rfColName(i)}: ${rfGlyph(old)} → ${rfGlyph(v)}${carry?`, ${carry} weiter nach links`:''}`); await abWait(200); }
+  if(carry) rfLogLine('Übertrag links hinaus geht verloren.');
+  if(!any) rfLogLine('Nichts zu tun, alles ist schon geordnet.');
+  rfHL=-1; rfRender(); }
+async function rfZero(){ rfLogLine('Alles zurück auf null',true); await rfSet(rf.map(c=>({...c,up:0,lo:0})),450); rfCtl=0; rfRender(); }
+function rfReadInput(){
+  const bad=(el,m)=>{ el.style.borderColor='#e03020'; el.title=m; rfLogLine('! '+m,true); return null; };
+  let U;
+  if(rfM.fmt==='rub'){ const r=$('rfR'), k=$('rfK'); const rv=r.value.trim()||'0', kv=k.value.trim()||'0';
+    if(!/^\d+$/.test(rv)) return bad(r,'Rubel: ganze Zahl'); if(!/^\d+$/.test(kv)||+kv>99) return bad(k,'Kopeken: 0 bis 99');
+    r.style.borderColor=k.style.borderColor=''; U=(+rv)*400+(+kv)*4+(+$('rfQ').value); }
+  else { const el=$('rfX'), v=el.value.trim();
+    if(rfM.fmt==='hex'){ if(!/^[0-9a-fA-F]+$/.test(v)) return bad(el,'Nur 0–9 und A–F'); U=parseInt(v,16); }
+    else if(rfM.fmt==='b20'&&v.includes('.')){ if(!/^\d+(\.\d+)+$/.test(v)) return bad(el,'z. B. 1.12.5'); const p=v.split('.').map(Number);
+      if(p.some(x=>x>19)) return bad(el,'Jede Zwanzigerstelle 0 bis 19'); U=p.reduce((a,x)=>a*20+x,0); }
+    else { if(!/^\d+$/.test(v)) return bad(el,'Ganze Zahl eingeben'); U=parseInt(v,10); }
+    el.style.borderColor=''; }
+  if(U>=rfMax) return bad(rfM.fmt==='rub'?$('rfR'):$('rfX'),'Zu groß für dieses Gerät (höchstens '+rfFmt(rfMax-1)+')');
+  return U; }
+function rfBuildInputs(){
+  const box=$('rfIn'); box.innerHTML='';
+  const key=e=>{ if(e.key==='Enter'){ e.preventDefault(); e.shiftKey?$('rfSub').click():$('rfAdd').click(); } };
+  const mk=(lbl,id,ph,w)=>{ const L=document.createElement('label'); L.textContent=lbl; const I=document.createElement('input'); I.type='text'; I.id=id; I.placeholder=ph; I.autocomplete='off'; I.style.width=w+'px'; I.addEventListener('keydown',key); L.appendChild(I); box.appendChild(L); };
+  if(rfM.fmt==='rub'){ mk('Rubel','rfR','0',110); mk('Kopeken','rfK','0',70);
+    const L=document.createElement('label'); L.textContent='Viertel'; const S=document.createElement('select'); S.id='rfQ';
+    ['0','¼','½','¾'].forEach((t,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=t; S.appendChild(o); }); L.appendChild(S); box.appendChild(L); }
+  else mk(rfM.fmt==='hex'?'Hex-Zahl':rfM.fmt==='b20'?'Zahl (dezimal oder 1.12.5)':'Zahl','rfX',rfM.fmt==='hex'?'z. B. 3A7F':rfM.fmt==='b20'?'z. B. 485':'z. B. 1518',160); }
+function rfNewTask(){
+  const items=[]; let run=0; const n=3+rnd(2), lim=rfM.lim;
+  for(let k=0;k<n;k++){ const U=1+rnd(lim); const sign=(k>0&&Math.random()<0.35&&U<=run)?-1:1; run+=sign*U; items.push([sign,U]); }
+  rfTask={items,exp:run};
+  $('rfTaskBox').textContent='Erst alles zurück, dann rechnen:\n'+items.map(([s,U])=>(s>0?'+ ':'− ')+rfFmt(U)).join('\n');
+  $('rfTFb').textContent=''; $('rfTFb').className='fb'; }
+async function rfRun(fn){ if(abBusy) return; abBusy=true; document.querySelectorAll('#tab-abak .btn').forEach(b=>b.disabled=true);
+  try{ await fn(); } finally{ abBusy=false; rfHL=-1; document.querySelectorAll('#tab-abak .btn').forEach(b=>b.disabled=false); rfRender(); } }
+function abSelectModel(k){
+  abCur=k; const roman=k==='roman';
+  $('abRomWrap').style.display=roman?'':'none'; $('rfWrap').style.display=roman?'none':''; $('rfNorm').style.display=roman?'none':'';
+  $('abHint').textContent=roman?'Knopf antippen: Er wird zur Mittelleiste geschoben oder wieder zurück.'
+    :RF[k].kind==='board'?'Linie oder Zwischenraum antippen legt einen Pfennig, Pfennig antippen nimmt ihn weg.'
+    :RF[k].kind==='schoty'?'Kugel antippen: Sie wird mit den Nachbarn nach links oder rechts geschoben.':'Kugel antippen: Sie wird zum Querbalken geschoben oder zurück.';
+  if(roman){ abRender(); return; }
+  rfBuild(k); $('rfName').textContent=RF[k].name; $('rfInfo').textContent=RF[k].info;
+  rfBuildInputs(); $('rfTape').textContent=''; $('rfTaskBox').textContent=''; $('rfTFb').textContent='';
+  rfLogLine('Bereit: '+RF[k].name,true); rfRender(); }
+(function rfInit(){
+  $('abModel').onchange=e=>{ if(abBusy){ e.target.value=abCur; return; } abSelectModel(e.target.value); };
+  $('abZeroBtn').onclick=()=>{ if(abCur==='roman') abRun(async()=>{ await abZeroAnim(); abTapeLine('nulla (alle Knöpfe zurück)'); });
+    else rfRun(async()=>{ await rfZero(); rfTapeLine('0 (alles zurück)'); }); };
+  $('rfNorm').onclick=()=>rfRun(rfNormalize);
+  $('rfsvg').addEventListener('pointerdown',e=>{
+    const t=e.target; if(abBusy||!t.dataset) return; const st=rfClone();
+    if(t.dataset.add){ const [is,kind]=t.dataset.add.split(':'), c=st[+is]; if(kind==='u'){ if(c.up>=9) return; c.up++; } else { if(c.lo>=9) return; c.lo++; } }
+    else if(t.dataset.key){ const [is,kind,ns]=t.dataset.key.split(':'), c=st[+is], n=+ns;
+      if(rfM.kind==='board'){ if(kind==='u') c.up--; else c.lo--; }
+      else if(kind==='u') c.up=n<c.up?n:n+1; else c.lo=n<c.lo?n:n+1; }
+    else return;
+    e.preventDefault();
+    rfRun(async()=>{ await rfSet(st,200); rfCtl=rfUnits(); rfLogLine('Von Hand: '+rfFmt(rfCtl),true); }); });
+  $('rfAdd').onclick=()=>{ const U=rfReadInput(); if(U!==null) rfRun(()=>rfOp(1,U)); };
+  $('rfSub').onclick=()=>{ const U=rfReadInput(); if(U!==null) rfRun(()=>rfOp(-1,U)); };
+  $('rfTapeClr').onclick=()=>{ $('rfTape').textContent=''; };
+  $('rfTNew').onclick=()=>{ if(!abBusy) rfNewTask(); };
+  $('rfTChk').onclick=()=>{ if(!rfTask){ $('rfTFb').textContent='Erst eine Aufgabe erzeugen.'; return; }
+    const ok=rfUnits()===rfTask.exp; $('rfTFb').className='fb '+(ok?'ok':'bad');
+    $('rfTFb').textContent=ok?'Richtig: '+rfFmt(rfTask.exp):'Noch nicht. Angezeigt: '+rfFmt(rfUnits())+'.'; };
+  $('rfTDemo').onclick=()=>rfRun(async()=>{ if(!rfTask) rfNewTask(); await rfZero(); rfTapeLine('— Vorführung —');
+    for(const [s,U] of rfTask.items){ await rfOp(s,U); await abWait(400); }
+    $('rfTFb').className='fb ok'; $('rfTFb').textContent='Ergebnis: '+rfFmt(rfTask.exp); });
+})();
+
+/* ================= Sumlock (mechanischer Tastenaddierer) ================= */
+const SM_N=9, SM_MOD=10**SM_N, SM_HOLD=200;
+const smX=c=>58+c*52, smKY=d=>54+(9-d)*44, SM_RY=474, SM_W=600, SM_H=560;
+let smD=Array(SM_N).fill(0), smVf=Array(SM_N).fill(0), smPress={}, smLock=null, smActive=null, smBusy=false, smSpd=1, smCtl=0, smTok=0, smFlash=0, smTask=null, smLever=0, smRelP=0, smClearing=false;
+const smVal=()=>smD.reduce((a,v)=>a*10+v,0);
+const smDigits=v=>String(v).padStart(SM_N,'0').split('').map(Number);
+const smFmt=v=>String(v).padStart(SM_N,'0').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+function smRender(){
+  let s=`<defs><linearGradient id="smBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5a4e"/><stop offset="1" stop-color="#26302a"/></linearGradient>
+  <filter id="smsh"><feDropShadow dx="2" dy="5" stdDeviation="5" flood-opacity=".55"/></filter>`;
+  for(let c=0;c<SM_N;c++) s+=`<clipPath id="smc${c}"><rect x="${smX(c)-15}" y="${SM_RY}" width="30" height="40"/></clipPath>`;
+  s+=`</defs>`;
+  s+=`<rect x="10" y="12" width="${SM_W-20}" height="${SM_H-24}" rx="18" fill="url(#smBody)" stroke="#111" stroke-width="2" filter="url(#smsh)"/>`;
+  s+=`<rect x="26" y="26" width="${smX(SM_N-1)+30-26}" height="${smKY(1)+30-26}" rx="10" fill="#1b211d"/>`;
+  for(let c=0;c<SM_N;c++){ const grp=Math.floor((SM_N-1-c)/3)%2, x=smX(c);
+    for(let d=9;d>=1;d--){ const k=`${c}:${d}`, p=smPress[k]||0, y=smKY(d)+p*4, r=18-p*1.5;
+      const lk=smLock&&smLock.c===c&&smLock.d===d;
+      const base=grp?'#e9e2cf':'#2c2c2c', fg=grp?'#1a1a1a':'#f3eee0', sh=grp?'#9a927e':'#000';
+      s+=`<circle cx="${x}" cy="${smKY(d)+5}" r="18" fill="#0a0c0b"/>`;
+      s+=`<g class="smkey" data-c="${c}" data-d="${d}"><circle cx="${x}" cy="${y}" r="${r}" fill="${base}" stroke="${lk?'#ff3020':sh}" stroke-width="${lk?3:1.2}" opacity="${1-p*.18}"/>
+        <text x="${x}" y="${y+5}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" fill="${fg}" pointer-events="none">${d}</text>
+        <text x="${x+10}" y="${y+14}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="700" fill="#c0392b" pointer-events="none">${9-d}</text></g>`; } }
+  // Zählwerk
+  s+=`<rect x="30" y="${SM_RY-8}" width="${smX(SM_N-1)+26-30}" height="56" rx="6" fill="#0c0f0d" stroke="${smFlash?'#ff4020':'#000'}" stroke-width="${smFlash?3:1}"/>`;
+  for(let c=0;c<SM_N;c++){ const x=smX(c), v=smVf[c], b=Math.floor(v+1e-9), fr=v-b;
+    s+=`<rect x="${x-15}" y="${SM_RY}" width="30" height="40" fill="#f4efe0"/><g clip-path="url(#smc${c})">`;
+    s+=`<text x="${x}" y="${SM_RY+29-fr*40}" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="26" fill="#111">${((b%10)+10)%10}</text>`;
+    s+=`<text x="${x}" y="${SM_RY+69-fr*40}" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="26" fill="#111">${(((b+1)%10)+10)%10}</text></g>`;
+    if(c<SM_N-1&&(SM_N-1-c)%3===0) s+=`<circle cx="${x+26}" cy="${SM_RY+42}" r="2.5" fill="#d8cfb4"/>`; }
+  // Sperre und Löschhebel
+  s+=`<rect x="${SM_W-80}" y="60" width="50" height="26" rx="4" fill="${smLock?'#c0261a':'#222'}" stroke="#000"/><text x="${SM_W-55}" y="78" text-anchor="middle" font-size="11" font-weight="700" fill="${smLock?'#fff':'#666'}">SPERRE</text>`;
+  { const ky=SM_RY-100+smLever*96, ax=SM_W-60, ay=SM_RY+22;
+    s+=`<g class="smclr"><rect x="${SM_W-76}" y="${SM_RY-104}" width="32" height="140" fill="transparent"/><rect x="${SM_W-68}" y="${SM_RY-90}" width="16" height="120" rx="6" fill="#151515"/>`;
+    s+=`<line x1="${ax}" y1="${ay}" x2="${ax}" y2="${ky+14}" stroke="#9a9a9a" stroke-width="6" stroke-linecap="round" opacity="${1-smLever*.4}"/>`;
+    s+=`<circle cx="${ax}" cy="${ay}" r="6" fill="#444" stroke="#000"/>`;
+    s+=`<rect x="${SM_W-74}" y="${ky}" width="28" height="28" rx="8" fill="#b0281c" stroke="#000"/><ellipse cx="${SM_W-63}" cy="${ky+8}" rx="6" ry="3" fill="#ff9a8a" opacity=".5" pointer-events="none"/>`;
+    s+=`<text x="${SM_W-60}" y="${SM_RY+52}" text-anchor="middle" font-size="10" fill="#d8cfb4">LÖSCHEN</text></g>`; }
+  { const p=smRelP, y=100+p*3;
+    s+=`<rect x="${SM_W-80}" y="103" width="50" height="30" rx="7" fill="#0a0c0b"/>`;
+    s+=`<g class="smrel"><rect x="${SM_W-80}" y="${y}" width="50" height="${30-p*3}" rx="7" fill="${smLock?'#e8c34a':'#8a7a4a'}" stroke="#000"/><text x="${SM_W-55}" y="${y+19}" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a" pointer-events="none">FREI</text></g>`;
+    s+=`<text x="${SM_W-55}" y="148" text-anchor="middle" font-size="9" fill="#d8cfb4">Freigabe</text>`; }
+  s+=`<text x="${SM_W/2-30}" y="${SM_H-22}" text-anchor="middle" font-family="Georgia,serif" font-size="15" letter-spacing="5" fill="#d8cfb4" opacity=".85">SUMLOCK · BELL PUNCH</text>`;
+  $('smsvg').setAttribute('viewBox',`0 0 ${SM_W} ${SM_H}`); $('smsvg').innerHTML=s;
+  const v=smVal(); $('smVal').textContent=smFmt(v);
+  $('smValNote').textContent=(smCtl<0?`Das Ergebnis ist negativ: −${(-smCtl).toLocaleString('de-DE')}. Die Maschine zeigt wie der Addiator das Komplement. `:'')
+    +(smLock?`Gesperrt: Taste ${smLock.d} in Spalte ${SM_N-smLock.c} ganz durchdrücken, Freigabetaste drücken oder Löschhebel ziehen.`:'');
+}
+function smLogLine(t,clear){ const el=$('smLog'); if(clear) el.textContent=''; el.textContent+=t+'\n'; el.scrollTop=1e9; }
+function smTapeLine(t){ const el=$('smTape'); el.textContent+=t+'\n'; el.scrollTop=el.scrollHeight; }
+/* Zählräder drehen vorwärts zum neuen Stand, rechts beginnend (Übertrag läuft nach links) */
+function smTurn(newD){
+  const tok=++smTok, from=smVf.slice(), del=newD.map((d,i)=>(((d-from[i])%10)+10)%10), dur=380/smSpd;
+  return new Promise(res=>{ if(dur<5){ smVf=newD.slice(); smRender(); res(); return; }
+    const t0=performance.now();
+    (function st(t){ if(tok!==smTok){ res(); return; } let done=true;
+      for(let i=0;i<SM_N;i++){ const delay=(SM_N-1-i)*0.06, k=Math.max(0,Math.min(1,((t-t0)/dur-delay)/(1-0.48))); if(k<1) done=false; smVf[i]=from[i]+del[i]*ease(k); }
+      smRender(); if(!done) requestAnimationFrame(st); else { smVf=newD.slice(); smRender(); res(); } })(t0); });
+}
+function smAddValue(v){
+  const old=smVal(), sum=old+v, nv=sum%SM_MOD;
+  smD=smDigits(nv); if(sum>=SM_MOD){ smFlash=1; setTimeout(()=>{ smFlash=0; smRender(); },600); }
+  return {p:smTurn(smD), over:sum>=SM_MOD};
+}
+function smAnimKeys(keys,from,to,ms){ const dur=ms/smSpd;
+  return new Promise(res=>{ if(dur<5){ keys.forEach(k=>smPress[k]=to); smRender(); res(); return; }
+    const t0=performance.now(); (function st(t){ const k=Math.min(1,(t-t0)/dur); keys.forEach(x=>smPress[x]=from+(to-from)*k); smRender(); if(k<1) requestAnimationFrame(st); else res(); })(t0); }); }
+/* ein Anschlag mit mehreren Tasten gleichzeitig */
+async function smStroke(digs){
+  const keys=[]; let v=0;
+  digs.forEach((d,c)=>{ if(d>0){ keys.push(`${c}:${d}`); v+=d*10**(SM_N-1-c); } });
+  if(!keys.length) return false;
+  await smAnimKeys(keys,0,1,150); const r=smAddValue(v); await r.p; await smAnimKeys(keys,1,0,110);
+  keys.forEach(k=>delete smPress[k]); return r.over;
+}
+function smParse(id){ const el=$(id), t=el.value.trim().replace(/\s/g,'');
+  if(!/^\d+$/.test(t)||t.length>SM_N){ el.style.borderColor='#e03020'; smLogLine(`! ${id==='smA'?'A':'B'}: ganze Zahl mit höchstens ${SM_N} Stellen`,true); return null; }
+  el.style.borderColor=''; return parseInt(t,10); }
+async function smOpAdd(a,quiet){
+  smLogLine(`+ ${a.toLocaleString('de-DE')}: alle Tasten der Zahl auf einmal drücken`,quiet?false:true);
+  if(!quiet) smTapeLine('+ '+a.toLocaleString('de-DE'));
+  const over=await smStroke(smDigits(a)); smCtl+=a;
+  if(over) smLogLine('  Übertrag links hinaus');
+  if(!quiet) smTapeLine('= '+smFmt(smVal()));
+}
+async function smOpSub(a,quiet){
+  const ds=smDigits(a), keys=Array(SM_N).fill(0); let low=-1;
+  for(let i=SM_N-1;i>=0;i--) if(ds[i]){ low=i; break; }
+  if(low<0) return;
+  for(let i=0;i<SM_N;i++) keys[i]= i<low ? 9-ds[i] : i===low ? 10-ds[i] : 0;
+  const comp=SM_MOD-a;
+  smLogLine(`− ${a.toLocaleString('de-DE')}: Komplement eintasten. Links die kleinen roten Ziffern (9 − Ziffer), in der letzten besetzten Stelle eins mehr, rechts davon nichts → ${smFmt(comp)}`,quiet?false:true);
+  if(!quiet) smTapeLine('− '+a.toLocaleString('de-DE'));
+  const over=await smStroke(keys); smCtl-=a;
+  smLogLine(over?'  Der Übertrag läuft links hinaus und fällt weg – übrig bleibt die Differenz':'  Kein Übertrag nach links: Das Ergebnis ist negativ und steht als Komplement da');
+  if(!quiet) smTapeLine('= '+smFmt(smVal())+(smCtl<0?`  (= −${(-smCtl).toLocaleString('de-DE')})`:''));
+}
+async function smOpMul(a,b){
+  if(a*b>=SM_MOD||String(a).length+String(b).length-1>SM_N){ smLogLine('! Das Produkt passt nicht ins Zählwerk.',true); return; }
+  smLogLine(`${a.toLocaleString('de-DE')} × ${b.toLocaleString('de-DE')}: Zählwerk löschen, dann wiederholt drücken`,true);
+  await smClear(true); smTapeLine(`${a} × ${b}`);
+  const bd=String(b).split('').reverse().map(Number);
+  for(let j=0;j<bd.length;j++){ if(!bd[j]) { smLogLine(`  Stelle ${j}: Ziffer 0, Spalte überspringen`); continue; }
+    const sh=a*10**j; smLogLine(`  Stelle ${j}: ${a} um ${j} Spalte${j===1?'':'n'} versetzt, ${bd[j]}× drücken`);
+    for(let k=0;k<bd[j];k++){ await smStroke(smDigits(sh)); smCtl+=sh; await smWait(120); } }
+  smLogLine(`= ${smFmt(smVal())}`); smTapeLine('= '+smFmt(smVal()));
+}
+const smWait=ms=>new Promise(r=>setTimeout(r,ms/smSpd));
+function smTw(ms,fn){ const dur=ms/smSpd; return new Promise(res=>{ if(dur<5){ fn(1); smRender(); res(); return; }
+  const t0=performance.now(); (function st(t){ const k=Math.min(1,(t-t0)/dur); fn(ease(k)); smRender(); if(k<1) requestAnimationFrame(st); else res(); })(t0); }); }
+async function smRelease(){
+  if(smClearing) return;
+  await smTw(110,k=>{ smRelP=k; });
+  if(smLock){ const key=`${smLock.c}:${smLock.d}`, p0=smPress[key]||0;
+    smLogLine(`Freigabetaste: Taste ${smLock.d} in Spalte ${SM_N-smLock.c} springt zurück, ohne zu zählen. Das Zählwerk bleibt stehen.`);
+    smLock=null; await smTw(160,k=>{ smPress[key]=p0*(1-k); }); delete smPress[key]; }
+  else smLogLine('Freigabetaste: Es ist nichts gesperrt.');
+  await smTw(110,k=>{ smRelP=1-k; }); smRelP=0; smRender();
+}
+async function smClear(quiet){
+  if(smClearing) return; smClearing=true;
+  if(!quiet) smLogLine('Löschhebel ziehen: ganz nach unten, Räder fallen auf null, Hebel federt zurück',true);
+  const keys=Object.keys(smPress), p0=keys.map(k=>smPress[k]);
+  await smTw(240,k=>{ smLever=k; keys.forEach((x,i)=>smPress[x]=p0[i]*(1-k)); });
+  smLock=null; smPress={}; smActive=null; smD=Array(SM_N).fill(0); smCtl=0;
+  await smZeroWheels();
+  await smTw(220,k=>{ smLever=1-k; }); smLever=0; smClearing=false; smRender();
+}
+async function smZeroWheels(){
+  const tok=++smTok, from=smVf.slice(), dur=300/smSpd;
+  await new Promise(res=>{ if(dur<5){ smVf=Array(SM_N).fill(0); smRender(); res(); return; } const t0=performance.now();
+    (function st(t){ if(tok!==smTok){ res(); return; } const k=Math.min(1,(t-t0)/dur); smVf=from.map(v=>{ const f=((v%10)+10)%10; return f+(f?(10-f):0)*ease(k); }); smRender();
+      if(k<1) requestAnimationFrame(st); else { smVf=Array(SM_N).fill(0); smRender(); res(); } })(t0); });
+}
+/* Handbedienung mit Sperre */
+function smDown(c,d){
+  if(smBusy||smClearing) return; const key=`${c}:${d}`;
+  if(smLock&&(smLock.c!==c||smLock.d!==d)){ smLogLine(`Tastatur gesperrt! Erst Taste ${smLock.d} in Spalte ${SM_N-smLock.c} ganz durchdrücken, Freigabetaste oder Löschhebel.`); smFlash=1; smRender(); setTimeout(()=>{ smFlash=0; smRender(); },300); return; }
+  const p0=smPress[key]||0, t0=performance.now()-p0*SM_HOLD; smActive={c,d,key,done:false};
+  const act=smActive;
+  (function st(t){ if(smActive!==act) return; const p=Math.min(1,(t-t0)/SM_HOLD); smPress[key]=p;
+    if(p>=1&&!act.done){ act.done=true; const v=d*10**(SM_N-1-c); const r=smAddValue(v); smCtl+=v;
+      smLogLine(`Taste ${d} in Spalte ${SM_N-c} ganz gedrückt: +${v.toLocaleString('de-DE')} → ${smFmt(smVal())}${r.over?' (Überlauf)':''}`);
+      if(smLock){ smLock=null; smLogLine('Sperre gelöst'); } }
+    smRender(); requestAnimationFrame(st); })(performance.now());
+}
+function smUp(){
+  const act=smActive; if(!act) return; smActive=null;
+  if(!act.done){ smLock={c:act.c,d:act.d}; smLogLine(`Taste ${act.d} zu früh losgelassen – SPERRE! Die Taste bleibt halb unten, bis sie ganz durchgedrückt wird.`); smRender(); return; }
+  smAnimKeys([act.key],1,0,110).then(()=>{ delete smPress[act.key]; smRender(); });
+}
+async function smRun(fn){ if(smBusy) return; if(smLock){ smLogLine('Erst die Sperre lösen (Taste ganz durchdrücken, Freigabetaste oder Löschhebel).'); return; }
+  smBusy=true; document.querySelectorAll('#tab-sum .btn').forEach(b=>b.disabled=true);
+  try{ await fn(); } finally{ smBusy=false; document.querySelectorAll('#tab-sum .btn').forEach(b=>b.disabled=false); smRender(); } }
+function smNewTask(){ const items=[]; let run=0; const n=3+rnd(3);
+  for(let k=0;k<n;k++){ const a=1+rnd(99999); const s=(k>0&&Math.random()<0.35&&a<=run)?-1:1; run+=s*a; items.push([s,a]); }
+  smTask={items,exp:run};
+  $('smTaskBox').textContent='Erst löschen, dann eintasten:\n'+items.map(([s,a])=>(s>0?'+ ':'− ')+a.toLocaleString('de-DE')).join('\n');
+  $('smTFb').textContent=''; $('smTFb').className='fb'; }
+(function smInit(){
+  const sv=$('smsvg');
+  sv.addEventListener('pointerdown',e=>{ const g=e.target.closest&&e.target.closest('.smkey,.smclr,.smrel'); if(!g) return; e.preventDefault();
+    if(g.classList.contains('smclr')){ if(!smBusy) smClear(); return; }
+    if(g.classList.contains('smrel')){ if(!smBusy) smRelease(); return; }
+    smDown(+g.dataset.c,+g.dataset.d); });
+  window.addEventListener('pointerup',smUp); window.addEventListener('pointercancel',smUp);
+  $('smClrBtn').onclick=()=>{ if(!smBusy) smClear(); };
+  $('smRelBtn').onclick=()=>{ if(!smBusy) smRelease(); };
+  $('smSpeed').onchange=e=>{ smSpd=+e.target.value; };
+  $('smAdd').onclick=()=>{ const a=smParse('smA'); if(a!==null) smRun(()=>smOpAdd(a)); };
+  $('smSub').onclick=()=>{ const a=smParse('smA'); if(a!==null) smRun(()=>smOpSub(a)); };
+  $('smMul').onclick=()=>{ const a=smParse('smA'), b=a===null?null:smParse('smB'); if(b!==null) smRun(()=>smOpMul(a,b)); };
+  $('smA').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); e.shiftKey?$('smSub').click():$('smAdd').click(); } });
+  $('smTapeClr').onclick=()=>{ $('smTape').textContent=''; };
+  $('smTNew').onclick=()=>{ if(!smBusy) smNewTask(); };
+  $('smTChk').onclick=()=>{ if(!smTask){ $('smTFb').textContent='Erst eine Aufgabe erzeugen.'; return; }
+    const ok=smVal()===((smTask.exp%SM_MOD)+SM_MOD)%SM_MOD; $('smTFb').className='fb '+(ok?'ok':'bad');
+    $('smTFb').textContent=ok?'Richtig: '+smTask.exp.toLocaleString('de-DE'):'Noch nicht. Im Zählwerk steht '+smFmt(smVal())+'.'; };
+  $('smTDemo').onclick=()=>smRun(async()=>{ if(!smTask) smNewTask(); await smClear(true); smLogLine('Vorführung',true); smTapeLine('— Vorführung —');
+    for(const [s,a] of smTask.items){ if(s>0) await smOpAdd(a,true); else await smOpSub(a,true); smTapeLine((s>0?'+ ':'− ')+a.toLocaleString('de-DE')+'  → '+smFmt(smVal())); await smWait(250); }
+    $('smTFb').className='fb ok'; $('smTFb').textContent='Ergebnis: '+smTask.exp.toLocaleString('de-DE'); });
+  smRender(); smLogLine('Bereit. Taste gedrückt halten oder eine Zahl eintasten.',true);
+})();
 
 /* ---------- Start ---------- */
 for(const [k,v] of Object.entries(VARIANTS)){ const o=document.createElement('option'); o.value=k; o.textContent=v.name; $('variant').appendChild(o); }

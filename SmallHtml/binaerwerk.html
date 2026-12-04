@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binärwerk – mechanischer Murmel-Binärcomputer</title>
+<style>
+  :root{
+    --bg:#1d1813; --panel:#2a231c; --panel2:#342b22; --ink:#f3e9da; --mute:#b9a993;
+    --wood:#e2c595; --wood2:#cfa96e; --accent:#ffb238; --ok:#7bd88f; --bad:#ff7a6b; --line:#4a3d30;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:14px 20px 8px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+  header h1{margin:0;font-size:22px;letter-spacing:.5px}
+  header h1 span{color:var(--accent)}
+  header p{margin:0;color:var(--mute);font-size:14px}
+  header nav{margin-left:auto;font-size:13px}
+  a{color:var(--accent)}
+  main{display:grid;grid-template-columns:var(--bw,600px) minmax(320px,1fr);gap:18px;padding:12px 20px;align-items:start}
+  #panel{max-height:calc(100vh - var(--kopf,70px) - 24px);overflow:auto;padding-right:4px}
+  @media (max-width:900px){main{grid-template-columns:1fr}#panel{max-height:none;overflow:visible}}
+  #brett{display:block;margin:0 auto;border-radius:10px;box-shadow:0 8px 30px #0008;cursor:pointer;touch-action:manipulation}
+  .karte{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+  .karte h2{margin:0 0 8px;font-size:15px;text-transform:uppercase;letter-spacing:1px;color:var(--accent)}
+  .reihe{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+  button,select,input[type=number],input[type=text],input:not([type]){font:inherit;color:var(--ink);background:var(--panel2);border:1px solid #5d4c3a;border-radius:7px;padding:6px 10px}
+  input[type=number]{width:72px}
+  button{cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.an{background:var(--accent);color:#231a0f;border-color:var(--accent);font-weight:600}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .regs{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-family:ui-monospace,Consolas,monospace;font-size:14px}
+  .regs b{font-family:system-ui,sans-serif;font-weight:500;color:var(--mute)}
+  .bits{letter-spacing:3px}
+  .lampe{display:inline-block;width:12px;height:12px;border-radius:50%;background:#4a3d30;vertical-align:-1px;margin-right:6px}
+  .lampe.an{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+  #meldung{min-height:22px;color:var(--accent);font-weight:500}
+  #protokoll{max-height:230px;overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;margin:0;padding-left:38px;color:var(--mute)}
+  #protokoll li.carry{color:#ffd08a}
+  #protokoll li.ueber{color:var(--bad)}
+  #protokoll li.erg{color:var(--ok)}
+  details summary{cursor:pointer;color:var(--accent)}
+  table{border-collapse:collapse;font-size:13.5px;margin:6px 0}
+  td,th{border:1px solid var(--line);padding:3px 8px;text-align:center}
+  th{color:var(--mute);font-weight:500}
+  .klein{font-size:12.5px;color:var(--mute)}
+  .gut{color:var(--ok)} .schlecht{color:var(--bad)}
+  footer{text-align:center;color:var(--mute);font-size:13px;padding:10px 20px 24px}
+  kbd{background:#3b3127;border:1px solid #5d4c3a;border-radius:4px;padding:0 5px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Binär</span>werk</h1>
+  <p>Mechanischer 6-Bit-Murmeladdierer – Wippen als Flipflops, Kugeln als Einsen</p>
+  <nav><a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></nav>
+</header>
+
+<main>
+  <section id="links">
+    <canvas id="brett" width="600" height="800" aria-label="Murmel-Binärcomputer"></canvas>
+    <p class="klein" id="hinweis">Klick auf ein Loch der Einwurfleiste legt eine Kugel hinein oder nimmt sie heraus. Die Schieber links (A↔B oben, D↔C unten) lassen sich ebenfalls anklicken.
+      Tasten: <kbd>1</kbd>–<kbd>6</kbd> Löcher (1 = Stelle 1 … 6 = Stelle 32), <kbd>Leertaste</kbd> oberer Schieber, <kbd>Enter</kbd> unterer Schieber, <kbd>Z</kbd> Zählkugel.</p>
+  </section>
+
+  <section id="panel">
+    <div class="karte">
+      <h2>Bedienung</h2>
+      <div class="reihe">Schieber oben:
+        <button id="bA">A · Zahl vorlegen</button><button id="bB">B · Eingabe</button></div>
+      <div class="reihe">Schieber unten:
+        <button id="bC">C · Eingabe</button><button id="bD">D · Ergebnis und Reset</button></div>
+      <div class="reihe">Zahl <input id="vorlage" type="number" min="0" max="63" value="6">
+        <button id="bVorlegen">in die Einwurfleiste legen</button><button id="bLeeren">Leiste leeren</button></div>
+      <div class="reihe"><button id="bZaehl">+1 Zählkugel in Stelle 1</button><button id="bReset">Alles zurück</button></div>
+      <div class="reihe"><label><input type="checkbox" id="cLimit" checked> nur 10 Kugeln wie im Bausatz</label></div>
+      <div class="reihe"><label><input type="checkbox" id="cFeder" checked> Gummiband: Schieber A↔B federt nach der Eingabe auf A zurück</label></div>
+      <div class="reihe"><label><input type="checkbox" id="cNach"> Kugeln nacheinander fallen lassen (Stelle 1 zuerst)</label></div>
+      <div class="reihe">Tempo <input type="range" id="rTempo" min="0.25" max="4" step="0.25" value="1"> <span id="tTempo">1×</span></div>
+      <div id="meldung"></div>
+    </div>
+
+    <div class="karte">
+      <h2>Automatik</h2>
+      <div class="reihe"><input id="aA" type="number" min="0" max="63" value="6"> +
+        <input id="aB" type="number" min="0" max="63" value="7">
+        <button id="bRechne">vom Werk rechnen lassen</button></div>
+      <p class="klein">Ablauf wie am Holzmodell: Reset → A vorlegen → Eingabe → B vorlegen → Eingabe → Ergebnis (D).</p>
+    </div>
+
+    <div class="karte">
+      <h2>Anzeige</h2>
+      <div class="regs">
+        <b>Stellen</b><span class="bits">32 16 8 4 2 1</span>
+        <b>Wippen</b><span id="rW"></span>
+        <b>Einwurf</b><span id="rE"></span>
+        <b>Ergebnis</b><span id="rR"></span>
+        <b>Kugelvorrat</b><span id="rV"></span>
+        <b>Überlauf</b><span><i id="lU" class="lampe"></i><span id="tU">nein</span></span>
+      </div>
+    </div>
+
+    <div class="karte">
+      <h2>Übungsaufgabe</h2>
+      <div class="reihe"><button id="bAufgabe">Neue Aufgabe</button><span id="aufgabe"></span></div>
+      <div class="reihe">Deine Vorhersage (binär): <input id="vorh" style="width:90px;font-family:monospace" placeholder="z. B. 001101"></div>
+      <div id="aufgabeErg" class="klein"></div>
+    </div>
+
+    <div class="karte">
+      <h2>Protokoll</h2>
+      <ol id="protokoll" reversed></ol>
+    </div>
+
+    <div class="karte">
+      <details>
+        <summary>So rechnet das Werk</summary>
+        <p>Jede Wippe ist ein <b>Kipp-Flipflop</b> (T-Flipflop) und zugleich eine Weiche: Die Kugel fällt immer auf derselben Linie über der Achse. Steht die Wippe auf 0, liegt die Dachspitze links davon – die Kugel trifft die rechte Flanke, kippt die Wippe und rollt in die Mulde, wo der feste Anschlag sie hält (= 1). Steht sie auf 1, liegt die Spitze rechts – die Kugel trifft die linke Flanke, kippt die Wippe zurück und rollt als Übertrag weiter; die gespeicherte Kugel wird über den Anschlag gehoben und fällt heraus.</p>
+        <table>
+          <tr><th>Wippe vorher</th><th>Kugel kommt</th><th>Wippe nachher</th><th>Kugel geht</th></tr>
+          <tr><td>0</td><td>●</td><td>1</td><td>bleibt im Becher</td></tr>
+          <tr><td>1</td><td>●</td><td>0</td><td>die neue rollt als Übertrag nach links, die gespeicherte fällt in den Kasten</td></tr>
+        </table>
+        <p>Das ist genau ein <b>Halbaddierer</b>: Summe = A XOR B (neue Wippenstellung), Übertrag = A AND B (Kugel zur nächsten Stelle). Eine Kugel in Stelle 2ᵏ addiert 2ᵏ; läuft ein Übertrag durch mehrere Einsen, kippt eine ganze Kette um – der <b>Ripple-Carry</b>.</p>
+        <p><b>Schieber D</b> schließt den Ablauf unter der Ergebnisleiste und schiebt den Resetkamm hinter der Rückwand waagrecht mit. Nach einem Leerweg drücken die Enden seiner Langlöcher die Resetstifte auf den Nabenscheiben aller Wippen auf 0 – die gespeicherten Kugeln fallen in die Ergebnismulden. <b>Schieber C</b> öffnet den Ablauf wieder; die Kugeln laufen über die Rinne in den Kasten links unten. Wie am Original zeigen zwei Fenster rechts die Schieberstellungen, und ein Gummiband zieht A↔B nach der Eingabe zurück.</p><p class="klein">Die Belegung der Schieber A–D ist aus dem Foto des Dreipunkt-Bausatzes erschlossen und kann vom Original abweichen.</p>
+      </details>
+    </div>
+
+    <div class="karte">
+      <h2>OpenSCAD-Export</h2>
+      <div class="reihe">Stellen <select id="sBits"><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option></select>
+        Kugel Ø <select id="sKugel"><option>8</option><option selected>10</option><option>12</option><option>14</option><option>16</option></select> mm
+        Modus <select id="sModus"><option value="montage">Montage</option><option value="hinten">Rückansicht</option><option value="druck">Druck</option><option value="laser">Laser 2D</option><option value="gravur">Gravurebene 2D</option></select></div>
+      <div class="reihe"><label><input type="checkbox" id="cTest"> Prüfstand mit nur einer Stelle (zuerst bauen!)</label></div>
+      <div class="reihe"><button id="bScad">binaerwerk.scad herunterladen</button></div>
+      <p class="klein">Eine einzige, monolithische .scad-Datei ohne include/use: Wippen mit Dachspitze, Mulde und Nabenscheibe, feste Anschläge, Trichter, Bogenschlitze, Resetkamm am Ablaufschieber, Ablaufrinne, Kugelkasten, drei Füße. Die Montageansicht übernimmt die aktuelle Wippenstellung. Eigenkonstruktion nach dem Prinzip, nicht praktisch erprobt.</p>
+    </div>
+  </section>
+</main>
+
+<footer>Binärwerk · Andre · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></footer>
+
+<script>
+"use strict";
+const SCAD_VORLAGE = "// =====================================================================\n//  BINÄRWERK – mechanischer Murmel-Binäraddierer (6 Bit, 0 … 63)\n//  Eigenkonstruktion nach dem Prinzip des Dreipunkt-Holzbausatzes\n//  „Computer“ und der Murmelwippe von Matthias Wandel – KEIN Nachbau\n//  der Originalteile.  Monolithisch: keine include/use.\n//  Andre · https://itzwieseltal.wordpress.com · https://zwieselbrau.wordpress.com\n// ---------------------------------------------------------------------\n//  modus = \"montage\" : zusammengebautes Modell (Vorderseite)\n//  modus = \"hinten\"  : Rückansicht mit Resetplatte und Kulisse\n//  modus = \"druck\"   : alle Teile flach nebeneinander (3D-Druck)\n//  modus = \"laser\"   : 2D-Schnittmuster (als SVG/DXF exportieren)\n//  modus = \"gravur\"  : 2D-Gravurebene passend zum Laser-Layout (Ziffern oben und unten)\n//  ein_bit_test = true : Prüfstand mit nur EINER Stelle – zuerst bauen!\n//\n//  Funktionsprinzip der Wippe (Kippwinkel ±kipp):\n//   Zustand 0 = links unten.  Die Dachspitze steht links der Fall-Linie,\n//     die Kugel trifft die rechte Flanke, kippt die Wippe nach rechts und\n//     rollt in die Mulde; dort sperrt der feste Anschlag  -> Zustand 1.\n//   Zustand 1 = rechts unten.  Die Spitze steht rechts der Fall-Linie,\n//     die Kugel trifft die linke Flanke, kippt die Wippe nach links und\n//     rollt über den linken Arm durchs Stegfenster zur nächsten Stelle\n//     (Übertrag).  Die Mulde hebt sich über den Anschlag, die gespeicherte\n//     Kugel rollt rechts hinaus und fällt in ihrer Spalte nach unten.\n//   Schieber unten C: Ablauf offen  -> freigegebene Kugeln laufen über die\n//     schräge Rinne in den Kugelkasten links unten.\n//   Schieber unten D: Ablauf zu; der Resetkamm hinter der Rückwand hängt\n//     direkt am Schieber und fährt waagrecht mit.  Nach einem Leerweg drücken\n//     seine Langloch-Enden die Resetstifte (2. Stift auf der Nabenscheibe)\n//     aller Wippen auf 0 -> die gespeicherten Kugeln fallen in die Ergebnis-\n//     mulden: Ergebnis und Reset in einem Zug (wie beim Dreipunkt-Original).\n//  Die Geometrie ist durchgerechnet, aber nicht praktisch erprobt.\n// =====================================================================\n\nmodus          = \"montage\";    // \"montage\" | \"hinten\" | \"druck\" | \"laser\" | \"gravur\"\nein_bit_test   = false;        // true = Prüfstand mit einer Stelle\nstellen        = 6;            // Anzahl Stellen (Wippen)\nkugel          = 10;           // Kugeldurchmesser in mm (8 mm ≈ Größe des Bausatzes)\nspiel          = 1.0;          // Luft um die Kugel\ns              = 3;            // Plattenstärke (Sperrholz/Acryl/Druck)\nachse          = 3;            // Achsen, Führungs- und Kulissenstift (Stahl)\nstift          = 2;            // Resetstift in jeder Wippe (Stahl)\nkipp           = 18;           // Kippwinkel der Wippe in Grad (±)\nneig           = 30;           // Neigung des Muldenbodens in der Wippe\nwert           = 13;           // gespeicherte Zahl in der Montageansicht\neingabe        = 7;            // Kugeln in der Einwurfleiste (Montage)\nschieber_oben  = \"A\";          // \"A\" = Zahl vorlegen, \"B\" = Eingabe\nschieber_unten = \"C\";          // \"C\" = Eingabe (Ablauf offen), \"D\" = Ergebnis und Reset\nzeige_front    = true;         // Acryl-Frontscheibe anzeigen (das Original hat keine)\n\n$fn = 40;\n\n// ---------------- abgeleitete Maße ----------------\nbits    = ein_bit_test ? 1 : stellen;\nk       = kugel;  r = k/2;\nteilung = 5.4*k;               // Spaltenabstand\nstufe   = 4.5*k;               // Höhenversatz von Wippe zu Wippe\nrand    = 4.5*k;               // Seitenrand (links Überlauf, rechts Kammrücken)\noben    = 8*k;\nunten   = 11*k;              // Platz für Ablaufrinne und Kugelkasten\nkanal   = k + 2*spiel;         // Kanaltiefe zwischen Rückwand und Front\nB       = bits*teilung + 2*rand;\nH       = oben + (bits-1)*stufe + 5*k + unten;\ninnen   = teilung/2 - s/2;     // halbe lichte Kanalbreite\npo      = 0.8*k;               // Achse sitzt so weit links der Spaltenmitte\nLl      = innen - po - 1;      // linker Arm bis kurz vor das Stegfenster\nRr      = 1.5*k;               // rechter Arm (Mulde)\nha      = 0.7*k;               // Höhe der Dachspitze über der Achse\nnx0     = 0.5*k;  ny0 = 0.1*k; // Beginn des Muldenbodens\nein_z   = H - 3*k;             // Einwurfleiste\nerg_z   = unten - 3*k;         // Ergebnisleiste\nablauf  = 1.4*k;               // Hub des unteren Schiebers (C -> D)\ntrichter_w = 25;               // Neigung der Trichterbleche\n\nfunction sx(i)     = rand + teilung*(i+0.5);   // Spaltenmitte (i = 0 links)\nfunction spalte(b) = bits-1-b;\nfunction px(b)     = sx(spalte(b)) - po;       // Achse der Wippe b\nfunction wz(b)     = H - oben - 2*k - b*stufe; // Achshöhe der Wippe b\nfunction bit(n,b)  = floor(n/pow(2,b)) % 2;\nfunction rot2(p,a) = [p[0]*cos(a)-p[1]*sin(a), p[0]*sin(a)+p[1]*cos(a)];\n\n// gespeicherte Kugel in der Mulde (Wippen-KS), Zustand 1 und 0\nkx      = Rr - 0.35*k;\nky      = ny0 - (kx-nx0)*tan(neig);\nkug_lok = [kx + r*sin(neig), ky + r*cos(neig)];\nkug1    = rot2(kug_lok, -kipp);\nkug0    = rot2(kug_lok,  kipp);\nans_x   = kug1[0] + r + 0.3;                  // Anschlag: linke Kante\nans_o   = kug1[1] + 0.15*k;                   // Anschlag: Oberkante\nreserve = (kug0[1] - r) - ans_o;              // Freigang beim Ausrollen\nspalt   = (po + innen) - (ans_x + s);         // Fallspalt rechts vom Anschlag\n\n// Resetstift: zweiter Stift auf der Nabenscheibe, unter der Achse (Wippen-KS)\npin_lok = [0, -0.65*k];\npin1    = rot2(pin_lok, -kipp);               // Lage 1: Stift links\npin0    = rot2(pin_lok,  kipp);               // Lage 0: Stift rechts\nweg     = pin0[0] - pin1[0];                  // waagrechter Stiftweg beim Kippen\nleer    = ablauf - weg - 0.5;                 // Leerweg des Kamms: erst Ablauf zu, dann Reset\nruecken = B - 0.55*rand;                      // Kammrücken im rechten Rand\nmit_z   = erg_z + 2.2*k;                      // Mitnehmerstift Kamm -> unterer Schieber\nkamm_o  = wz(0) + pin1[1] + 0.9*k;            // Oberkante Kammrücken\nfunction fuehrung(j) = j==0 ? [ruecken, kamm_o - 0.6*k] : [ruecken, (kamm_o + mit_z)/2];\n\necho(str(\"Binärwerk: \", bits, \" Stellen, Brett \", B, \" x \", H, \" mm\"));\necho(str(\"Freigang gespeicherte Kugel über Anschlag: \", reserve, \" mm (soll > 1)\"));\necho(str(\"Fallspalt rechts vom Anschlag: \", spalt, \" mm (soll > \", k+spiel, \")\"));\necho(str(\"Hub unterer Schieber = Kammweg: \", ablauf, \" mm, davon Leerweg \", leer, \" mm, Stiftweg \", weg, \" mm\"));\necho(str(\"Stückliste: \", bits, \" Achsen Ø\", achse, \" x \", kanal+2*s, \" mm; \",\n         bits, \" Resetstifte Ø\", stift, \" x \", kanal+2*s+1, \" mm; \",\n         \"3 Stifte Ø\", achse, \" x \", 3*s+2, \" mm (2 Führung, 1 Mitnehmer); 1 Gummiband (Rückstellung A↔B); \",\n         bits+4, \" Stahlkugeln Ø\", k, \" mm\"));\nassert(reserve > 0.5, \"Kugel kommt nicht über den Anschlag – kipp oder Rr erhöhen\");\nassert(spalt > k, \"Fallspalt zu eng – teilung erhöhen oder po vergrößern\");\nassert(leer > 2, \"Kammweg zu kurz für Leerweg + Stiftweg\");\n\n// =====================================================================\n//  2D-Profile\n// =====================================================================\nmodule bogen_2d(p, rad) {        // Bogenschlitz für einen Stift auf Radius |p|\n  n = 6;\n  for (j=[0:n-1]) hull() {\n    translate(rot2(p, -kipp + 2*kipp*j/n))     circle(d=rad);\n    translate(rot2(p, -kipp + 2*kipp*(j+1)/n)) circle(d=rad);\n  }\n}\n\nmodule wippe_2d() {\n  difference() {\n    union() {\n      polygon([\n        [-Ll, -0.45*k], [-Ll, ny0], [-0.45*k, ny0], [0, ha], [nx0, ny0],\n        [Rr, ny0-(Rr-nx0)*tan(neig)], [Rr, -0.8*k], [0.2*k, -0.8*k], [-0.3*k, -0.45*k]\n      ]);\n      circle(r=0.45*k);\n      translate([0, -0.35*k]) circle(r=0.5*k);              // Nabenscheibe mit Resetstift\n      translate([-Ll+0.45*k, -0.55*k]) circle(d=0.8*k);    // Ausgleichsgewicht links\n    }\n    circle(d=achse+0.3);\n    translate(pin_lok) circle(d=stift+0.1);\n    translate([-Ll+0.45*k, -0.55*k]) circle(d=0.3*k);      // Bohrung für Zusatzgewicht (M3-Schraube)\n  }\n}\n\nmodule rueckwand_2d() {\n  difference() {\n    square([B, H]);\n    for (b=[0:bits-1]) translate([px(b), wz(b)]) {\n      circle(d=achse-0.1);                                 // Achse eingepresst\n      bogen_2d(pin_lok, stift+0.6);                        // Bogenschlitz = Kippanschlag\n    }\n    for (j=[0:1]) translate(fuehrung(j)) circle(d=achse-0.1);\n    translate([ruecken-achse/2-0.3, mit_z-achse/2-0.3]) square([ablauf+achse+0.6, achse+0.6]);   // Mitnehmer-Langloch\n  }\n}\n\nmodule front_2d() {\n  z0 = erg_z - s - 1;\n  translate([0, z0]) difference() {\n    square([B, H - 1.5*k - z0]);\n    for (b=[0:bits-1]) translate([px(b), wz(b)-z0]) circle(d=achse+0.2);\n    // Griffschlitz für den Knopf des unteren Schiebers\n    translate([ruecken-0.5*k, erg_z+1.0*k-z0-0.35*k]) square([ablauf+k, 0.7*k]);\n  }\n}\n\nsteg_z0 = erg_z + s + 1;\nsteg_z1 = ein_z - s - 1;\nmodule steg_2d(kk) {            // Steg links von Spalte kk, u = Tiefe, v = Höhe\n  difference() {\n    square([kanal, steg_z1-steg_z0]);\n    if (kk < bits) {\n      b = bits-1-kk;\n      translate([-1, wz(b)-0.9*k-steg_z0]) square([kanal+2, 1.7*k]);   // Übertragsfenster\n    }\n  }\n}\n\nmodule anschlag_2d() square([kanal, k]);\n\nmodule leiste_2d(versatz=0, ueberlauf=true, lang=0) {\n  difference() {\n    square([B+lang, kanal]);\n    for (i=[0:bits-1]) translate([sx(i)+versatz, kanal/2]) circle(d=k+spiel);\n    if (ueberlauf) translate([rand/2-1, kanal/2]) hull() {   // Überlaufloch, immer offen\n      circle(d=k+spiel); translate([abs(versatz)+0.01, 0]) circle(d=k+spiel); }\n  }\n}\n\nmodule streifen_2d(l) square([l, kanal]);\n\nmodule resetkamm_2d() {         // in Weltkoordinaten (x,z), Stellung C\n  fh = 1.5*k;                   // Fingerhöhe\n  difference() {\n    union() {\n      translate([ruecken-0.6*k, mit_z-0.6*k]) square([1.2*k, kamm_o-mit_z+0.6*k]);   // Rücken\n      for (b=[0:bits-1]) {      // Finger mit Langloch\n        x0 = px(b) + pin1[0] - stift/2 - 0.5 - leer - 0.5*k;\n        translate([x0, wz(b)+pin1[1]-fh/2]) square([ruecken - x0, fh]);\n      }\n    }\n    for (b=[0:bits-1]) {\n      x0 = px(b) + pin1[0] - stift/2 - 0.5 - leer;           // linkes Ende = Nocke\n      x1 = px(b) + pin0[0] + stift/2 + 1;\n      translate([x0, wz(b)+pin1[1]-stift/2-0.6]) square([x1-x0, stift+1.2]);\n    }\n    for (j=[0:1]) translate(fuehrung(j) - [ablauf+achse/2+0.3, achse/2+0.3])\n      square([ablauf+achse+0.6, achse+0.6]);               // Führungslanglöcher\n    translate([ruecken, mit_z]) circle(d=achse-0.1);       // Mitnehmerstift eingepresst\n  }\n}\n\nkz0 = erg_z - s - 0.4;          // Unterkante Mitnehmerlasche = Schieberebene\nmodule lasche_2d() {            // Mitnehmerlasche am unteren Schieber (Weltkoord., Stellung C)\n  difference() {\n    translate([ruecken-0.6*k, kz0]) square([1.2*k, mit_z + 0.6*k - kz0]);\n    translate([ruecken, mit_z]) circle(d=achse+0.2);\n  }\n}\n\nmodule fuss_2d() {\n  t = kugel*14; h = kugel*3.2; sl = kanal + 2*s + 0.4;\n  difference() {\n    polygon([[0,0],[t,0],[t*0.62,h],[t*0.38,h]]);\n    translate([t/2 - sl/2, h*0.35]) square([sl, h]);\n  }\n}\n\n// Zahlenleiste vorn unter der Ergebnisleiste: zeigt, welche Zahl die liegenden Kugeln darstellen\nzahl_h  = 1.7*k;\nzahl_z0 = erg_z - s - 1.2 - zahl_h;\nmodule zahlenleiste_2d() square([B, zahl_h]);\nmodule zahlen_text_2d() {        // Ziffern der Zahlenleiste (Leisten-KS, Ursprung links unten)\n  for (b=[0:bits-1]) {\n    translate([sx(spalte(b)), zahl_h*0.62]) text(str(pow(2,b)), size=k*0.65, halign=\"center\", valign=\"center\");\n    translate([sx(spalte(b)), zahl_h*0.2])  text(str(\"2^\", b), size=k*0.38, halign=\"center\", valign=\"center\");\n  }\n}\nmodule kopf_text_2d() {          // Ziffern der Kopfleiste auf der Rückwand (Rückwand-KS)\n  for (b=[0:bits-1]) {\n    translate([sx(spalte(b)), H-k*1.2]) text(str(pow(2,b)), size=k*0.65, halign=\"center\", valign=\"center\");\n    translate([sx(spalte(b)), H-k*2.2]) text(str(\"2^\", b), size=k*0.4, halign=\"center\", valign=\"center\");\n  }\n}\n\n// Ablaufrinne unter der Ergebnisleiste, fällt nach links zum Kugelkasten\nrinne_r = [B - 0.3*rand, kz0 - 0.6*k];\nrinne_l = [-3*k, kz0 - 0.6*k - (B - 0.3*rand + 3*k)*tan(4)];\nkasten_b = 6*k; kasten_t = 6*k; kasten_h = 2.5*k;\nmodule kasten_boden_2d() square([kasten_b, kasten_t]);\nmodule kasten_seite_2d(l) square([l, kasten_h]);\nmodule rinne_wand_2d(l) square([l, 0.9*k]);\n\n// =====================================================================\n//  Platzierung (X rechts, Y Tiefe – vorne negativ, Z oben)\n// =====================================================================\nmodule in_xz(y0, d) translate([0, y0, 0]) rotate([90,0,0]) linear_extrude(d) children();\nmodule als_steg(x, z0) multmatrix([[0,0,1,x],[-1,0,0,0],[0,1,0,z0],[0,0,0,1]]) linear_extrude(s) children();\nmodule als_leiste(z) translate([0,0,z]) mirror([0,1,0]) linear_extrude(s) children();\nmodule schraeg(p0, p1) {        // Streifen, Oberkante von p0 nach p1 ([x,z])\n  d = p1 - p0; L = norm(d); a = atan2(d[1], d[0]);\n  multmatrix([[cos(a),0,-sin(a),p0[0]],[0,-1,0,0],[sin(a),0,cos(a),p0[1]],[0,0,0,1]])\n    translate([0,0,-s]) linear_extrude(s) streifen_2d(L);\n}\n\n// Trichter über jeder Wippe: lenkt Einwurf und Übertrag auf die Fall-Linie über der Achse\nfunction tz(b) = wz(b) + ha + 0.6*k;\nfunction tr_l(b) = [[sx(spalte(b))-innen, tz(b) + (innen-po-r-spiel)*tan(trichter_w)], [px(b)-r-spiel, tz(b)]];\nfunction tr_r(b) = [[px(b)+r+spiel, tz(b)], [sx(spalte(b))+innen, tz(b) + (innen+po-r-spiel)*tan(trichter_w)]];\n// Ergebnistrichter über jeder Ergebnismulde\nez = erg_z + s + 0.5;\nfunction et_l(i) = [[sx(i)-innen, ez + (innen-r-spiel)*tan(trichter_w)], [sx(i)-r-spiel, ez]];\nfunction et_r(i) = [[sx(i)+r+spiel, ez], [sx(i)+innen, ez + (innen-r-spiel)*tan(trichter_w)]];\n\n// =====================================================================\n//  Baugruppen\n// =====================================================================\nreset_an = (schieber_unten == \"D\");\n\nmodule rueckwand() color(\"BurlyWood\") difference() {\n  in_xz(s, s) rueckwand_2d();\n  translate([0, 0.6, 0]) rotate([90,0,0]) linear_extrude(1) kopf_text_2d();     // Gravur oben\n}\nmodule gravur_sichtbar() color(\"SaddleBrown\") {   // dunkle Gravurfarbe für die Ansicht\n  translate([0, -0.35, 0]) rotate([90,0,0]) linear_extrude(0.1) kopf_text_2d();\n  translate([0, -kanal-s-0.35, zahl_z0]) rotate([90,0,0]) linear_extrude(0.1) zahlen_text_2d();\n}\n\nmodule zahlenleiste() color(\"BurlyWood\") difference() {\n  translate([0, 0, zahl_z0]) in_xz(-kanal, s) zahlenleiste_2d();\n  translate([0, -kanal-s+0.6, zahl_z0]) rotate([90,0,0]) linear_extrude(1) zahlen_text_2d();   // Gravur unten\n}\n\nmodule wippe(b, zust) {\n  w = zust ? -kipp : kipp;\n  color(zust ? \"Goldenrod\" : \"Tan\") translate([px(b), -spiel, wz(b)]) rotate([90,0,0])\n    linear_extrude(kanal-2*spiel) rotate(w) wippe_2d();\n  p = rot2(pin_lok, w);         // Resetstift nach hinten durch die Rückwand\n  color(\"DimGray\") translate([px(b)+p[0], -spiel-(kanal-2*spiel)/2, wz(b)+p[1]])\n    rotate([-90,0,0]) cylinder(d=stift, h=(kanal-2*spiel)/2 + spiel + 2*s + 1.3);\n  if (zust) color(\"Silver\")\n    translate([px(b)+kug1[0], -kanal/2, wz(b)+kug1[1]]) sphere(d=k);\n}\n\nmodule achsen() color(\"DimGray\") for (b=[0:bits-1])\n  translate([px(b), s, wz(b)]) rotate([90,0,0]) cylinder(d=achse, h=kanal+2*s);\n\nmodule anschlaege() color(\"Sienna\") for (b=[0:bits-1])\n  als_steg(px(b)+ans_x, wz(b)+ans_o-k) anschlag_2d();\n\nmodule stege() color(\"Tan\") for (kk=[0:bits]) als_steg(rand + teilung*kk - s/2, steg_z0) steg_2d(kk);\n\nmodule trichter() color(\"Peru\") {\n  for (b=[0:bits-1]) { schraeg(tr_l(b)[0], tr_l(b)[1]); schraeg(tr_r(b)[0], tr_r(b)[1]); }\n  for (i=[0:bits-1]) { schraeg(et_l(i)[0], et_l(i)[1]); schraeg(et_r(i)[0], et_r(i)[1]); }\n}\n\nmodule einwurf() {\n  color(\"BurlyWood\") als_leiste(ein_z) leiste_2d(0, false);\n  vers = (schieber_oben == \"B\") ? 0 : teilung/2;\n  color(\"Peru\") translate([vers,0,0]) als_leiste(ein_z - s - 0.4) leiste_2d(-0, false, 0);\n  if (schieber_oben == \"A\")\n    for (b=[0:bits-1]) if (bit(eingabe,b) == 1)\n      color(\"Silver\") translate([sx(spalte(b)), -kanal/2, ein_z + k*0.15]) sphere(d=k);\n}\n\nmodule ergebnis() {\n  color(\"BurlyWood\") als_leiste(erg_z) leiste_2d(0, true);\n  dx = reset_an ? ablauf : 0;\n  color(\"Peru\") translate([dx,0,0]) {\n    als_leiste(kz0) leiste_2d(0, true);\n    // Mitnehmerlasche (stehend, direkt vor der Rückwand) mit Griffknopf\n    in_xz(0, s) lasche_2d();\n    translate([ruecken, -s, erg_z+1.0*k]) rotate([90,0,0]) cylinder(d=0.6*k, h=kanal+s+0.4*k);\n  }\n  if (reset_an) for (b=[0:bits-1]) if (bit(wert,b) == 1)\n    color(\"Silver\") translate([sx(spalte(b)), -kanal/2, erg_z + k*0.2]) sphere(d=k);\n}\n\nmodule resetkamm() {\n  dx = reset_an ? ablauf : 0;\n  color([0.55,0.35,0.2]) translate([dx,0,0]) in_xz(2*s+0.3, s) resetkamm_2d();\n  color(\"DimGray\") translate([ruecken+dx, s+0.3+s, mit_z]) rotate([90,0,0])\n    cylinder(d=achse, h=2*s+0.3+s);                         // Mitnehmerstift nach vorn\n  color(\"DimGray\") for (j=[0:1]) translate([fuehrung(j)[0], 0, fuehrung(j)[1]])\n    rotate([-90,0,0]) cylinder(d=achse, h=2*s+1.3);         // Führungsstifte\n}\n\nmodule front() if (zeige_front) color([0.75,0.9,1,0.22]) in_xz(-kanal, s) front_2d();\n\nmodule rinne() color(\"Peru\") {\n  schraeg(rinne_r, rinne_l);\n  // Seitenwände außerhalb des Bretts (dort fehlen Rückwand und Front)\n  for (y=[-kanal-s, 0]) translate([0, y+s, 0]) hull() {\n    translate([rinne_l[0], 0, rinne_l[1]-s]) rotate([90,0,0]) cylinder(d=0.1, h=s);\n    translate([0, 0, rinne_l[1] + 3*k*tan(4) - s]) rotate([90,0,0]) cylinder(d=0.1, h=s);\n    translate([rinne_l[0], 0, rinne_l[1]+0.9*k]) rotate([90,0,0]) cylinder(d=0.1, h=s);\n    translate([0, 0, rinne_l[1] + 3*k*tan(4) + 0.9*k]) rotate([90,0,0]) cylinder(d=0.1, h=s);\n  }\n}\nmodule kasten() translate([rinne_l[0] - kasten_b + 1.5*k, -kanal/2 - kasten_t/2, 0]) color(\"BurlyWood\") difference() {\n  cube([kasten_b, kasten_t, kasten_h]);\n  translate([s, s, s]) cube([kasten_b-2*s, kasten_t-2*s, kasten_h]);\n}\n\nmodule fuesse() {\n  t = kugel*14;\n  for (x = [rand*0.15, B/2 - s/2, B - rand*0.15 - s])     // drei Füße wie im Original\n    color(\"BurlyWood\") multmatrix([[0,0,1,x],[-1,0,0, t/2 - kanal/2],[0,1,0,-kugel*1.1],[0,0,0,1]])\n      linear_extrude(s) fuss_2d();\n}\n\nmodule montage() {\n  rueckwand(); stege(); anschlaege(); trichter(); achsen();\n  for (b=[0:bits-1]) wippe(b, !reset_an && bit(wert,b) == 1);\n  einwurf(); ergebnis(); zahlenleiste(); gravur_sichtbar(); resetkamm(); front(); rinne(); kasten(); fuesse();\n}\n\n// =====================================================================\n//  Teile-Layout für Laser (2D) und Druck (3D)\n// =====================================================================\nmodule teil(d, flach) { if (flach) children(); else linear_extrude(d) children(); }\n\nmodule layout(flach) {\n  g = 6;\n  teil(s, flach) rueckwand_2d();\n  translate([B+g, -(erg_z-s-1)]) teil(s, flach) front_2d();\n  translate([2*B+2*g, 0]) teil(s, flach) resetkamm_2d();\n  // Stege und Anschläge\n  for (kk=[0:bits]) translate([3*B+3*g + kk*(kanal+g), 0]) teil(s, flach) steg_2d(kk);\n  for (b=[0:bits-1]) translate([3*B+3*g + (bits+1+b)*(kanal+g), 0]) teil(s, flach) anschlag_2d();\n  // Wippen\n  for (b=[0:bits-1]) translate([3*B+3*g + Ll + 4 + (b%3)*(Ll+Rr+g+4), H - 1.5*k - floor(b/3)*(2.2*k+g)])\n    teil(kanal-2*spiel, flach) wippe_2d();\n  // Leisten: Einwurf, Schieber A↔B, Ergebnis, Schieber C↔D\n  translate([0, -1*(kanal+g)]) teil(s, flach) leiste_2d(0, false);\n  translate([0, -2*(kanal+g)]) teil(s, flach) leiste_2d(0, false);\n  translate([0, -3*(kanal+g)]) teil(s, flach) leiste_2d(0, true);\n  translate([0, -4*(kanal+g)]) teil(s, flach) leiste_2d(0, true);\n  translate([0, -4*(kanal+g) - zahl_h - g]) teil(s, flach) zahlenleiste_2d();\n  // Mitnehmerlasche\n  translate([B+g - (ruecken-0.6*k), -4*(kanal+g) - kz0 - (mit_z+0.6*k-kz0) ]) teil(s, flach) lasche_2d();\n  // Trichterstreifen\n  for (b=[0:bits-1]) {\n    ll = norm(tr_l(b)[1]-tr_l(b)[0]); lr = norm(tr_r(b)[1]-tr_r(b)[0]);\n    el = norm(et_l(0)[1]-et_l(0)[0]);\n    translate([2*B+2*g, -(b+1)*(kanal+g)]) {\n      teil(s, flach) streifen_2d(ll);\n      translate([ll+g, 0]) teil(s, flach) streifen_2d(lr);\n      translate([ll+lr+2*g, 0]) teil(s, flach) streifen_2d(el);\n      translate([ll+lr+el+3*g, 0]) teil(s, flach) streifen_2d(el);\n    }\n  }\n  // Füße, Ablaufrinne und Kugelkasten\n  yl = -(max(5, bits+1))*(kanal+g) - 4*k;\n  for (j=[0:2]) translate([j*(kugel*14+g), yl]) teil(s, flach) fuss_2d();\n  lr = norm(rinne_l - rinne_r);\n  translate([0, yl - kanal - g]) teil(s, flach) streifen_2d(lr);\n  for (j=[0:1]) translate([lr + g, yl - kanal - g + j*(k+g)]) teil(s, flach) rinne_wand_2d(3*k + 0.3*rand);\n  translate([3*(kugel*14+g), yl]) teil(s, flach) kasten_boden_2d();\n  for (j=[0:3]) translate([3*(kugel*14+g) + kasten_b + g, yl + j*(kasten_h+g)])\n    teil(s, flach) kasten_seite_2d(j<2 ? kasten_b : kasten_t);\n}\n\nmodule gravur() {                // Gravurebene: liegt deckungsgleich über dem Laser-Layout\n  kopf_text_2d();\n  translate([0, -4*(kanal+6) - zahl_h - 6]) zahlen_text_2d();\n}\n\nif (modus == \"montage\") montage();\nelse if (modus == \"gravur\") gravur();\nelse if (modus == \"hinten\") rotate([0,0,180]) montage();\nelse if (modus == \"druck\") layout(false);\nelse layout(true);\n";
+
+// ---------------------------------------------------------------- Geometrie
+const N = 6, R = 8;                          // Stellen, Kugelradius (px)
+const W = 600, H = 800;
+const holeY = 92, resY = 694, boxY = 742;
+const colX  = b => 100 + 80*(N-1-b);
+const PO    = 16;                            // Achse links der Spaltenmitte
+const pivX  = b => colX(b) - PO;
+const rockY = b => 205 + 80*b;
+const ANG1 = 0.314, ANG0 = -0.314;           // Zustand 1: rechts unten, 0: links unten (je 18°)
+const LL = 19, RR = 24, HA = 11;             // Arme und Dachspitze (px)
+const KUG = [22.4, -2.5];                    // gespeicherte Kugel in der Mulde (Wippen-KS)
+const PIN = [0, 10.4];                       // Resetstift auf der Nabenscheibe, unter der Achse (Wippen-KS)
+const HUB = [0, 5.6];                        // Mitte der Nabenscheibe
+const KAMM_WEG = 22.4, KAMM_LEER = 15;       // Kammweg 14 mm, davon 9,5 mm Leerweg (px)
+const ANS_X = 30.6, ANS_Y = 2.1;             // fester Anschlag rechts (relativ zur Achse)
+function rot(p, a){ const c=Math.cos(a), s=Math.sin(a); return [p[0]*c - p[1]*s, p[0]*s + p[1]*c]; }
+const KASTEN_X = 14, KASTEN_B = 150;
+const rinneY = x => resY + 30 + (560 - x) * 0.035;     // Ablaufrinne, fällt nach links
+function rinnenWeg(x){ return [[x, resY-4], [x, rinneY(x)-R], [KASTEN_X+40, rinneY(KASTEN_X+40)-R], [KASTEN_X+50, boxY+16]]; }
+function kugW(b, a){ const p = rot(KUG, a); return [pivX(b)+p[0], rockY(b)+p[1]]; }
+const fy = b => rockY(b) - 30;               // Trichterloch über der Dachspitze
+
+// ---------------------------------------------------------------- Zustand
+let rock   = new Array(N).fill(0);
+let halt   = new Array(N).fill(false);   // Kugel liegt in der Mulde
+let rollend = new Array(N).fill(null);    // Kugel rollt gerade in die Mulde
+let resetAnim = 0;
+let feder = true, federTimer = 0;          // Gummiband am Schieber A↔B
+let ang    = new Array(N).fill(ANG0);
+let flash  = new Array(N).fill(0);
+let holes  = new Array(N).fill(false);
+let result = new Array(N).fill(false);
+let topS = 'A', botS = 'C';
+let limit = true; const TOTAL = 10;
+let marbles = [];
+let ueberlauf = false;
+let tempo = 1, nacheinander = false;
+let aufgabe = null, punkte = 0, versuche = 0;
+let laeuft = false;      // Automatik aktiv
+let boxFlash = 0;
+
+const $ = id => document.getElementById(id);
+const cv = $('brett'), ctx = cv.getContext('2d');
+
+function wert(arr){ return arr.reduce((v,x,i)=>v + (x?1<<i:0), 0); }
+function bin(v){ return v.toString(2).padStart(N,'0'); }
+function inFlight(){ return marbles.filter(m=>m.zaehlt).length; }
+function vorrat(){
+  if (!limit) return Infinity;
+  return TOTAL - holes.filter(Boolean).length - halt.filter(Boolean).length - inFlight() - result.filter(Boolean).length;
+}
+
+// ---------------------------------------------------------------- Protokoll / Meldung
+function log(txt, kl=''){
+  const li = document.createElement('li'); li.textContent = txt; if (kl) li.className = kl;
+  const ol = $('protokoll'); ol.prepend(li);
+  while (ol.children.length > 80) ol.lastChild.remove();
+}
+let meldTimer = 0;
+function meld(txt){ $('meldung').textContent = txt; clearTimeout(meldTimer); meldTimer = setTimeout(()=>$('meldung').textContent='', 4500); }
+
+// ---------------------------------------------------------------- Kugeln
+// m = {pts:[[x,y],...], hinten:bool, zaehlt:bool, fertig:fn}
+function kugel(pts, fertig, hinten=false, verzoegerung=0){
+  const segs = []; let L = 0;
+  for (let i=1;i<pts.length;i++){ const d=Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]); segs.push(d); L+=d; }
+  const m = {pts, segs, L, s:0, warte:verzoegerung, hinten, zaehlt:true, fertig};
+  marbles.push(m); return m;
+}
+function posAuf(m){
+  let s = m.s;
+  for (let i=0;i<m.segs.length;i++){
+    if (s <= m.segs[i]){ const t = m.segs[i] ? s/m.segs[i] : 1, a=m.pts[i], b=m.pts[i+1];
+      return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t]; }
+    s -= m.segs[i];
+  }
+  return m.pts[m.pts.length-1];
+}
+
+function wirfEin(b, verz=0){
+  const x = colX(b), p = pivX(b);
+  kugel([[x, holeY], [x, fy(b)-12], [p, fy(b)], [p, rockY(b)-HA-R]], () => ankunft(b), false, verz);
+}
+
+// freigegebene Kugel: rollt rechts über den Anschlag, fällt in ihrer Spalte zur Ergebnismulde
+function freigabe(b, start){
+  const p = pivX(b), y = rockY(b), x = colX(b);
+  kugel([start, [p+ANS_X+3, y+ANS_Y-R], [p+44, y+10], [x+28, resY-46], [x+8, resY-14], [x, resY-4]], () => {
+    if (botS === 'D') { result[b] = true; return; }
+    kugel(rinnenWeg(x), () => { boxFlash = 1; });   // Ablauf offen: über die Rinne in den Kasten
+  });
+}
+
+function ankunft(b){
+  flash[b] = 1;
+  const p = pivX(b), y = rockY(b);
+  if (rock[b] === 0){
+    // Spitze links der Fall-Linie: Kugel trifft die rechte Flanke, Wippe kippt nach rechts
+    rock[b] = 1;
+    const ziel = kugW(b, ANG1);
+    const m = kugel([[p, y-HA-R], [p+6, y-HA-4], [p+14, y-6], ziel], () => { rollend[b] = null; halt[b] = true; });
+    rollend[b] = m;
+    log(`Stelle ${1<<b}: Wippe 0 → 1, Kugel rollt in die Mulde`);
+  } else {
+    // Spitze rechts der Fall-Linie: Kugel trifft die linke Flanke, Wippe kippt nach links
+    rock[b] = 0;
+    if (halt[b]){ halt[b] = false; freigabe(b, kugW(b, ANG1)); }
+    else if (rollend[b]){ const m = rollend[b]; rollend[b] = null; m.fertig = () => freigabe(b, kugW(b, ANG0)); }
+    const x = colX(b);
+    if (b < N-1){
+      const q = pivX(b+1);
+      kugel([[p, y-HA-R], [p-7, y-HA-2], [p-LL, y-4], [x-40, y+2], [colX(b+1)+30, fy(b+1)-20], [q, fy(b+1)], [q, rockY(b+1)-HA-R]],
+            () => ankunft(b+1));
+      log(`Stelle ${1<<b}: Wippe 1 → 0, Übertrag nach Stelle ${1<<(b+1)}, gespeicherte Kugel fällt in den Kasten`, 'carry');
+    } else {
+      kugel([[p, y-HA-R], [p-7, y-HA-2], [p-LL, y-4], [x-40, y+2], [24, y+30], [24, rinneY(24)-R], [KASTEN_X+30, rinneY(24)+4], [KASTEN_X+40, boxY+16]], () => { boxFlash = 1; });
+      ueberlauf = true;
+      log('Stelle 32: Wippe 1 → 0, Übertrag 64 fällt links aus dem Werk – Überlauf!', 'ueber');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Bedienhandlungen
+function lochKlick(b){
+  if (laeuft) return;
+  if (topS === 'B'){                     // Schieber offen: Kugel fällt direkt durch
+    if (botS === 'D'){ meld('Erst den unteren Schieber auf C stellen.'); return; }
+    if (vorrat() < 1){ meld('Keine Kugel mehr im Kasten.'); return; }
+    wirfEin(b); log(`Direkter Einwurf in Stelle ${1<<b}`); return;
+  }
+  if (holes[b]) { holes[b] = false; return; }
+  if (vorrat() < 1){ meld('Keine Kugel mehr im Kasten – alle 10 sind im Werk.'); return; }
+  holes[b] = true;
+}
+
+function setzeVorlage(v){
+  v = Math.max(0, Math.min(63, v|0));
+  holes.fill(false);
+  const frei = vorrat();
+  const n = bin(v).split('').filter(c=>c==='1').length;
+  if (n > frei){ meld(`Für ${v} (${bin(v)}) braucht es ${n} Kugeln, im Kasten sind nur ${frei}.`); return false; }
+  for (let b=0;b<N;b++) holes[b] = !!(v>>b & 1);
+  return true;
+}
+
+function schieberOben(z){
+  if (z === topS) return;
+  if (z === 'B'){
+    if (botS === 'D'){ meld('Erst den unteren Schieber auf C stellen – sonst fallen die Kugeln ins Leere.'); return; }
+    topS = 'B';
+    const v = wert(holes);
+    if (v) log(`Schieber B: Eingabe ${v} (${bin(v)})`);
+    let k = 0;
+    for (let b=0;b<N;b++) if (holes[b]){
+      holes[b] = false;
+      wirfEin(b, nacheinander ? k*1.6 : Math.random()*0.06);
+      k++;
+    }
+    clearTimeout(federTimer);
+    if (feder && !laeuft) federTimer = setTimeout(() => { if (topS === 'B' && !laeuft){ topS = 'A'; log('Gummiband zieht Schieber A↔B zurück auf A'); } }, 900/tempo);
+  } else {
+    topS = 'A';
+  }
+}
+
+function schieberUnten(z){
+  if (z === botS) return;
+  if (z === 'D'){
+    if (marbles.length){ meld('Noch rollen Kugeln – kurz warten.'); return; }
+    botS = 'D';                                   // Ablauf zu, Kulisse zieht die Resetplatte nach unten
+    const v = wert(rock);
+    for (let b=0;b<N;b++) if (halt[b]){
+      rock[b] = 0; halt[b] = false;
+      freigabe(b, kugW(b, ANG1));
+    }
+    log(`Schieber D: Resetplatte drückt alle Wippen auf 0 – Ergebnis ${v} = ${bin(v)}${ueberlauf ? ' (mit Überlauf, eigentlich '+(v+64)+')' : ''}`, 'erg');
+    pruefeAufgabe(v);
+  } else {
+    botS = 'C';
+    for (let b=0;b<N;b++) if (result[b]){
+      result[b] = false;
+      kugel(rinnenWeg(colX(b)), ()=>{ boxFlash = 1; });
+    }
+    ueberlauf = false;
+    log('Schieber C: Ablauf offen, Ergebnisleiste geleert, Werk bereit');
+  }
+}
+
+function zaehlKugel(){
+  if (laeuft) return;
+  if (botS === 'D'){ meld('Erst den unteren Schieber auf C stellen.'); return; }
+  if (vorrat() < 1){ meld('Keine Kugel mehr im Kasten.'); return; }
+  wirfEin(0); log('Zählkugel in Stelle 1');
+}
+
+function allesZurueck(){
+  marbles = []; rock.fill(0); halt.fill(false); rollend.fill(null); holes.fill(false); result.fill(false);
+  topS = 'A'; botS = 'C'; ueberlauf = false; laeuft = false;
+  log('Alles zurückgesetzt');
+}
+
+// ---------------------------------------------------------------- Automatik
+const warte = ms => new Promise(r => setTimeout(r, ms));
+async function bisRuhe(){ while (marbles.length) await warte(60); await warte(250/tempo); }
+
+async function automatik(a, b){
+  if (laeuft) return;
+  a = Math.max(0, Math.min(63, a|0)); b = Math.max(0, Math.min(63, b|0));
+  const na = bin(a).split('1').length-1, nb = bin(b).split('1').length-1;
+  if (limit && na + nb > TOTAL){
+    meld(`${a} + ${b} braucht ${na}+${nb} = ${na+nb} Kugeln – mehr als die 10 im Bausatz. Häkchen „nur 10 Kugeln“ entfernen.`);
+    return;
+  }
+  allesZurueck(); laeuft = true;
+  try{
+    log(`Automatik: ${a} + ${b}`);
+    for (const [z, nr] of [[a,'A'],[b,'B']]){
+      topS = 'A'; await warte(400/tempo);
+      for (let k=0;k<N;k++) holes[k] = !!(z>>k & 1);
+      log(`Zahl ${nr} = ${z} (${bin(z)}) vorgelegt`);
+      await warte(900/tempo);
+      if (!laeuft) return;
+      laeuft = false; schieberOben('B'); laeuft = true;
+      await bisRuhe(); if (!laeuft) return;
+    }
+    topS = 'A';
+    laeuft = false; schieberUnten('D'); laeuft = true;
+    await bisRuhe();
+  } finally { laeuft = false; }
+}
+
+// ---------------------------------------------------------------- Übungsaufgaben
+function neueAufgabe(){
+  let a, b;
+  do { a = 1 + Math.floor(Math.random()*40); b = 1 + Math.floor(Math.random()*(63-a)); }
+  while (limit && (bin(a).split('1').length-1) + (bin(b).split('1').length-1) > TOTAL);
+  aufgabe = {a, b};
+  $('aufgabe').innerHTML = `Rechne <b>${a} + ${b}</b> mit dem Werk – von Hand!`;
+  $('aufgabeErg').textContent = 'Tipp: Reset → A vorlegen → B (Eingabe) → zurück auf A → zweite Zahl vorlegen → B → D.';
+  $('vorh').value = '';
+}
+function pruefeAufgabe(v){
+  if (!aufgabe) return;
+  const soll = aufgabe.a + aufgabe.b;
+  versuche++;
+  let t = '';
+  const vh = $('vorh').value.trim();
+  if (vh) t += (parseInt(vh,2) === soll ? '✓ Vorhersage richtig. ' : `✗ Vorhersage ${vh} ≠ ${bin(soll)}. `);
+  if (v === soll){ punkte++; t += `✓ Das Werk zeigt ${bin(v)} = ${v}. Richtig! (${punkte}/${versuche})`; $('aufgabeErg').className = 'klein gut'; }
+  else { t += `✗ Das Werk zeigt ${bin(v)} = ${v}, erwartet ${bin(soll)} = ${soll}. Waren beide Zahlen eingegeben? (${punkte}/${versuche})`; $('aufgabeErg').className = 'klein schlecht'; }
+  $('aufgabeErg').textContent = t;
+  aufgabe = null;
+}
+
+// ---------------------------------------------------------------- Zeichnen
+function holz(x,y,w,h,f1,f2){
+  const g = ctx.createLinearGradient(x,y,x+w,y+h); g.addColorStop(0,f1); g.addColorStop(1,f2);
+  ctx.fillStyle = g; ctx.fillRect(x,y,w,h);
+}
+function rrect(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r) : ctx.rect(x,y,w,h); }
+function kugelMal(x,y,alpha=1){
+  ctx.save(); ctx.globalAlpha = alpha;
+  const g = ctx.createRadialGradient(x-3,y-3,1,x,y,R);
+  g.addColorStop(0,'#ffffff'); g.addColorStop(0.35,'#c9ced6'); g.addColorStop(1,'#5b6470');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,R,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function text(t,x,y,size,col,align='center',bold=false){
+  ctx.fillStyle = col; ctx.font = `${bold?'700 ':''}${size}px system-ui,sans-serif`; ctx.textAlign = align; ctx.textBaseline='middle'; ctx.fillText(t,x,y);
+}
+
+function zeichne(){
+  ctx.clearRect(0,0,W,H);
+  // Rückwand
+  holz(0,0,W,H,'#ecd3a6','#d4b07a');
+  ctx.strokeStyle='#a9824d'; ctx.lineWidth=3; ctx.strokeRect(1.5,1.5,W-3,H-3);
+  // Kopfleiste
+  holz(40,14,520,62,'#f3dfb9','#e0c08b');
+  for (let b=0;b<N;b++){
+    const x = colX(b);
+    ctx.strokeStyle='#9c7643'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(x,30,13,0,Math.PI*2); ctx.stroke();
+    text(String(1<<b), x, 30, 13, '#6d4c22', 'center', true);
+    text(String(10**b), x, 52, 10, '#7d5d33');
+    text('2' , x-4, 66, 12, '#7d5d33'); text(String(b), x+5, 61, 8, '#7d5d33');
+  }
+  // Kanäle (Spalten) und Stege mit Übertragsfenstern
+  for (let b=0;b<N;b++){ ctx.fillStyle='rgba(110,75,35,0.10)'; ctx.fillRect(colX(b)-37, 104, 74, resY-120); }
+  ctx.fillStyle='#c79f66';
+  for (let k=0;k<=N;k++){
+    const x = 60 + 80*k - 3, bR = N-1-k;       // Bit der Spalte rechts vom Steg
+    if (k < N){ const y = rockY(bR); ctx.fillRect(x, 104, 6, (y-10)-104); ctx.fillRect(x, y+14, 6, resY-44-(y+14)); }
+    else ctx.fillRect(x, 104, 6, resY-148);
+  }
+  // Resetkamm hinter der Rückwand (durchscheinend): Rücken rechts, Finger mit Langloch, fährt waagrecht
+  const kdx = KAMM_WEG*resetAnim;
+  ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = '#6b3f1d';
+  ctx.fillRect(556+kdx-560+560, rockY(0)-6, 14, resY-56-(rockY(0)-6));
+  for (let b=0;b<N;b++){
+    const p1 = rot(PIN, ANG1), y = rockY(b)+p1[1];
+    const x0 = pivX(b) + p1[0] - 2 - KAMM_LEER - 6 + kdx;
+    ctx.fillRect(x0, y-9, 556 + kdx - x0, 18);
+  }
+  ctx.restore();
+  for (let b=0;b<N;b++){       // Langloch: linkes Ende = Nocke
+    const p1 = rot(PIN, ANG1), p0 = rot(PIN, ANG0), y = rockY(b)+p1[1];
+    const xl = pivX(b) + p1[0] - 2.5 - KAMM_LEER + kdx, xr = pivX(b) + p0[0] + 3 + kdx;
+    ctx.strokeStyle = 'rgba(110,50,20,0.7)'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(xl, y-3.5, xr-xl, 7);
+  }
+
+  // Trichter über den Wippen und über den Ergebnismulden
+  ctx.strokeStyle='#8a5f2c'; ctx.lineWidth=4; ctx.lineCap='round';
+  for (let b=0;b<N;b++){
+    const x=colX(b), p=pivX(b), f=fy(b);
+    ctx.beginPath(); ctx.moveTo(x-36, f-10); ctx.lineTo(p-11, f); ctx.moveTo(p+11, f); ctx.lineTo(x+36, f-24); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x-36, resY-40); ctx.lineTo(x-12, resY-20); ctx.moveTo(x+12, resY-20); ctx.lineTo(x+36, resY-40); ctx.stroke();
+    // fester Anschlag rechts der Mulde
+    ctx.fillStyle='#7b4a22'; ctx.fillRect(p+ANS_X, rockY(b)+ANS_Y, 5, 16);
+  }
+
+  // Kugeln hinter der Rückwand
+  for (const m of marbles) if (m.hinten && m.warte<=0){ const p=posAuf(m); kugelMal(p[0],p[1],0.35); }
+
+  // Einwurfleiste
+  holz(40,78,520,28,'#d9b47c','#c69b5c');
+  for (let b=0;b<N;b++){
+    const x=colX(b);
+    ctx.fillStyle = topS==='B' ? '#3b2a17' : '#6b4b27';
+    ctx.beginPath(); ctx.arc(x, holeY, R+2, 0, Math.PI*2); ctx.fill();
+    if (holes[b]) kugelMal(x, holeY-1);
+  }
+  // Schieber A↔B
+  schieberMal(6, 74, topS==='A' ? 'A' : 'B', 'A↔B', topS==='B');
+
+  // Wippen
+  for (let b=0;b<N;b++){
+    const p=pivX(b), y=rockY(b);
+    ctx.save(); ctx.translate(p,y); ctx.rotate(ang[b]);
+    if (flash[b]>0){ ctx.fillStyle = `rgba(255,178,56,${0.35*flash[b]})`; ctx.beginPath(); ctx.arc(0,0,30,0,Math.PI*2); ctx.fill(); }
+    const g = ctx.createLinearGradient(-20,-10,24,10); g.addColorStop(0,'#f6e2bd'); g.addColorStop(1,'#d8b47d');
+    ctx.fillStyle = g; ctx.strokeStyle='#8e6a37'; ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.moveTo(-LL, 7); ctx.lineTo(-LL, -1.6); ctx.lineTo(-7, -1.6); ctx.lineTo(0, -HA);      // linker Arm, linke Flanke
+    ctx.lineTo(8, -1.6); ctx.lineTo(RR, 7.6);                                                // rechte Flanke, Muldenboden
+    ctx.lineTo(RR, 13); ctx.lineTo(3, 13); ctx.lineTo(-5, 7); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-LL+6, 9, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();           // Ausgleichsgewicht
+    ctx.fillStyle='#c98f5a'; ctx.beginPath(); ctx.arc(HUB[0], HUB[1], 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();  // Nabenscheibe
+    ctx.fillStyle='#5c4022';
+    ctx.beginPath(); ctx.arc(0,0,2.6,0,Math.PI*2); ctx.fill();                              // Achse
+    ctx.beginPath(); ctx.arc(PIN[0],PIN[1],2.2,0,Math.PI*2); ctx.fill();                    // Resetstift
+    ctx.fillStyle='#9c7643'; ctx.font='700 8px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('0', -LL+5, 2.5); ctx.fillText('1', RR-5, 9.5);                           // Gravur wie im Original
+    ctx.restore();
+    if (halt[b]){ const k = kugW(b, ang[b]); kugelMal(k[0], k[1]); }
+    text(rock[b] ? '1' : '0', colX(b)-26, y-56, 16, rock[b] ? '#c25a00' : '#8e6a37', 'center', true);
+  }
+
+  // fliegende Kugeln vorne
+  for (const m of marbles) if (!m.hinten && m.warte<=0){ const p=posAuf(m); kugelMal(p[0],p[1]); }
+
+  // Ergebnisleiste
+  holz(40, resY-18, 520, 40, '#e8cc9c','#cfa86e');
+  for (let b=0;b<N;b++){
+    const x=colX(b);
+    ctx.fillStyle = botS==='C' ? '#3b2a17' : '#7a5a33';
+    ctx.beginPath(); ctx.arc(x, resY-4, R+2, 0, Math.PI*2); ctx.fill();
+    if (result[b]) kugelMal(x, resY-5);
+    text(String(1<<b), x, resY+14, 12, '#6d4c22', 'center', true);
+  }
+  schieberMal(6, resY-24, botS, 'D↔C', botS==='C');
+
+  // Ablaufrinne unter der Ergebnisleiste und Kugelkasten links unten
+  ctx.strokeStyle = '#8a5f2c'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(560, rinneY(560)); ctx.lineTo(KASTEN_X+40, rinneY(KASTEN_X+40)); ctx.stroke();
+  holz(KASTEN_X, boxY, KASTEN_B, 50, '#c89c5e', '#a87b40');
+  if (boxFlash>0){ ctx.fillStyle=`rgba(255,200,90,${0.3*boxFlash})`; ctx.fillRect(KASTEN_X,boxY,KASTEN_B,50); }
+  ctx.strokeStyle='#7a5527'; ctx.lineWidth=2; ctx.strokeRect(KASTEN_X+1,boxY+1,KASTEN_B-2,48);
+  const v = vorrat();
+  if (v === Infinity){ text('Kasten: ∞', KASTEN_X+KASTEN_B/2, boxY+25, 14, '#3f2a12', 'center', true); }
+  else {
+    for (let i=0;i<v;i++) kugelMal(KASTEN_X + 22 + (i%5)*21, boxY + 15 + Math.floor(i/5)*20);
+    text(`${v}/10`, KASTEN_X+KASTEN_B-8, boxY+25, 12, '#3f2a12', 'right', true);
+  }
+  // Anzeigefenster rechts (wie die Schilder am Original)
+  anzeigeMal(568, 120, topS, topS==='A' ? 'Zahl vorlegen' : 'Eingabe');
+  anzeigeMal(568, 210, botS, botS==='C' ? 'Eingabe' : 'Ergebnis/Reset');
+  text('DREIPUNKT-PRINZIP', 380, boxY+26, 11, '#9c7643', 'center', true);
+  // Seitenschrift
+  ctx.save(); ctx.translate(582, 470); ctx.rotate(Math.PI/2); text('C O M P U T E R', 0, 0, 15, '#9c7643', 'center', true); ctx.restore();
+  // Überlauf
+  if (ueberlauf){ text('ÜBERLAUF  +64', 300, resY-38, 14, '#c0392b', 'center', true); }
+}
+
+function anzeigeMal(x, y, buchst, txt){
+  holz(x-4, y, 34, 70, '#f0d8ad', '#d2ad74');
+  ctx.strokeStyle='#8e6a37'; ctx.lineWidth=1.2; ctx.strokeRect(x-3.5, y+.5, 33, 69);
+  ctx.fillStyle='#3b2a17'; ctx.fillRect(x+3, y+6, 20, 20);
+  text(buchst, x+13, y+16.5, 15, '#ffd27a', 'center', true);
+  ctx.save(); ctx.translate(x+13, y+48); ctx.rotate(Math.PI/2); text(txt, 0, 0, 8, '#6d4c22', 'center', true); ctx.restore();
+}
+function schieberMal(x, y, pos, label, offen){
+  holz(x, y, 30, 34, '#f0d8ad', '#d2ad74');
+  ctx.strokeStyle='#8e6a37'; ctx.lineWidth=1.5; ctx.strokeRect(x+.5,y+.5,29,33);
+  text(pos, x+15, y+13, 15, offen ? '#c25a00' : '#5c4022', 'center', true);
+  text(label, x+15, y+28, 8, '#6d4c22');
+}
+
+// ---------------------------------------------------------------- Takt
+let tAlt = performance.now();
+function takt(t){
+  const dt = Math.min(0.05, (t - tAlt)/1000) * tempo; tAlt = t;
+  for (let b=0;b<N;b++){
+    const ziel = rock[b] ? ANG1 : ANG0;
+    ang[b] += (ziel - ang[b]) * Math.min(1, dt*14);
+    resetAnim += ((botS==='D'?1:0) - resetAnim) * Math.min(1, dt*3/N);
+    flash[b] = Math.max(0, flash[b] - dt*1.6);
+  }
+  boxFlash = Math.max(0, boxFlash - dt*2);
+  const v = 330;                          // px/s
+  const fertig = [];
+  for (const m of marbles){
+    if (m.warte > 0){ m.warte -= dt; continue; }
+    m.s += v*dt*(1 + m.s/250);            // leicht beschleunigend
+    if (m.s >= m.L) fertig.push(m);
+  }
+  if (fertig.length){
+    marbles = marbles.filter(m => !fertig.includes(m));
+    for (const m of fertig) m.fertig && m.fertig();
+  }
+  zeichne(); anzeige();
+  requestAnimationFrame(takt);
+}
+
+function anzeige(){
+  const w = wert(rock), e = wert(holes), r = wert(result);
+  $('rW').textContent = `${bin(w)}  = ${w}  (0x${w.toString(16).toUpperCase().padStart(2,'0')})`;
+  $('rE').textContent = `${bin(e)}  = ${e}`;
+  $('rR').textContent = `${bin(r)}  = ${r}`;
+  const v = vorrat(); $('rV').textContent = v === Infinity ? 'unbegrenzt' : `${v} von 10 im Kasten`;
+  $('lU').classList.toggle('an', ueberlauf); $('tU').textContent = ueberlauf ? 'ja – Ergebnis modulo 64' : 'nein';
+  $('bA').classList.toggle('an', topS==='A'); $('bB').classList.toggle('an', topS==='B');
+  $('bC').classList.toggle('an', botS==='C'); $('bD').classList.toggle('an', botS==='D');
+  for (const id of ['bA','bB','bC','bD','bVorlegen','bLeeren','bZaehl','bRechne']) $(id).disabled = laeuft;
+}
+
+// ---------------------------------------------------------------- Ereignisse
+function canvasPunkt(ev){
+  const r = cv.getBoundingClientRect();
+  return [(ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height];
+}
+cv.addEventListener('click', ev => {
+  if (laeuft) return;
+  const [x,y] = canvasPunkt(ev);
+  for (let b=0;b<N;b++) if (Math.hypot(x-colX(b), y-holeY) < 18) return lochKlick(b);
+  if (x < 40 && y > 70 && y < 112) return schieberOben(topS==='A' ? 'B' : 'A');
+  if (x < 40 && y > resY-28 && y < resY+14) return schieberUnten(botS==='C' ? 'D' : 'C');
+});
+$('bA').onclick = () => schieberOben('A');
+$('bB').onclick = () => schieberOben('B');
+$('bC').onclick = () => schieberUnten('C');
+$('bD').onclick = () => schieberUnten('D');
+$('bVorlegen').onclick = () => {
+  if (topS !== 'A'){ meld('Zum Vorlegen den oberen Schieber auf A stellen.'); return; }
+  setzeVorlage(+$('vorlage').value);
+};
+$('bLeeren').onclick = () => holes.fill(false);
+$('bZaehl').onclick = zaehlKugel;
+$('bReset').onclick = allesZurueck;
+$('cLimit').onchange = e => {
+  limit = e.target.checked;
+  if (limit && vorrat() < 0){ allesZurueck(); meld('Auf 10 Kugeln begrenzt – Werk zurückgesetzt.'); }
+};
+$('cNach').onchange = e => nacheinander = e.target.checked;
+$('cFeder').onchange = e => feder = e.target.checked;
+$('rTempo').oninput = e => { tempo = +e.target.value; $('tTempo').textContent = tempo + '×'; };
+$('bRechne').onclick = () => automatik(+$('aA').value, +$('aB').value);
+$('bAufgabe').onclick = neueAufgabe;
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return;
+  if (ev.key >= '1' && ev.key <= '6'){ lochKlick(+ev.key - 1); ev.preventDefault(); }
+  else if (ev.key === ' '){ schieberOben(topS==='A' ? 'B' : 'A'); ev.preventDefault(); }
+  else if (ev.key === 'Enter'){ schieberUnten(botS==='C' ? 'D' : 'C'); ev.preventDefault(); }
+  else if (ev.key === 'z' || ev.key === 'Z') zaehlKugel();
+});
+
+// ---------------------------------------------------------------- OpenSCAD-Export
+$('bScad').onclick = () => {
+  const bits = +$('sBits').value, kd = +$('sKugel').value, modus = $('sModus').value;
+  let w = wert(rock) & ((1<<bits)-1);
+  let src = SCAD_VORLAGE
+    .replace(/^modus\s*=.*$/m,   `modus          = "${modus}";    // "montage" | "hinten" | "druck" | "laser" | "gravur"`)
+    .replace(/^stellen\s*=.*$/m, `stellen        = ${bits};            // Anzahl Stellen (Wippen)`)
+    .replace(/^ein_bit_test\s*=.*$/m, `ein_bit_test   = ${$('cTest').checked};        // true = Prüfstand mit einer Stelle`)
+    .replace(/^kugel\s*=.*$/m,   `kugel          = ${kd};           // Kugeldurchmesser in mm`)
+    .replace(/^wert\s*=.*$/m,    `wert           = ${w};           // gespeicherte Zahl in der Montageansicht`)
+    .replace(/^eingabe\s*=.*$/m, `eingabe        = ${wert(holes) & ((1<<bits)-1)};            // Kugeln in der Einwurfleiste (Montage)`)
+    .replace(/^schieber_oben\s*=.*$/m,  `schieber_oben  = "${topS}";          // "A" = Zahl vorlegen, "B" = Eingabe`)
+    .replace(/^schieber_unten\s*=.*$/m, `schieber_unten = "${botS}";          // "C" = Eingabe, "D" = Ergebnis und Reset`);
+  const blob = new Blob([src], {type:'text/plain'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'binaerwerk.scad';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+};
+
+// ---------------------------------------------------------------- Fenstergröße
+function passeGroesseAn(){ for (let i=0;i<2;i++) groesseSchritt(); }   // 2. Durchlauf: Hinweistext bricht neu um
+function groesseSchritt(){
+  const kopf = document.querySelector('header').offsetHeight;
+  document.documentElement.style.setProperty('--kopf', kopf + 'px');
+  const breit = window.innerWidth > 900;
+  const hinweis = $('hinweis').offsetHeight + 14;
+  const verfH = window.innerHeight - kopf - 24 - hinweis;
+  const verfW = breit ? window.innerWidth - 40 - 18 - 320 : window.innerWidth - 40;
+  let f = Math.min(verfW / W, verfH / H);
+  if (!breit) f = Math.min(verfW / W, Math.max(verfH / H, 0.45));   // Handy: notfalls scrollen
+  f = Math.max(0.3, f);
+  const cssW = Math.floor(W * f), cssH = Math.floor(H * f);
+  document.documentElement.style.setProperty('--bw', cssW + 'px');
+  cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+}
+window.addEventListener('resize', passeGroesseAn);
+window.addEventListener('orientationchange', () => setTimeout(passeGroesseAn, 200));
+passeGroesseAn();
+
+// ---------------------------------------------------------------- Start
+log('Binärwerk bereit – 10 Kugeln im Kasten');
+requestAnimationFrame(takt);
+</script>
+</body>
+</html>
