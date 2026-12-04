@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Addiator-Werkbank – Zahlenschieber und Astro-Addiator</title>
+<style>
+:root{--bg:#1d1a16;--panel:#2a2520;--ink:#efe6d2;--mute:#b6a98f;--acc:#e0b04a;--red:#c0392b;--ok:#5fae5f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:8px 20px 4px;border-bottom:1px solid #443b30}
+header h1{margin:0;font-size:19px;color:var(--acc);letter-spacing:.5px}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+nav{display:flex;gap:4px;padding:8px 20px 0;flex-wrap:wrap}
+nav button{background:#332c25;color:var(--mute);border:1px solid #4a4036;border-bottom:none;border-radius:8px 8px 0 0;padding:7px 14px;cursor:pointer;font:inherit}
+nav button.on{background:var(--panel);color:var(--ink)}
+.tab{display:none;background:var(--panel);margin:0 20px 20px;border:1px solid #4a4036;border-radius:0 8px 8px 8px;padding:10px 14px}
+.tab.on{display:block}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+select,button,input{font:inherit}
+select,input[type=text]{background:#1b1814;color:var(--ink);border:1px solid #5a4e40;border-radius:6px;padding:5px 8px}
+.btn{background:#4a3f33;color:var(--ink);border:1px solid #6b5c4a;border-radius:6px;padding:5px 12px;cursor:pointer}
+.btn:hover{background:#5a4c3d}
+.btn.acc{background:#7a5a1c;border-color:#b08a3a}
+.btn:disabled{opacity:.5;cursor:default}
+.wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.stage{flex:1 1 460px;min-width:280px;display:flex;justify-content:center;position:sticky;top:8px}
+.stage svg{height:calc(100vh - 168px);min-height:380px;width:auto;max-width:100%;display:block;touch-action:manipulation;user-select:none}
+.side{flex:0 1 360px;min-width:280px;display:flex;flex-direction:column;gap:12px}
+.box{background:#221e1a;border:1px solid #463c31;border-radius:8px;padding:10px 12px}
+.box h3{margin:0 0 6px;font-size:15px;color:var(--acc)}
+.small{font-size:13px;color:var(--mute)}
+.grpin{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;margin:6px 0}
+.grpin label{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}
+.grpin input{width:84px}
+.tape{font-family:ui-monospace,Consolas,monospace;font-size:13px;max-height:220px;overflow:auto;background:#f3ecd8;color:#222;border-radius:4px;padding:6px 10px;white-space:pre}
+.hit{cursor:pointer}
+.res{font-family:ui-monospace,Consolas,monospace;font-size:20px;color:#fff}
+.fb{margin-top:6px;font-weight:600}
+.fb.ok{color:var(--ok)}.fb.bad{color:#e27060}
+table{border-collapse:collapse;font-size:13px}
+td,th{border:1px solid #4a4036;padding:3px 8px;text-align:center}
+th{color:var(--acc)}
+#log{font-family:ui-monospace,Consolas,monospace;font-size:12px;max-height:260px;overflow:auto;background:#151310;padding:6px;border-radius:4px;white-space:pre-wrap}
+textarea{width:100%;min-height:80px;background:#151310;color:var(--ink);border:1px solid #4a4036;border-radius:4px;font:12px ui-monospace,monospace}
+.hist{max-width:820px}
+.hist h2{color:var(--acc);font-size:18px;margin:18px 0 6px}
+.hist p,.hist li{color:#e6dcc6}
+#hxsvg{width:100%;height:auto;max-height:calc(100vh - 330px);min-height:180px;display:block;touch-action:none;user-select:none;cursor:ew-resize;background:#15120f;border-radius:8px}
+.hxgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
+#hxLog{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#f3ecd8;color:#222;border-radius:4px;padding:6px 8px;min-height:60px;max-height:200px;overflow:auto;white-space:pre-wrap}
+#hxPrintArea{display:none}
+@media print{
+  body.hxprinting{background:#fff!important;color:#000}
+  body.hxprinting > *:not(#hxPrintArea){display:none!important}
+  body.hxprinting #hxPrintArea{display:block}
+  @page{size:A4 portrait;margin:9mm}
+  .hxpage{break-after:page;page-break-after:always;font:10pt/1.35 Arial,Helvetica,sans-serif;color:#000}
+  .hxpage:last-child{break-after:auto;page-break-after:auto}
+  .hxpage h2{font-size:14pt;margin:0 0 3mm}
+  .hxpage ol{margin:0 0 4mm 5mm;padding:0}
+}
+footer{padding:10px 20px 24px;color:var(--mute);font-size:13px}
+footer a,.hist a{color:var(--acc)}
+kbd{background:#3a332b;border:1px solid #5a4e40;border-radius:3px;padding:0 4px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Addiator-Werkbank</h1>
+  <p>Zahlenschieber nach dem Addiator-Prinzip – vom Standard über den Duplex bis zum Astro für Grad, Minuten und Sekunden</p>
+</header>
+<nav>
+  <button class="on" data-tab="werk">Werkbank</button>
+  <button data-tab="hexa">Hexamatic/16</button>
+  <button data-tab="hist">Geschichte &amp; Bedienung</button>
+  <button data-tab="dbg">Debug</button>
+</nav>
+
+<section class="tab on" id="tab-werk">
+  <div class="toolbar">
+    <label>Modell <select id="variant"></select></label>
+    <button class="btn" id="flip">↻ Umdrehen</button>
+    <button class="btn" id="zero">⟲ Nullstellen</button>
+    <label>Tempo <select id="speed">
+      <option value="0.5">langsam</option>
+      <option value="1" selected>normal</option>
+      <option value="3">schnell</option>
+      <option value="1000">sofort</option>
+    </select></label>
+  </div>
+  <div class="wrap">
+    <div class="stage"><svg id="dev" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="side">
+      <div class="box" id="vinfo"></div>
+      <div class="box"><div class="small">Tippe auf eine Ziffer neben einem Schlitz, um den Stift dort anzusetzen. <b>Weiße</b> Kerbe: Der Stift wird bis zum Anschlag gezogen. <b style="color:#e27060">Rote</b> Kerbe: Der Stift wird in die Gegenrichtung geschoben und läuft dann um den Haken in die nächste Spalte. Das ist der Zehnerübertrag (beim Astro auch ein Übertrag bei 60).</div></div>
+      <div class="box">
+        <h3>Zahl eingeben</h3>
+        <div class="grpin" id="grpin"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn acc" id="bAdd">+ addieren</button>
+          <button class="btn acc" id="bSub">− subtrahieren</button>
+        </div>
+        <div class="small" style="margin-top:4px"><kbd>Enter</kbd> = addieren, <kbd>Umschalt</kbd>+<kbd>Enter</kbd> = subtrahieren. Der Stift arbeitet die Stellen von rechts nach links ab.</div>
+      </div>
+      <div class="box">
+        <h3>Rechenstreifen</h3>
+        <div class="tape" id="tape"></div>
+        <div style="margin-top:6px"><button class="btn" id="tapeClr">Streifen leeren</button></div>
+      </div>
+      <div class="box">
+        <h3>Übung</h3>
+        <div id="task" class="tape" style="min-height:40px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn" id="tNew">Neue Aufgabe</button>
+          <button class="btn" id="tChk">Prüfen</button>
+          <button class="btn" id="tDemo">Vorführen</button>
+        </div>
+        <div class="fb" id="tFb"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<section class="tab" id="tab-hexa">
+  <div class="toolbar">
+    <button class="btn" id="hxFlip">↻ Umdrehen</button>
+    <label class="small"><input type="checkbox" id="hxSee"> Durchsicht (Hülle halb transparent)</label>
+    <button class="btn" id="hxMid">Schieber auf Grundstellung</button>
+    <label>Tempo <select id="hxSpeed"><option value="0.5">langsam</option><option value="1" selected>normal</option><option value="3">schnell</option></select></label>
+    <button class="btn acc" id="hxPrintBtn">🖨 Bastelbogen drucken</button>
+    <span class="small" id="hxPos"></span>
+  </div>
+  <svg id="hxsvg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="hxgrid">
+    <div class="box">
+      <h3>Hexamatic/16 (1967)</h3>
+      <div class="small">Ein Papierrechner für Hexadezimalzahlen, den Programmatics Inc. (Los Angeles, Kalifornien, und McLean, Virginia) 1967 als Werbegeschenk verteilte. Er besteht aus einer Kartonhülle mit Fenstern und einem gefalteten Schieber. Vorne wird addiert und subtrahiert, hinten wird zwischen Hex und Dezimal umgerechnet. <b>Bedienung:</b> Den Schieber ziehen, bis die gewünschte Ziffer im Schlitz unter der passenden Ziffer der Hüllenskala steht. Die Farben müssen gleich sein: schwarz zu schwarz, rot zu rot. Im kleinen Fenster steht dann das Ergebnis. Ist es rot, gibt es einen Übertrag, und die nächste Stelle wird auf der roten Skala eingestellt.</div>
+    </div>
+    <div class="box">
+      <h3>Rechnen und Umrechnen</h3>
+      <div class="grpin">
+        <label>Zahl A <input type="text" id="hxA" value="1A62" style="width:90px"></label>
+        <label>Zahl B <input type="text" id="hxB" value="35FC" style="width:90px"></label>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn acc" id="hxAdd">A + B</button>
+        <button class="btn acc" id="hxSub">A − B</button>
+        <button class="btn" id="hxH2D">A hex → dez</button>
+        <button class="btn" id="hxD2H">A dez → hex</button>
+      </div>
+      <div class="small" style="margin-top:4px">Der Schieber fährt Stelle für Stelle von rechts nach links in die richtige Stellung. Die Ziffer auf der Hülle, die Ziffer im Schlitz und das Ergebnisfenster werden gelb markiert.</div>
+    </div>
+    <div class="box"><h3>Ablauf</h3><div id="hxLog"></div></div>
+    <div class="box"><h3>Was die Fenster gerade zeigen</h3><div id="hxRead" class="small"></div></div>
+  </div>
+</section>
+
+<section class="tab" id="tab-hist">
+ <div class="hist">
+  <h2>Der Zahlenschieber</h2>
+  <p>Ein Zahlenschieber besteht aus mehreren gezahnten Metallstreifen, einem pro Stelle. Die Streifen liegen nebeneinander in einem flachen Gehäuse. Man setzt einen Stift in eine Kerbe neben der gewünschten Ziffer und zieht den Streifen damit bis zum Anschlag. Der Streifen rückt dabei genau um diese Ziffer weiter. Oben im Sichtfenster steht danach die Summe. Das Prinzip geht auf das 17. Jahrhundert zurück. In der Literatur heißt es „Pendelsystem nach Perrault“, nach dem Franzosen Claude Perrault.</p>
+  <h2>Der Haken: Übertrag von Hand</h2>
+  <p>Eigentlich hat der Addiator kein Rechenwerk. Er macht den Übertrag aber mit einem einfachen Trick. Würde die Stelle beim Ziehen über die 9 hinauslaufen, ist die Kerbe rot (oder anders farbig) unterlegt. Dann schiebt man den Stift stattdessen nach <i>oben</i> und führt ihn um den Haken in den Schlitz der linken Nachbarspalte. Diese rückt dabei um eins weiter. Nach oben schieben zieht <span class="res" style="font-size:15px">10 − d</span> ab, und über den Haken kommt 1 in die nächste Stelle. Zusammen ist das genau „+d mit Übertrag“. Für die Subtraktion gibt es ein eigenes Feld. Dort ist alles gespiegelt, und der Haken nimmt eine Einheit von links weg (das „Borgen“).</p>
+  <h2>Addiator, Berlin und Wolfach</h2>
+  <p>Die Addiator-Zahlenschieber kamen von der Firma Carl Kübler in Berlin, später aus Wolfach im Schwarzwald. Verkauft wurden sie bis in die 1970er-Jahre, mit Millionen Exemplaren. „Addiator“ wurde so zum Gattungsnamen für Zahlenschieber. Die frühen Modelle wie der <b>Standard</b> und der <b>Duplex</b> sind zweiseitig: Vorne wird addiert, hinten subtrahiert, man dreht das Gerät also um. Spätere schmale Modelle wie der <b>Universal</b> haben beide Felder auf der Vorderseite, mit den Ergebnisfenstern in der Mitte.</p>
+  <h2>Der Astro</h2>
+  <p>Der <b>Astro</b> ist für das Rechnen mit Winkeln und Zeiten gebaut. Ein Teil seiner Spalten hat keinen Zehnerübertrag. Die Zehnerstellen der Minuten und Sekunden haben nur die Ziffern 0 bis 5 und geben bei 6 an die nächste Stelle weiter. Zusammen mit der Einerstelle davor ergibt das einen Übertrag bei 60. So lassen sich Grad, Minuten und Sekunden direkt zusammenzählen. Abnehmer waren Astronomen, Navigatoren und Piloten. Ab den 1930er-Jahren hatte er vier Sekundenstellen, ab den 1950ern nur noch zwei. Der Nachfolger <b>ADD A TIME</b> war für das Summieren von Fertigungszeiten gedacht.</p>
+  <h2>Die Varianten in dieser Werkbank</h2>
+  <ul>
+   <li><b>Standard (frühes Modell)</b>: 9 Dezimalstellen, zweiseitig mit der Addition auf der einen und der Subtraktion auf der anderen Seite, im aufklappbaren Lederetui.</li>
+   <li><b>Universal</b> (1960er): schmal mit 6 Stellen, beide Felder vorne, die Ergebnisfenster in der Mitte.</li>
+   <li><b>Duplex 9×9</b>: 9 Dezimalstellen, Addition vorne, Subtraktion hinten.</li>
+   <li><b>Astro (1930er)</b>: Grad mit drei Stellen, Minuten und vier Sekundenstellen. Die vier Sekundenstellen sind hier als Sekunden mit zwei Nachkommastellen nachgebildet.</li>
+   <li><b>Astro (1950er)</b>: Grad mit drei Stellen, Minuten und zwei Sekundenstellen.</li>
+   <li><b>ADD A TIME</b>: Stunden und Minuten. Die Stellenaufteilung ist nachempfunden.</li>
+   <li><b>£sd</b>: britische Währung bis 1971 mit Pfund, Shilling (Übertrag bei 20) und Pence (eine Spalte mit Übertrag bei 12).</li>
+   <li><b>Negativ</b> (ab 1933) und <b>Triplex</b>: große bzw. Duplex-große Modelle mit Negativ-Einrichtung. Auf der Subtraktionsseite zeigen eckige Fenster den negativen Saldo, in jeder Stelle 9 − Ziffer, in der letzten 10 − Ziffer. Endet das Ergebnis auf 0, steht dort ein Pfeil, und beim Original ist ein Zusatzschritt nötig. „Super-Duplex“ als Modellname ist nicht belegt.</li>
+   <li><b>Arithma</b>: schmales, preiswertes Modell mit 6 Stellen aus Aluminium oder Messing (1930er bis 1966).</li>
+   <li><b>Wizard Calculating Machine</b> (Wizard Werke, Bonn): billige Bauart mit Kunststoffrücken, 8 Eingabestellen und 9 Ergebnisstellen, Addition und Subtraktion in <i>einem</i> Feld mit Haken oben und unten.</li>
+   <li><b>EFZET</b>: Produx-ST-Variante von Otto Meuter für Franz Zimmer, Addition und Subtraktion übereinander auf der Vorderseite. Genullt wird durch senkrechtes Aufstoßen auf den Tisch.</li>
+   <li><b>Addfeet</b>: Fuß, Zoll (Übertrag bei 12) und Achtelzoll (Übertrag bei 8), für Bau und Zeichenbüro. Die Stellenaufteilung ist nachempfunden.</li>
+   <li><b>Addifix 6</b>: kleiner Zahlenschieber mit 6 Stellen unter der Marke Addimult, Subtraktion auf der Rückseite.</li>
+   <li><b>Octadat</b>: oktale Ausführung mit den Ziffern 0 bis 7. Aufbau und Stellenzahl sind hier wie beim Hexadat angenommen.</li>
+   <li><b>Hexadat</b> (ca. 1967/1971–1976): hexadezimale Ausführung für Programmierer, gebaut wie der Addiator Universal. Beide Felder liegen vorne, oben die Addition und unten die Subtraktion, das Ergebnisregister sitzt in der Mitte. Unter dem Subtraktionsfeld zeigt ein zweites Register das Zweierkomplement. Zum Gerät gehörte eine Umrechnungskarte Dezimal–Hex, und manche Ausführungen trugen auf der Rückseite eine Umrechnungstabelle. Die Stellenzahl (hier 8) ist angenommen.</li>
+  </ul>
+  <h2>Hexamatic/16 (Programmatics Inc., 1967)</h2>
+  <p>Kein Zahlenschieber, sondern ein Rechenschieber aus Karton, den die Softwarefirma Programmatics Inc. (Los Angeles und McLean) 1967 als Werbegeschenk verteilte. In einer Hülle mit Fenstern gleitet ein gefalteter Schieber. Auf der Vorderseite liegen eine +-Skala und eine −-Skala, jeweils in Schwarz (ohne Übertrag) und Rot (mit Übertrag). Auf dem Schieber laufen die Ziffern gegenläufig. Deshalb ergibt jede Zifferpaarung entlang der Skala dieselbe Summe, und die steht im kleinen Fenster in der Lücke zwischen den Skalen. Auf der Rückseite sind Tabellen für die Umrechnung Hex ↔ Dezimal. Im Reiter „Hexamatic/16“ ist er nachgebaut, dazu gibt es einen Bastelbogen zum Ausdrucken und Falten.</p>
+  <h2>Die Rückseite</h2>
+  <p>Jedes Modell lässt sich mit „Umdrehen“ wenden. Beim Standard, beim Duplex und den ähnlich gebauten Modellen liegt hinten das Subtraktionsfeld. Beim Universal zeigt die Rückseite eine Kurzanleitung, beim Hexadat und Octadat eine Umrechnungstabelle.</p>
+  <p class="small">Hinweis: Das ist eine Nachbildung des Bedienprinzips. Maße, Farben und bei einigen Modellen die genaue Stellenaufteilung sind vereinfacht oder angenommen. Wird bei der Subtraktion das Ergebnis negativ, zeigt das Gerät wie das Original das Komplement an (z. B. 999 999 990 für −10).</p>
+ </div>
+</section>
+
+<section class="tab" id="tab-dbg">
+  <div class="wrap">
+    <div class="box" style="flex:1 1 380px">
+      <h3>Spalten</h3>
+      <div id="dtab"></div>
+      <p class="small">Kontrollsumme (separat mitgerechnet): <span id="dctl" class="res" style="font-size:15px"></span> <span id="dok"></span></p>
+    </div>
+    <div class="box" style="flex:1 1 380px">
+      <h3>Mechanik-Protokoll</h3>
+      <div id="log"></div>
+      <div style="margin-top:6px"><button class="btn" id="logClr">Protokoll leeren</button></div>
+    </div>
+    <div class="box" style="flex:1 1 380px">
+      <h3>Zustand</h3>
+      <textarea id="state"></textarea>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <button class="btn" id="stGet">Zustand auslesen</button>
+        <button class="btn" id="stSet">Zustand laden</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Addiator-Werkbank · Nachbildung historischer Zahlenschieber im Browser ·
+  <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+  <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a>
+</footer>
+<div id="hxPrintArea"></div>
+
+<script>
+"use strict";
+const COLW=46, GAP=20; let STEP=24;
+const BRASS=['#f0d488','#c49a44','#7a5a1c'], ALU=['#f2f3f5','#b9bec6','#6d737c'], DARK=['#6b6f75','#3c4046','#202326'], COPPER=['#e8b48a','#b87444','#6a3a1c'];
+const rep=(n,v)=>Array(n).fill(v);
+const VARIANTS={
+  standard:{name:'Addiator Standard (frühes Modell)',short:'STANDARD',layout:'flip',body:BRASS,
+    groups:[{label:'',cols:rep(9,10)}],
+    info:'Eines der frühesten Addiator-Modelle mit 9 Dezimalstellen. Es ist zweiseitig: Die Additionsschieber liegen auf der einen Seite, die Subtraktionsschieber auf der anderen. Genullt wird mit dem Bügel oben. Mit „Umdrehen“ wechselst du die Seite.'},
+  universal:{name:'Addiator Universal',short:'UNIVERSAL',layout:'both',middle:true,body:ALU,
+    groups:[{label:'',cols:rep(6,10)}],
+    info:'Späteres, schmales Modell (1960er) mit 6 Stellen. Addition und Subtraktion liegen beide vorne, die Ergebnisfenster in der Mitte, die Additionsschlitze darüber und die Subtraktionsschlitze darunter.'},
+  duplex:{name:'Addiator Duplex 9×9',short:'DUPLEX',layout:'flip',body:BRASS,
+    groups:[{label:'',cols:rep(9,10)}],
+    info:'1930 bis 1975. Die Addition ist auf der Vorderseite, die Subtraktion auf der Rückseite. Mit „Umdrehen“ wechselst du die Seite.'},
+  negativ:{name:'Addiator Negativ („Debet – Credit“)',short:'NEGATIV',layout:'flip',neg:true,body:BRASS,
+    groups:[{label:'',cols:rep(9,10)}],
+    info:'Großes Modell (ab 1933) mit Negativ-Einrichtung. Auf der Subtraktionsseite gibt es eine zweite Reihe eckiger Fenster. Rutscht das Ergebnis unter null, zeigen die runden Fenster das Komplement (z. B. 88 bei 21 − 33) und die eckigen den negativen Saldo (−12). Ein Pfeil ▼ zeigt an, dass der Saldo negativ ist.'},
+  triplex:{name:'Addiator Triplex / Super-Duplex (Duplex mit Negativ-Saldo)',short:'TRIPLEX',layout:'flip',neg:true,body:DARK,
+    groups:[{label:'',cols:rep(9,10)}],
+    info:'Der Duplex mit Negativ-Einrichtung, also die kleine Schwester des Negativ. Die Bezeichnung „Super-Duplex“ habe ich in keiner Quelle gefunden, nachgebildet ist hier der belegte Triplex-Mechanismus: Auf der Rückseite (Subtraktion) zeigen eckige Fenster den negativen Saldo.'},
+  arithma:{name:'Addiator Arithma',short:'ARITHMA',layout:'both',middle:true,body:ALU,
+    groups:[{label:'',cols:rep(6,10),dec:2}],
+    info:'Preiswertes, schmales Modell (1930er bis 1966) aus Aluminium oder Messing mit 6 Stellen, hier mit zwei Nachkommastellen bis 9999,99. Addition und Subtraktion sind hier wie beim späteren Universal oben und unten angeordnet, das ist angenommen.'},
+  wizard:{name:'Wizard Calculating Machine',short:'WIZARD CALCULATING MACHINE',brand:'',layout:'single',carryCol:true,body:BRASS,
+    groups:[{label:'',cols:rep(9,10)}],
+    info:'Billiger Zahlenschieber der Wizard Werke, Bonn (ab Ende der 1950er), mit 8 Eingabespalten und 9 Ergebnisfenstern. Die neunte Stelle nimmt nur den Übertrag auf. Addition und Subtraktion teilen sich <b>ein</b> Feld: Die großen Ziffern links gelten für die Addition (Haken oben), die kleinen rechts für die Subtraktion (Haken unten).'},
+  efzet:{name:'EFZET (System Produx)',short:'EFZET',brand:'',layout:'both',bump:true,body:ALU,
+    groups:[{label:'',cols:rep(7,10)}],
+    info:'Kleine Variante des Produx ST, die Otto Meuter für den Vertreter Franz Zimmer baute (F. Z. = „EF-ZET“). Wie bei allen Produx liegen das Additions- und das Subtraktionsfeld übereinander auf der Vorderseite. Einen Löschbügel gibt es nicht: Zum Nullstellen stößt man das Gerät senkrecht auf den Tisch. Die Stellenzahl (7) ist angenommen.'},
+  astro30:{name:'Addiator Astro (1930er)',short:'ASTRO',layout:'flip',body:BRASS,
+    groups:[{label:'Grad/Std',cols:[10,10,10],sep:'°'},{label:'Min',cols:[6,10],sep:'′',pad:2},{label:'Sek',cols:[6,10,10,10],sep:'″',dec:2}],
+    info:'Für Winkel und Zeiten. Die Zehner von Minuten und Sekunden laufen nur von 0 bis 5 und haben einen Übertrag bei 6. Die vier Sekundenstellen sind hier als Sekunden mit zwei Nachkommastellen nachgebildet.'},
+  astro50:{name:'Addiator Astro (1950er)',short:'ASTRO',layout:'flip',body:ALU,
+    groups:[{label:'Grad/Std',cols:[10,10,10],sep:'°'},{label:'Min',cols:[6,10],sep:'′',pad:2},{label:'Sek',cols:[6,10],sep:'″',pad:2}],
+    info:'Neues Modell ab den 1950ern mit nur zwei Sekundenstellen. Abnehmer waren Astronomen, Navigatoren und Piloten.'},
+  addatime:{name:'Addiator ADD A TIME',short:'ADD A TIME',layout:'flip',body:DARK,
+    groups:[{label:'Stunden',cols:[10,10,10,10],sep:' h '},{label:'Min',cols:[6,10],sep:' min',pad:2}],
+    info:'Nachfolger des Astro ab Ende der 1950er, gedacht zum Summieren von Fertigungszeiten. Die Stellenaufteilung (4 Stunden- und 2 Minutenstellen) ist hier nachempfunden.'},
+  sterling:{name:'Addiator £sd',short:'£ s d',layout:'flip',body:COPPER,
+    groups:[{label:'Pfund',cols:rep(6,10),pre:'£',sep:' '},{label:'Shilling',cols:[2,10],sep:'s ',pad:0},{label:'Pence',cols:[12],sep:'d'}],
+    info:'Britische Währung bis 1971: 12 Pence ergeben einen Shilling, 20 Shilling ein Pfund. Die Pence-Spalte rechnet mit 12, die Zehnerstelle der Shilling nur mit 0 und 1.'},
+  addfeet:{name:'Addiator Addfeet',short:'ADDFEET',layout:'flip',body:ALU,
+    groups:[{label:'Fuß',cols:[10,10,10,10],sep:'′ '},{label:'Zoll',cols:[12],sep:' '},{label:'Achtel',cols:[8],frac:8,sep:'″'}],
+    info:'Für Fuß, Zoll und Achtelzoll, gedacht für Bau und Zeichenbüro. Die Zollspalte rechnet mit Übertrag bei 12, die Achtelspalte mit Übertrag bei 8. Die Stellenaufteilung ist hier nachempfunden.'},
+  addifix:{name:'Addimult Addifix 6',short:'ADDIFIX 6',brand:'ADDIMULT · ',layout:'flip',body:DARK,
+    groups:[{label:'',cols:rep(6,10)}],
+    info:'Kleiner Zahlenschieber mit 6 Stellen unter der Marke Addimult. Die Addition ist vorne, die Subtraktion auf der Rückseite.'},
+  octadat:{name:'Addiator Octadat',short:'OCTADAT',layout:'both',middle:true,comp:true,body:ALU,back:'oct',
+    groups:[{label:'oktal',cols:rep(8,8),oct:true,sep:'₈'}],
+    info:'Oktale Ausführung (Ziffern 0 bis 7, Übertrag bei 8) für Programmierer und Operatoren von Rechnern, die oktal arbeiteten. Der Aufbau ist hier wie beim Hexadat angenommen, ebenso die Stellenzahl.'},
+  hexadat:{name:'Addiator Hexadat',short:'HEXADAT',layout:'both',middle:true,comp:true,body:ALU,back:'hex',
+    groups:[{label:'hex',cols:rep(8,16),hex:true,sep:'h'}],
+    info:'Hexadezimale Ausführung für Programmierer, gebaut wie der Addiator Universal: oben das Additionsfeld, in der Mitte das Ergebnisregister, unten das Subtraktionsfeld und darunter ein zweites Register mit dem Zweierkomplement. Auf der Rückseite steht eine Umrechnungstabelle Hex–Dezimal. Die Stellenzahl ist angenommen.'}
+};
+
+/* ---------- Zustand ---------- */
+let negFlag=false;
+let cur, curKey, cols=[], geo={}, side='add', speed=1, busy=false;
+let stylus=null, barOff=0, overflowFlash=0, ctl=0;
+const svg=document.getElementById('dev');
+const $=id=>document.getElementById(id);
+
+function glyph(v,r){ if(v<10) return String(v); if(r===16) return 'ABCDEF'[v-10]; return String(v); }
+function modulus(){ return cols.reduce((m,c)=>m*c.radix,1); }
+function total(){ return cols.reduce((s,c)=>s+c.v*c.w,0); }
+
+function buildGeo(){
+  cols=[]; let x=64;
+  cur.groups.forEach((g,gi)=>{ g.cols.forEach((r,ci)=>{ cols.push({radix:r,v:0,vf:0,g:gi,ci,x}); x+=COLW; }); x+=GAP; });
+  if(cur.carryCol) cols[0].noSlot=true;
+  const lastX=cols[cols.length-1].x;
+  let w=1; for(let i=cols.length-1;i>=0;i--){ cols[i].w=w; w*=cols[i].radix; }
+  const maxR=Math.max(...cols.map(c=>c.radix));
+  STEP = maxR>12 ? 20 : (cur.layout==='both' ? 22 : 24);
+  geo.W=lastX+44; geo.winY=30; geo.addTop=geo.winY+40+22+40; geo.maxR=maxR;
+  if(cur.neg){ geo.win2Y=geo.winY+52; geo.addTop+=52; }
+  if(cur.middle){ // Hexadat: Feld oben, Register Mitte, Feld unten, Zweierkomplement-Register ganz unten
+    geo.addTop=62; geo.winY=geo.addTop+maxR*STEP+22;
+    geo.subTop=geo.winY+40+22+18; geo.win2Y=geo.subTop+maxR*STEP+44; geo.H=cur.comp?geo.win2Y+40+22+40:geo.subTop+maxR*STEP+44+40; }
+  else if(cur.layout==='both'){ geo.subTop=geo.addTop+maxR*STEP+40; geo.H=geo.subTop+maxR*STEP+44+40; }
+  else { geo.subTop=geo.addTop; geo.H=geo.addTop+maxR*STEP+44+40; }
+  svg.setAttribute('viewBox',`0 0 ${geo.W} ${geo.H}`);
+}
+function T(f){ return f==='add'?geo.addTop:geo.subTop; }
+
+/* ---------- Zeichnen ---------- */
+function render(){
+  const b=cur.body, W=geo.W, H=geo.H; let s='';
+  s+=`<defs><linearGradient id="bd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${b[0]}"/><stop offset=".55" stop-color="${b[1]}"/><stop offset="1" stop-color="${b[2]}"/></linearGradient>
+  <filter id="sh" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="2" dy="4" stdDeviation="4" flood-opacity=".5"/></filter></defs>`;
+  s+=`<rect x="8" y="10" width="${W-16}" height="${H-18}" rx="16" fill="url(#bd)" stroke="#2a1e0c" stroke-width="2" filter="url(#sh)"/>`;
+  // Nullstellbügel
+  const x0=cols[0].x-22, x1=cols[cols.length-1].x+22;
+  if(!cur.bump) s+=`<rect x="${x0}" y="${2-barOff}" width="${x1-x0}" height="9" rx="4" fill="#4a4a4a" stroke="#1a1a1a"/>`;
+  // Sichtfenster
+  if(!(cur.middle&&side==='back')) s+=regWin(geo.winY, cols.map(c=>{ const r=c.radix; return ((Math.round(c.vf)%r)+r)%r; }), true);
+  if(cur.comp && side!=='back'){
+    const M=modulus(), comp=digitsOf((M-total())%M);
+    s+=regWin(geo.win2Y, comp, false);
+    s+=`<text x="${(x0+x1)/2}" y="${geo.win2Y+60}" text-anchor="middle" font-size="12" font-weight="600" fill="#2a1e0c">Zweierkomplement</text>`;
+  }
+  // Gruppenbeschriftung
+  cur.groups.forEach((g,gi)=>{ if(!g.label||(cur.middle&&side==='back')) return; const cs=cols.filter(c=>c.g===gi); const mx=(cs[0].x+cs[cs.length-1].x)/2;
+    s+=`<text x="${mx}" y="${geo.winY+60}" text-anchor="middle" font-size="12" font-weight="600" fill="#2a1e0c">${g.label}</text>`; });
+  // Felder
+  if(cur.layout==='both'){ if(side==='back') s+=backPlate(); else { s+=field('add'); s+=field('sub'); } }
+  else if(cur.layout==='single'){ if(side==='back') s+=backPlate(); else s+=field('add'); }
+  else s+=field(side);
+  if(cur.neg){ if(side==='sub') s+=negWin();
+    if(negFlag) s+=`<text x="${x0-4}" y="${geo.winY+30}" text-anchor="end" font-size="22" fill="#c0261a">▼</text>`; }
+  // Typenschild
+  const back = cur.layout==='flip' ? side==='sub' : side==='back';
+  const plate=`${cur.brand===undefined?'ADDIATOR · ':cur.brand}${cur.short} · ${back?'RÜCKSEITE':'VORDERSEITE'}`, pfs=Math.min(15,(W-40)/(plate.length*1.05));
+  s+=`<text x="${W/2}" y="${H-18}" text-anchor="middle" font-family="Georgia,serif" font-size="${pfs.toFixed(1)}" letter-spacing="${(pfs*0.27).toFixed(1)}" fill="#2a1e0c" opacity=".8">${plate}</text>`;
+  // Stift
+  if(stylus){ const sx=stylus.x, sy=stylus.y;
+    s+=`<g pointer-events="none" opacity="${stylus.o??1}"><line x1="${sx+3}" y1="${sy+3}" x2="${sx+46}" y2="${sy-72}" stroke="#0005" stroke-width="7" stroke-linecap="round"/>
+    <line x1="${sx}" y1="${sy}" x2="${sx+42}" y2="${sy-76}" stroke="#2c2c2c" stroke-width="6" stroke-linecap="round"/>
+    <line x1="${sx}" y1="${sy}" x2="${sx+10}" y2="${sy-18}" stroke="#c8c8c8" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="${sx}" cy="${sy}" r="3" fill="#eee" stroke="#000"/></g>`; }
+  svg.innerHTML=s;
+}
+function regWin(wy, digs, main){
+  const x0=cols[0].x-22, x1=cols[cols.length-1].x+22; let s='';
+  s+=`<rect x="${x0}" y="${wy-4}" width="${x1-x0}" height="48" rx="6" fill="#00000030" stroke="${main&&overflowFlash?'#e03020':'#00000060'}" stroke-width="${main&&overflowFlash?3:1}"/>`;
+  cols.forEach((c,i)=>{
+    const r=c.radix, d=digs[i], t=glyph(d,r);
+    s+=`<rect x="${c.x-16}" y="${wy}" width="32" height="40" rx="3" fill="#141210"/>`;
+    s+=`<text x="${c.x}" y="${wy+29}" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="${t.length>1?17:24}" fill="#f6f0dc">${t}</text>`;
+    if(r!==10) s+=`<text x="${c.x+14}" y="${wy+38}" text-anchor="end" font-size="8" fill="#8a8070">${r}</text>`;
+    const next=cols[i+1];
+    if(next && next.g!==c.g){ const g=cur.groups[c.g]; const mx=(c.x+next.x)/2;
+      s+=`<text x="${mx}" y="${wy+26}" text-anchor="middle" font-size="20" font-weight="bold" fill="#2a1e0c">${(g.sep||'').trim()||'·'}</text>`; }
+    const g=cur.groups[c.g];
+    if(g.dec && next && next.g===c.g && c.ci===g.cols.length-g.dec-1){ s+=`<text x="${(c.x+next.x)/2}" y="${wy+40}" text-anchor="middle" font-size="22" font-weight="bold" fill="#2a1e0c">,</text>`; }
+    if(!g.dec && !g.hex && !g.oct && cur.groups.length===1 && next && (cols.length-1-i)%3===0){ s+=`<line x1="${(c.x+next.x)/2}" y1="${wy+42}" x2="${(c.x+next.x)/2}" y2="${wy+48}" stroke="#2a1e0c" stroke-width="2"/>`; }
+  });
+  return s;
+}
+function negWin(){
+  const n=cols.length, digs=cols.map(c=>c.v); let s='';
+  const x0=cols[0].x-22, x1=cols[n-1].x+22, wy=geo.win2Y;
+  s+=`<rect x="${x0}" y="${wy-4}" width="${x1-x0}" height="44" rx="4" fill="#00000030" stroke="#00000060"/>`;
+  cols.forEach((c,i)=>{ const last=i===n-1; let v=last?10-digs[i]:9-digs[i]; const t=(last&&v===10)?'↑':String(v);
+    s+=`<rect x="${c.x-15}" y="${wy}" width="30" height="36" fill="#f4efe2" stroke="#3a2a10"/>`;
+    s+=`<text x="${c.x}" y="${wy+27}" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="22" font-weight="700" fill="#c0261a" opacity="${negFlag?1:.3}">${t}</text>`; });
+  s+=`<text x="${(x0+x1)/2}" y="${wy+50}" text-anchor="middle" font-size="11" font-weight="600" fill="#2a1e0c">Debet – negativer Saldo${negFlag?' (ablesen!)':''}</text>`;
+  return s;
+}
+function backPlate(){
+  const x0=40, y0=geo.addTop-20, w=geo.W-80, h=geo.H-y0-60; let s='';
+  s+=`<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="8" fill="#f3ecd8" stroke="#2a1e0c" stroke-width="1.5"/>`;
+  const tfs=Math.min(13,(w-24)/(34*0.82));
+  const tx=(x,y,t,o='')=>`<text x="${x}" y="${y}" font-size="${o.includes('letter-spacing')?tfs.toFixed(1):13}" fill="#1a1612" ${o}>${t}</text>`;
+  if(cur.back==='oct'){
+    s+=tx(geo.W/2,y0+26,'UMRECHNUNGSTABELLE OKTAL → DEZIMAL','text-anchor="middle" font-weight="700" letter-spacing="1"');
+    [1,8,64,512,4096,32768,262144,2097152].forEach((v,i)=>{ const y=y0+56+i*22; s+=tx(x0+20,y,`8<tspan dy="-5" font-size="9">${i}</tspan>`)+tx(x0+70,y,'= '+v.toLocaleString('de-DE').replace(/\./g,' '),'font-family="ui-monospace,monospace"'); });
+    s+=tx(x0+20,y0+56+8*22+16,'Beispiel: 17₈ = 1·8 + 7 = 15','font-style="italic"');
+  } else if(cur.back==='hex'){
+    s+=tx(geo.W/2,y0+26,'UMRECHNUNGSTABELLE HEX → DEZIMAL','text-anchor="middle" font-weight="700" letter-spacing="1"');
+    const pw=[[0,'1'],[1,'16'],[2,'256'],[3,'4 096'],[4,'65 536'],[5,'1 048 576'],[6,'16 777 216'],[7,'268 435 456']];
+    pw.forEach(([n,v],i)=>{ const y=y0+56+i*22; s+=tx(x0+20,y,`16<tspan dy="-5" font-size="9">${n}</tspan>`)+tx(x0+70,y,'= '+v,'font-family="ui-monospace,monospace"'); });
+    const hx='0123456789ABCDEF';
+    for(let k=0;k<16;k++){ const col=k<8?0:1, row=k%8, x=x0+w/2+10+col*(w/4-6), y=y0+56+row*22;
+      s+=tx(x,y,`${hx[k]} = ${k}`,'font-family="ui-monospace,monospace"'); }
+    s+=tx(x0+20,y0+56+8*22+16,'Beispiel: 2F h = 2·16 + 15 = 47','font-style="italic"');
+  } else {
+    const lines=['KURZANLEITUNG',
+      '1. Vor Rechenbeginn Nullstellbügel herausziehen und zurückschieben.',
+      '   In allen Fenstern muss 0 stehen.',
+      '2. Stift in die Kerbe neben der Ziffer setzen.',
+      '3. Weiße Kerbe: bis zum Anschlag ziehen.',
+      '4. Rote Kerbe: in die Gegenrichtung bis zum Anschlag,',
+      '   dann um den Haken herum (Übertrag).',
+      '5. Stellen beliebig nacheinander eingeben,',
+      '   am besten von rechts nach links.',
+      '6. Ergebnis im Fenster ablesen.'];
+    if(cur.layout==='flip') lines.splice(9,0,'Subtrahieren: Gerät umdrehen, gleiche Regel.');
+    if(cur.layout==='single') lines.splice(9,0,'Subtrahieren: kleine Ziffern rechts, Haken unten.');
+    lines.forEach((t,i)=>{ s+=tx(i===0?geo.W/2:x0+18, y0+28+i*22, t.replace(/ /g,'&#160;'), i===0?'text-anchor="middle" font-weight="700" letter-spacing="1"':''); });
+  }
+  return s;
+}
+function field(f){
+  const top=T(f); let s='';
+  const maxH=geo.maxR*STEP;
+  s+=`<text transform="translate(28 ${top+maxH/2}) rotate(-90)" text-anchor="middle" font-size="12" letter-spacing="3" font-weight="700" fill="#2a1e0c" opacity=".75">${cur.layout==='single'?'+ ADD · SUB −':(f==='add'?'ADDITION':'SUBTRAKTION')}</text>`;
+  cols.forEach((c,i)=>{
+    const r=c.radix, h=r*STEP, x=c.x, bot=top+h;
+    if(c.noSlot) return;
+    const single=cur.layout==='single';
+    if(single && i>0){ const p=cols[i-1], pb=top+p.radix*STEP;
+      s+=`<path d="M${x} ${bot} C${x} ${bot+30},${p.x} ${pb+30},${p.x} ${pb}" fill="none" stroke="#1c1a17" stroke-width="9" stroke-linecap="round"/><path d="M${x} ${bot} C${x} ${bot+30},${p.x} ${pb+30},${p.x} ${pb}" fill="none" stroke="#3b362f" stroke-width="4" stroke-linecap="round"/>`; }
+    // Haken zur linken Nachbarspalte
+    if(i>0){ const p=cols[i-1];
+      if(f==='add') s+=`<path d="M${x} ${top} C${x} ${top-30},${p.x} ${top-30},${p.x} ${top}" fill="none" stroke="#1c1a17" stroke-width="9" stroke-linecap="round"/><path d="M${x} ${top} C${x} ${top-30},${p.x} ${top-30},${p.x} ${top}" fill="none" stroke="#3b362f" stroke-width="4" stroke-linecap="round"/>`;
+      else { const pb=top+p.radix*STEP;
+        s+=`<path d="M${x} ${bot} C${x} ${bot+30},${p.x} ${pb+30},${p.x} ${pb}" fill="none" stroke="#1c1a17" stroke-width="9" stroke-linecap="round"/><path d="M${x} ${bot} C${x} ${bot+30},${p.x} ${pb+30},${p.x} ${pb}" fill="none" stroke="#3b362f" stroke-width="4" stroke-linecap="round"/>`; }
+    } else {
+      if(f==='add') s+=`<path d="M${x} ${top} C${x} ${top-22},${x-20} ${top-22},${x-22} ${top-8}" fill="none" stroke="#1c1a17" stroke-width="9" stroke-linecap="round"/>`;
+      else s+=`<path d="M${x} ${bot} C${x} ${bot+22},${x-20} ${bot+22},${x-22} ${bot+8}" fill="none" stroke="#1c1a17" stroke-width="9" stroke-linecap="round"/>`;
+    }
+    // Schlitz mit Schieber
+    s+=`<rect x="${x-8}" y="${top}" width="16" height="${h}" fill="#1c1a17" rx="3"/>`;
+    const bnd=Math.max(top,Math.min(bot,top+(c.vf+0.5)*STEP));
+    const RED='#c0392b', LIGHT='#f1e9d2';
+    if(f==='add'){ s+=`<rect x="${x-5}" y="${top}" width="10" height="${bnd-top}" fill="${RED}"/><rect x="${x-5}" y="${bnd}" width="10" height="${bot-bnd}" fill="${LIGHT}"/>`; }
+    else { s+=`<rect x="${x-5}" y="${top}" width="10" height="${bnd-top}" fill="${LIGHT}"/><rect x="${x-5}" y="${bnd}" width="10" height="${bot-bnd}" fill="${RED}"/>`; }
+    // Zähne des Schiebers (wandern mit)
+    const fr=c.vf-Math.floor(c.vf);
+    for(let k=-1;k<=r;k++){ const y=top+(k+fr+0.5)*STEP; if(y>top+1&&y<bot-1) s+=`<line x1="${x-5}" y1="${y}" x2="${x+5}" y2="${y}" stroke="#00000055" stroke-width="2"/>`; }
+    // Anschlag
+    if(f==='add') s+=`<rect x="${x-10}" y="${bot-2}" width="20" height="5" fill="#111"/>`;
+    else s+=`<rect x="${x-10}" y="${top-3}" width="20" height="5" fill="#111"/>`;
+    // Ziffern und Kerben
+    for(let d=1; d<r; d++){
+      const y = f==='add' ? top+(r-d)*STEP : top+d*STEP;
+      const red = f==='add' ? (c.v+d>=r) : (d>c.v);
+      const t=glyph(d,r);
+      s+=`<text x="${x-13}" y="${y+4}" text-anchor="end" font-size="${t.length>1?10:12}" font-weight="700" fill="${red?'#a01010':'#1a1612'}">${t}</text>`;
+      s+=`<circle cx="${x}" cy="${y}" r="3.2" fill="#1c1a17" opacity=".75"/>`;
+      s+=`<rect class="hit" data-i="${i}" data-d="${d}" data-f="${f}" x="${x-23}" y="${y-STEP/2}" width="${single?23:34}" height="${STEP}" fill="transparent"/>`;
+      if(single){ const sv=r-d, sr=sv>c.v, ys=top+sv*STEP;
+        s+=`<text x="${x+12}" y="${ys+3.5}" font-size="9.5" font-weight="600" fill="${sr?'#a01010':'#3a3024'}">${glyph(sv,r)}</text>`;
+        s+=`<rect class="hit" data-i="${i}" data-d="${sv}" data-f="sub1" x="${x+1}" y="${ys-STEP/2}" width="22" height="${STEP}" fill="transparent"/>`; }
+    }
+  });
+  return s;
+}
+
+/* ---------- Animation ---------- */
+function ease(k){ return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2; }
+function tween(ms,fn){
+  return new Promise(res=>{
+    const dur=ms/speed;
+    if(dur<5){ fn(1); render(); res(); return; }
+    const t0=performance.now();
+    function step(t){ const k=Math.min(1,(t-t0)/dur); fn(ease(k)); render(); if(k<1) requestAnimationFrame(step); else res(); }
+    requestAnimationFrame(step);
+  });
+}
+const msFor=n=>140+n*85;
+function bez(x0,y0,x1,y1,x2,y2,x3,y3,t){ const u=1-t; return {x:u*u*u*x0+3*u*u*t*x1+3*u*t*t*x2+t*t*t*x3, y:u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3}; }
+async function moveStylus(x,y){
+  if(!stylus) stylus={x:x+70,y:y-90,o:0};
+  const sx=stylus.x, sy=stylus.y, so=stylus.o??1;
+  await tween(260,k=>{ stylus.x=sx+(x-sx)*k; stylus.y=sy+(y-sy)*k; stylus.o=so+(1-so)*k; });
+}
+async function liftStylus(){
+  if(!stylus) return; const sx=stylus.x, sy=stylus.y;
+  await tween(220,k=>{ stylus.x=sx+40*k; stylus.y=sy-50*k; stylus.o=1-k; });
+  stylus=null; render();
+}
+async function animVal(c,to,ms,fy){ const v0=c.vf; await tween(ms,k=>{ c.vf=v0+(to-v0)*k; if(fy) fy(k); }); c.vf=to; }
+
+/* ---------- Mechanik ---------- */
+function colName(i){ const c=cols[i], g=cur.groups[c.g]; const pos=g.cols.length-1-c.ci; return (g.label?g.label+' ':'')+'Stelle '+pos+' (Basis '+c.radix+')'; }
+async function opAdd(i,d){
+  const c=cols[i], r=c.radix, top=T('add'), yd=top+(r-d)*STEP;
+  ctl=(ctl+d*c.w)%modulus();
+  await moveStylus(c.x,yd);
+  if(c.v+d<r){
+    log(`+${glyph(d,r)} in ${colName(i)}: Kerbe weiß → bis zum Anschlag ziehen`);
+    const v0=c.v; c.v=v0+d;
+    await animVal(c,c.v,msFor(d),k=>{ stylus.y=yd+d*STEP*k; });
+  } else {
+    const up=r-d; log(`+${glyph(d,r)} in ${colName(i)}: Kerbe rot → ${up} nach oben, dann um den Haken`);
+    const v0=c.v; c.v=v0-up;
+    await animVal(c,c.v,msFor(up),k=>{ stylus.y=yd-up*STEP*k; });
+    await carryAdd(i-1);
+  }
+  await liftStylus();
+}
+async function carryAdd(j){
+  const top=T('add'), from=cols[j+1];
+  if(j<0){ if(cur.neg&&negFlag){ negFlag=false; log('Übertrag links hinaus – Saldo wieder positiv, Pfeil verschwindet'); } else log('Übertrag links hinaus – geht verloren (Überlauf)');
+    const sx=stylus.x; await tween(msFor(1),k=>{ const p=bez(sx,top,sx,top-24,sx-20,top-24,sx-22,top-8,k); stylus.x=p.x; stylus.y=p.y; });
+    overflowFlash=1; render(); setTimeout(()=>{overflowFlash=0;render();},700); return; }
+  const c=cols[j];
+  await tween(msFor(1.5),k=>{ const p=bez(from.x,top,from.x,top-30,c.x,top-30,c.x,top,k); stylus.x=p.x; stylus.y=p.y; });
+  if(c.v+1<c.radix){ log(`  Haken → ${colName(j)} +1`); c.v++; await animVal(c,c.v,msFor(1),k=>{ stylus.y=top+STEP*k; }); }
+  else { log(`  Haken → ${colName(j)} steht auf ${glyph(c.radix-1,c.radix)}: Kettenübertrag`); c.v=0; await animVal(c,0,msFor(1)); await carryAdd(j-1); }
+}
+async function opSub(i,d){
+  const c=cols[i], r=c.radix, top=T('sub'), yd=top+d*STEP, bot=top+r*STEP;
+  const M=modulus(); ctl=((ctl-d*c.w)%M+M)%M;
+  await moveStylus(c.x,yd);
+  if(d<=c.v){
+    log(`−${glyph(d,r)} in ${colName(i)}: Kerbe weiß → bis zum Anschlag schieben`);
+    c.v-=d; await animVal(c,c.v,msFor(d),k=>{ stylus.y=yd-d*STEP*k; });
+  } else {
+    const dn=r-d; log(`−${glyph(d,r)} in ${colName(i)}: Kerbe rot → ${dn} nach unten, dann um den Haken (borgen)`);
+    c.v+=dn; await animVal(c,c.v,msFor(dn),k=>{ stylus.y=yd+dn*STEP*k; });
+    await borrowSub(i-1);
+  }
+  await liftStylus();
+}
+async function opSubSingle(i,sv){
+  const c=cols[i], r=c.radix, top=T('add'), ys=top+sv*STEP;
+  const M=modulus(); ctl=((ctl-sv*c.w)%M+M)%M;
+  await moveStylus(c.x,ys);
+  if(sv<=c.v){ log(`−${glyph(sv,r)} in ${colName(i)} (kleine Ziffer): ${sv} nach oben bis zum Anschlag`);
+    c.v-=sv; await animVal(c,c.v,msFor(sv),k=>{ stylus.y=ys-sv*STEP*k; }); }
+  else { const dn=r-sv; log(`−${glyph(sv,r)} in ${colName(i)} (kleine Ziffer, rot): ${dn} nach unten, dann um den unteren Haken`);
+    c.v+=dn; await animVal(c,c.v,msFor(dn),k=>{ stylus.y=ys+dn*STEP*k; }); await borrowSub(i-1); }
+  await liftStylus();
+}
+async function borrowSub(j){
+  const top=T('sub'), from=cols[j+1], fb=top+from.radix*STEP;
+  if(j<0){ if(cur.neg){ negFlag=true; log('Borgen links hinaus – Saldo negativ: Pfeil ▼, negativen Betrag in den eckigen Fenstern ablesen'); } else log('Borgen links hinaus – Ergebnis wird als Komplement angezeigt');
+    const sx=stylus.x; await tween(msFor(1),k=>{ const p=bez(sx,fb,sx,fb+24,sx-20,fb+24,sx-22,fb+8,k); stylus.x=p.x; stylus.y=p.y; });
+    overflowFlash=1; render(); setTimeout(()=>{overflowFlash=0;render();},700); return; }
+  const c=cols[j], cb=top+c.radix*STEP;
+  await tween(msFor(1.5),k=>{ const p=bez(from.x,fb,from.x,fb+30,c.x,cb+30,c.x,cb,k); stylus.x=p.x; stylus.y=p.y; });
+  if(c.v>=1){ log(`  Haken → ${colName(j)} −1`); c.v--; await animVal(c,c.v,msFor(1),k=>{ stylus.y=cb-STEP*k; }); }
+  else { log(`  Haken → ${colName(j)} steht auf 0: Ketten-Borgen`); c.v=c.radix-1; await animVal(c,c.v,msFor(1)); await borrowSub(j-1); }
+}
+async function zero(){
+  const v0=cols.map(c=>c.vf); negFlag=false;
+  if(cur.bump){ log('Gerät senkrecht auf den Tisch stoßen – alle Schieber fallen auf null');
+    await tween(450,k=>{ svg.style.transform=`translateY(${(-26*Math.sin(k*Math.PI)).toFixed(1)}px)`; cols.forEach((c,i)=>c.vf=v0[i]*(1-k)); });
+    svg.style.transform=''; cols.forEach(c=>{c.v=0;c.vf=0;}); ctl=0; render(); return; }
+  log('Nullstellbügel herausziehen und zurückschieben');
+  await tween(380,k=>{ barOff=8*Math.sin(k*Math.PI/2); cols.forEach((c,i)=>c.vf=v0[i]*(1-k)); });
+  cols.forEach(c=>{c.v=0;c.vf=0;}); ctl=0;
+  await tween(200,k=>{ barOff=8*(1-k); });
+  barOff=0; render();
+}
+
+/* ---------- Zahlen <-> Spalten ---------- */
+function digitsOf(u){ const d=[]; for(let i=cols.length-1;i>=0;i--){ const r=cols[i].radix; d[i]=u%r; u=Math.floor(u/r);} return d; }
+function groupMax(g){ return g.cols.reduce((m,r)=>m*r,1); }
+function fmt(u){
+  const d=digitsOf(u); let k=0, s='';
+  cur.groups.forEach((g,gi)=>{
+    let val=0; g.cols.forEach(r=>{ val=val*r+d[k++]; });
+    let t;
+    if(g.hex) t=val.toString(16).toUpperCase().padStart(g.cols.length,'0');
+    else if(g.oct) t=val.toString(8).padStart(g.cols.length,'0');
+    else if(g.dec){ t=(val/Math.pow(10,g.dec)).toFixed(g.dec).replace('.',','); if(gi>0) t=t.padStart(3+g.dec,'0'); }
+    else if(g.frac){ t=val+'/'+g.frac; }
+    else { t=String(val); if(gi>0&&g.pad) t=t.padStart(g.pad,'0'); }
+    s+=(g.pre||'')+t+(g.sep||'');
+  });
+  return s.trim();
+}
+function readInputs(){
+  let u=0;
+  for(let gi=0;gi<cur.groups.length;gi++){
+    const g=cur.groups[gi], el=$('gi'+gi), raw=el.value.trim();
+    let val=0;
+    if(raw!==''){
+      if(g.hex){ if(!/^[0-9a-fA-F]+$/.test(raw)) return err(el,'nur 0–9, A–F'); val=parseInt(raw,16); }
+      else if(g.oct){ if(!/^[0-7]+$/.test(raw)) return err(el,'nur 0–7'); val=parseInt(raw,8); }
+      else if(g.frac){ const m=raw.match(/^(\d+)(?:\/(\d+))?$/); if(!m) return err(el,'z. B. 3 oder 3/8');
+        const a=+m[1], b=m[2]?+m[2]:g.frac; if(b===0||(a*g.frac)%b) return err(el,'nur Vielfache von 1/'+g.frac); val=a*g.frac/b; }
+      else if(g.dec){ const f=parseFloat(raw.replace(',','.')); if(isNaN(f)||f<0) return err(el,'Zahl erwartet'); val=Math.round(f*Math.pow(10,g.dec)); }
+      else { if(!/^\d+$/.test(raw)) return err(el,'ganze Zahl erwartet'); val=parseInt(raw,10); }
+    }
+    const mx=groupMax(g);
+    if(val>=mx) return err(el,'zu groß (max. '+(g.dec?((mx-1)/Math.pow(10,g.dec)).toFixed(g.dec).replace('.',','):g.hex?(mx-1).toString(16).toUpperCase():mx-1)+')');
+    el.style.borderColor='';
+    u=u*mx+val;
+  }
+  if(cur.carryCol && u>=modulus()/cols[0].radix) return err($('gi0'),'höchstens '+(cols.length-1)+' Stellen (die linke Stelle nimmt nur den Übertrag auf)');
+  return u;
+}
+function err(el,msg){ el.style.borderColor='#e03020'; el.title=msg; tapeLine('! '+msg); return null; }
+
+async function enter(sign,u,quiet){
+  if(cur.layout==='flip'){ const want=sign>0?'add':'sub'; if(side!==want){ side=want; render(); await tween(200,()=>{}); } }
+  else if(side==='back'){ side='front'; render(); await tween(200,()=>{}); }
+  const d=digitsOf(u);
+  if(!quiet) tapeLine((sign>0?'+ ':'− ')+fmt(u));
+  for(let i=cols.length-1;i>=0;i--){ if(d[i]>0&&!cols[i].noSlot){ if(sign>0) await opAdd(i,d[i]); else if(cur.layout==='single') await opSubSingle(i,d[i]); else await opSub(i,d[i]); } }
+  if(!quiet) tapeLine('= '+fmt(total()));
+  updDebug();
+}
+
+/* ---------- UI ---------- */
+function tapeLine(t){ const el=$('tape'); el.textContent+=t+'\n'; el.scrollTop=el.scrollHeight; }
+let logLines=[];
+function log(t){ logLines.push(t); if(logLines.length>300) logLines.shift(); if($('tab-dbg').classList.contains('on')){ $('log').textContent=logLines.join('\n'); $('log').scrollTop=1e9; } }
+function setBusy(b){ busy=b; document.querySelectorAll('#tab-werk .btn, #variant').forEach(e=>e.disabled=b); }
+async function run(fn){ if(busy) return; setBusy(true); try{ await fn(); } finally{ setBusy(false); updDebug(); } }
+
+function selectVariant(k){
+  curKey=k; cur=VARIANTS[k]; side=cur.layout==='flip'?'add':'front'; stylus=null; ctl=0; negFlag=false; buildGeo(); render();
+  $('vinfo').innerHTML=`<h3>${cur.name}</h3><div class="small">${cur.info}</div><div style="margin-top:6px">Anzeige: <span class="res" id="vres"></span></div>`;
+  const gi=$('grpin'); gi.innerHTML='';
+  cur.groups.forEach((g,i)=>{ const L=document.createElement('label'); L.textContent=(g.label||'Zahl')+(g.dec?' (mit Komma)':'');
+    const I=document.createElement('input'); I.type='text'; I.id='gi'+i; I.autocomplete='off';
+    I.placeholder=g.hex?'z. B. 1F':g.oct?'z. B. 17':g.dec?'z. B. 12,5':g.frac?'z. B. 3/8':'0';
+    I.style.width=(Math.max(60,Math.min(140,g.cols.length*16+30)))+'px';
+    I.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); e.shiftKey?$('bSub').click():$('bAdd').click(); } });
+    L.appendChild(I); gi.appendChild(L); });
+  $('tape').textContent=''; $('task').textContent=''; $('tFb').textContent=''; task=null;
+  log('— Modell: '+cur.name+' —'); updDebug();
+}
+function updDebug(){
+  const vr=$('vres'); if(vr) vr.textContent=fmt(total());
+  let h='<table><tr><th>#</th><th>Gruppe</th><th>Basis</th><th>Wert</th><th>Gewicht</th></tr>';
+  cols.forEach((c,i)=>{ h+=`<tr><td>${i}</td><td>${cur.groups[c.g].label||'–'}</td><td>${c.radix}</td><td>${glyph(c.v,c.radix)}</td><td>${c.w}</td></tr>`; });
+  $('dtab').innerHTML=h+'</table>';
+  $('dctl').textContent=fmt(ctl);
+  const ok=ctl===total(); $('dok').innerHTML=ok?'<span style="color:#5fae5f">✓ stimmt mit der Anzeige überein</span>':'<span style="color:#e27060">✗ Abweichung: '+fmt(total())+'</span>';
+}
+
+/* ---------- Übung ---------- */
+let task=null;
+function rnd(n){ return Math.floor(Math.random()*n); }
+function newTask(){
+  const M=modulus(), lim=Math.max(10,Math.floor(M/40));
+  const items=[]; let run=0; const n=3+rnd(3);
+  for(let k=0;k<n;k++){
+    let sign=(k>0&&Math.random()<0.35&&run>0)?-1:1;
+    let a = sign>0 ? 1+rnd(lim) : 1+rnd(run);
+    run+=sign*a; items.push([sign,a]);
+  }
+  task={items,exp:run};
+  $('task').textContent='Nullstellen, dann rechnen:\n'+items.map(([s,a])=>(s>0?'+ ':'− ')+fmt(a)).join('\n');
+  $('tFb').textContent=''; $('tFb').className='fb';
+}
+$('tNew').onclick=()=>{ if(!busy) newTask(); };
+$('tChk').onclick=()=>{ if(!task){ $('tFb').textContent='Erst eine Aufgabe erzeugen.'; return; }
+  const ok=total()===task.exp; $('tFb').className='fb '+(ok?'ok':'bad');
+  $('tFb').textContent=ok?'Richtig: '+fmt(task.exp):'Noch nicht. Angezeigt: '+fmt(total())+'. Tipp: erst nullstellen, dann jeden Posten Spalte für Spalte eingeben.'; };
+$('tDemo').onclick=()=>run(async()=>{ if(!task) newTask(); await zero(); tapeLine('— Vorführung —');
+  for(const [s,a] of task.items) await enter(s,a);
+  $('tFb').className='fb ok'; $('tFb').textContent='Ergebnis: '+fmt(task.exp); });
+
+/* ---------- Ereignisse ---------- */
+svg.addEventListener('pointerdown',e=>{
+  const t=e.target; if(!t.classList||!t.classList.contains('hit')||busy) return;
+  e.preventDefault();
+  const i=+t.dataset.i, d=+t.dataset.d, f=t.dataset.f;
+  run(async()=>{ if(f==='add') await opAdd(i,d); else if(f==='sub1') await opSubSingle(i,d); else await opSub(i,d); });
+});
+$('flip').onclick=()=>run(async()=>{ const s0=side;
+  await tween(180,k=>{ svg.style.transform=`scaleX(${1-k})`; });
+  if(cur.layout!=='flip'){ side=s0==='front'?'back':'front'; log('Gerät umgedreht → '+(side==='front'?'Vorderseite':'Rückseite'));
+    if(curKey==='hexadat'&&side==='back') log('Rückseite: Umrechnungstabelle Hex → Dezimal'); }
+  else { side=s0==='add'?'sub':'add'; log('Gerät umgedreht → '+(side==='add'?'Vorderseite (Addition)':'Rückseite (Subtraktion)')); }
+  await tween(180,k=>{ svg.style.transform=`scaleX(${k})`; }); svg.style.transform=''; });
+$('zero').onclick=()=>run(async()=>{ await zero(); tapeLine('0 (genullt)'); });
+$('bAdd').onclick=()=>{ const u=readInputs(); if(u===null) return; run(()=>enter(1,u)); };
+$('bSub').onclick=()=>{ const u=readInputs(); if(u===null) return; run(()=>enter(-1,u)); };
+$('tapeClr').onclick=()=>{ $('tape').textContent=''; };
+$('logClr').onclick=()=>{ logLines=[]; $('log').textContent=''; };
+$('speed').onchange=e=>{ speed=+e.target.value; };
+$('variant').onchange=e=>{ if(!busy) selectVariant(e.target.value); else e.target.value=curKey; };
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='tab-'+b.dataset.tab));
+  if(b.dataset.tab==='dbg'){ $('log').textContent=logLines.join('\n'); updDebug(); }
+});
+$('stGet').onclick=()=>{ $('state').value=JSON.stringify({modell:curKey,seite:side,spalten:cols.map(c=>c.v),kontrolle:ctl}); };
+$('stSet').onclick=()=>{ if(busy) return; try{
+  const o=JSON.parse($('state').value); if(!VARIANTS[o.modell]) throw 0;
+  $('variant').value=o.modell; selectVariant(o.modell);
+  if(!Array.isArray(o.spalten)||o.spalten.length!==cols.length) throw 0;
+  o.spalten.forEach((v,i)=>{ v=Math.max(0,Math.min(cols[i].radix-1,v|0)); cols[i].v=v; cols[i].vf=v; });
+  side=o.seite==='sub'?'sub':'add'; ctl=total(); render(); updDebug(); log('Zustand geladen');
+ }catch(_){ alert('Zustand konnte nicht gelesen werden.'); } };
+
+/* ================= Hexamatic/16 ================= */
+const HXP=5, HXW=186, HXH=62, HXHS=60, HXX0=10.5, HXXH=30, HXXD=156;
+const HX_HY=[5,16,27,38,49], HX_HH=9.5, HX_DY=[3.5,13,22.5,32,41.5,51], HX_DH=8;
+const HXRED='#c62a1e', HXBLK='#141414';
+let hxU=0, hxSide='front', hxSee=false, hxHL=[], hxBusy=false, hxSpd=1;
+const hxS=x=>x.toString(16).toUpperCase();
+const hcx=c=>HXX0+(c+0.5)*HXP;
+const hxAddCover=c=>c<16?{v:c,red:false}:{v:c-17,red:true};
+const hxSubCover=c=>c<16?{v:c,red:true}:{v:c-17,red:false};
+const hxAddBox=k=>({v:15-(k%16),red:k>=16});
+const hxAddSum=k=>({v:15-(k%16),red:k<16});
+const hxSubBox=k=>({v:k%16,red:k<16});
+const hxSubDiff=k=>({v:15-(k%16),red:k>=16});
+const hxT=(x,y,t,o)=>`<text x="${x}" y="${y}" ${o||''}>${t}</text>`;
+const FONT='font-family="Helvetica,Arial,sans-serif"';
+function hxOutline(x,y,w,h){ const r=3,n=8,m=y+h/2;
+  return `M${x+r} ${y}H${x+w-r}Q${x+w} ${y} ${x+w} ${y+r}V${m-n}A${n} ${n} 0 0 0 ${x+w} ${m+n}V${y+h-r}Q${x+w} ${y+h} ${x+w-r} ${y+h}H${x+r}Q${x} ${y+h} ${x} ${y+h-r}V${m+n}A${n} ${n} 0 0 0 ${x} ${m-n}V${y+r}Q${x} ${y} ${x+r} ${y}Z`; }
+function hxFrontHoles(){ const L=33*HXP; return [[HXX0,19,L,6],[hcx(16)-2.5,27,5,5],[HXX0,43,L,6],[hcx(16)-2.5,51,5,5]]; }
+function hxBackHoles(){ return HX_HY.map(y=>[HXXH-2.5,y,5,HX_HH]).concat(HX_DY.map(y=>[HXXD-2.5,y,5,HX_DH])); }
+function hxFrontArt(){
+  let s=`<g ${FONT} fill="#1a1a1a">`;
+  s+=hxT(HXX0,9.6,'HEXAMATIC/16','font-size="5.6" font-weight="800" letter-spacing=".3"');
+  s+=hxT(HXW-HXX0,9.6,'Nachbau des Papierrechners von 1967','font-size="2.4" text-anchor="end" fill="#333"');
+  const scale=(y0,fn)=>{ let t=''; for(let c=0;c<33;c++){ if(c===16) continue; const d=fn(c), x=HXX0+c*HXP;
+    t+=`<rect x="${x}" y="${y0}" width="${HXP}" height="6" fill="none" stroke="#222" stroke-width=".25"/>`;
+    t+=hxT(x+HXP/2,y0+4.5,hxS(d.v),`font-size="4" font-weight="700" text-anchor="middle" fill="${d.red?HXRED:HXBLK}"`);} return t; };
+  s+=scale(12.5,hxAddCover)+scale(36.5,hxSubCover);
+  s+=hxT(5.2,17.6,'+','font-size="6.5" font-weight="700" text-anchor="middle"');
+  s+=hxT(5.2,42,'−','font-size="6.5" font-weight="700" text-anchor="middle"');
+  s+=hxT(hcx(16)-4.6,31.6,'+','font-size="5" font-weight="700" text-anchor="middle"');
+  s+=hxT(hcx(16)-4.6,55.6,'−','font-size="5" font-weight="700" text-anchor="middle"');
+  s+=hxT(hcx(16)+4,30.6,'Summe','font-size="2.3" fill="#333"');
+  s+=hxT(hcx(16)+4,54.6,'Differenz','font-size="2.3" fill="#333"');
+  s+=`<line x1="${HXX0}" y1="34" x2="${HXX0+33*HXP}" y2="34" stroke="#222" stroke-width=".5"/>`;
+  s+=hxT(HXX0,60,'nach Programmatics Inc., Los Angeles (Kalifornien) · McLean (Virginia), 1967','font-size="2.2" fill="#333"');
+  s+=hxT(HXW-HXX0,60,'itzwieseltal.wordpress.com','font-size="2.2" text-anchor="end" fill="#333"');
+  return s+'</g>';
+}
+function hxBackArt(){
+  let s=`<g ${FONT} fill="#1a1a1a">`;
+  const hl=['◀ Hex-Ziffer','Stelle 0 · ×1','Stelle 1 · ×16','Stelle 2 · ×256','Stelle 3 · ×4096'];
+  HX_HY.forEach((y,i)=>{ s+=hxT(HXXH+4,y+HX_HH/2+0.9,hl[i],`font-size="2.5" ${i===0?'font-weight="700"':''}`); });
+  const dl=['Stelle 4 · ×10000','Stelle 3 · ×1000','Stelle 2 · ×100','Stelle 1 · ×10','Stelle 0 · ×1','Dez-Ziffer ▶'];
+  HX_DY.forEach((y,i)=>{ s+=hxT(HXXD-4,y+HX_DH/2+0.9,dl[i],`font-size="2.5" text-anchor="end" ${i===5?'font-weight="700"':''}`); });
+  s+=hxT(HXXH-5,HX_HY[1]+20,'DEZIMALWERT','font-size="2.4" font-weight="700" text-anchor="middle" transform="rotate(-90 '+(HXXH-5)+' '+(HX_HY[1]+20)+')"');
+  s+=hxT(HXXD+5,HX_DY[2]+4,'HEX-WERT','font-size="2.4" font-weight="700" text-anchor="middle" transform="rotate(90 '+(HXXD+5)+' '+(HX_DY[2]+4)+')"');
+  const L=[['HEX → DEZIMAL',1],['Hex-Ziffer links einstellen, daneben den Wert',0],['der Stelle dezimal ablesen, alle Werte addieren.',0],['Beispiel 1A62 = 4096 + 2560 + 96 + 2 = 6754',2],['',0],
+    ['DEZIMAL → HEX',1],['Dezimalziffer rechts einstellen, daneben den',0],['Hex-Wert der Stelle ablesen und mit der',0],['schwarzen +-Skala der Vorderseite addieren.',0],['Beispiel 45217 = 9C40+1388+C8+A+7 = B0A1',2]];
+  L.forEach(([t,b],i)=>{ s+=hxT(62,9+i*4.3,t,`font-size="${b===1?2.7:2.35}" ${b===1?'font-weight="700"':''} ${b===2?'font-style="italic"':''}`); });
+  s+=hxT(HXW/2,59.5,'itzwieseltal.wordpress.com · zwieselbrau.wordpress.com','font-size="2.1" text-anchor="middle" fill="#333"');
+  return s+'</g>';
+}
+function hxGrips(h){ const r=7,m=h/2; return `<path d="M0 ${m-r}A${r} ${r} 0 0 1 0 ${m+r}Z" fill="#111"/><path d="M${HXW} ${m-r}A${r} ${r} 0 0 0 ${HXW} ${m+r}Z" fill="#111"/>`; }
+function hxSliderFrontArt(bg){
+  let s=bg?`<rect x="0" y="0" width="${HXW}" height="${HXHS}" rx="3" fill="#fbfaf6" stroke="#777" stroke-width=".3"/>`:'';
+  s+=hxGrips(HXHS)+`<g ${FONT}>`;
+  s+=hxT(HXW/2,5,'HEXAMATIC/16 · Schieber, Vorderseite (Skalen)','font-size="2.4" text-anchor="middle" fill="#666"');
+  for(let k=0;k<32;k++){ const x=HXX0+k*HXP, cx=x+HXP/2;
+    const a=hxAddBox(k), su=hxAddSum(k), b=hxSubBox(k), di=hxSubDiff(k);
+    s+=`<rect x="${x}" y="18.5" width="${HXP}" height="5" fill="none" stroke="#333" stroke-width=".2"/>`;
+    s+=hxT(cx,22.4,hxS(a.v),`font-size="3.8" font-weight="700" text-anchor="middle" fill="${a.red?HXRED:HXBLK}"`);
+    s+=hxT(cx,29.9,hxS(su.v),`font-size="3.8" font-weight="700" text-anchor="middle" fill="${su.red?HXRED:HXBLK}"`);
+    s+=`<rect x="${x}" y="42.5" width="${HXP}" height="5" fill="none" stroke="#333" stroke-width=".2"/>`;
+    s+=hxT(cx,46.4,hxS(b.v),`font-size="3.8" font-weight="700" text-anchor="middle" fill="${b.red?HXRED:HXBLK}"`);
+    s+=hxT(cx,53.9,hxS(di.v),`font-size="3.8" font-weight="700" text-anchor="middle" fill="${di.red?HXRED:HXBLK}"`);
+  }
+  return s+'</g>';
+}
+function hxSliderBackArt(bg){
+  let s=bg?`<rect x="0" y="0" width="${HXW}" height="${HXHS}" rx="3" fill="#fbfaf6" stroke="#777" stroke-width=".3"/>`:'';
+  s+=hxGrips(HXHS)+`<g ${FONT} fill="#141414">`;
+  const rot=(x,y,t,b)=>`<text transform="translate(${x} ${y}) rotate(-90)" text-anchor="middle" dy=".9" font-size="2.6" ${b?'font-weight="800"':'font-weight="600"'}>${t}</text>`;
+  for(let n=0;n<16;n++){ const x=HXXH+n*HXP;
+    const v=[hxS(n),n,n*16,n*256,n*4096];
+    HX_HY.forEach((y,i)=>{ s+=rot(x,y+HX_HH/2-1,v[i],i===0); }); }
+  for(let d=0;d<10;d++){ const x=HXXD-d*HXP;
+    const v=[hxS(d*10000),hxS(d*1000),hxS(d*100),hxS(d*10),hxS(d),d];
+    HX_DY.forEach((y,j)=>{ s+=rot(x,y+HX_DH/2-1,v[j],j===5); }); }
+  s+=hxT(HXXH-2,2.9,'HEXAMATIC/16 · Schieber, Rückseite (Tabellen)','font-size="2.1" fill="#666"');
+  return s+'</g>';
+}
+function hxRender(){
+  const front=hxSide==='front'; let s='';
+  s+=`<defs><linearGradient id="hxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d6da"/><stop offset="1" stop-color="#aeb2b8"/></linearGradient></defs>`;
+  s+=`<g transform="translate(${hxU} 1)">${front?hxSliderFrontArt(true):hxSliderBackArt(true)}</g>`;
+  const holes=front?hxFrontHoles():hxBackHoles();
+  let d=hxOutline(0,0,HXW,HXH); holes.forEach(([x,y,w,h])=>d+=`M${x} ${y}h${w}v${h}h${-w}Z`);
+  s+=`<path d="${d}" fill="url(#hxg)" fill-opacity="${hxSee?.42:1}" fill-rule="evenodd" stroke="#555" stroke-width=".35"/>`;
+  holes.forEach(([x,y,w,h])=>s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#333" stroke-width=".35"/>`);
+  s+=front?hxFrontArt():hxBackArt();
+  hxHL.forEach(([x,y,w,h])=>s+=`<rect x="${x-.3}" y="${y-.3}" width="${w+.6}" height="${h+.6}" rx=".6" fill="none" stroke="#ffb000" stroke-width=".9"/>`);
+  const sv=$('hxsvg'); sv.setAttribute('viewBox',`-62 -4 ${HXW+124} ${HXH+8}`); sv.innerHTML=s;
+  hxReadout();
+}
+function hxReadout(){
+  const p=Math.round(-hxU/HXP), j=16+p, ok=j>=0&&j<32;
+  const col=r=>`<b style="color:${r.red?'#ff7a6a':'#fff'}">${hxS(r.v)}</b> (${r.red?'rot':'schwarz'})`;
+  const a=ok?hxAddSum(j):null, b=ok?hxSubDiff(j):null;
+  let h=`<b>Vorderseite</b><br>+‑Fenster: ${a?col(a):'–'} · −‑Fenster: ${b?col(b):'–'}<br><br><b>Rückseite</b><br>`;
+  h+= (p>=0&&p<16) ? `Hex-Ziffer ${hxS(p)}: ×1 = ${p}, ×16 = ${p*16}, ×256 = ${p*256}, ×4096 = ${p*4096}<br>` : 'Hex-Fenster: –<br>';
+  const d=-p; h+= (d>=0&&d<10) ? `Dez-Ziffer ${d}: ×1 = ${hxS(d)}, ×10 = ${hxS(d*10)}, ×100 = ${hxS(d*100)}, ×1000 = ${hxS(d*1000)}, ×10000 = ${hxS(d*10000)}` : 'Dez-Fenster: –';
+  $('hxRead').innerHTML=h;
+  $('hxPos').textContent=`Schieber: ${p>0?'+':''}${p} Felder · ${hxSide==='front'?'Vorderseite':'Rückseite'}`;
+}
+function hxAnim(ms,fn){ return new Promise(res=>{ const dur=ms/hxSpd; if(dur<5){fn(1);hxRender();res();return;}
+  const t0=performance.now(); (function st(t){ const k=Math.max(0,Math.min(1,(t-t0)/dur)); fn(ease(k)); hxRender(); if(k<1) requestAnimationFrame(st); else res(); })(t0); }); }
+function hxGo(p,ms){ p=Math.max(-16,Math.min(16,p)); const u0=hxU,u1=-p*HXP; return hxAnim(ms??180,k=>{hxU=u0+(u1-u0)*k;}); }
+const hxWait=ms=>new Promise(r=>setTimeout(r,ms/hxSpd));
+function hxLog(t,clear){ const el=$('hxLog'); if(clear) el.textContent=''; el.textContent+=t+'\n'; el.scrollTop=1e9; }
+
+function hxAddSteps(A,B){ const n=Math.max(A.length,B.length); A=A.padStart(n,'0'); B=B.padStart(n,'0');
+  let carry=false,res=''; const st=[];
+  for(let i=n-1;i>=0;i--){ const x=parseInt(A[i],16), y=parseInt(B[i],16);
+    const c=carry?17+x:x, p=carry?14-x-y:15-x-y, r=hxAddSum(16+p);
+    st.push({side:'front',p,hl:[[HXX0+c*HXP,12.5,HXP,6],[HXX0+c*HXP,19,HXP,6],[hcx(16)-2.5,27,5,5]],
+      text:`${hxS(x)} (${carry?'rote':'schwarze'} +-Skala) über ${hxS(y)} → ${hxS(r.v)} ${r.red?'rot = Übertrag':'schwarz'}`});
+    res=hxS(r.v)+res; carry=r.red; }
+  return {st,res:(carry?'1':'')+res,final:`${A} + ${B} = ${(carry?'1':'')+res}${carry?' (letztes Ergebnis rot → 1 voranstellen)':''}`};
+}
+function hxSubSteps(A,B){ const n=Math.max(A.length,B.length); A=A.padStart(n,'0'); B=B.padStart(n,'0');
+  let borrow=false,res=''; const st=[];
+  for(let i=n-1;i>=0;i--){ const m=parseInt(A[i],16), y=parseInt(B[i],16);
+    const c=borrow?m:17+m, p=borrow?y-m:y-m-1, r=hxSubDiff(16+p);
+    st.push({side:'front',p,hl:[[HXX0+c*HXP,36.5,HXP,6],[HXX0+c*HXP,43,HXP,6],[hcx(16)-2.5,51,5,5]],
+      text:`${hxS(m)} (${borrow?'rote':'schwarze'} −-Skala) über ${hxS(y)} → ${hxS(r.v)} ${r.red?'rot = Borgen':'schwarz'}`});
+    res=hxS(r.v)+res; borrow=r.red; }
+  const neg=borrow?hxS(16**n-parseInt(res,16)):null;
+  return {st,res,neg,final:`${A} − ${B} = ${res}`+(borrow?`  (rot → Komplement, also −${neg})`:'')};
+}
+function hxH2DSteps(A){ const st=[]; let sum=0;
+  for(let i=0;i<A.length;i++){ const n=parseInt(A[A.length-1-i],16), v=n*16**i; sum+=v;
+    st.push({side:'back',p:n,hl:[[HXXH-2.5,HX_HY[0],5,HX_HH],[HXXH-2.5,HX_HY[i+1],5,HX_HH]],text:`Stelle ${i}: Hex-Ziffer ${hxS(n)} einstellen → ${v}`}); }
+  return {st,res:sum,final:`${A} hex = ${sum} dezimal`};
+}
+function hxD2HSteps(A){ const st=[]; let sum=0, parts=[];
+  for(let i=0;i<A.length;i++){ const d=+A[A.length-1-i], v=d*10**i; sum+=v; parts.unshift(hxS(v));
+    st.push({side:'back',p:-d,hl:[[HXXD-2.5,HX_DY[5],5,HX_DH],[HXXD-2.5,HX_DY[4-i],5,HX_DH]],text:`Stelle ${i}: Dezimalziffer ${d} einstellen → ${hxS(v)}`}); }
+  return {st,res:hxS(sum),final:`Hex-Werte addieren (schwarze +-Skala): ${parts.join(' + ')} = ${hxS(sum)}\n${A} dezimal = ${hxS(sum)} hex`};
+}
+async function hxRun(r,title){
+  if(hxBusy) return; hxBusy=true; hxLog(title,true);
+  try{
+    for(const st of r.st){
+      if(st.side!==hxSide){ hxHL=[]; await hxFlipAnim(st.side); }
+      hxHL=[]; await hxGo(st.p,550); hxHL=st.hl; hxRender(); hxLog('• '+st.text); await hxWait(1100);
+    }
+    hxLog('= '+r.final);
+  } finally { hxBusy=false; }
+}
+async function hxFlipAnim(to){
+  const sv=$('hxsvg');
+  await hxAnim(160,k=>{ sv.style.transform=`scaleY(${1-k})`; });
+  hxSide=to; await hxAnim(160,k=>{ sv.style.transform=`scaleY(${k})`; }); sv.style.transform='';
+}
+(function hxInit(){
+  const sv=$('hxsvg'); let drag=null;
+  sv.addEventListener('pointerdown',e=>{ if(hxBusy) return; drag={x:e.clientX,u:hxU}; sv.setPointerCapture(e.pointerId); hxHL=[]; });
+  sv.addEventListener('pointermove',e=>{ if(!drag) return; const k=sv.getScreenCTM().a; hxU=Math.max(-16*HXP,Math.min(16*HXP,drag.u+(e.clientX-drag.x)/k)); hxRender(); });
+  const end=()=>{ if(!drag) return; drag=null; hxGo(Math.round(-hxU/HXP)); };
+  sv.addEventListener('pointerup',end); sv.addEventListener('pointercancel',end);
+  $('hxFlip').onclick=()=>{ if(hxBusy) return; hxHL=[]; hxFlipAnim(hxSide==='front'?'back':'front'); };
+  $('hxSee').onchange=e=>{ hxSee=e.target.checked; hxRender(); };
+  $('hxMid').onclick=()=>{ if(!hxBusy){ hxHL=[]; hxGo(0,300); } };
+  $('hxSpeed').onchange=e=>{ hxSpd=+e.target.value; };
+  const hexOK=(v,max)=>new RegExp('^[0-9A-F]{1,'+max+'}$').test(v);
+  const getAB=()=>[$('hxA').value.trim().toUpperCase(),$('hxB').value.trim().toUpperCase()];
+  $('hxAdd').onclick=()=>{ const [a,b]=getAB(); if(!hexOK(a,8)||!hexOK(b,8)) return hxLog('Bitte Hex-Zahlen mit bis zu 8 Stellen eingeben (0–9, A–F).',true); hxRun(hxAddSteps(a,b),`Addition ${a} + ${b}`); };
+  $('hxSub').onclick=()=>{ const [a,b]=getAB(); if(!hexOK(a,8)||!hexOK(b,8)) return hxLog('Bitte Hex-Zahlen mit bis zu 8 Stellen eingeben (0–9, A–F).',true); hxRun(hxSubSteps(a,b),`Subtraktion ${a} − ${b}`); };
+  $('hxH2D').onclick=()=>{ const [a]=getAB(); if(!hexOK(a,4)) return hxLog('Die Tabelle reicht für 4 Hex-Stellen (bis FFFF).',true); hxRun(hxH2DSteps(a),`Umrechnen ${a} hex → dezimal`); };
+  $('hxD2H').onclick=()=>{ const [a]=getAB(); if(!/^\d{1,5}$/.test(a)) return hxLog('Die Tabelle reicht für 5 Dezimalstellen (bis 99999).',true); hxRun(hxD2HSteps(a),`Umrechnen ${a} dezimal → hex`); };
+  $('hxPrintBtn').onclick=()=>{ $('hxPrintArea').innerHTML=hxPrintSheets(); document.body.classList.add('hxprinting'); setTimeout(()=>window.print(),50); };
+  window.addEventListener('afterprint',()=>document.body.classList.remove('hxprinting'));
+  hxRender(); hxLog('Bereit. Schieber ziehen oder eine Rechnung starten.',true);
+})();
+
+/* Bastelbogen */
+function hxCheck(){ return `<svg xmlns="http://www.w3.org/2000/svg" width="130mm" height="9mm" viewBox="0 0 130 9"><line x1="0" y1="4" x2="100" y2="4" stroke="#000" stroke-width=".4"/><line x1="0" y1="1.5" x2="0" y2="6.5" stroke="#000" stroke-width=".4"/><line x1="100" y1="1.5" x2="100" y2="6.5" stroke="#000" stroke-width=".4"/><text x="103" y="5.2" font-family="Arial" font-size="3.2">= 100 mm</text></svg>`; }
+function hxSheetCover(){
+  const F=8, W=HXW, Ht=F+2*HXH, n=8, m1=F+HXH/2, m2=F+HXH+HXH/2;
+  const out=`M10 0H${W-10}L${W} ${F}V${m1-n}A${n} ${n} 0 0 0 ${W} ${m1+n}V${m2-n}A${n} ${n} 0 0 0 ${W} ${m2+n}V${Ht-3}Q${W} ${Ht} ${W-3} ${Ht}H3Q0 ${Ht} 0 ${Ht-3}V${m2+n}A${n} ${n} 0 0 0 0 ${m2-n}V${m1+n}A${n} ${n} 0 0 0 0 ${m1-n}V${F}Z`;
+  let s=`<path d="${out}" fill="#dfe1e4" stroke="#000" stroke-width=".3"/>`;
+  const holes=(arr)=>arr.map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${HXRED}" stroke="#000" stroke-width=".15"/>`).join('');
+  s+=`<g transform="translate(0 ${F})">${holes(hxFrontHoles())}${hxFrontArt()}</g>`;
+  s+=`<g transform="translate(0 ${F+HXH})">${holes(hxBackHoles())}${hxBackArt()}</g>`;
+  s+=`<line x1="0" y1="${F}" x2="${W}" y2="${F}" stroke="#000" stroke-width=".3" stroke-dasharray="2 1.5"/>`;
+  s+=`<line x1="0" y1="${F+HXH}" x2="${W}" y2="${F+HXH}" stroke="#000" stroke-width=".3" stroke-dasharray="2 1.5"/>`;
+  s+=hxT(W/2,5.3,'Klebelasche – nach hinten falzen und innen an die Rückseite kleben',`${FONT} font-size="2.4" text-anchor="middle"`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${Ht}mm" viewBox="0 0 ${W} ${Ht}">${s}</svg>`;
+}
+function hxSheetSlider(){
+  const W=HXW, Ht=2*HXHS;
+  let s=`<rect x="0" y="0" width="${W}" height="${Ht}" rx="3" fill="#fff" stroke="#000" stroke-width=".3"/>`;
+  s+=`<g>${hxSliderBackArt(false)}</g><g transform="translate(0 ${HXHS})">${hxSliderFrontArt(false)}</g>`;
+  s+=`<line x1="0" y1="${HXHS}" x2="${W}" y2="${HXHS}" stroke="#000" stroke-width=".3" stroke-dasharray="2 1.5"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${Ht}mm" viewBox="0 0 ${W} ${Ht}">${s}</svg>`;
+}
+function hxPrintSheets(){
+  return `<div class="hxpage"><h2>HEXAMATIC/16 – Bastelbogen 1: Hülle</h2>
+  <ol><li>In <b>tatsächlicher Größe (100 %)</b> drucken, am besten auf Karton mit 160–200 g/m². Zur Kontrolle muss die Messstrecke unten genau 100 mm lang sein.</li>
+  <li>Die <b>roten Felder</b> mit dem Cutter ausschneiden. Das sind die Fenster, durch die man den Schieber sieht.</li>
+  <li>Die Hülle an der durchgezogenen Außenlinie ausschneiden, auch die halbrunden Griffmulden links und rechts.</li>
+  <li>An den beiden gestrichelten Linien nach hinten falzen: erst die Rückseite hinter die Vorderseite, dann die Klebelasche.</li>
+  <li>Die Klebelasche innen an die Rückseite kleben. Es entsteht eine Hülle, die an beiden Enden offen ist.</li></ol>
+  ${hxSheetCover()}${hxCheck()}
+  <p style="font-size:8pt">Nachbau des Werbegeschenks Hexamatic/16 von Programmatics Inc. (1967), neu gezeichnet. Addiator-Werkbank · itzwieseltal.wordpress.com · zwieselbrau.wordpress.com</p></div>
+  <div class="hxpage"><h2>HEXAMATIC/16 – Bastelbogen 2: Schieber</h2>
+  <ol><li>In tatsächlicher Größe (100 %) drucken, normales Papier oder dünner Karton. Messstrecke prüfen.</li>
+  <li>An der Außenlinie ausschneiden.</li>
+  <li>An der gestrichelten Linie falzen, die bedruckten Seiten nach außen, und die beiden Hälften zusammenkleben.</li>
+  <li>Den Schieber so in die Hülle schieben, dass die Skalen (+/−) vorne und die Tabellen hinten liegen. Die Falzkante zeigt dabei nach oben.</li>
+  <li>In der Grundstellung stehen hinten die Ziffern 0 in beiden Ziffernfenstern. Vorne zeigt das +-Fenster dann ein schwarzes F.</li></ol>
+  ${hxSheetSlider()}${hxCheck()}
+  <p style="font-size:9pt"><b>Rechnen:</b> Die Ziffer der ersten Zahl auf der Hüllenskala suchen. Den Schieber so stellen, dass die Ziffer der zweiten Zahl im Schlitz darunter steht, schwarz zu schwarz. Das Ergebnis im kleinen Fenster ablesen. Ist es rot, die nächste Stelle auf der roten Skala einstellen, dann rot zu rot. Ist bei der Addition das letzte Ergebnis rot, eine 1 voranstellen. Ist es bei der Subtraktion rot, ist das Ergebnis negativ und steht als Komplement da.<br>Beispiele: 1A62 + 35FC = 505E · 1A62 − 35FC = E466 = −1B9A</p></div>`;
+}
+
+/* ---------- Start ---------- */
+for(const [k,v] of Object.entries(VARIANTS)){ const o=document.createElement('option'); o.value=k; o.textContent=v.name; $('variant').appendChild(o); }
+$('variant').value='astro50';
+selectVariant('astro50');
+</script>
+</body>
+</html>
