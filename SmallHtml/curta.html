@@ -32,6 +32,7 @@ input[type=range]{width:100%;accent-color:var(--brass)}
 .read .num.c{color:#e8846a}
 .read .num.s{color:#9fb6c9;font-size:18px}
 .read .num i{font-style:normal;color:#5d5a52}
+.read .num .km{color:#e0573a;letter-spacing:0;margin:0 -1px}
 .hint{font-size:12px;color:var(--mut)}
 details{margin-top:10px;font-size:13px;color:#d6d0c2}
 summary{cursor:pointer;color:var(--brass)}
@@ -92,7 +93,7 @@ footer a{color:var(--brass)}
     <button class="flex" id="bClrC">nur Zähler löschen</button>
     <button class="flex" id="bRev" title="Umschalthebel des Umdrehungszählwerks">Zähler: normal</button>
   </div>
-  <div class="hint">Klick auf einen Schieberknopf im 3D-Bild: +1 (mit Umschalt: −1). Tasten: <b>+</b>/<b>Enter</b> drehen, <b>−</b> gezogen drehen, <b>←/→</b> Schlitten, <b>Entf</b> löschen.</div>
+  <div class="hint">Im 3D-Bild: Klick auf einen Schieberknopf +1 (mit Umschalt: −1). Klick auf den schwarzen <b>Umschalthebel</b> seitlich am Gehäuse schaltet den Zähler zwischen normal und Division. Die roten <b>Kommamarken</b> (oben am Schlitten fürs Resultat, unten am Fuß fürs Einstellwerk) lassen sich ziehen oder anklicken (eine Raste weiter, mit Umschalt zurück); das Komma erscheint dann auch in der Anzeige. Tasten: <b>+</b>/<b>Enter</b> drehen, <b>−</b> gezogen drehen, <b>←/→</b> Schlitten, <b>Entf</b> löschen.</div>
 
   <h2>Rechnen lassen</h2>
   <div class="row"><input type="text" class="half" id="opA" value="1948" inputmode="numeric" placeholder="A"><input type="text" class="half" id="opB" value="37" inputmode="numeric" placeholder="B"></div>
@@ -1411,6 +1412,48 @@ for(let i=0;i<T.nS;i++){
 }
 const tshAx=SHAFT_ANG.map((_,k)=>{const a=META.axes.tsh[k];return new THREE.Vector3(a[0],a[1],0);});
 
+/* ---------- Kommamarken ----------
+   Fünf rote Marken laufen in einer Nut auf dem Schlitten (Resultatwerk), fünf unten am Fuß (Einstellwerk).
+   Jede sitzt mit Kugel und Feder in der Nut und rastet in den Lücken zwischen zwei Ziffern ein.
+   Die Ziffern liegen 20° auseinander (Einerstelle bei 0°, höhere Stellen im Uhrzeigersinn), die Rasten also bei −10° − 20°·k. */
+const MARK_CFG={
+  carr:{name:'Resultatwerk',gaps:Array.from({length:T.nR-1},(_,k)=>-10-20*k),min:-197,max:-3,sep:8.2},
+  body:{name:'Einstellwerk',gaps:Array.from({length:T.nS-1},(_,k)=>-10-20*k),min:-137,max:-3,sep:6.1}
+};
+const MARKS=[],markMeshes=[];
+for(const [pk,par] of [['carr',G.carr],['body',G.body]]){
+  const ctr=m=>m.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(m.matrix);
+  const kids=par.children.filter(m=>m.isMesh);
+  for(const m of kids.filter(m=>m.userData.name==='position marker')){
+    const c=ctr(m);const a=Math.atan2(c.y,c.x)/D2R;
+    const e={pk,cfg:MARK_CFG[pk],a0:a,a,grp:new THREE.Group()};
+    par.add(e.grp);e.grp.add(m);m.userData.mark=e;markMeshes.push(m);MARKS.push(e);
+  }
+  // Kugel und Rastfeder gehören zur nächstgelegenen Marke
+  for(const m of kids.filter(m=>m.userData.name==='3mm ball'||m.userData.name==='decimal marker spring')){
+    const c=ctr(m);const a=Math.atan2(c.y,c.x)/D2R;
+    let best=null;for(const e of MARKS)if(e.pk===pk&&(!best||Math.abs(e.a0-a)<Math.abs(best.a0-a)))best=e;
+    if(best&&Math.abs(best.a0-a)<2)best.grp.add(m);
+  }
+}
+function placeMark(e,a){e.a=a;e.grp.rotation.z=(a-e.a0)*D2R;}
+// Bereich, in dem eine Marke laufen kann, ohne an ihre Nachbarn zu stoßen
+function markRange(e){
+  let lo=e.cfg.min,hi=e.cfg.max;
+  for(const o of MARKS){if(o===e||o.pk!==e.pk)continue;if(o.a<e.a)lo=Math.max(lo,o.a+e.cfg.sep);else hi=Math.min(hi,o.a-e.cfg.sep);}
+  return [lo,hi];
+}
+const gapOf=(e,a=e.a)=>{const k=e.cfg.gaps.findIndex(g=>Math.abs(g-a)<0.05);return k;};
+function markCommas(pk){const s=new Set();for(const e of MARKS)if(e.pk===pk){const k=gapOf(e);if(k>=0)s.add(k);}return s;}
+function animMark(e,a1,ms){const a0=e.a;if(Math.abs(a1-a0)<1e-3){placeMark(e,a1);return Promise.resolve();}return tween(ms||220,t=>placeMark(e,a0+(a1-a0)*ease(t)));}
+function markText(e){
+  const k=gapOf(e);
+  if(k<0)return 'Die Kommamarke steht in der Nut, aber in keiner Raste – sie markiert keine Stelle.';
+  return `Kommamarke im <b>${e.cfg.name}</b> zwischen der ${k+1}. und ${k+2}. Stelle von rechts: `+
+    (e.pk==='carr'?`${k+1} Nachkommastelle${k?'n':''} im Ergebnis. Die Marken fahren mit dem Schlitten mit.`:`die eingestellte Zahl hat ${k+1} Nachkommastelle${k?'n':''}.`)+
+    ' Faustregel beim Multiplizieren: Nachkommastellen im Resultat = Nachkommastellen am Einstellwerk + Nachkommastellen im Umdrehungszähler.';
+}
+
 /* ---------- Pose ---------- */
 const pose={crankA:0,lift:0,carrLift:0,carrA:0,clearA:0,revA:0};
 let disp={res:digitsOf(0n,T.nR),cnt:digitsOf(0n,T.nC),set:S.set.slice()};
@@ -1442,13 +1485,14 @@ function applyAll(){
   for(let j=0;j<T.nR;j++)dialG[j].matrix.copy(rotAbout(dialAx[j].c,dialAx[j].r,disp.res[j]*36*D2R));
   for(let k=0;k<T.nC;k++)cdialG[k].matrix.copy(rotAbout(cdialAx[k].c,cdialAx[k].r,disp.cnt[k]*36*D2R));
 }
-function fmtDigits(arr,mark){
-  return arr.slice().reverse().map((d,ri)=>{const i=arr.length-1-ri;const s=String(Math.round(((d%10)+10)%10)%10);return (mark!=null&&i===mark)?'<u>'+s+'</u>':s;}).join('');
+function fmtDigits(arr,mark,commas){
+  return arr.slice().reverse().map((d,ri)=>{const i=arr.length-1-ri;const s=String(Math.round(((d%10)+10)%10)%10);
+    return ((mark!=null&&i===mark)?'<u>'+s+'</u>':s)+(commas&&commas.has(i-1)?'<span class="km">,</span>':'');}).join('');
 }
 function readout(){
-  $('rdR').textContent=fmtDigits(digitsOf(S.R,T.nR));
+  $('rdR').innerHTML=fmtDigits(digitsOf(S.R,T.nR),null,markCommas('carr'));
   $('rdC').innerHTML=fmtDigits(digitsOf(S.C,T.nC),S.p);
-  $('rdS').textContent=fmtDigits(S.set);
+  $('rdS').innerHTML=fmtDigits(S.set,null,markCommas('body'));
   $('rdRn').textContent=T.nR+' Stellen';
   $('rdCn').textContent=T.nC+' St. · '+(S.rev?'Division':'normal');
   $('rdPos').textContent='Schlitten '+(S.p+1)+' / '+T.nC;
@@ -1597,7 +1641,7 @@ $('bL').onclick=()=>run(async()=>{await shiftTo(S.p+1);explain('Schlitten angeho
 $('bR').onclick=()=>run(async()=>{await shiftTo(S.p-1);explain('Schlitten zurückgedreht: Stellung '+(S.p+1)+'.');});
 $('bClr').onclick=()=>run(async()=>{explain('<b>Löschen:</b> Schlitten anheben und den Löschring einmal herumführen. Alle Ziffernrollen laufen auf 0.');await clearAll(false);hist('Löschen');});
 $('bClrC').onclick=()=>run(async()=>{explain('Nur der Umdrehungszähler wird genullt (Löschring rückwärts), das Resultat bleibt stehen.');await clearAll(true);hist('Zähler gelöscht');});
-$('bRev').onclick=()=>run(async()=>{await setRev(!S.rev);explain(S.rev?'<b>Umschalthebel auf Division:</b> Gezogene Umdrehungen zählen jetzt <i>aufwärts</i>, damit der Quotient positiv im Zähler steht.':'Umschalthebel auf normal: Umdrehungen mit Plus zählen aufwärts, gezogene abwärts.');});
+$('bRev').onclick=()=>run(async()=>{await setRev(!S.rev);explain(S.rev?'<b>Umschalthebel unten – Division:</b> Die Zählerritzel rutschen 8,9&nbsp;mm tiefer und greifen auf der anderen Seite. Gezogene Umdrehungen zählen jetzt <i>aufwärts</i>, damit der Quotient positiv im Zähler steht.':'<b>Umschalthebel oben – normal:</b> Umdrehungen mit Plus zählen aufwärts, gezogene abwärts.');});
 $('bSet').onclick=()=>run(async()=>{const x=parseNum($('setv').value,T.nS,'Schieber');await setSliders(toDigits(x),'Schieber auf <b>'+fmt(x)+'</b> gestellt. Jeder Knopf schiebt sein Zählrad in die passende Stufe der Walze, und die Kontrollrolle dreht sich auf die eingestellte Ziffer.');hist('Schieber '+fmt(x));});
 $('bSet0').onclick=()=>run(()=>setSliders(new Array(T.nS).fill(0),'Alle Schieber auf 0: Die Zählräder stehen über der Walze.'));
 $('bStop').onclick=()=>{abortFlag=true;if(waitResolve){waitResolve();waitResolve=null;}};
@@ -1684,16 +1728,58 @@ function frame(which){
 }
 document.querySelectorAll('#cams button[data-cam]').forEach(b=>b.onclick=()=>frame(b.dataset.cam));
 
-/* Klick auf Schieberknopf */
-const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let downAt=null;
-renderer.domElement.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY];});
+/* Klick im 3D-Bild: Schieberknopf, Umschalthebel, Kommamarken (auch ziehen) */
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let downAt=null,drag=null;
+const revMeshes=[];G.rev.traverse(m=>{if(m.isMesh)revMeshes.push(m);});
+const pickables=()=>[...knobMeshes,...revMeshes,...markMeshes];
+function setRay(e){const r=renderer.domElement.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mouse,camera);}
+function pick(e){setRay(e);const h=ray.intersectObjects(pickables(),false)[0];return h?h.object:null;}
+// Winkel des Mauszeigers in der Ebene der Marke, im Koordinatensystem ihres Trägers (Schlitten oder Gehäuse)
+function pointerAngle(e,mark){
+  setRay(e);const par=mark.grp.parent;par.updateMatrixWorld(true);
+  const inv=par.matrixWorld.clone().invert();const r=ray.ray.clone().applyMatrix4(inv);
+  const z=mark.grp.children[0].geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(mark.grp.children[0].matrix).z;
+  const hit=r.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-z),new THREE.Vector3());
+  return hit?Math.atan2(hit.y,hit.x)/D2R:null;
+}
+renderer.domElement.addEventListener('pointerdown',e=>{
+  downAt=[e.clientX,e.clientY];
+  const o=e.button===0?pick(e):null;
+  if(o&&o.userData.mark){const m=o.userData.mark;const pa=pointerAngle(e,m);drag={m,off:pa==null?0:m.a-pa,moved:false};controls.enabled=false;renderer.domElement.setPointerCapture(e.pointerId);}
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(drag){
+    if(Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>4)drag.moved=true;
+    if(!drag.moved)return;
+    const pa=pointerAngle(e,drag.m);if(pa==null)return;
+    let a=pa+drag.off;while(a-drag.m.a>180)a-=360;while(a-drag.m.a<-180)a+=360;
+    const [lo,hi]=markRange(drag.m);placeMark(drag.m,Math.max(lo,Math.min(hi,a)));readout();return;
+  }
+  if(e.buttons)return;
+  const o=pick(e);renderer.domElement.style.cursor=o?(o.userData.mark?'grab':'pointer'):'';
+});
+async function endMarkDrag(e){
+  const {m,moved}=drag;drag=null;controls.enabled=true;
+  const [lo,hi]=markRange(m);const free=m.cfg.gaps.filter(g=>g>=lo-1e-6&&g<=hi+1e-6);
+  let target=null;
+  if(moved){ // in die nächste freie Raste schnappen
+    for(const g of free)if(Math.abs(g-m.a)<11&&(target===null||Math.abs(g-m.a)<Math.abs(target-m.a)))target=g;
+  }else{     // Klick: eine Raste weiter zu den höheren Stellen, mit Umschalt zurück
+    const dir=e.shiftKey?1:-1;const cur=m.a+dir*0.05;
+    const cand=free.filter(g=>dir<0?g<cur:g>cur).sort((x,y)=>dir<0?y-x:x-y);
+    target=cand.length?cand[0]:null;
+    if(target===null){explain('Diese Kommamarke stößt an ihre Nachbarin oder ans Ende der Nut. '+(e.shiftKey?'Ohne':'Mit')+' Umschalt klicken schiebt sie in die andere Richtung.');return;}
+  }
+  if(target!==null)await animMark(m,target,moved?160:260);
+  readout();explain(markText(m));
+}
 renderer.domElement.addEventListener('pointerup',e=>{
+  if(drag){endMarkDrag(e);return;}
   if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>4||busy)return;
-  const r=renderer.domElement.getBoundingClientRect();
-  mouse.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
-  ray.setFromCamera(mouse,camera);
-  const hit=ray.intersectObjects(knobMeshes,false)[0];if(!hit)return;
-  const i=hit.object.userData.knob;const a=S.set.slice();a[i]=mod(a[i]+(e.shiftKey?-1:1),10);
+  const o=pick(e);if(!o)return;
+  if(revMeshes.includes(o)){$('bRev').click();return;}
+  if(o.userData.knob===undefined)return;
+  const i=o.userData.knob;const a=S.set.slice();a[i]=mod(a[i]+(e.shiftKey?-1:1),10);
   run(()=>setSliders(a,`Schieber ${i+1} auf ${a[i]}.`));
 });
 window.addEventListener('keydown',e=>{
@@ -1703,6 +1789,7 @@ window.addEventListener('keydown',e=>{
 });
 
 /* ---------- OpenSCAD-Export ---------- */
+function markOfInst(k){for(const e of MARKS)for(const m of e.grp.children)if(m.userData.k===k)return e;return null;}
 function scadExport(mode){
   const gen=mode!=='polyeder';
   const f2=v=>{const s=(Math.round(v*100)/100).toFixed(2);return s.replace(/\.?0+$/,'')||'0';};
@@ -1729,6 +1816,9 @@ ZAEHLER_DIVISION = ${S.rev?'true':'false'};
 RESULTAT = [${digitsOf(S.R,T.nR).join(', ')}];
 // Ziffernrollen Umdrehungszähler, Einerstelle zuerst
 ZAEHLER = [${digitsOf(S.C,T.nC).join(', ')}];
+// Kommamarken: Winkel in Grad (Rasten bei −10, −30, −50 … zwischen zwei Ziffern; Einerstelle bei 0°)
+KOMMA_RESULTAT = [${MARKS.filter(e=>e.pk==='carr').map(e=>f2(e.a)).join(', ')}];
+KOMMA_EINSTELL = [${MARKS.filter(e=>e.pk==='body').map(e=>f2(e.a)).join(', ')}];
 
 /* [Ansicht] */
 ANSICHT = "Baugruppe"; // [Baugruppe, Innenleben, Einzelteil]
@@ -1786,7 +1876,10 @@ module kontrollziffer(i,wert){
     const M=`multmatrix([[${f2(e[0])},${f2(e[4])},${f2(e[8])},${f2(e[12])}],[${f2(e[1])},${f2(e[5])},${f2(e[9])},${f2(e[13])}],[${f2(e[2])},${f2(e[6])},${f2(e[10])},${f2(e[14])}]])`;
     const shell=SHELL_DARK.includes(name)||SHELL_CHROME.includes(name);
     let pre='';
-    switch(r){
+    const mk=markOfInst(k);
+    if(mk){const n=MARKS.filter(e=>e.pk===mk.pk).indexOf(mk);
+      pre=(mk.pk==='carr'?'T_schlitten() ':'')+`rotate([0,0,${mk.pk==='carr'?'KOMMA_RESULTAT':'KOMMA_EINSTELL'}[${n}]-(${f2(mk.a0)})]) `;}
+    else switch(r){
       case 'drum':case 'crank':pre='T_walze() ';break;
       case 'bell':pre='T_glocke() ';break;
       case 'carr':case 'clear':pre='T_schlitten() ';break;
@@ -1822,7 +1915,7 @@ function loop(now){
   controls.update();renderer.render(scene,camera);requestAnimationFrame(loop);
 }
 applyAll();readout();frame('iso');requestAnimationFrame(loop);
-window.__curta={S:()=>S,scadExport,pose,applyAll,G};
+window.__curta={S:()=>S,scadExport,pose,applyAll,G,MARKS,placeMark,readout,camera};
 })();
 </script>
 </body></html>
