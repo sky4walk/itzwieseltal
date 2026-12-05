@@ -132,7 +132,7 @@
  <div class="raster">
   <div>
     <canvas id="cv2" aria-label="Digi-Comp II"></canvas>
-    <p class="klein hinweis">Klick auf Schalter, Registerbits (A, M, MQ, D, CF, T) stellt sie um. Klick auf START oben (oder <kbd>Leertaste</kbd>) lässt eine Kugel los. Gestrichelte Bahnen liegen auf der unteren Ebene.
+    <p class="klein hinweis">Klick auf Schalter, Registerbits (A, M, MQ, D, CF, T) stellt sie um. Klick auf START oben (oder <kbd>Leertaste</kbd>) lässt eine Kugel los. Gestrichelte Bahnen liegen auf der unteren Ebene. Eine Nocke oder Zunge, die nach links zeigt, schickt die Kugel nach rechts.
       Tasten: <kbd>Leertaste</kbd> START, <kbd>I</kbd> Initialisieren, <kbd>K</kbd> Kugeln zurück, <kbd>N</kbd> nächste Station.</p>
   </div>
   <div>
@@ -148,9 +148,9 @@
       <h2>DIGI-TRAN-Befehle</h2>
       <div class="reihe">A <input type="number" id="pA" min="0" max="127" value="5"> M <input type="number" id="pM" min="0" max="15" value="6"> MQ <input type="number" id="pQ" min="0" max="7" value="3"> Kugeln <input type="number" id="pN" min="0" max="200" value="9"></div>
       <div class="reihe">
-        <button data-p="count">ZÄHLEN A+Kugeln</button><button data-p="clear">LÖSCHEN</button><button data-p="add">ADDIEREN A+M</button>
+        <button data-p="count">ZÄHLEN A+Kugeln</button><button data-p="clear">LÖSCHEN</button><button data-p="komp">KOMPLEMENT −A</button><button data-p="add">ADDIEREN A+M</button>
         <button data-p="mul">MULTIPLIZIEREN M×MQ</button><button data-p="sub">SUBTRAHIEREN M−A</button><button data-p="div">DIVIDIEREN A÷M</button></div>
-      <p class="klein">Die Befehle stellen die Schalter genau wie im Handbuch nacheinander und warten bei PAUSE, bis die Maschine steht.</p>
+      <p class="klein">Die Befehle stellen die Schalter genau wie im Handbuch nacheinander und warten bei PAUSE, bis die Maschine steht. Bleibt beim Dividieren ein Rest, folgt das Verfahren aus dem Kapitel „How to Handle Remainders“: Quotient steht dann oben im MQ, der Rest im Akku.</p>
       <div id="d2Erg" class="klein"></div>
     </div>
     <div class="karte">
@@ -176,9 +176,11 @@
       <h2>OpenSCAD-Export Digi-Comp II</h2>
       <div class="reihe">Modus <select id="s2Modus"><option value="montage">Montage</option><option value="druck">Druckteile 3D</option><option value="laser">Laser 2D</option></select>
         Kugel Ø <select id="s2Kugel"><option>8</option><option>10</option><option selected>11</option><option value="12.7">12,7 (½ Zoll)</option></select> mm
-        Neigung <select id="s2Neig"><option>6</option><option selected>9</option><option>12</option></select>°</div>
+        Neigung <select id="s2Neig"><option>6</option><option selected>9</option><option>12</option></select>°
+        Bahnen <select id="s2Bahn"><option value="platte">aus einer Platte</option><option value="leisten">Führungswände</option></select></div>
       <div class="reihe"><button id="s2Los">digicomp2.scad herunterladen</button></div>
-      <p class="klein">Eine monolithische .scad-Datei: obere und untere Brettebene mit Löchern, alle Führungsschienen aus dem Bahnplan dieser Seite, Kippnocken (Flipflops), Weichen, T-Klappen, START-Hebel, Kugelhemmung, Sammelkasten, Füße. Die Montageansicht übernimmt die aktuellen Register- und Schalterstellungen. Eigenkonstruktion nach dem Prinzip; die Schienenenden an den Knoten vor dem Bau nacharbeiten.</p>
+      <p class="klein">Eine monolithische .scad-Datei mit dem Bahnplan dieser Seite: zwei Bretter mit Löchern, Achsbohrungen und Bogenschlitzen für die Anschlagstifte, die Bahnen als gefräste Platte oder als Führungswände, Kippnocken, Zungen, Löschnasen, START-Hebel, Kugelhemmung, Füße. Die Kammern um die Hebel rechnet OpenSCAD aus Kugel und Hebelform. Die Montageansicht übernimmt die aktuellen Register- und Schalterstellungen; mit <code>pruef = -1 … 1</code> lassen sich alle Hebel gemeinsam schwenken.</p>
+      <p class="klein">Eigenkonstruktion nach den Kugelwegen des Handbuchs, kein Nachbau der Originalplatte. Geometrisch geprüft ist, dass die Kugel überall durchpasst, keine Nocke umgeht und nach dem Umlegen zum richtigen Auslauf kommt. Gebaut und erprobt ist das Modell nicht; die Kugelhemmung am Einlass ist nur als Prinzip gezeichnet.</p>
     </div>
   </div>
  </div>
@@ -3120,150 +3122,192 @@ zusammenbau();
 
 // =====================================================================
 //  DIGI-COMP II
+//  Aufbau der Kugelwege nach dem Handbuch (E.S.R., ca. 1968):
+//  Einlass → MULTIPLY → CLEAR → COUNT → CF1.  Alle Schalter aus: die Kugel
+//  läuft zu CF1.  CF1 kippt bei jeder Kugel: abwechselnd untere T-Bahn
+//  (stellt T1–T6 um) und Akku A1.  Am Ausgang des Akkus liegen OVERFLOW,
+//  COMPLEMENT und CF2, ganz unten A–M und der START-Hebel.
 // =====================================================================
+//#LOGIK-ANFANG
 function d2Neu(){
-  return { A:Array(7).fill(0), M:Array(4).fill(0), MQ:[0,0,0], D:[0,0,0], CF1:0, CF2:0, T:0,
+  return { A:Array(7).fill(0), M:Array(4).fill(0), MQ:[0,0,0], D:[0,0,0], CF1:0, CF2:0, T:Array(6).fill(0),
            sw:{mul:0, clr:0, cnt:0, comp:0, ovf:'RUN', am:'AUTO'}, vorrat:30, sammel:0, ueber:0, kugeln:0 };
 }
-let d2 = d2Neu(), d2anz = clone(d2);
-let d2Ball = null, d2Laeuft = false, d2Tempo = 1, d2Pause = 0;
-const C2 = machCanvas('cv2', 640, 1000);
+const D2W = 660, D2H = 1376;
+const XA = 400, XT = 452, AY = k => 430 + 100*(k-1);
+const OBEN_ENDE = AY(7) + 222;          // hier endet das obere Brett, darunter liegt das untere frei
 
-// Bahnplan (x rechts, y bergab)
-const P = {};
-const pt = (id, x, y) => P[id] = [x, y];
-pt('IN',320,52); pt('SMUL',320,105); pt('SCLR',400,150); pt('SCNT',450,195); pt('SCOMP',500,240);
-pt('D1',200,150); pt('D2',150,200); pt('D3',262,200);
-pt('vD2R',229,245); pt('vD3L',252,240); pt('vD3R',275,240);
-pt('MQ1',60,265); pt('MQ2',60,325); pt('MQ3',60,385); pt('MQE',60,440);
-pt('q1',206,300); pt('q2',206,360); pt('q3',206,420);
-const MPOS = [[275,345],[252,425],[229,505],[206,585]];
-MPOS.forEach(([x,y],k) => { pt('M'+(k+1), x, y); pt('hM'+(k+1), x, y+26); pt('ru'+(k+1), 150, y+46); });
-const AY = k => 385 + 80*(k-1);
-for (let k=1;k<=7;k++){ const y = AY(k); pt('A'+k,320,y); pt('eA'+k,320,y-24); pt('cA'+k,320,y+40); pt('fA'+k,372,y+22); pt('r'+k,410,y+40); pt('kL'+k,292,y); }
-pt('kL0',292,352);
-pt('vCNT',395,330); pt('CF1',560,300); pt('CF2',560,360); pt('vCFA',470,352); pt('vCFO',610,330); pt('vCFU',610,880);
-pt('hCOMP',548,266); pt('hCLR',565,172); pt('bR',628,300); pt('bR2',628,972);
-pt('OVF',320,920); pt('hOVF',290,944); pt('hSTART',410,935);
-pt('RUE',150,955); pt('START',410,962); pt('b1',60,972); pt('KOLL',320,988);
-pt('AM',590,105); pt('SOVF',250,920);
-
-// Kanäle: o = obere Ebene, u = untere Ebene
-const KANAELE = [];
+// Bahnplan (x rechts, y bergab).  Ebenen: o = oben, u = unten.
+const P = {}, KANAELE = [], ELEM = {}, LOECHER = [];
+const pt = (id, x, y) => (P[id] = [x, y]);
 const kan = (lv, ...ids) => KANAELE.push({lv, ids});
-kan('o','IN','SMUL'); kan('o','SMUL','D1'); kan('o','SMUL','SCLR'); kan('o','SCLR','SCNT'); kan('o','SCNT','SCOMP');
-kan('o','SCLR','hCLR'); kan('o','SCNT','vCNT','eA1'); kan('o','SCOMP','hCOMP'); kan('o','SCOMP','CF1'); kan('o','CF1','CF2');
-kan('o','CF2','vCFA','eA1'); kan('o','CF1','vCFO','vCFU','hSTART'); kan('o','CF2','vCFO');
-kan('o','D1','D2'); kan('o','D1','D3'); kan('o','D2','MQ1'); kan('o','D2','vD2R','M3'); kan('o','D3','vD3L','M2'); kan('o','D3','vD3R','M1');
-kan('o','MQ1','MQ2','MQ3','MQE'); kan('o','MQ1','q1'); kan('o','MQ2','q2'); kan('o','MQ3','q3'); kan('o','q1','q2','q3','M4');
-for (let k=1;k<=4;k++){ kan('o','M'+k,'eA'+k); kan('o','M'+k,'hM'+k); kan('u','hM'+k,'ru'+k,'RUE'); }
-for (let k=1;k<=7;k++){
-  kan('o','eA'+k,'A'+k);
-  kan('o','A'+k,'fA'+k,'r'+k);
-  if (k < 7){ kan('o','A'+k,'cA'+k,'eA'+(k+1)); kan('o','fA'+k,'eA'+(k+1)); kan('o','r'+k,'r'+(k+1)); }
+// Kippnocke (Flipflop): Einlauf e… senkrecht über der Achse, Ausläufe …l und …r
+function kippe(id, x, y, lv='o'){
+  pt(id, x, y); pt('e'+id, x, y-23); pt(id+'l', x-33, y+23); pt(id+'r', x+33, y+23);
+  ELEM[id] = {typ:'K', lv}; kan(lv, 'e'+id, id); kan(lv, id, id+'l'); kan(lv, id, id+'r');
 }
-kan('o','r7','hSTART'); kan('o','A7','cA7','OVF'); kan('o','OVF','hSTART'); kan('o','OVF','hOVF');
-kan('u','RUE','START'); kan('u','hSTART','START'); kan('u','START','KOLL');
-kan('u','hCLR','kL0','kL1','kL2','kL3','kL4','kL5','kL6','kL7','START');
-kan('u','MQE','b1','KOLL'); kan('u','hCOMP','bR','bR2','KOLL'); kan('u','hOVF','KOLL');
+// Weiche (von Hand gestellt): Einlauf e…, die Kugel geht links oder rechts an der Achse vorbei
+function weiche(id, x, y, lv='o'){
+  pt(id, x, y); pt('e'+id, x, y-21); pt(id+'l', x-16, y); pt(id+'r', x+16, y);
+  ELEM[id] = {typ:'W', lv}; kan(lv, 'e'+id, id); kan(lv, id, id+'l'); kan(lv, id, id+'r');
+}
+const loch = (id, x, y) => { pt(id, x, y); LOECHER.push(id); };
 
-const KIPPEN = ['A1','A2','A3','A4','A5','A6','A7','MQ1','MQ2','MQ3','D1','D2','D3','CF1','CF2'];
-const WEICHEN = ['SMUL','SCLR','SCNT','SCOMP','M1','M2','M3','M4','OVF'];
-const LOECHER = ['hM1','hM2','hM3','hM4','MQE','hCLR','hCOMP','hOVF','hSTART'];
-const NAMEN = {IN:'Einlass', SMUL:'MULTIPLY', SCLR:'CLEAR', SCNT:'COUNT', SCOMP:'COMPLEMENT', OVF:'OVERFLOW',
-  hSTART:'Sammelloch', START:'START-Hebel', hM1:'Loch (M1=0)', hM2:'Loch (M2=0)', hM3:'Loch (M3=0)', hM4:'Loch (M4=0)', KOLL:'Sammelkasten', MQE:'MQ leer', hCLR:'Löschebene', hCOMP:'Leerlauf', hOVF:'Überlauf-Halt'};
+// --- oben: Vorratsrinne, Schalterkaskade, CF1
+pt('VR0', 46, 24); pt('VR1', 336, 86); pt('IN', 360, 104);
+weiche('SMUL', 360, 152); weiche('SCLR', 440, 202); weiche('SCNT', 516, 251); kippe('CF1', 592, 302);
+kan('o', 'IN', 'eSMUL'); kan('o', 'SMULr', 'eSCLR'); kan('o', 'SCLRr', 'eSCNT'); kan('o', 'SCNTr', 'eCF1');
+loch('hCLR', 404, 232); kan('o', 'SCLRl', 'hCLR');
+loch('hT', 628, 347); kan('o', 'CF1r', 'hT');
+pt('nC', 500, 352); kan('o', 'SCNTl', 'nC'); kan('o', 'CF1l', 'nC'); kan('o', 'nC', 'eA1');
+// --- Verteiler: D2 ist die Wurzel, D1 links (MQ, M3), D3 rechts (M2, M1)
+kippe('D2', 236, 223); kippe('D1', 176, 285); kippe('D3', 296, 285);
+kan('o', 'SMULl', 'eD2'); kan('o', 'D2l', 'eD1'); kan('o', 'D2r', 'eD3');
+// --- MQ
+for (let k=1;k<=3;k++) kippe('MQ'+k, 76, 365 + 76*(k-1));
+kan('o', 'D1l', 'eMQ1'); kan('o', 'MQ1l', 'eMQ2'); kan('o', 'MQ2l', 'eMQ3');
+loch('MQE', 43, 562); kan('o', 'MQ3l', 'MQE');
+pt('q1', 175, 418); pt('q2', 175, 494); pt('q3', 175, 570);
+kan('o', 'MQ1r', 'q1'); kan('o', 'MQ2r', 'q2'); kan('o', 'MQ3r', 'q3'); kan('o', 'q1', 'q2', 'q3', 'eM4');
+// --- Speicher M
+const MXP = [329, 263, 219, 175], MYP = [383, 456, 537, 619];
+for (let k=1;k<=4;k++){
+  weiche('M'+k, MXP[k-1], MYP[k-1]); loch('hM'+k, MXP[k-1]-16, MYP[k-1]+26);
+  kan('o', 'M'+k+'l', 'hM'+k); kan('o', 'M'+k+'r', 'eA'+k);
+}
+pt('vM3', 219, 326); kan('o', 'D1r', 'vM3', 'eM3'); kan('o', 'D3l', 'eM2'); kan('o', 'D3r', 'eM1');
+// --- Akku A1–A7 mit den Betriebsartweichen T1–T6
+for (let k=1;k<=7;k++) kippe('A'+k, XA, AY(k));
+for (let k=1;k<=6;k++){
+  weiche('T'+k, XT, AY(k)+61);
+  kan('o', 'A'+k+'r', 'eT'+k); kan('o', 'T'+k+'l', 'eA'+(k+1)); kan('o', 'A'+k+'l', 'eA'+(k+1));
+  if (k < 6) kan('o', 'T'+k+'r', 'eT'+(k+1));
+}
+pt('r7', XT, AY(7)+40); kan('o', 'T6r', 'r7'); kan('o', 'A7r', 'r7');
+// --- Ausgang: OVERFLOW, COMPLEMENT, CF2
+weiche('OVF', 367, AY(7)+65); kan('o', 'A7l', 'eOVF'); loch('hOVF', 351, AY(7)+91); kan('o', 'OVFl', 'hOVF');
+weiche('SCOMP', XT, AY(7)+119); kan('o', 'r7', 'eSCOMP'); kan('o', 'OVFr', 'eSCOMP');
+loch('kA', 430, AY(7)+146); kan('o', 'SCOMPl', 'kA');
+kippe('CF2', 492, AY(7)+159); kan('o', 'SCOMPr', 'eCF2');
+loch('kB', 459, AY(7)+202); loch('kH', 525, AY(7)+202); kan('o', 'CF2l', 'kB'); kan('o', 'CF2r', 'kH');
+// --- unten: Löschbahn unter den Akku-Achsen, Rückführung der M=0-Kugeln
+// Unter jeder Akku-Achse sitzt eine Löschnase (linker Arm einer Kippnocke): die Bahn kommt
+// dicht links neben der Nabe herunter (cl…) und läuft am gesenkten Arm entlang nach links weiter (cm…).
+pt('cl0', 384, 300);
+for (let k=1;k<=7;k++){ pt('cl'+k, XA-8, AY(k)-14); pt('cm'+k, XA-24, AY(k)+18); }
+pt('cJ', 384, AY(7)+100); pt('cE', 384, AY(7)+185);
+kan('u', 'hCLR', 'cl0', ...[1,2,3,4,5,6,7].flatMap(k => ['cl'+k, 'cm'+k]), 'cJ', 'cE', 'eAM');
+kan('u', 'hM1', 'hM2', 'hM3', 'hM4', 'cJ');
+// --- unten: T-Bahn, an jeder T-Achse sitzt unter dem Brett eine Kippnocke
+for (let k=1;k<=6;k++){
+  kippe('tL'+k, XT, AY(k)+61, 'u'); pt('tM'+k, XT, AY(k)+118);
+  kan('u', 'tL'+k+'l', 'tM'+k); kan('u', 'tL'+k+'r', 'tM'+k);
+  if (k > 1) kan('u', 'tM'+(k-1), 'etL'+k);
+}
+kan('u', 'hT', 'etL1');
+pt('tU', XT, AY(7)+90);
+// --- unten, frei zugänglich: A–M-Weiche, START-Hebel, Sammelrinne
+weiche('AM', 420, AY(7)+253, 'u');
+kan('u', 'tM6', 'tU', 'kA', 'eAM'); kan('u', 'kB', 'eAM');
+pt('START', 446, AY(7)+282); pt('kS', 446, D2H-24); pt('kM', 396, D2H-24);
+kan('u', 'AMr', 'START', 'kS'); kan('u', 'AMl', 'kM');
+pt('kO', 351, D2H-24); kan('u', 'hOVF', 'kO');
+pt('kHe', 525, D2H-24); kan('u', 'kH', 'kHe');
+pt('kQ', 43, D2H-24); kan('u', 'MQE', 'kQ');
+
+// Nachfolger je Knoten und Ebene je Abschnitt
+const NACH = {}, SEGLV = {};
+for (const k of KANAELE) for (let i=1;i<k.ids.length;i++){
+  (NACH[k.ids[i-1]] ||= []).push(k.ids[i]); SEGLV[k.ids[i-1] + '>' + k.ids[i]] = k.lv;
+}
+const ENDE = {   // Endpunkte in der Sammelrinne
+  kS:  {weiter:true},
+  kM:  {weiter:false, grund:''},
+  kQ:  {weiter:false, grund:'MQ war leer – die Kugel läuft an START vorbei'},
+  kO:  {weiter:false, grund:'Überlauf aus A7 – OVERFLOW steht auf HALT'},
+  kHe: {weiter:false, grund:'Komplement fertig – CF2 leitet die Kugel an START vorbei'},
+};
+const NAMEN = {IN:'Einlass', SMUL:'MULTIPLY', SCLR:'CLEAR', SCNT:'COUNT', SCOMP:'COMPLEMENT', OVF:'OVERFLOW', AM:'A–M',
+  START:'START-Hebel', hM1:'Loch (M1=0)', hM2:'Loch (M2=0)', hM3:'Loch (M3=0)', hM4:'Loch (M4=0)', MQE:'MQ leer',
+  hCLR:'Löschbahn', hT:'T-Bahn', hOVF:'Überlauf-Halt', kA:'Loch', kB:'Loch', kH:'Loch (Halt)',
+  kS:'Sammelrinne', kM:'Sammelrinne', kQ:'Sammelrinne', kO:'Sammelrinne', kHe:'Sammelrinne'};
+
+// Wohin lenkt ein Element die nächste Kugel?  'l' oder 'r'.
+// Eine Nocke oder Zunge, die nach links zeigt, schickt die Kugel nach rechts.
+function d2Richtung(id, s){
+  const n = +id.replace(/\D/g, '') - 1;
+  if (/^A\d$/.test(id))  return s.A[n] ? 'l' : 'r';          // 0: fertig nach rechts, 1: Übertrag nach links
+  if (/^MQ\d$/.test(id)) return s.MQ[n] ? 'r' : 'l';         // 1: weiter zu M4, 0: borgen
+  if (/^D\d$/.test(id))  return s.D[n] ? 'r' : 'l';
+  if (/^tL\d$/.test(id) || /^T\d$/.test(id)) return s.T[n] ? 'l' : 'r';   // T rechts (1): zurück in den Akku
+  if (/^M\d$/.test(id))  return s.M[n] ? 'r' : 'l';          // 1: in den Akku, 0: Loch
+  switch (id){
+    case 'CF1':   return s.CF1 ? 'l' : 'r';                  // 0: T-Bahn, 1: Akku
+    case 'CF2':   return s.CF2 ? 'r' : 'l';                  // 0: weiter, 1: Halt
+    case 'SMUL':  return s.sw.mul ? 'l' : 'r';
+    case 'SCLR':  return s.sw.clr ? 'l' : 'r';
+    case 'SCNT':  return s.sw.cnt ? 'l' : 'r';
+    case 'SCOMP': return s.sw.comp ? 'r' : 'l';
+    case 'OVF':   return s.sw.ovf === 'HALT' ? 'l' : 'r';
+    case 'AM':    return s.sw.am === 'MANUAL' ? 'l' : 'r';
+  }
+  throw new Error('kein Element: ' + id);
+}
 
 // --- Kugelweg berechnen (verändert den logischen Zustand s) ---
+// Die Kugel folgt dem Bahnplan: an jedem Element entscheidet d2Richtung,
+// eine Kippnocke stellt sich dabei um.
 function d2Weg(s){
   const w = [];
-  const add = (id, r, i, v) => {
-    const e = {id};
-    if (r !== undefined){ e.p = {r, i, v, alt: i === null ? s[r] : s[r][i]}; if (i === null) s[r] = v; else s[r][i] = v; }
-    w.push(e);
-  };
-  const ende = (weiter, grund) => {
-    if (weiter){ add('START'); }
-    add('KOLL');
-    return {w, weiter, grund};
-  };
-  const akku = (k) => {
-    let j = k;
-    for (;;){
-      const v = s.A[j-1];
-      add('A'+j, 'A', j-1, v ^ 1);
-      if (v === 0){                                   // 0 → 1: fertig
-        add('fA'+j);
-        if (s.T && j < 7){ add('eA'+(j+1)); j++; continue; }   // T-Klappe: weiter zur nächsten Stelle
-        add('r'+j); add('hSTART');
-        return ende(true);
-      }
-      if (j < 7){ add('cA'+j); add('eA'+(j+1)); j++; continue; }
-      add('cA7'); add('OVF');
-      if (!s.T) s.ueber = 1;
-      if (s.sw.ovf === 'HALT'){ add('hOVF'); return ende(false, 'Überlauf aus A7 – OVERFLOW steht auf HALT'); }
-      add('hSTART'); return ende(true);
+  const setz = (e, r, i, v) => { e.p = {r, i, v, alt: i === null ? s[r] : s[r][i]}; if (i === null) s[r] = v; else s[r][i] = v; };
+  let id = 'IN';
+  for (let schutz = 0; schutz < 400; schutz++){
+    const e = {id}; w.push(e);
+    if (ENDE[id]) return {w, weiter: ENDE[id].weiter, grund: ENDE[id].grund};
+    if (/^cl[1-7]$/.test(id)) setz(e, 'A', +id[2]-1, 0);                 // Löschnase drückt A zurück
+    const el = ELEM[id];
+    if (!el){
+      const nf = NACH[id];
+      if (!nf || nf.length !== 1) throw new Error('Bahnplan: Knoten ' + id + ' hat ' + (nf ? nf.length : 0) + ' Nachfolger');
+      id = nf[0]; continue;
     }
-  };
-  const mBit = (k) => {
-    add('M'+k);
-    if (s.M[k-1]){ add('eA'+k); return akku(k); }
-    add('hM'+k); add('ru'+k); add('RUE');
-    return ende(true);
-  };
-  add('IN'); add('SMUL');
-  if (s.sw.mul){
-    const d1 = s.D[0]; add('D1', 'D', 0, d1 ^ 1);
-    if (d1 === 0){
-      const d2v = s.D[1]; add('D2', 'D', 1, d2v ^ 1);
-      if (d2v === 0){
-        for (let k=0;k<3;k++){
-          const v = s.MQ[k]; add('MQ'+(k+1), 'MQ', k, v ^ 1);
-          if (v === 1){ add('q'+(k+1)); if (k < 2) add('q3'); return mBit(4); }
-        }
-        add('MQE'); add('b1');
-        return ende(false, 'MQ war leer – Multiplikation beendet');
-      }
-      add('vD2R'); return mBit(3);
+    const ri = d2Richtung(id, s); e.ri = ri;
+    if (el.typ === 'K'){
+      const n = +id.replace(/\D/g, '') - 1;
+      if (/^A\d$/.test(id)) setz(e, 'A', n, s.A[n] ^ 1);
+      else if (/^MQ\d$/.test(id)) setz(e, 'MQ', n, s.MQ[n] ^ 1);
+      else if (/^D\d$/.test(id)) setz(e, 'D', n, s.D[n] ^ 1);
+      else if (/^tL\d$/.test(id)) setz(e, 'T', n, s.T[n] ^ 1);
+      else setz(e, id, null, s[id] ^ 1);                                  // CF1, CF2
     }
-    const d3 = s.D[2]; add('D3', 'D', 2, d3 ^ 1);
-    if (d3 === 0){ add('vD3L'); return mBit(2); }
-    add('vD3R'); return mBit(1);
+    if (id === 'OVF' && !s.T.some(Boolean)) s.ueber = 1;                  // Übertrag aus A7 im Addierbetrieb
+    id = id + ri;
   }
-  add('SCLR');
-  if (s.sw.clr){
-    add('hCLR'); add('kL0');
-    for (let k=1;k<=7;k++) add('kL'+k, 'A', k-1, 0);
-    return ende(true);
-  }
-  add('SCNT');
-  if (s.sw.cnt){ add('vCNT'); add('eA1'); return akku(1); }
-  add('SCOMP');
-  if (s.sw.comp){
-    add('CF1');
-    if (!s.CF1){ add('CF1', 'CF1', null, 1); add('vCFO', 'T', null, 1); add('vCFU'); add('hSTART'); return ende(true); }
-    add('CF2');
-    if (!s.CF2){ add('CF2', 'CF2', null, 1); add('vCFA'); add('eA1'); return akku(1); }
-    if (s.T){ add('vCFO', 'T', null, 0); add('vCFU'); add('hSTART'); return ende(true); }
-    add('CF2', 'CF1', null, 0); add('vCFA', 'CF2', null, 0); add('eA1');
-    const r = akku(1);
-    return {w: r.w, weiter: false, grund: r.grund || 'Komplement fertig – CF1 schaltet ab'};
-  }
-  add('hCOMP'); add('bR'); add('bR2');
-  return ende(false, 'Alle Betriebsschalter aus – Kugel läuft leer durch');
+  throw new Error('Bahnplan: Kugel kommt nicht an');
 }
-
 const d2Wert = (a) => a.reduce((v,x,i) => v + (x << i), 0);
 const sgn7 = v => v >= 64 ? v - 128 : v;
+//#LOGIK-ENDE
+
+let d2 = d2Neu(), d2anz = clone(d2);
+let d2Ball = null, d2Laeuft = false, d2Tempo = 1, d2Pause = 0;
+const C2 = machCanvas('cv2', D2W, D2H);
+
 function d2Log(txt, kl=''){
   const li = document.createElement('li'); li.textContent = txt; if (kl) li.className = kl;
   const ol = $('d2Trace'); ol.prepend(li); while (ol.children.length > 400) ol.lastChild.remove();
 }
 function wegText(w){
   return w.map(e => {
-    let n = NAMEN[e.id] || e.id;
-    if (/^(eA|cA|fA|r|q|v|ru|RUE|kL0|b|bR)/.test(e.id) && !e.p) return null;
-    if (e.p){ const reg = e.p.i === null ? e.p.r : e.p.r + (e.p.i+1); n = (e.id.startsWith('kL') ? 'lösche ' : '') + `${reg} ${e.p.alt}→${e.p.v}`; }
-    return n;
+    if (e.p){
+      const reg = e.p.i === null ? e.p.r : e.p.r + (e.p.i+1);
+      if (/^cl/.test(e.id)) return e.p.alt ? `lösche ${reg}` : null;
+      return `${reg} ${e.p.alt}→${e.p.v}`;
+    }
+    if (/^T\d$/.test(e.id)) return e.ri === 'l' ? e.id + ' steht rechts' : null;
+    if (/^M\d$/.test(e.id)) return e.id + (e.ri === 'r' ? '=1' : '=0');
+    if (/^hM\d$/.test(e.id)) return 'Loch';
+    return NAMEN[e.id] || (ELEM[e.id] ? e.id : null);
   }).filter(Boolean).join(' › ');
 }
 
@@ -3285,8 +3329,7 @@ function d2KugelFertig(){
   d2anz = clone(d2);
   d2Log(`#${b.nr}: ${wegText(b.w)}${b.grund ? '  ⇒ HALT: ' + b.grund : ''}`, b.grund ? 'halt' : '');
   const bpA = +$('d2BpA').value;
-  if (!b.weiter){ d2Laeuft = false; meld('d2Meld', 'Maschine steht: ' + b.grund); return; }
-  if (d2.sw.am !== 'AUTO'){ d2Laeuft = false; return; }
+  if (!b.weiter){ d2Laeuft = false; if (b.grund) meld('d2Meld', 'Maschine steht: ' + b.grund); return; }
   if ($('d2Einzel').checked){ d2Laeuft = false; meld('d2Meld', 'Angehalten nach der Kugel (Einzelkugel-Betrieb).'); return; }
   if (bpA >= 0 && d2Wert(d2.A) === bpA){ d2Laeuft = false; d2Log(`Haltepunkt A = ${bpA}`, 'halt'); meld('d2Meld', `Haltepunkt A = ${bpA} erreicht.`); return; }
   if (d2.vorrat <= 0){ d2Laeuft = false; meld('d2Meld', 'Vorrat leer – Maschine steht.'); return; }
@@ -3315,18 +3358,26 @@ function d2Bewegen(dt){
   while (b.idx <= i && b.idx < b.w.length){ const e = b.w[b.idx]; if (e.p){ if (e.p.i === null) d2anz[e.p.r] = e.p.v; else d2anz[e.p.r][e.p.i] = e.p.v; } b.idx++; }
   if (b.s >= b.L) d2KugelFertig();
 }
-function d2BallPos(){
+function d2BallPos(){   // [x, y, unten?]
   const b = d2Ball; let s = b.s;
   for (let i=0;i<b.seg.length;i++){
-    if (s <= b.seg[i]){ const t = b.seg[i] ? s/b.seg[i] : 1; const a = b.pts[i], c = b.pts[i+1]; return [a[0]+(c[0]-a[0])*t, a[1]+(c[1]-a[1])*t, b.w[i+1] ? 0 : 0]; }
+    if (s <= b.seg[i]){
+      const t = b.seg[i] ? s/b.seg[i] : 1; const a = b.pts[i], c = b.pts[i+1];
+      return [a[0]+(c[0]-a[0])*t, a[1]+(c[1]-a[1])*t, SEGLV[b.w[i].id + '>' + b.w[i+1].id] === 'u'];
+    }
     s -= b.seg[i];
   }
-  return b.pts[b.pts.length-1];
+  const z = b.pts[b.pts.length-1]; return [z[0], z[1], true];
 }
 function d2NaechsteStation(){
   if (!d2Ball){ d2Laeuft = false; if (!d2StarteKugel()) return; }
+  // bis zum nächsten Element, Loch oder Endpunkt vorrücken
   const b = d2Ball; let acc = 0;
-  for (let i=0;i<b.seg.length;i++){ acc += b.seg[i]; if (acc > b.s + 0.01){ b.s = acc; break; } }
+  for (let i=0;i<b.seg.length;i++){
+    acc += b.seg[i];
+    const zid = b.w[i+1].id;
+    if (acc > b.s + 0.01 && (ELEM[zid] || LOECHER.includes(zid) || ENDE[zid] || zid === 'START' || i === b.seg.length-1)){ b.s = acc; break; }
+  }
   d2Bewegen(0);
 }
 function d2Schritt(dt){
@@ -3336,102 +3387,123 @@ function d2Schritt(dt){
 let d2Halt = false;   // „nächste Station“-Modus: Kugel bleibt stehen
 
 // --- Zeichnen ---
-function kippeMal(ctx, id, st, name, wert){
-  const [x, y] = P[id];
-  ctx.save(); ctx.translate(x, y); ctx.rotate(st ? 0.38 : -0.38);
+// ri = Richtung, in die die nächste Kugel geht; die Nase zeigt zur anderen Seite
+function kippeMal(ctx, id, ri, klein){
+  const [x, y] = P[id], k = klein ? 0.8 : 1;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ri === 'r' ? -0.38 : 0.38); ctx.scale(k, k);
   ctx.fillStyle = '#d62d20'; ctx.strokeStyle = '#7a120c'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.moveTo(0,-13); ctx.lineTo(9,-1); ctx.lineTo(15,12); ctx.lineTo(9,13); ctx.lineTo(0,3); ctx.lineTo(-9,13); ctx.lineTo(-15,12); ctx.lineTo(-9,-1); ctx.closePath();
+  ctx.beginPath(); ctx.moveTo(0,-15); ctx.lineTo(8,-1); ctx.lineTo(19,9); ctx.lineTo(15,14); ctx.lineTo(0,5); ctx.lineTo(-15,14); ctx.lineTo(-19,9); ctx.lineTo(-8,-1); ctx.closePath();
   ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0,0,2.2,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0,0,2.4,0,Math.PI*2); ctx.fill();
   ctx.restore();
-  text(ctx, String(st), x + 22, y - 2, 14, st ? '#d62d20' : '#7d8a99', 'center', true);
-  if (name) text(ctx, name, x - 24, y - 2, 10, '#33506e', 'right', true);
-  if (wert !== undefined) text(ctx, wert, x + 22, y + 12, 9, '#5c7590');
 }
-function weicheMal(ctx, id, an, name, lab0='aus', lab1='an'){
+function weicheMal(ctx, id, ri, farbe='#2f6fd0'){
   const [x, y] = P[id];
-  ctx.fillStyle = an ? '#2f6fd0' : '#9fb4cf'; ctx.strokeStyle = '#1d3e72'; ctx.lineWidth = 1.2;
-  rrect(ctx, x-11, y-11, 22, 22, 4); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y-8); ctx.lineTo(x + (an ? -6 : 6), y+8); ctx.stroke();
-  text(ctx, name, x, y - 20, 10, '#1d3e72', 'center', true);
-  text(ctx, an ? lab1 : lab0, x, y + 20, 9, an ? '#1d3e72' : '#6f86a3', 'center', true);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ri === 'r' ? -0.42 : 0.42);
+  ctx.fillStyle = farbe; ctx.strokeStyle = '#1d3e72'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(-2,-19); ctx.lineTo(2,-19); ctx.lineTo(5.5,0); ctx.arc(0,0,5.5,0,Math.PI); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0,0,2,0,Math.PI*2); ctx.fill();
+  ctx.restore();
 }
 function d2Zeichne(){
-  const ctx = C2.ctx, s = d2anz;
-  ctx.clearRect(0,0,640,1000);
-  const g = ctx.createLinearGradient(0,0,0,1000); g.addColorStop(0,'#f7f7f2'); g.addColorStop(1,'#e4e6e0');
-  ctx.fillStyle = g; rrect(ctx, 2, 2, 636, 996, 12); ctx.fill();
-  ctx.strokeStyle = '#9aa3ad'; ctx.lineWidth = 2; ctx.stroke();
-  text(ctx, 'DIGI-COMP II', 120, 92, 18, '#1d3e72', 'center', true);
-  // Kanäle
-  for (const k of KANAELE){
+  const ctx = C2.ctx, s = d2anz, W = D2W, H = D2H;
+  ctx.clearRect(0,0,W,H);
+  // unteres Brett (unten frei zugänglich) und oberes Brett
+  ctx.fillStyle = '#d9dcd6'; rrect(ctx, 2, 2, W-4, H-4, 12); ctx.fill();
+  const g = ctx.createLinearGradient(0,0,0,OBEN_ENDE); g.addColorStop(0,'#f7f7f2'); g.addColorStop(1,'#eaece6');
+  ctx.fillStyle = g; rrect(ctx, 2, 2, W-4, OBEN_ENDE-2, 12); ctx.fill();
+  ctx.strokeStyle = '#9aa3ad'; ctx.lineWidth = 2; rrect(ctx, 2, 2, W-4, H-4, 12); ctx.stroke();
+  ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(4, OBEN_ENDE); ctx.lineTo(W-4, OBEN_ENDE); ctx.stroke();
+  text(ctx, 'DIGI-COMP II', 104, 150, 19, '#1d3e72', 'center', true);
+  // Kanäle: erst unten (gestrichelt), dann oben
+  for (const lv of ['u', 'o']) for (const k of KANAELE){
+    if (k.lv !== lv) continue;
+    const frei = lv === 'u' && k.ids.every(id => P[id][1] >= OBEN_ENDE - 1);
     ctx.save();
-    if (k.lv === 'u'){ ctx.setLineDash([6,5]); ctx.strokeStyle = '#a7adb4'; ctx.lineWidth = 3; }
-    else { ctx.strokeStyle = '#bcd3ef'; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; }
+    if (lv === 'u' && !frei){ ctx.setLineDash([6,5]); ctx.strokeStyle = '#a7adb4'; ctx.lineWidth = 3; }
+    else { ctx.strokeStyle = lv === 'u' ? '#c3cad2' : '#bcd3ef'; ctx.lineWidth = 13; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; }
     ctx.beginPath(); k.ids.forEach((id, i) => { const [x,y] = P[id]; if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y); }); ctx.stroke();
     ctx.restore();
   }
   // Vorratsrinne oben
-  ctx.fillStyle = '#5c86c4'; rrect(ctx, 22, 28, 300, 12, 6); ctx.fill();
-  const zeig = Math.min(s.vorrat, 18);
-  for (let i=0;i<zeig;i++) kugelMal(ctx, 306 - i*16, 34, 7);
-  text(ctx, `Vorrat ${s.vorrat}`, 40, 52, 11, '#1d3e72', 'left', true);
-  // START-Griff oben
-  ctx.fillStyle = d2Laeuft || d2Ball ? '#2a9d4b' : '#1d3e72'; rrect(ctx, 380, 22, 92, 30, 6); ctx.fill();
-  text(ctx, 'START ▼', 426, 37, 13, '#fff', 'center', true);
-  ctx.strokeStyle = '#7f8c99'; ctx.setLineDash([2,4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(472, 37); ctx.lineTo(622, 37); ctx.lineTo(622, 962); ctx.lineTo(430, 962); ctx.stroke(); ctx.setLineDash([]);
+  ctx.save(); ctx.strokeStyle = '#5c86c4'; ctx.lineWidth = 15; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(...P.VR0); ctx.lineTo(...P.VR1); ctx.lineTo(...P.IN); ctx.stroke(); ctx.restore();
+  { const [ax, ay] = P.VR1, [bx, by] = P.VR0, L = Math.hypot(bx-ax, by-ay), n = Math.min(s.vorrat, Math.floor(L/15.5));
+    for (let i=0;i<n;i++){ const t = (i*15.5 + 4)/L; kugelMal(ctx, ax + (bx-ax)*t, ay + (by-ay)*t, 7); } }
+  text(ctx, `Vorrat ${s.vorrat}`, 214, 82, 11, '#1d3e72', 'left', true);
+  // START-Griff oben, Zugdraht zum START-Hebel unten
+  ctx.fillStyle = d2Laeuft || d2Ball ? '#2a9d4b' : '#1d3e72'; rrect(ctx, 402, 60, 92, 30, 6); ctx.fill();
+  text(ctx, 'START ▼', 448, 75, 13, '#fff', 'center', true);
+  ctx.strokeStyle = '#7f8c99'; ctx.setLineDash([2,4]); ctx.lineWidth = 1.5; ctx.beginPath();
+  ctx.moveTo(494, 75); ctx.lineTo(648, 75); ctx.lineTo(648, P.START[1]); ctx.lineTo(P.START[0] + 24, P.START[1]); ctx.stroke(); ctx.setLineDash([]);
   // Löcher
   for (const id of LOECHER){ const [x,y] = P[id]; ctx.fillStyle = '#20262d'; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI*2); ctx.fill(); }
   // START-Hebel unten
-  { const [x,y] = P.START; ctx.strokeStyle = '#1d3e72'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x-30, y+6); ctx.lineTo(x+18, y-6); ctx.stroke(); text(ctx, 'START-Hebel', x+40, y+2, 9, '#1d3e72', 'left', true); }
-  // Sammelkasten
-  ctx.fillStyle = '#5c86c4'; rrect(ctx, 200, 976, 240, 20, 6); ctx.fill();
-  text(ctx, `Sammelkasten ${s.sammel}`, 320, 986, 11, '#fff', 'center', true);
+  { const [x,y] = P.START; ctx.strokeStyle = '#1d3e72'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x-16, y+5); ctx.lineTo(x+24, y-5); ctx.stroke(); ctx.lineCap = 'butt';
+    text(ctx, 'START-Hebel', x+34, y+12, 9, '#1d3e72', 'left', true); }
+  // Sammelrinne
+  ctx.fillStyle = '#5c86c4'; rrect(ctx, 14, H-34, W-28, 24, 8); ctx.fill();
+  text(ctx, `Sammelrinne ${s.sammel}`, 200, H-22, 11, '#fff', 'center', true);
   // Schalter
-  weicheMal(ctx, 'SMUL', s.sw.mul, 'MULTIPLY');
-  weicheMal(ctx, 'SCLR', s.sw.clr, 'CLEAR');
-  weicheMal(ctx, 'SCNT', s.sw.cnt, 'COUNT');
-  weicheMal(ctx, 'SCOMP', s.sw.comp, 'COMPLEMENT');
-  weicheMal(ctx, 'OVF', s.sw.ovf === 'HALT', 'OVERFLOW', 'RUN', 'HALT');
-  weicheMal(ctx, 'AM', s.sw.am === 'MANUAL', 'A–M', 'AUTO', 'MANUAL');
-  for (let k=1;k<=4;k++) weicheMal(ctx, 'M'+k, s.M[k-1], 'M'+k+' ('+(1<<(k-1))+')', '0', '1');
-  // Kippen
-  for (let k=1;k<=7;k++) kippeMal(ctx, 'A'+k, s.A[k-1], 'A'+k, String(1<<(k-1)));
-  const mq = d2Wert(s.MQ);
-  for (let k=1;k<=3;k++) kippeMal(ctx, 'MQ'+k, s.MQ[k-1], 'MQ'+k);
-  text(ctx, `MQ ${mq} / ${7-mq}`, 60, 228, 11, '#1d3e72', 'center', true);
-  text(ctx, 'oben / unten', 60, 240, 9, '#5c7590');
-  for (let k=1;k<=3;k++) kippeMal(ctx, 'D'+k, s.D[k-1], 'D'+k);
-  kippeMal(ctx, 'CF1', s.CF1, 'CF1'); kippeMal(ctx, 'CF2', s.CF2, 'CF2');
-  // T-Klappen
-  for (let k=1;k<=6;k++){
-    const [x,y] = P['fA'+k];
-    ctx.strokeStyle = s.T ? '#e08a00' : '#8f9aa6'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(x+6, y-4); ctx.lineTo(x + (s.T ? -6 : 14), y + (s.T ? 12 : 6)); ctx.stroke();
-    text(ctx, 'T'+k, x+20, y-6, 8, '#8a6a2a');
+  const sw = (id, name, an, lab, dx, dy, al) => {
+    weicheMal(ctx, id, d2Richtung(id, s));
+    const [x, y] = P[id];
+    text(ctx, name, x+dx, y+dy, 10, '#1d3e72', al, true);
+    text(ctx, lab, x+dx, y+dy+12, 9, an ? '#c0392b' : '#6f86a3', al, true);
+  };
+  sw('SMUL', 'MULTIPLY', s.sw.mul, s.sw.mul ? 'an' : 'aus', 24, -18, 'left');
+  sw('SCLR', 'CLEAR', s.sw.clr, s.sw.clr ? 'an' : 'aus', 24, -18, 'left');
+  sw('SCNT', 'COUNT', s.sw.cnt, s.sw.cnt ? 'an' : 'aus', 24, -18, 'left');
+  sw('OVF', 'OVERFLOW', s.sw.ovf === 'HALT', s.sw.ovf, -28, -8, 'right');
+  sw('SCOMP', 'COMPLEMENT', s.sw.comp, s.sw.comp ? 'an' : 'aus', 30, -12, 'left');
+  sw('AM', 'A–M', s.sw.am === 'MANUAL', s.sw.am, -28, -8, 'right');
+  for (let k=1;k<=4;k++){
+    weicheMal(ctx, 'M'+k, d2Richtung('M'+k, s));
+    const [x, y] = P['M'+k];
+    text(ctx, 'M'+k, x+13, y-25, 10, '#1d3e72', 'left', true);
+    text(ctx, String(s.M[k-1]), x+33, y-25, 13, s.M[k-1] ? '#d62d20' : '#7d8a99', 'left', true);
   }
-  text(ctx, s.T ? 'T: Komplement' : 'T: Addieren', 470, 400, 10, s.T ? '#e08a00' : '#5c7590', 'center', true);
-  // Anzeige Akku
-  const a = d2Wert(s.A);
-  text(ctx, `A = ${a}${a >= 64 ? '  (' + sgn7(a) + ')' : ''}`, 470, 640, 15, '#1d3e72', 'center', true);
-  text(ctx, `M = ${d2Wert(s.M)}`, 470, 662, 13, '#1d3e72', 'center', true);
-  if (s.ueber) text(ctx, 'ÜBERLAUF', 470, 684, 13, '#d62d20', 'center', true);
-  text(ctx, 'Sammelrinne', 432, 760, 9, '#5c7590', 'left');
-  text(ctx, 'Rückführung (unten)', 160, 760, 9, '#7d8590', 'left');
-  text(ctx, 'Löschbahn (unten)', 286, 372, 9, '#7d8590', 'right');
+  for (let k=1;k<=6;k++){
+    weicheMal(ctx, 'T'+k, d2Richtung('T'+k, s), s.T[k-1] ? '#e08a00' : '#8f9aa6');
+    const [x, y] = P['T'+k]; text(ctx, 'T'+k, x+30, y+2, 9, s.T[k-1] ? '#b36b00' : '#5c7590', 'left', true);
+  }
+  // Kippnocken
+  const kp = (id, name, st, wert, links) => {
+    kippeMal(ctx, id, d2Richtung(id, s));
+    const [x, y] = P[id];
+    text(ctx, name, x-25, y-14, 10, '#33506e', 'right', true);
+    text(ctx, String(st), x+25, y-14, 14, st ? '#d62d20' : '#7d8a99', 'left', true);
+    if (wert) text(ctx, wert, x+38, y-13, 9, '#5c7590', 'left');
+  };
+  for (let k=1;k<=7;k++) kp('A'+k, 'A'+k, s.A[k-1], String(1<<(k-1)));
+  for (let k=1;k<=3;k++) kp('MQ'+k, 'MQ'+k, s.MQ[k-1]);
+  const mq = d2Wert(s.MQ);
+  text(ctx, `MQ ${mq} / ${7-mq}`, 76, 596, 11, '#1d3e72', 'center', true);
+  text(ctx, 'oben / unten', 76, 609, 9, '#5c7590');
+  for (let k=1;k<=3;k++) kp('D'+k, 'D'+k, s.D[k-1]);
+  kp('CF1', 'CF1', s.CF1); kp('CF2', 'CF2', s.CF2);
+  // Anzeige
+  const a = d2Wert(s.A), tAn = s.T.some(Boolean);
+  text(ctx, `A = ${a}${a >= 64 ? '  (' + sgn7(a) + ')' : ''}`, 570, 600, 15, '#1d3e72', 'center', true);
+  text(ctx, `M = ${d2Wert(s.M)}`, 570, 622, 13, '#1d3e72', 'center', true);
+  text(ctx, tAn ? 'T: Komplement' : 'T: Addieren', 570, 644, 10, tAn ? '#b36b00' : '#5c7590', 'center', true);
+  if (s.ueber) text(ctx, 'ÜBERLAUF', 570, 664, 13, '#d62d20', 'center', true);
+  text(ctx, 'Rückführung (unten)', 196, 760, 9, '#7d8590', 'left');
+  text(ctx, 'Löschbahn (unten)', 376, 318, 9, '#7d8590', 'right');
+  text(ctx, 'T-Bahn (unten)', 560, 404, 9, '#7d8590', 'left');
+  text(ctx, 'Ende des oberen Bretts', 12, OBEN_ENDE - 8, 9, '#7d8590', 'left');
   // Kugel
-  if (d2Ball){ const [x,y] = d2BallPos(); const e = d2Ball.w[Math.min(d2Ball.idx, d2Ball.w.length-1)];
-    const unten = KANAELE.some(k => k.lv === 'u' && k.ids.includes(e.id)) && !KANAELE.some(k => k.lv === 'o' && k.ids.includes(e.id));
-    kugelMal(ctx, x, y, 7, unten ? 0.45 : 1); }
+  if (d2Ball){ const [x, y, unten] = d2BallPos(); kugelMal(ctx, x, y, 7, unten && y < OBEN_ENDE ? 0.45 : 1); }
 }
 function d2Anzeige(){
   const s = d2anz, a = d2Wert(s.A);
   $('d2rA').textContent = `${s.A.slice().reverse().join('')} = ${a}${a >= 64 ? ' (mit Vorzeichen ' + sgn7(a) + ')' : ''}`;
   $('d2rM').textContent = `${s.M.slice().reverse().join('')} = ${d2Wert(s.M)}`;
   $('d2rQ').textContent = `${s.MQ.slice().reverse().join('')} = ${d2Wert(s.MQ)} oben, ${7-d2Wert(s.MQ)} unten`;
-  $('d2rD').textContent = `${s.D.slice().reverse().join('')}`;
-  $('d2rC').textContent = `CF1=${s.CF1} CF2=${s.CF2} T=${s.T ? 'rechts (Komplement)' : 'links (Addieren)'}`;
-  $('d2rK').textContent = `${s.vorrat} oben, ${s.sammel} im Kasten, ${d2Ball ? 1 : 0} unterwegs`;
+  $('d2rD').textContent = `D1=${s.D[0]} D2=${s.D[1]} D3=${s.D[2]}`;
+  $('d2rC').textContent = `CF1=${s.CF1} CF2=${s.CF2}  T1…T6=${s.T.join('')} ${s.T.some(Boolean) ? '(Komplement)' : '(Addieren)'}`;
+  $('d2rK').textContent = `${s.vorrat} oben, ${s.sammel} in der Rinne, ${d2Ball ? 1 : 0} unterwegs`;
   $('d2rU').textContent = s.ueber ? 'ja' : 'nein';
   $('d2Start').classList.toggle('an', d2Laeuft || !!d2Ball);
 }
@@ -3439,28 +3511,32 @@ function d2Anzeige(){
 // --- Klicks auf dem Brett ---
 C2.cv.addEventListener('click', ev => {
   const [x, y] = cvPunkt(C2, ev);
-  if (x > 375 && x < 478 && y > 18 && y < 58){ d2Halt = false; d2Start(); return; }
+  if (x > 398 && x < 498 && y > 56 && y < 94){ d2Halt = false; d2Start(); return; }
   if (d2Ball || d2Laeuft){ meld('d2Meld', 'Während eine Kugel rollt, nichts verstellen.'); return; }
-  const nahe = id => Math.hypot(x - P[id][0], y - P[id][1]) < 16;
+  let best = null, bd = 20;
+  for (const id in ELEM){ if (/^tL/.test(id)) continue; const d = Math.hypot(x - P[id][0], y - P[id][1]); if (d < bd){ bd = d; best = id; } }
+  if (!best) return;
+  const n = +best.replace(/\D/g, '') - 1;
   const sw = {SMUL:'mul', SCLR:'clr', SCNT:'cnt', SCOMP:'comp'};
-  for (const [id, k] of Object.entries(sw)) if (nahe(id)){ d2.sw[k] ^= 1; d2anz = clone(d2); return; }
-  if (nahe('OVF')){ d2.sw.ovf = d2.sw.ovf === 'RUN' ? 'HALT' : 'RUN'; d2anz = clone(d2); return; }
-  if (nahe('AM')){ d2.sw.am = d2.sw.am === 'AUTO' ? 'MANUAL' : 'AUTO'; d2anz = clone(d2); return; }
-  for (let k=1;k<=7;k++) if (nahe('A'+k)){ d2.A[k-1] ^= 1; d2anz = clone(d2); return; }
-  for (let k=1;k<=4;k++) if (nahe('M'+k)){ d2.M[k-1] ^= 1; d2anz = clone(d2); return; }
-  for (let k=1;k<=3;k++) if (nahe('MQ'+k)){ d2.MQ[k-1] ^= 1; d2anz = clone(d2); return; }
-  for (let k=1;k<=3;k++) if (nahe('D'+k)){ d2.D[k-1] ^= 1; d2anz = clone(d2); return; }
-  if (nahe('CF1')){ d2.CF1 ^= 1; d2anz = clone(d2); return; }
-  if (nahe('CF2')){ d2.CF2 ^= 1; d2anz = clone(d2); return; }
-  if (x > 360 && x < 400 && y > 380 && y < 880){ d2.T ^= 1; d2anz = clone(d2); return; }
+  if (sw[best]) d2.sw[sw[best]] ^= 1;
+  else if (best === 'OVF') d2.sw.ovf = d2.sw.ovf === 'RUN' ? 'HALT' : 'RUN';
+  else if (best === 'AM') d2.sw.am = d2.sw.am === 'AUTO' ? 'MANUAL' : 'AUTO';
+  else if (/^A\d$/.test(best)) d2.A[n] ^= 1;
+  else if (/^MQ\d$/.test(best)) d2.MQ[n] ^= 1;
+  else if (/^M\d$/.test(best)) d2.M[n] ^= 1;
+  else if (/^D\d$/.test(best)) d2.D[n] ^= 1;
+  else if (/^T\d$/.test(best)) d2.T[n] ^= 1;
+  else d2[best] ^= 1;                                   // CF1, CF2
+  d2anz = clone(d2);
 });
 
-function d2Init(){ d2.D = [0,0,0]; d2.CF1 = 0; d2.CF2 = 0; d2.T = 0; d2.ueber = 0; d2anz = clone(d2); }
+// Grundstellung nach der „New Operations Check List“: T1–T6 links, CF1 links, CF2 rechts, D1–D3 rechts
+function d2Init(){ d2.D = [0,0,0]; d2.CF1 = 0; d2.CF2 = 0; d2.T = Array(6).fill(0); d2.ueber = 0; d2anz = clone(d2); }
 function d2KugelnZurueck(){ d2.vorrat += d2.sammel; d2.sammel = 0; d2anz = clone(d2); }
 function d2Stop(){ d2Laeuft = false; d2Halt = false; if (d2Ball){ d2Ball.s = d2Ball.L; d2Bewegen(0); } d2Laeuft = false; }
 $('d2Start').onclick = () => { d2Halt = false; d2Start(); };
 $('d2Schritt').onclick = () => { d2Halt = true; d2NaechsteStation(); };
-$('d2Kugel').onclick = () => { d2Halt = false; const lauf = d2Laeuft; d2Laeuft = false; d2Sofort(1); d2Laeuft = false && lauf; };
+$('d2Kugel').onclick = () => { d2Halt = false; d2Laeuft = false; d2Sofort(1); d2Laeuft = false; };
 $('d2Bis').onclick = () => { d2Halt = false; d2Laeuft = true; d2Sofort(1000); d2Laeuft = false; };
 $('d2Stop').onclick = d2Stop;
 $('d2Init').onclick = () => { if (!d2Ball) d2Init(); };
@@ -3472,6 +3548,8 @@ $('d2TraceLeer').onclick = () => $('d2Trace').innerHTML = '';
 $('d2TraceDl').onclick = () => download([...$('d2Trace').children].reverse().map(l => l.textContent).join('\n'), 'digicomp2-kugelwege.txt');
 
 // --- DIGI-TRAN ---
+// Die Schritte stehen so im Handbuch (Kapitel 4, 9 und 10).  START ziehen
+// heißt hier: eine Kugel loslassen und warten, bis die Maschine steht.
 let d2Prog = false;
 async function bisHalt(){ while (d2Laeuft || d2Ball) await warte(40); await warte(150); }
 function setzeReg(r, v, n){ for (let i=0;i<n;i++) d2[r][i] = (v >> i) & 1; }
@@ -3481,48 +3559,68 @@ async function d2Programm(art){
   const a = Math.max(0, Math.min(127, +$('pA').value|0)), m = Math.max(0, Math.min(15, +$('pM').value|0));
   const q = Math.max(0, Math.min(7, +$('pQ').value|0)), n = Math.max(0, Math.min(200, +$('pN').value|0));
   const schritt = async (txt) => { d2Log(txt, 'erg'); d2anz = clone(d2); await warte(250); };
+  const start = async () => { d2Start(); await bisHalt(); };
   try {
     d2KugelnZurueck(); d2Init();
     Object.assign(d2.sw, {mul:0, clr:0, cnt:0, comp:0, ovf:'RUN', am:'AUTO'});
-    if (d2.vorrat < 40 && art !== 'count') d2.vorrat = 40;
+    if (d2.vorrat < 60 && art !== 'count') d2.vorrat = 60;
     let erg = '';
     if (art === 'count'){
       setzeReg('A', a, 7); d2.vorrat = n; d2.sw.cnt = 1;
-      await schritt(`ZÄHLEN: A = ${a}, ${n} Kugeln, COUNT an, START`); d2Start(); await bisHalt();
+      await schritt(`ZÄHLEN: A = ${a}, ${n} Kugeln, COUNT an, START`); await start();
       erg = `A = ${d2Wert(d2.A)} (erwartet ${(a+n) % 128})`;
     } else if (art === 'clear'){
       d2.sw.clr = 1; d2.sw.am = 'MANUAL';
-      await schritt('LÖSCHEN: CLEAR an, A–M auf MANUAL, START'); d2Start(); await bisHalt();
+      await schritt('LÖSCHEN: CLEAR an, A–M auf MANUAL, START'); await start();
       d2.sw.am = 'AUTO'; d2.sw.clr = 0; erg = `A = ${d2Wert(d2.A)}`;
+    } else if (art === 'komp'){
+      setzeReg('A', a, 7); d2.sw.comp = 1;
+      await schritt(`KOMPLEMENT: A = ${a}, COMPLEMENT an, START (vier Kugeln)`); await start();
+      d2.sw.comp = 0;
+      const v = d2Wert(d2.A); erg = `A = ${v} = ${sgn7(v)} mit Vorzeichen (erwartet ${(128 - a) % 128})`;
     } else if (art === 'add'){
       setzeReg('A', a, 7); setzeReg('M', m, 4); setzeReg('MQ', 1, 3); d2.sw.mul = 1;
-      await schritt(`ADDIEREN: A = ${a}, M = ${m}, MQ = 001, MULTIPLY an, START`); d2Start(); await bisHalt();
+      await schritt(`ADDIEREN: A = ${a}, M = ${m}, MQ = 001, MULTIPLY an, START`); await start();
       erg = `A = ${d2Wert(d2.A)} (erwartet ${(a+m) % 128})`;
     } else if (art === 'mul'){
       setzeReg('A', 0, 7); setzeReg('M', m, 4); setzeReg('MQ', q, 3); d2.sw.mul = 1;
-      await schritt(`MULTIPLIZIEREN: A = 0, M = ${m}, MQ = ${q}, MULTIPLY an, START`); d2Start(); await bisHalt();
+      await schritt(`MULTIPLIZIEREN: A = 0, M = ${m}, MQ = ${q}, MULTIPLY an, START`); await start();
       erg = `A = ${d2Wert(d2.A)} (erwartet ${m*q})`;
     } else if (art === 'sub'){
       setzeReg('A', a, 7); setzeReg('M', m, 4); setzeReg('MQ', 1, 3); d2.sw.comp = 1;
-      await schritt(`SUBTRAHIEREN: A = ${a}, M = ${m}, COMPLEMENT an, MQ = 001, START`); d2Start(); await bisHalt();
+      await schritt(`SUBTRAHIEREN: A = ${a}, M = ${m}, COMPLEMENT an, MQ = 001, START`); await start();
       await schritt(`PAUSE: A = ${d2Wert(d2.A)} (= −${a}), jetzt MULTIPLY an, COMPLEMENT aus, START`);
-      d2.sw.mul = 1; d2.sw.comp = 0; d2Init(); d2anz = clone(d2); d2Start(); await bisHalt();
+      d2.sw.mul = 1; d2.sw.comp = 0; d2.ueber = 0; d2anz = clone(d2); await start();
       const v = d2Wert(d2.A); erg = `A = ${v} = ${sgn7(v)} mit Vorzeichen (erwartet M − A = ${m - a})`;
     } else if (art === 'div'){
-      if (m === 0){ erg = 'Division durch 0 – mit M = 0 läuft die Maschine nur leer.'; }
+      if (m === 0){ erg = 'Division durch 0 – mit M = 0 addiert die Maschine nichts und zählt nur den MQ leer.'; }
+      else if (a === 0){ erg = 'Dividend 0 geht nicht: das Komplement von 0 ist 0, es kommt nie zum Überlauf.'; }
       else {
         setzeReg('A', a, 7); setzeReg('M', m, 4); setzeReg('MQ', 7, 3); d2.sw.comp = 1;
-        await schritt(`DIVIDIEREN: A = ${a}, M = ${m}, MQ = 111, COMPLEMENT an, START`); d2Start(); await bisHalt();
+        await schritt(`DIVIDIEREN: A = ${a}, M = ${m}, MQ = 111, COMPLEMENT an, START`); await start();
         await schritt('PAUSE: COMPLEMENT aus, MULTIPLY an, OVERFLOW = HALT, START');
-        d2.sw.comp = 0; d2.sw.mul = 1; d2.sw.ovf = 'HALT'; d2Init(); d2anz = clone(d2); d2Start(); await bisHalt();
-        const k = 7 - d2Wert(d2.MQ), A = d2Wert(d2.A);
-        if (!d2.ueber) erg = `MQ lief ohne Überlauf leer: der Quotient ist mindestens 7, mehr kann der 3-Bit-MQ nicht zählen (A = ${A}).`;
+        d2.sw.comp = 0; d2.sw.mul = 1; d2.sw.ovf = 'HALT'; d2.ueber = 0; d2anz = clone(d2); await start();
+        if (!d2.ueber) erg = `MQ lief ohne Überlauf leer: der Quotient ist mindestens 7, mehr kann der 3-Bit-MQ nicht zählen (A = ${d2Wert(d2.A)}).`;
         else {
-          // Überlauf im k-ten Durchgang: k−1 volle Additionen; lief die k-te genau bis 128, ist sie auch voll
-          let q = k - 1, r = a - (k - 1)*m;
-          if (r >= m){ q++; r -= m; }
-          erg = `Überlauf im ${k}. Durchgang (MQ unten = ${k}), A = ${A} → Quotient ${q}, Rest ${r} (Kontrolle ${Math.floor(a/m)} Rest ${a%m}). ` +
-                `Ablesen am Gerät: MQ unten minus 1, außer der letzte Durchgang hat M vollständig addiert.`;
+          // Handbuch, „How to Handle Remainders“: den angefangenen Durchgang von Hand zu Ende führen
+          if (d2.D.some(Boolean)){
+            await schritt('Überlauf mitten im Durchgang: A–M auf MANUAL, START ziehen, bis D1–D3 wieder in Grundstellung sind');
+            d2.sw.am = 'MANUAL';
+            for (let i=0; i<4 && d2.D.some(Boolean); i++) await start();
+          }
+          const k = 7 - d2Wert(d2.MQ), A = d2Wert(d2.A);
+          if (A === 0) erg = `Überlauf im ${k}. Durchgang, A = 0: die Division geht auf. Quotient = MQ unten = ${k} (Kontrolle ${Math.floor(a/m)} Rest ${a%m}).`;
+          else {
+            await schritt(`MQ unten = ${k}, A = ${A} = ${k}·${m} − ${a}: es bleibt ein Rest. Der Quotient ist MQ unten − 1 = ${k-1}.`);
+            await schritt('Rest holen: MULTIPLY aus, OVERFLOW = RUN, A komplementieren (COMPLEMENT an, AUTO, START)');
+            Object.assign(d2.sw, {mul:0, ovf:'RUN', comp:1, am:'AUTO'}); d2anz = clone(d2); await start();
+            await schritt('Alle drei MQ-Nocken umlegen, COMPLEMENT aus, MULTIPLY an, MANUAL, viermal START');
+            for (let i=0;i<3;i++) d2.MQ[i] ^= 1;
+            Object.assign(d2.sw, {comp:0, mul:1, am:'MANUAL'}); d2.ueber = 0; d2anz = clone(d2);
+            for (let i=0;i<4;i++) await start();
+            erg = `Quotient = MQ oben = ${d2Wert(d2.MQ)}, Rest = A = ${d2Wert(d2.A)} (Kontrolle ${Math.floor(a/m)} Rest ${a%m}).`;
+          }
+          d2.sw.am = 'AUTO';
         }
       }
     }
@@ -3871,182 +3969,300 @@ else laser();
 
 // =====================================================================
 //  OpenSCAD – Digi-Comp II
+//  Der Export schreibt den Bahnplan dieser Seite in Planeinheiten in die
+//  Datei; OpenSCAD rechnet daraus Bahnen, Kammern und Hebel.  Wer in der
+//  .scad-Datei den Kugeldurchmesser ändert, bekommt das ganze Brett neu.
 // =====================================================================
 function scad2(o){
-  const k = o.kugel, f = (k + 2*1 + 2*2 + 1) / 22;
-  const r2 = v => +v.toFixed(2);
-  const X = x => r2(x*f), Y = y => r2((1000 - y)*f);
-  const element = new Set([...KIPPEN, ...WEICHEN, ...LOECHER, 'IN', 'START', 'KOLL', 'AM']);
+  const s = d2;
+  const dir = id => d2Richtung(id, s) === 'r' ? -1 : 1;      // Kugel geht rechts ⇒ Nase zeigt nach links (−1)
   const segs = lv => {
     const out = [];
     for (const kk of KANAELE) if (kk.lv === lv) for (let i=1;i<kk.ids.length;i++){
-      const a = kk.ids[i-1], b = kk.ids[i];
-      out.push(`[${X(P[a][0])},${Y(P[a][1])},${X(P[b][0])},${Y(P[b][1])},${element.has(a)?1:0},${element.has(b)?1:0}]`);
+      const a = P[kk.ids[i-1]], b = P[kk.ids[i]];
+      out.push(`[${a[0]},${a[1]},${b[0]},${b[1]}]`);
     }
-    return '[\n  ' + out.join(',\n  ') + ']';
+    if (lv === 'o') out.push(`[${P.VR0},${P.VR1}]`, `[${P.VR1},${P.IN}]`);
+    const z = []; for (let i=0;i<out.length;i+=6) z.push(out.slice(i, i+6).join(','));
+    return '[\n  ' + z.join(',\n  ') + ']';
   };
-  const s = d2;
-  const stK = id => {
-    if (/^A\d$/.test(id)) return s.A[+id[1]-1];
-    if (/^MQ\d$/.test(id)) return s.MQ[+id[2]-1];
-    if (/^D\d$/.test(id)) return s.D[+id[1]-1];
-    return s[id] || 0;
-  };
-  const stW = id => ({SMUL:s.sw.mul, SCLR:s.sw.clr, SCNT:s.sw.cnt, SCOMP:s.sw.comp, OVF: s.sw.ovf === 'HALT' ? 1 : 0}[id] ?? s.M[+id[1]-1]);
-  const lab = {SMUL:'MULTIPLY', SCLR:'CLEAR', SCNT:'COUNT', SCOMP:'COMPLEMENT', OVF:'OVERFLOW'};
-  const kipp = KIPPEN.map(id => `[${X(P[id][0])},${Y(P[id][1])},${stK(id)},"${id}"]`).join(',\n  ');
-  const weich = WEICHEN.map(id => `[${X(P[id][0])},${Y(P[id][1])},${stW(id)},"${lab[id] || id}"]`).join(',\n  ');
-  const loch = LOECHER.map(id => `[${X(P[id][0])},${Y(P[id][1])}]`).join(', ');
-  const klappe = [1,2,3,4,5,6].map(j => `[${X(P['fA'+j][0])},${Y(P['fA'+j][1])}]`).join(', ');
+  const lab = {SMUL:'MULTIPLY', SCLR:'CLEAR', SCNT:'COUNT', SCOMP:'COMPLEMENT', OVF:'OVERFLOW', AM:'A-M'};
+  const el = (typ, lv, filt = () => true) => Object.keys(ELEM).filter(id => ELEM[id].typ === typ && ELEM[id].lv === lv && filt(id))
+    .map(id => `[${P[id][0]},${P[id][1]},${dir(id)},"${lab[id] || id}"]`).join(', ');
+  const arme = [1,2,3,4,5,6,7].map(k => `[${P['A'+k][0]},${P['A'+k][1]},${dir('A'+k)}]`).join(', ');
+  const loch = LOECHER.map(id => `[${P[id][0]},${P[id][1]}]`).join(', ');
   return `// =====================================================================
 //  DIGI-COMP II – Nachbau-Modell des Murmelrechners
 //  Eigenkonstruktion nach dem Prinzip des Digi-Comp II (E.S.R., ca. 1968,
-//  Entwurf J. T. Godfrey).  Bahnplan aus der Digi-Comp-Werkbank, KEIN
-//  Nachbau der Originalplatte.  Monolithisch: keine include/use.
+//  Entwurf J. T. Godfrey).  Die Kugelwege folgen dem Handbuch, die Lage
+//  der Teile auf dem Brett ist ein eigener Entwurf – KEIN Nachbau der
+//  Originalplatte.  Monolithisch: keine include/use.
 //  Andre · https://itzwieseltal.wordpress.com · https://zwieselbrau.wordpress.com
 // ---------------------------------------------------------------------
-//  Zwei parallele Brettebenen, geneigt um "neigung" Grad.  Oben: Weichen
-//  (Schalter und Speicher M), Kippnocken (Akku A1–A7, MQ1–MQ3, Verteiler
-//  D1–D3, CF1, CF2), T-Klappen, Löcher zur unteren Ebene.  Unten:
-//  Rückführung der M=0-Kugeln, Löschbahn, Leerlauf- und Haltbahnen,
-//  START-Hebel, Sammelkasten.  Der START-Hebel zieht über einen Draht
-//  die Kugelhemmung am Einlass: jede Kugel, die unter ihm durchrollt,
-//  lässt die nächste los (AUTO).
-//  Schienen: je Bahnabschnitt zwei Leisten; an Knoten (Nocken, Weichen,
-//  Löcher) um "kurz" verkürzt.  Vor dem Bau an jedem Knoten den Lauf der
-//  Kugel prüfen und die Leistenenden nacharbeiten – nicht praktisch erprobt.
+//  Zwei parallele Bretter, geneigt um "neigung" Grad.
+//  OBEN:  Vorratsrinne und Kugelhemmung, Schalter MULTIPLY, CLEAR, COUNT,
+//         Verteiler D1–D3, MQ1–MQ3, Speicher M1–M4, Akku A1–A7 mit den
+//         Betriebsartweichen T1–T6, CF1, am Ausgang OVERFLOW, COMPLEMENT, CF2.
+//  UNTEN: Rückführung der M=0-Kugeln, Löschbahn (unter jeder Akku-Achse
+//         eine Löschnase), T-Bahn (unter jeder T-Achse eine Kippnocke),
+//         A–M-Weiche, START-Hebel und Sammelrinne.  Das obere Brett ist
+//         kürzer; A–M und START liegen unten frei.
+//  Löschnase und Akku-Nocke sitzen fest auf einer gemeinsamen Achse,
+//  ebenso T-Zunge (oben) und T-Kippnocke (unten).  Die Achsen drehen
+//  sich im Brett.  Jeder Hebel trägt unten einen Anschlagstift, der in
+//  einem Bogenschlitz im Brett läuft und den Ausschlag begrenzt ("kipp").
+//  Der START-Hebel zieht über einen Draht die Hemmung:
+//  jede Kugel, die über ihn rollt, lässt die nächste los (AUTO).
+//  Bahnen und Kammern sind auf Durchgang gerechnet (Kugel + "spiel"),
+//  gebaut und erprobt ist das Modell nicht.
 // =====================================================================
 
-modus    = "${o.modus}";     // "montage" | "druck" | "laser"
-kugel    = ${k};          // Kugeldurchmesser (Original ½ Zoll Glas, Nachbau 11 mm Stahl)
+modus    = "${o.modus}";   // "montage" | "druck" | "laser"   (Prüfansichten 2D: "frei_o" "frei_u" "hebel_o" "hebel_u")
+bahn     = "${o.bahn}";    // "platte": Bahnen aus einer Platte geschnitten oder gefräst · "leisten": dünne Führungswände
+kugel    = ${o.kugel};          // Kugeldurchmesser (Original ½ Zoll Glas, Holznachbau 11 mm Stahl)
 spiel    = 1;           // Luft beidseits der Kugel in der Bahn
-wand     = 2;           // Leistendicke
-wand_h   = 0.65*kugel;  // Leistenhöhe
+wand     = 2;           // kleinste Wandstärke zwischen zwei Bahnen
+wand_h   = 0.65*kugel;  // Höhe der Führungen
 s        = 4;           // Brettstärke
-ebene    = 1.7*kugel;   // Abstand obere Unterkante – untere Oberkante
-neigung  = ${o.neigung};          // Neigung des Bretts in Grad
-achse    = 3;           // Stahlstifte als Drehachsen
-kipp     = 22;          // Ausschlag der Kippnocken in Grad
-kurz     = 0.95*kugel;  // Leisten enden so weit vor einem Knoten
-$fn = 36;
+ebene    = 1.7*kugel;   // Abstand Unterkante oberes Brett – Oberkante unteres Brett
+neigung  = ${o.neigung};          // Neigung der Bretter in Grad
+achse    = ${o.kugel < 10 ? 2 : 3};           // Stahlstifte als Drehachsen
+stift    = ${o.kugel < 10 ? 1.5 : 2};         // Anschlagstifte in den Hebeln
+pruef    = 0;           // 0: Hebel wie in der Werkbank · −1…+1: alle Hebel auf diesen Bruchteil des Ausschlags
+$fn = 40;
 
-B = ${r2(640*f)};  H = ${r2(1000*f)};     // Brettmaße (mm), Maßstab ${r2(f)} mm je Planeinheit
+// ---------------------------------------------------------------------
+//  Bahnplan aus der Werkbank, in Planeinheiten (x rechts, y bergab)
+// ---------------------------------------------------------------------
+PB = ${D2W};  PH = ${D2H};  P_OBEN = ${OBEN_ENDE};       // Brettbreite, Länge unten, Länge oben
+bahnen_o = ${segs('o')};
+bahnen_u = ${segs('u')};
+// [x, y, Richtung, Name]   Richtung −1: Nase links (Kugel geht rechts), +1: Nase rechts
+kippen_o  = [${el('K', 'o')}];
+weichen_o = [${el('W', 'o')}];
+kippen_u  = [${el('K', 'u')}];      // sitzen auf den Achsen von T1–T6
+weichen_u = [${el('W', 'u')}];
+arme_u    = [${arme}];              // Löschnasen auf den Achsen von A1–A7
+loecher   = [${loch}];
+einlass   = [${P.IN}];
+start     = [${P.START}];
+stuetzen  = [[16,30],[644,30],[16,430],[644,560],[16,860],[644,900],[16,1232],[644,1232],[250,1010],[120,1232]];
 
-// Bahnabschnitte [x0,y0,x1,y1, Knoten am Anfang, Knoten am Ende]
-schienen_o = ${segs('o')};
-schienen_u = ${segs('u')};
-// Kippnocken [x, y, Zustand, Name]
-kippen = [
-  ${kipp}];
-// Weichen [x, y, Zustand, Name]  (Zustand 1 = an / Bit 1 / HALT)
-weichen = [
-  ${weich}];
-loecher = [${loch}];
-klappen = [${klappe}];     // T1–T6
-T_zust  = ${s.T};
-einlass = [${X(P.IN[0])}, ${Y(P.IN[1])}];
-start   = [${X(P.START[0])}, ${Y(P.START[1])}];
+// ---------------------------------------------------------------------
+//  Abgeleitete Maße
+// ---------------------------------------------------------------------
+e    = (kugel + 2*spiel + wand)/24;      // mm je Planeinheit: zwei Bahnen im Abstand 24 haben "wand" zwischen sich
+w    = kugel + 2*spiel;                  // Bahnbreite
+rb   = w/2;                              // Kugelradius mit Luft
+rt   = 0.09*kugel;                       // Spitzenradius der Zungen
+Lz   = 20*e;                             // Zungenlänge
+rh   = min(0.28*kugel, 16*e - rb - 0.1); // Nabenradius: die Kugel muss neben der Nabe vorbei
+La   = 22*e;                             // Armlänge der Kippnocken
+ta   = 0.25*kugel;                       // Armdicke
+kipp = 33;                               // Ausschlag aller Hebel nach jeder Seite, begrenzt vom Anschlagstift
+beta = 30;                               // Arme zeigen in Mittelstellung so weit unter die Waagrechte
+rho  = 0.45*Lz;                          // Abstand des Anschlagstifts von der Achse
+alpha = asin((rh - rt)/Lz);              // halber Keilwinkel der Zunge
+B = PB*e;  H = PH*e;  H_o = P_OBEN*e;
+z_u = -s - ebene;                        // Oberkante unteres Brett
+function pm(x, y) = [x*e, (PH - y)*e];   // Planpunkt → mm, Y bergauf
+function dr(d) = pruef == 0 ? d : pruef;
+function rot(a, p) = [p[0]*cos(a) - p[1]*sin(a), p[0]*sin(a) + p[1]*cos(a)];
+// Schnittpunkt der Geraden p + t·d und q + u·f
+function schnitt(p, d, q, f) = let(det = f[0]*d[1] - d[0]*f[1], t = (f[0]*(q[1]-p[1]) - f[1]*(q[0]-p[0]))/det) p + t*d;
 
-echo(str("Digi-Comp II: Brett ", B, " x ", H, " mm, Kugel ", kugel, " mm, ", len(schienen_o), " + ", len(schienen_u), " Bahnabschnitte"));
-echo(str("Stückliste: ", len(kippen) + len(weichen) + len(klappen) + 2, " Achsen Ø", achse, " x ", wand_h + s + 4,
-         " mm; 4 Abstandsrollen ", ebene, " mm; 1 Zugdraht START→Hemmung ca. ", round(norm(einlass - start) + 40),
-         " mm; Koppeldraht T1–T6; 30–40 Kugeln Ø", kugel));
+// Orte der Kugelmitte am Hebel (Hebel in Mittelstellung, rechte Seite; links gespiegelt)
+nF = [cos(alpha), sin(alpha)];           // Normale der rechten Zungenflanke
+dF = [-sin(alpha), cos(alpha)];          // Richtung der Flanke zur Spitze
+aA = [cos(beta), -sin(beta)];            // Richtung des rechten Arms
+mA = [sin(beta), cos(beta)];             // Normale auf der Oberseite des Arms
+F0 = (rh + rb)*nF;                       // Kugel an der Flanke, auf Höhe der Nabe
+K0 = schnitt(F0, dF, (rb + ta/2)*mA, aA);              // Kugel in der Kehle zwischen Flanke und Arm
+KE = (rb + ta/2)*mA + La*aA;                           // Kugel am Ende des Arms
+H0 = (rb + ta/2)*mA + sqrt(pow(rh + rb, 2) - pow(rb + ta/2, 2))*aA;   // Kugel zwischen Nabe und Arm (Löschnase)
+// Kugel an der Flanke der nach links gekippten Zunge, auf der Höhe h über der Achse
+function flanke(h) = let(t = (h - F0[0]*sin(kipp) - F0[1]*cos(kipp))/(dF[0]*sin(kipp) + dF[1]*cos(kipp)), p = rot(kipp, F0 + t*dF)) [max(p[0], 0), p[1]];
+
+echo(str("Digi-Comp II: unteres Brett ", B, " x ", H, " mm, oberes Brett ", B, " x ", H_o, " mm, Kugel ", kugel, " mm, Bahnbreite ", w, " mm"));
+echo(str("Stückliste: ", len(kippen_o) + len(kippen_u), " Kippnocken, ", len(weichen_o) + len(weichen_u), " Zungen, ", len(arme_u), " Löschnasen, ",
+         len(kippen_o) + len(weichen_o) + len(weichen_u) + 2, " Achsen Ø", achse, ", ", len(kippen_o) + len(kippen_u) + len(weichen_o) + len(weichen_u) - len(arme_u) + 1,
+         " Anschlagstifte Ø", stift, ", ", len(stuetzen), " Abstandsrollen ", ebene, " mm, START-Hebel, Hemmung, Zugdraht ca. ",
+         round((einlass[1] + start[1])*e*0.9 + B), " mm, 40–60 Kugeln Ø", kugel));
 assert(kugel >= 6, "Kugel zu klein");
+assert(rh >= achse/2 + 1, "Nabe zu dünn für die Achse: größere Kugel oder dünnere Achse wählen");
 
 // =====================================================================
-//  2D-Teile
+//  Hebel (2D, Achse im Ursprung, Mittelstellung)
 // =====================================================================
-module leiste_paar_2d(p) {
-  a = [p[0], p[1]]; b = [p[2], p[3]];
-  d = b - a; L = norm(d);
-  if (L > 0.1) {
-    u = d / L; nv = [-u[1], u[0]];
-    t0 = p[4] * kurz; t1 = p[5] * kurz;
-    if (L - t0 - t1 > 2) for (sg=[-1,1]) {
-      off = nv * sg * (kugel/2 + spiel + wand/2);
-      hull() { translate(a + u*t0 + off) circle(d=wand); translate(b - u*t1 + off) circle(d=wand); }
-    }
+module zunge_2d() hull(){ circle(r=rh); translate([0,Lz]) circle(r=rt); }
+module arm_2d() rotate(-beta) hull(){ circle(d=ta); translate([La,0]) circle(d=ta); }
+module kippe_voll_2d() { zunge_2d(); arm_2d(); mirror([1,0]) arm_2d(); }
+module loescharm_voll_2d() { circle(r=rh); mirror([1,0]) arm_2d(); }
+module stiftloch_2d() translate([0,rho]) circle(d=stift - 0.1);
+// "anschlag": mit Loch für den Anschlagstift.  Die Zungen T1–T6 und die Löschnasen brauchen keinen:
+// sie sitzen mit einer Kippnocke fest auf derselben Achse.
+module weiche_2d(anschlag=true) difference(){ zunge_2d(); circle(d=achse); if (anschlag) stiftloch_2d(); }
+module kippe_2d() difference(){ kippe_voll_2d(); circle(d=achse); stiftloch_2d(); }
+module loescharm_2d() difference(){ loescharm_voll_2d(); circle(d=achse); }
+module starthebel_2d() difference(){   // Achse rechts neben der Bahn, das Paddel liegt quer in der Bahn
+  union(){ hull(){ circle(d=0.7*kugel); translate([-1.9*kugel, -0.5*kugel]) circle(d=0.3*kugel); }
+           hull(){ circle(d=0.7*kugel); translate([1.2*kugel, 0]) circle(d=0.4*kugel); } }
+  circle(d=achse + 0.3); translate([1.2*kugel, 0]) circle(d=1.5);
+}
+module hemmung_2d() difference(){      // Wippe mit zwei Sperrnasen: lässt bei jedem Zug eine Kugel durch
+  union(){ hull(){ translate([-1.1*kugel, 0]) circle(d=0.45*kugel); translate([1.1*kugel, 0]) circle(d=0.45*kugel); }
+           translate([-1.25*kugel, -0.75*kugel]) square([0.3*kugel, 0.8*kugel]);
+           translate([-0.2*kugel, -0.75*kugel]) square([0.3*kugel, 0.8*kugel]); }
+  circle(d=achse + 0.3); translate([1.1*kugel, 0]) circle(d=1.5);
+}
+function ist_T(k) = k[3][0] == "T" && len(k[3]) == 2;     // T1–T6
+module hebel_2d(lv) {
+  if (lv == "o") {
+    for (k=kippen_o) translate(pm(k[0],k[1])) rotate(-dr(k[2])*kipp) kippe_2d();
+    for (k=weichen_o) translate(pm(k[0],k[1])) rotate(-dr(k[2])*kipp) weiche_2d(!ist_T(k));
+  } else {
+    for (k=kippen_u) translate(pm(k[0],k[1])) rotate(-dr(k[2])*kipp) kippe_2d();
+    for (k=weichen_u) translate(pm(k[0],k[1])) rotate(-dr(k[2])*kipp) weiche_2d();
+    for (k=arme_u) translate(pm(k[0],k[1])) rotate(-dr(k[2])*kipp) loescharm_2d();
   }
 }
-function leiste_l(p) = max(0, norm([p[2]-p[0], p[3]-p[1]]) - (p[4]+p[5])*kurz);
 
-module kippe_2d() difference() {        // Kippnocke: Keil oben, zwei Finger unten
-  union() {
-    polygon([[0, 0.95*kugel], [0.5*kugel, 0.15*kugel], [0.95*kugel, -0.75*kugel], [0.62*kugel, -0.8*kugel],
-             [0, -0.15*kugel], [-0.62*kugel, -0.8*kugel], [-0.95*kugel, -0.75*kugel], [-0.5*kugel, 0.15*kugel]]);
-    circle(d=0.75*kugel);
+// =====================================================================
+//  Freiräume (2D): alles, wo eine Kugel oder ein Hebel Platz braucht
+// =====================================================================
+module c(p, d) translate(p) circle(d=d);
+module band(p, q, d=w) hull(){ c(p, d); c(q, d); }
+module bahnen_2d(L) for (b=L) band(pm(b[0],b[1]), pm(b[2],b[3]));
+module schwenk_2d() for (i=[-4:4]) rotate(i*kipp/4) offset(delta=0.4) children();      // Schwenkraum eines Hebels
+module bogen(p, d=w) for (i=[-4:3]) band(rot(i*kipp/4, p), rot((i+1)*kipp/4, p), d);  // ein Punkt des Hebels schwenkt mit
+// Weiche: die Kugel gleitet an der Flanke der Zunge entlang und läuft neben der Nabe vorbei
+module kammer_w_2d() {
+  h = 21*e;  Fh = flanke(h);  Fb = rot(kipp, F0);  Fm = rot((kipp + alpha)/2 - alpha, F0);
+  schwenk_2d() zunge_2d();
+  for (m=[0,1]) mirror([m,0]) { band([0,h], Fh); band(Fh, Fb); band(Fb, Fm); band(Fm, [16*e, 0]); }
+}
+// Kippnocke: die Zunge lenkt die Kugel in die Kehle über dem gehobenen Arm.  Ihr Gewicht drückt den Arm
+// herunter, die Kehle schwenkt mit; erst ganz unten ist der Weg am Arm entlang zum Auslauf frei.
+module kammer_k_2d() {
+  h = 23*e;  Fh = flanke(h);
+  schwenk_2d() kippe_voll_2d();
+  for (m=[0,1]) mirror([m,0]) {
+    band([0,h], Fh); band(Fh, rot(kipp, K0));
+    bogen(K0);
+    band(rot(-kipp, K0), rot(-kipp, KE)); band(rot(-kipp, KE), [33*e, -23*e]);
   }
-  circle(d=achse + 0.3);
 }
-module weiche_2d() difference() {       // Weiche: Zunge mit Griff
-  union() {
-    hull() { circle(d=0.8*kugel); translate([0, 1.25*kugel]) circle(d=0.3*kugel); }
-    hull() { circle(d=0.5*kugel); translate([0, -1.1*kugel]) circle(d=0.6*kugel); }   // Griff bergab
+// Löschnase: nur ein linker Arm.  Die Bahn kommt dicht neben der Nabe herunter; steht der Arm oben
+// (Stelle = 1), nimmt ihn die Kugel mit nach unten und rollt dann am Arm entlang weiter.
+module kammer_arm_2d() {
+  schwenk_2d() loescharm_voll_2d();
+  mirror([1,0]) {
+    band([8*e, 14*e], rot(kipp, H0));
+    bogen(H0);
+    band(rot(-kipp, H0), rot(-kipp, KE)); band(rot(-kipp, KE), [24*e, -18*e]);
   }
-  circle(d=achse + 0.3);
 }
-module klappe_2d() difference() { hull() { circle(d=0.6*kugel); translate([-0.9*kugel, 0.7*kugel]) circle(d=0.25*kugel); } circle(d=achse+0.3); }
-module starthebel_2d() difference() { hull() { circle(d=0.8*kugel); translate([2.6*kugel, 0]) circle(d=0.4*kugel); } circle(d=achse+0.3); translate([2.4*kugel,0]) circle(d=1.5); }
-module hemmung_2d() difference() {      // Wippe mit zwei Sperrnasen: lässt eine Kugel durch
-  union() { hull() { translate([-1.4*kugel, 0]) circle(d=0.5*kugel); translate([1.4*kugel, 0]) circle(d=0.5*kugel); }
-            translate([-1.3*kugel, -0.6*kugel]) square([0.3*kugel, 0.7*kugel]);
-            translate([0.3*kugel, 0]) square([0.3*kugel, 0.8*kugel]); }
-  circle(d=achse + 0.3); translate([1.3*kugel, 0]) circle(d=1.5);
+module tasche_start_2d() translate(pm(start[0], start[1])) hull(){ circle(d=w+1); translate([1.9*kugel, 0.5*kugel]) circle(d=0.8*kugel); }
+module tasche_hemmung_2d() translate(pm(einlass[0], einlass[1])) hull(){ circle(d=w); translate([1.5*kugel, 0.6*kugel]) circle(d=1.1*kugel); }
+module frei_2d(lv) {
+  if (lv == "o") {
+    bahnen_2d(bahnen_o);
+    for (k=kippen_o) translate(pm(k[0],k[1])) kammer_k_2d();
+    for (k=weichen_o) translate(pm(k[0],k[1])) kammer_w_2d();
+    for (p=loecher) c(pm(p[0],p[1]), kugel+3);
+    tasche_hemmung_2d();
+  } else {
+    bahnen_2d(bahnen_u);
+    for (k=kippen_u) translate(pm(k[0],k[1])) kammer_k_2d();
+    for (k=weichen_u) translate(pm(k[0],k[1])) kammer_w_2d();
+    for (k=arme_u) translate(pm(k[0],k[1])) kammer_arm_2d();
+    for (p=loecher) c(pm(p[0],p[1]), kugel+3);
+    tasche_start_2d();
+    translate([14*e, 8*e]) square([(PB-28)*e, 28*e]);          // Sammelrinne am unteren Rand
+  }
 }
+module umriss_2d(lv) if (lv == "o") translate([0, H - H_o]) square([B, H_o]); else square([B, H]);
+module fuehrung_2d(lv) intersection() {
+  umriss_2d(lv);
+  if (bahn == "platte") difference(){ umriss_2d(lv); frei_2d(lv); }
+  else difference(){ offset(delta=wand) frei_2d(lv); frei_2d(lv); }
+}
+
+// =====================================================================
+//  Bretter
+// =====================================================================
+module achsloecher_2d(L) for (k=L) c(pm(k[0],k[1]), achse + 0.4);
+// Bogenschlitz im Brett: darin läuft der Anschlagstift des Hebels und begrenzt den Ausschlag
+module schlitz_2d() bogen([0, rho], stift + 0.4);
+module schlitze_2d(L) for (k=L) translate(pm(k[0],k[1])) schlitz_2d();
 module brett_o_2d() difference() {
-  square([B, H]);
-  for (p=loecher) translate(p) circle(d=kugel + 3);
-  for (e=kippen) translate([e[0], e[1]]) circle(d=achse - 0.1);
-  for (e=weichen) translate([e[0], e[1]]) circle(d=achse - 0.1);
-  for (p=klappen) translate(p) circle(d=achse - 0.1);
-  translate(einlass) circle(d=achse - 0.1);
+  umriss_2d("o");
+  for (p=loecher) c(pm(p[0],p[1]), kugel + 3);
+  achsloecher_2d(kippen_o); achsloecher_2d(weichen_o);
+  schlitze_2d(kippen_o); schlitze_2d([for (k=weichen_o) if (!ist_T(k)) k]);
+  translate(pm(einlass[0], einlass[1]) + [1.5*kugel, 0.6*kugel]) circle(d=achse - 0.1);
+  for (p=stuetzen) if (p[1] < P_OBEN) c(pm(p[0],p[1]), 3.2);
 }
 module brett_u_2d() difference() {
-  square([B, H]);
-  translate(start) circle(d=achse - 0.1);
+  umriss_2d("u");
+  achsloecher_2d(weichen_u); achsloecher_2d(kippen_u); achsloecher_2d(arme_u);     // Achsen von T und A laufen bis ins untere Brett
+  schlitze_2d(kippen_u); schlitze_2d(weichen_u);
+  translate(pm(start[0], start[1]) + [1.9*kugel, 0.5*kugel]) circle(d=achse - 0.1);
+  for (p=stuetzen) c(pm(p[0],p[1]), 3.2);
 }
 module beschriftung_2d() {
-  for (e=kippen) translate([e[0] - 1.6*kugel, e[1]]) text(e[3], size=0.5*kugel, halign="right", valign="center");
-  for (e=weichen) translate([e[0], e[1] + 1.6*kugel]) text(e[3], size=0.45*kugel, halign="center", valign="center");
-  for (j=[0:6]) translate([kippen[j][0] + 1.6*kugel, kippen[j][1]]) text(str(pow(2,j)), size=0.5*kugel, halign="left", valign="center");
-  translate([B*0.19, H*0.9]) text("DIGI-COMP II", size=1.4*kugel, halign="center", valign="center");
+  for (k=kippen_o) translate(pm(k[0],k[1]) + [-2.1*kugel, 0.9*kugel]) text(k[3], size=0.42*kugel, halign="right", valign="center");
+  for (k=weichen_o) translate(pm(k[0],k[1]) + [1.5*kugel, 1.2*kugel]) text(k[3], size=0.38*kugel, halign="left", valign="center");
+  translate(pm(104, 150)) text("DIGI-COMP II", size=1.1*kugel, halign="center", valign="center");
 }
 
 // =====================================================================
-//  Montage (Brett-KS: X rechts, Y bergauf, Z senkrecht zum Brett)
+//  Montage (Brett-KS: X rechts, Y bergauf, Z senkrecht zum Brett; Z = 0 ist die Oberseite des oberen Bretts)
 // =====================================================================
+hz = wand_h - 1;                          // Dicke der Hebel
+module stift_3d() translate([0, rho, -0.8*s]) cylinder(d=stift, h=0.8*s + hz + 0.5);     // Anschlagstift: steckt im Hebel, ragt in den Bogenschlitz
+module hebel_3d(k, typ, anschlag=true) translate(pm(k[0],k[1])) rotate(-dr(k[2])*kipp) {
+  translate([0,0,0.5]) linear_extrude(hz) { if (typ == "K") kippe_2d(); else if (typ == "W") weiche_2d(anschlag); else loescharm_2d(); }
+  if (anschlag && typ != "L") color("Silver") stift_3d();
+}
 module teile_oben() {
   color("WhiteSmoke") translate([0,0,-s]) linear_extrude(s) brett_o_2d();
-  color([0.15,0.3,0.55]) linear_extrude(0.4) beschriftung_2d();
-  color([0.35,0.55,0.85]) linear_extrude(wand_h) for (p=schienen_o) leiste_paar_2d(p);
-  for (e=kippen) color("Red") translate([e[0], e[1], 0.5]) rotate(e[2] ? -kipp : kipp) linear_extrude(wand_h - 1) kippe_2d();
-  for (e=weichen) color("RoyalBlue") translate([e[0], e[1], 0.5]) rotate(e[2] ? 20 : -20) linear_extrude(wand_h - 1) weiche_2d();
-  for (p=klappen) color("Orange") translate([p[0], p[1], 0.5]) rotate(T_zust ? 35 : 0) linear_extrude(wand_h - 1) klappe_2d();
-  color("RoyalBlue") translate([einlass[0], einlass[1] + 1.2*kugel, 0.5]) linear_extrude(wand_h - 1) hemmung_2d();
-  color("DimGray") for (e=concat(kippen, weichen)) translate([e[0], e[1], -s - 1]) cylinder(d=achse, h=wand_h + s + 2);
+  color(bahn == "platte" ? "BurlyWood" : [0.35,0.55,0.85]) linear_extrude(wand_h) fuehrung_2d("o");
+  color([0.15,0.3,0.55]) translate([0,0, bahn == "platte" ? wand_h : 0]) linear_extrude(0.4) beschriftung_2d();
+  color("Red") for (k=kippen_o) hebel_3d(k, "K");
+  for (k=weichen_o) color(ist_T(k) ? "Orange" : "RoyalBlue") hebel_3d(k, "W", !ist_T(k));
+  color("RoyalBlue") translate(concat(pm(einlass[0], einlass[1]) + [1.5*kugel, 0.6*kugel], [0.5])) rotate(160) linear_extrude(hz) hemmung_2d();
+  // Achsen: Akku und T reichen bis ins untere Brett
+  color("DimGray") for (k=concat(kippen_o, weichen_o)) {
+    lang = (k[3][0] == "A" || k[3][0] == "T") && len(k[3]) == 2;
+    translate(concat(pm(k[0],k[1]), [lang ? z_u - s : -s - 1])) cylinder(d=achse, h=(lang ? -z_u + s : s + 1) + wand_h + 1);
+  }
 }
 module teile_unten() {
-  z0 = -s - ebene;
-  color("Gainsboro") translate([0,0,z0 - s]) linear_extrude(s) brett_u_2d();
-  color([0.55,0.6,0.7]) translate([0,0,z0]) linear_extrude(wand_h) for (p=schienen_u) leiste_paar_2d(p);
-  color("RoyalBlue") translate([start[0] - 1.3*kugel, start[1] + 0.9*kugel, z0 + wand_h + 0.5]) rotate(-12) linear_extrude(2) starthebel_2d();
-  color("DimGray") for (x=[0.03*B, 0.97*B]) for (y=[0.03*H, 0.97*H]) translate([x, y, z0]) cylinder(d=8, h=ebene);
-  // Sammelkasten am unteren Rand
-  color("SteelBlue") translate([B*0.3, -3*kugel, z0 - s]) difference() {
-    cube([B*0.4, 3*kugel, 2*kugel]); translate([2, 2, 2]) cube([B*0.4 - 4, 3*kugel - 4, 2*kugel]);
+  color("Gainsboro") translate([0,0,z_u - s]) linear_extrude(s) brett_u_2d();
+  color(bahn == "platte" ? "Tan" : [0.55,0.6,0.7]) translate([0,0,z_u]) linear_extrude(wand_h) fuehrung_2d("u");
+  translate([0,0,z_u]) {
+    color("Orange") for (k=kippen_u) hebel_3d(k, "K");
+    color("Red") for (k=arme_u) hebel_3d(k, "L");
+    color("RoyalBlue") for (k=weichen_u) hebel_3d(k, "W");
+    color("RoyalBlue") translate(concat(pm(start[0], start[1]) + [1.9*kugel, 0.5*kugel], [0.5])) linear_extrude(hz) starthebel_2d();
   }
-  // Zugdraht START -> Hemmung
-  color("Silver") hull() { translate([start[0] + 1.2*kugel, start[1], z0 + wand_h]) sphere(d=1.2);
-                           translate([B - 0.06*B, start[1], z0 + wand_h]) sphere(d=1.2); }
-  color("Silver") hull() { translate([B - 0.06*B, start[1], z0 + wand_h]) sphere(d=1.2);
-                           translate([B - 0.06*B, einlass[1] + 1.2*kugel, wand_h]) sphere(d=1.2); }
-  color("Silver") hull() { translate([B - 0.06*B, einlass[1] + 1.2*kugel, wand_h]) sphere(d=1.2);
-                           translate([einlass[0] + 1.3*kugel, einlass[1] + 1.2*kugel, wand_h]) sphere(d=1.2); }
+  color("DimGray") for (k=weichen_u) translate(concat(pm(k[0],k[1]), [z_u - s - 1])) cylinder(d=achse, h=s + wand_h + 2);
+  color("DimGray") for (p=stuetzen) translate(concat(pm(p[0],p[1]), [z_u])) cylinder(d=8, h=p[1] < P_OBEN ? ebene : wand_h);
+  // Zugdraht START-Hebel → Hemmung, am rechten Rand entlang
+  sp = pm(start[0], start[1]) + [3.1*kugel, 0.5*kugel];
+  hp = pm(einlass[0], einlass[1]) + [2.6*kugel, 0.6*kugel];
+  xr = B - 9*e;
+  color("Silver") {
+    hull(){ translate(concat(sp, [z_u + wand_h])) sphere(d=1.2); translate([xr, sp[1], z_u + wand_h]) sphere(d=1.2); }
+    hull(){ translate([xr, sp[1], z_u + wand_h]) sphere(d=1.2); translate([xr, hp[1], wand_h]) sphere(d=1.2); }
+    hull(){ translate([xr, hp[1], wand_h]) sphere(d=1.2); translate(concat(hp, [wand_h])) sphere(d=1.2); }
+  }
 }
-module fuesse() {                // senkrechte Füße unter der Unterseite des unteren Bretts
-  zb = -(2*s + ebene);
-  g  = zb*cos(neigung) - 5*kugel;  // Tischebene
-  color("BurlyWood") for (x=[0.05*B, 0.95*B - 8]) for (yy=[0.06*H, 0.94*H]) {
+module fuesse() {                // senkrechte Füße unter dem unteren Brett
+  zb = z_u - s;
+  g  = zb*cos(neigung) - 4*kugel;  // Tischebene
+  color("BurlyWood") for (x=[0.05*B, 0.95*B - 8]) for (yy=[0.05*H, 0.95*H]) {
     yw = yy*cos(neigung) - zb*sin(neigung);
     zw = yy*sin(neigung) + zb*cos(neigung);
     translate([x, yw - 10, g]) cube([8, 20, zw - g]);
@@ -4060,31 +4276,48 @@ module montage() {
 // =====================================================================
 //  Druck- und Laserlayout
 // =====================================================================
-module druck() {
-  hz = wand_h - 1;
-  for (j=[0:len(kippen)-1]) translate([(j % 6)*2.4*kugel, floor(j/6)*2.4*kugel, 0]) linear_extrude(hz) kippe_2d();
-  for (j=[0:len(weichen)-1]) translate([(j % 6)*2.4*kugel, 8*kugel + floor(j/6)*3.2*kugel, 0]) linear_extrude(hz) weiche_2d();
-  for (j=[0:5]) translate([15*kugel + (j % 3)*2.2*kugel, floor(j/3)*2.2*kugel, 0]) linear_extrude(hz) klappe_2d();
-  translate([15*kugel, 6*kugel, 0]) linear_extrude(2) starthebel_2d();
-  translate([16*kugel, 9*kugel, 0]) linear_extrude(hz) hemmung_2d();
+// Druckteile liegen mit der Oberseite nach unten: der Anschlagstift ist angedruckt und zeigt nach oben.
+module mit_stift() { linear_extrude(hz) children(); translate([0, rho, 0]) cylinder(d=stift, h=hz + 0.8*s); }
+module druck() {                 // passt mit 11-mm-Kugeln auf ein Druckbett 220 x 220
+  t = 3.4*kugel;
+  nk = len(kippen_o) + len(kippen_u);  nT = len([for (k=weichen_o) if (ist_T(k)) k]);  nw = len(weichen_o) + len(weichen_u) - nT;
+  for (j=[0:nk-1]) translate([(j % 5)*t, floor(j/5)*0.75*t, 0]) mit_stift() kippe_voll_2d_loch();
+  for (j=[0:nw-1]) translate([j*0.9*kugel, -0.75*t, 0]) mit_stift() weiche_2d(false);
+  for (j=[0:nT-1]) translate([j*0.9*kugel, -1.4*t, 0]) linear_extrude(hz) weiche_2d(false);
+  translate([7.2*kugel, -1.3*t, 0]) linear_extrude(hz) starthebel_2d();
+  translate([10.2*kugel, -1.3*t, 0]) linear_extrude(hz) hemmung_2d();
+  for (j=[0:len(arme_u)-1]) translate([0.4*t + j*0.6*t, -1.75*t, 0]) linear_extrude(hz) loescharm_2d();
 }
-module laser() {
+module kippe_voll_2d_loch() difference(){ kippe_voll_2d(); circle(d=achse); }
+module laser() {                 // Bretter aus "s" mm, Führungsplatten und Hebel aus "wand_h" mm Material
   brett_o_2d();
   translate([B + 10, 0]) brett_u_2d();
-  // Leistenstreifen: Länge x Höhe, aus "wand" mm Material
-  alle = concat(schienen_o, schienen_u);
-  for (j=[0:len(alle)-1]) if (leiste_l(alle[j]) > 2)
-    for (sg=[0,1]) translate([2*B + 20 + (j % 4)*(0.55*B), (floor(j/4)*2 + sg)*(wand_h + 3)]) square([leiste_l(alle[j]), wand_h]);
+  translate([2*(B + 10), 0]) fuehrung_2d("o");
+  translate([3*(B + 10), 0]) fuehrung_2d("u");
+  t = 3.4*kugel;  x0 = 4*(B + 10) + 2*kugel;
+  nk = len(kippen_o) + len(kippen_u);  nT = len([for (k=weichen_o) if (ist_T(k)) k]);  nw = len(weichen_o) + len(weichen_u) - nT;
+  translate([x0, 2*kugel]) {
+    for (j=[0:nk-1]) translate([(j % 3)*t, floor(j/3)*0.75*t]) kippe_2d();
+    for (j=[0:nw-1]) translate([3.3*t + (j % 2)*0.9*kugel, floor(j/2)*1.6*kugel]) weiche_2d();
+    for (j=[0:nT-1]) translate([3.3*t + 2.2*kugel, j*1.6*kugel]) weiche_2d(false);
+    for (j=[0:len(arme_u)-1]) translate([3.3*t + 4.5*kugel, j*1.4*kugel]) loescharm_2d();
+    translate([3.3*t + 3*kugel, 11.5*kugel]) starthebel_2d();
+    translate([3.3*t + 3*kugel, 13.5*kugel]) hemmung_2d();
+  }
 }
 
 if (modus == "montage") montage();
 else if (modus == "druck") druck();
-else laser();
+else if (modus == "laser") laser();
+else if (modus == "frei_o") frei_2d("o");
+else if (modus == "frei_u") frei_2d("u");
+else if (modus == "hebel_o") hebel_2d("o");
+else if (modus == "hebel_u") hebel_2d("u");
 `;
 }
 
 $('s1Los').onclick = () => download(scad1({modus: $('s1Modus').value, hub: +$('s1Hub').value, abstand: +$('s1Abst').value, draht: +$('s1Draht').value}), 'digicomp1.scad');
-$('s2Los').onclick = () => download(scad2({modus: $('s2Modus').value, kugel: +$('s2Kugel').value, neigung: +$('s2Neig').value}), 'digicomp2.scad');
+$('s2Los').onclick = () => download(scad2({modus: $('s2Modus').value, kugel: +$('s2Kugel').value, neigung: +$('s2Neig').value, bahn: $('s2Bahn').value}), 'digicomp2.scad');
 
 // =====================================================================
 //  Digi-Comp I nach markz (Thingiverse 1477209, CC BY-NC) – Druckteile
@@ -4369,17 +4602,23 @@ async function mzTabGeoeffnet(){
 function zustandObj(){
   if (d2Ball){ d2Ball.s = d2Ball.L; d2Bewegen(0); }
   d2Laeuft = false;
-  return { format:'digicomp-werkbank', version:1, tab,
+  return { format:'digicomp-werkbank', version:2, tab,
            dc1: {ff:d1.ff, T:d1.T, F:d1.F, K:d1.K, takte:d1.takte, programm:d1.programm},
            dc2: clone(d2) };
 }
 function zustandLaden(o){
   if (!o || o.format !== 'digicomp-werkbank') throw new Error('Das ist keine Zustandsdatei der Digi-Comp-Werkbank.');
-  if (o.version > 1) throw new Error('Die Datei stammt aus einer neueren Fassung der Werkbank.');
+  if (o.version > 2) throw new Error('Die Datei stammt aus einer neueren Fassung der Werkbank.');
   d1a.phase = 0; d1Lauf = false;
   Object.assign(d1, clone(o.dc1));
   d2Ball = null; d2Laeuft = false;
-  d2 = Object.assign(d2Neu(), clone(o.dc2)); d2anz = clone(d2);
+  d2 = Object.assign(d2Neu(), clone(o.dc2));
+  if (!(o.version >= 2)){   // Fassung 1: T war ein einzelnes Bit, der Verteiler anders nummeriert, CF1 blieb während des Komplements stehen
+    const t = Array.isArray(d2.T) ? d2.T.some(Boolean) : !!d2.T;
+    if (d2.CF1 && d2.CF2 && t) d2.CF1 = 0;
+    d2.T = Array(6).fill(t ? 1 : 0); d2.D = [d2.D[1], d2.D[0], d2.D[2]];
+  }
+  d2anz = clone(d2);
   $('d2Vorrat').value = d2.vorrat;
   if (D1PROG[d1.programm]){ $('d1Prog').value = d1.programm; $('d1ProgTxt').textContent = D1PROG[d1.programm].txt; }
   d1Tabellen();
