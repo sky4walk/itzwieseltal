@@ -175,6 +175,7 @@ footer.doc a{color:var(--barink)}
       <button data-tab="mem">Speicher</button>
       <button data-tab="env">Umgebung</button>
       <button data-tab="trace">Spur</button>
+      <button data-tab="files">Dateien</button>
       <button data-tab="help">Hilfe</button>
     </nav>
     <div class="tab" id="tab-box">
@@ -213,6 +214,18 @@ footer.doc a{color:var(--barink)}
       <div class="row"><b style="font-size:12px">Aufrufspur</b><button id="btnTraceClear">Spur leeren</button><span class="note">„eval/apply-Spur“ im Listener einschalten, TRACE für einzelne Funktionen.</span></div>
       <div id="traceLog"></div>
     </div>
+    <div class="tab" id="tab-files" hidden>
+      <p class="note">Dateien für <code>open-input-file</code>, <code>call-with-output-file</code>, <code>load</code>, <code>include</code> und binäre Ports. Sie liegen nur im Speicher dieser Seite: Neustart des Interpreters behält sie, Neuladen der Seite löscht sie. Wichtiges also herunterladen.</p>
+      <div class="row">
+        <button id="btnUpload">Dateien hochladen…</button>
+        <input type="file" id="fileUp" multiple hidden>
+      </div>
+      <div class="row">
+        <input id="newName" placeholder="Dateiname, z. B. brau.sld" spellcheck="false" autocapitalize="off">
+        <button id="btnEdToFile">Editor-Inhalt als Datei ablegen</button>
+      </div>
+      <table class="env" id="fileTable"></table>
+    </div>
     <div class="tab help" id="tab-help" hidden></div>
   </section>
 </main>
@@ -247,8 +260,24 @@ class Char { constructor(c) { this.c = c; } }
 class Prim { constructor(name, fn, min, max) { this.name = name; this.fn = fn; this.min = min; this.max = max; } }
 class Clo { constructor(params, rest, body, env, name) { this.params = params; this.rest = rest; this.body = body; this.env = env; this.name = name || null; } }
 class Macro { constructor(kind, a, b, name) { this.kind = kind; this.a = a; this.b = b; this.name = name; } }
-class Cont { constructor(k) { this.k = k; } }
-class Prom { constructor(thunk) { this.thunk = thunk; this.done = false; this.value = UNSPEC; } }
+class Cont { constructor(k, w, h) { this.k = k; this.w = w || null; this.h = h || null; } }
+class Prom { constructor(thunk, df) { this.thunk = thunk; this.done = false; this.value = UNSPEC; this.df = !!df; } }
+class Vec { constructor(a) { this.a = a; } }
+class Rat { constructor(n, d) { this.n = n; this.d = d; } valueOf() { return Number(this.n) / Number(this.d); } }
+class MultiVal { constructor(v) { this.v = v; } }
+class CaseLam { constructor(clauses, name) { this.clauses = clauses; this.name = name || null; } }
+class Param { constructor(value, conv) { this.value = value; this.conv = conv; } }
+class RecType { constructor(name, fields) { this.name = name; this.fields = fields; } }
+class Rec { constructor(type, vals) { this.type = type; this.vals = vals; } }
+class Port { constructor(input, s) { this.input = input; this.s = s || ''; this.p = 0; this.console = false; this.file = null; this.binary = false; this.b = null; this.eof = false; } }
+class Flo { constructor(v) { this.v = v; } valueOf() { return this.v; } }   /* inexakte Zahl mit ganzzahligem Wert, z. B. 2.0 */
+class MStr { constructor(s) { this.s = s; } toString() { return this.s; } } /* veränderbare Zeichenkette */
+class Bytes { constructor(a) { this.a = a; } }                               /* Bytevektor (Uint8Array) */
+const NEEDINPUT = { needinput: true };
+class ErrObj { constructor(msg, irr, kind) { this.msg = msg; this.irr = irr; this.kind = kind || null; } }
+const EOFOBJ = new Special('#<eof>');
+const FEATURES = ['r7rs', 'exact-closed', 'ratios', 'full-unicode', 'lisp-werkbank', 'scheme'];
+const SELF = { selfmanaged: true };
 class TailApply { constructor(fn, args, frame, env) { this.fn = fn; this.args = args; this.frame = frame; this.env = env; } }
 class TailEval { constructor(x, env) { this.x = x; this.env = env; } }
 class LispError extends Error { constructor(msg) { super(msg); this.name = 'LispError'; } }
@@ -256,10 +285,42 @@ const NEEDGC = { needgc: true };
 const DONE = 0, EV = 1, RT = 2, AP = 3;
 
 /* ---------- Zahlen: ganze Zahlen beliebiger Größe (BigInt), sonst Gleitkomma ---------- */
-const isNum = v => typeof v === 'number' || typeof v === 'bigint';
-const isInt = v => typeof v === 'bigint' || (typeof v === 'number' && Number.isInteger(v));
+const isNum = v => typeof v === 'number' || typeof v === 'bigint' || v instanceof Rat || v instanceof Flo;
+const isInt = v => typeof v === 'bigint' || (typeof v === 'number' && Number.isInteger(v));   /* exakte ganze Zahl */
+const isExact = v => isInt(v) || v instanceof Rat;
+const mkF = x => Number.isInteger(x) ? new Flo(x) : x;                                       /* Gleitkomma-Ergebnis */
+const isStr = v => typeof v === 'string' || v instanceof MStr;
+const strOf = v => typeof v === 'string' ? v : v.s;
 const normBig = b => (b >= -9007199254740991n && b <= 9007199254740991n) ? Number(b) : b;
 const toBig = v => typeof v === 'bigint' ? v : BigInt(v);
+function bgcd(a, b) { if (a < 0n) a = -a; if (b < 0n) b = -b; while (b) { const t = a % b; a = b; b = t; } return a; }
+function makeRat(n, d) {
+  if (d === 0n) throw new LispError('/: Division durch Null');
+  if (d < 0n) { n = -n; d = -d; }
+  const g = bgcd(n, d); if (g > 1n) { n /= g; d /= g; }
+  return d === 1n ? normBig(n) : new Rat(n, d);
+}
+const toQ = v => v instanceof Rat ? v : { n: toBig(v), d: 1n };
+const toF = v => v instanceof Rat ? Number(v.n) / Number(v.d) : v instanceof Flo ? v.v : Number(v);
+function floatToExact(x) {
+  if (!Number.isFinite(x)) throw new LispError('exact: keine endliche Zahl: ' + fmtNum(x));
+  let d = 1n, k = 0;
+  while (!Number.isInteger(x) && k < 1100) { x *= 2; d *= 2n; k++; }
+  return makeRat(BigInt(x), d);
+}
+function ratFloor(q) { let r = q.n / q.d; if (q.n < 0n && r * q.d !== q.n) r -= 1n; return r; }
+function ratRound(q) {
+  const f = ratFloor(q), t = 2n * (q.n - f * q.d);
+  if (t < q.d) return f; if (t > q.d) return f + 1n;
+  return f % 2n === 0n ? f : f + 1n;
+}
+function isqrtBig(x) {
+  if (x < 0n) return null; if (x < 2n) return x;
+  let r = BigInt(Math.floor(Math.sqrt(Number(x))));
+  for (let k = 0; k < 200; k++) { const n2 = (r + x / r) >> 1n; if (n2 === r || n2 === r + 1n) break; r = n2; }
+  while (r * r > x) r -= 1n; while ((r + 1n) * (r + 1n) <= x) r += 1n;
+  return r;
+}
 function arith(op, a, b) {
   if (isInt(a) && isInt(b)) {
     if (typeof a === 'number' && typeof b === 'number') {
@@ -269,11 +330,28 @@ function arith(op, a, b) {
     const A = toBig(a), B = toBig(b);
     return normBig(op === 0 ? A + B : op === 1 ? A - B : A * B);
   }
-  const A = Number(a), B = Number(b);
-  return op === 0 ? A + B : op === 1 ? A - B : A * B;
+  if (isExact(a) && isExact(b)) {
+    const A = toQ(a), B = toQ(b);
+    if (op === 0) return makeRat(A.n * B.d + B.n * A.d, A.d * B.d);
+    if (op === 1) return makeRat(A.n * B.d - B.n * A.d, A.d * B.d);
+    return makeRat(A.n * B.n, A.d * B.d);
+  }
+  const A = toF(a), B = toF(b);
+  return mkF(op === 0 ? A + B : op === 1 ? A - B : A * B);
+}
+function numCmp(a, b) {
+  if (isExact(a) && isExact(b)) {
+    if (typeof a === 'number' && typeof b === 'number') return a < b ? -1 : a > b ? 1 : 0;
+    const A = toQ(a), B = toQ(b), x = A.n * B.d, y = B.n * A.d;
+    return x < y ? -1 : x > y ? 1 : 0;
+  }
+  const x = toF(a), y = toF(b);
+  return x < y ? -1 : x > y ? 1 : x === y ? 0 : NaN;
 }
 const isZero = v => v == 0;
 function fmtNum(v) {
+  if (v instanceof Rat) return v.n.toString() + '/' + v.d.toString();
+  if (v instanceof Flo) { const s = String(v.v); return /e/.test(s) ? s : s + '.0'; }
   if (typeof v === 'bigint') return v.toString();
   if (Number.isNaN(v)) return '+nan.0';
   if (v === Infinity) return '+inf.0';
@@ -296,7 +374,9 @@ class Interp {
     this.stats = { gcs: 0, lastFreed: 0, totalFreed: 0, conses: 0, lastMarked: 0 };
     this.symtab = new Map(); this.chars = new Map();
     this.SP = new Map();
-    this.K = []; this.st = DONE;
+    this.K = []; this.st = DONE; this.dyn = null; this.hnd = null; this.curEll = null; this.waiting = false;
+    this.conIn = new Port(true, ''); this.conIn.console = true;
+    this.fs = this.io.fs || new Map(); this.libs = new Map(); this.foldCase = false;
     this.x = EMPTY; this.env = EMPTY; this.val = EMPTY; this.fn = null; this.args = null; this.fname = null;
     this.lastValue = EMPTY; this.viewRoots = [];
     this.traced = new Set(); this.traceAll = false; this.traceDepth = 0; this.traceLines = 0;
@@ -356,7 +436,7 @@ class Interp {
     const push = v => { if (v !== null && typeof v === 'object') st.push(v); };
     for (const s of this.symtab.values()) { push(s.plist); push(s.gval); }
     push(this.x); push(this.val); push(this.env); push(this.fn); push(this.args);
-    push(this.K); push(this.lastValue); push(this.viewRoots);
+    push(this.K); push(this.lastValue); push(this.viewRoots); push(this.dyn); push(this.hnd); for (const l of this.libs.values()) push(l);
     let marked = 0; const chunk = anim ? Math.max(8, N >> 8) : Infinity;
     while (st.length) {
       const v = st.pop();
@@ -367,11 +447,18 @@ class Interp {
         continue;
       }
       if (seen.has(v)) continue; seen.add(v);
-      if (v instanceof Sym) { push(v.plist); push(v.gval); }
+      if (v instanceof Sym) { push(v.plist); push(v.gval); if (v.orig) { push(v.orig); push(v.menv); } }
       else if (v instanceof Clo) { push(v.body); push(v.env); }
-      else if (v instanceof Macro) { push(v.a); push(v.b); }
-      else if (v instanceof Cont) push(v.k);
+      else if (v instanceof Macro) { push(v.a); push(v.b); push(v.env); }
+      else if (v instanceof Cont) { push(v.k); push(v.w); push(v.h); }
       else if (v instanceof Prom) { push(v.thunk); push(v.value); }
+      else if (v instanceof Vec) { for (const e of v.a) push(e); }
+      else if (v instanceof Rec) { for (const e of v.vals) push(e); }
+      else if (v instanceof CaseLam) { for (const c of v.clauses) push(c); }
+      else if (v instanceof Param) { push(v.value); push(v.conv); }
+      else if (v instanceof MultiVal) { for (const e of v.v) push(e); }
+      else if (v instanceof ErrObj) push(v.irr);
+      else if (v instanceof Prim) { if (v.data) push(v.data); }
       else if (Array.isArray(v)) { for (const e of v) push(e); }
       else if (v.constructor === Object) { for (const k in v) push(v[k]); }
     }
@@ -439,7 +526,10 @@ class Interp {
       }
     }
     const g = s.gval;
-    if (g === UNBOUND) throw this.err(`Ungebundene Variable: ${s.name}`);
+    if (g === UNBOUND) {
+      if (s.orig) return this.lookup(s.orig, s.menv);   /* Name aus einer Makro-Schablone: am Definitionsort suchen */
+      throw this.err(`Ungebundene Variable: ${s.name}`);
+    }
     return g;
   }
   findBinding(s, env) {
@@ -453,8 +543,10 @@ class Interp {
     return null;
   }
   lexBound(s, env) { return this.findBinding(s, env) !== null; }
+  root(s) { while (s instanceof Sym && s.orig) s = s.orig; return s; }   /* Makro-Umbenennung rückgängig */
   defineVar(s, v, env) {
-    if (v instanceof Clo && !v.name) v.name = s;
+    if (env === EMPTY) s = this.root(s);   /* Definitionen auf oberster Ebene sind immer sichtbar */
+    if ((v instanceof Clo || v instanceof CaseLam) && !v.name) v.name = s;
     if (v instanceof Macro && !v.name) v.name = s;
     if (env === EMPTY) { s.gval = v; return; }
     const CAR = this.CAR, CDR = this.CDR;
@@ -463,8 +555,12 @@ class Interp {
     CAR[env.i] = nb;
   }
   setScheme(s, v, env) {
-    const b = this.findBinding(s, env);
-    if (b) { this.CDR[b.i] = v; return; }
+    for (;;) {
+      const b = this.findBinding(s, env);
+      if (b) { this.CDR[b.i] = v; return; }
+      if (!s.orig) break;
+      env = s.menv; s = s.orig;
+    }
     if (s.gval === UNBOUND) throw this.err(`set!: Variable ${s.name} ist nicht definiert`);
     s.gval = v;
   }
@@ -496,6 +592,7 @@ class Interp {
   }
   run(n) {
     let retried = false;
+    this.waiting = false;
     for (let i = 0; i < n; i++) {
       if (this.st === DONE) return true;
       try {
@@ -505,11 +602,18 @@ class Interp {
         this.steps++; retried = false;
       } catch (e0) {
         let e = e0;
+        if (e === NEEDINPUT) { this.waiting = true; return false; }   /* Programm wartet auf Tastatureingabe */
         if (e === NEEDGC) {
           if (!retried) { retried = true; this.gcAuto(); i--; continue; }
           e = this.err(`Speicher erschöpft: alle ${this.N} Cons-Zellen sind belegt, auch nach der Garbage Collection. Größeren Speicher wählen oder weniger tief rekursiv rechnen.`);
+          e.noCatch = true;
         }
-        if (e instanceof RangeError) e = this.err('Interne Rekursion zu tief (Struktur zu tief verschachtelt oder zyklisch?)');
+        if (e instanceof RangeError) { e = this.err('Interne Rekursion zu tief (Struktur zu tief verschachtelt oder zyklisch?)'); e.noCatch = true; }
+        /* Scheme: Laufzeitfehler werden zu Ausnahmen, wenn ein Handler (guard, with-exception-handler) aktiv ist */
+        if (e instanceof LispError && !this.lisp && this.hnd && !e.noCatch && !/^Speicher erschöpft/.test(e.message)) {
+          this.fn = this.P.raise; this.args = [new ErrObj(e.message, EMPTY, e.kind || 'intern')]; this.fname = null; this.st = AP;
+          retried = false; continue;
+        }
         if (e instanceof LispError) { e.where = this.whereText(); e.trace = this.backtrace(); }
         this.fail();
         throw e;
@@ -517,7 +621,7 @@ class Interp {
     }
     return this.st === DONE;
   }
-  fail() { this.K = []; this.st = DONE; this.traceDepth = 0; this.x = EMPTY; this.env = EMPTY; this.fn = null; this.args = null; }
+  fail() { this.K = []; this.st = DONE; this.traceDepth = 0; this.dyn = null; this.hnd = null; this.x = EMPTY; this.env = EMPTY; this.fn = null; this.args = null; }
   abort() { this.fail(); }
   whereText() {
     try {
@@ -555,9 +659,25 @@ class Interp {
         if (f.fexpr) return this.callFexpr(f.fn, op, x, env);
         return this.startArgs(f.fn, op, this.CDR[x.i], env);
       }
-      const m = op.gval;
-      if (m instanceof Macro && !this.lexBound(op, env)) return this.expandMacro(m, x, env);
-      return this.startArgs(this.lookup(op, env), op, this.CDR[x.i], env);
+      /* Operator auflösen; Namen aus Makro-Schablonen werden am Definitionsort des Makros gesucht */
+      let s = op, e = env;
+      for (;;) {
+        const b = e === EMPTY ? null : this.findBinding(s, e);
+        if (b) {
+          const v = this.CDR[b.i];
+          if (v instanceof Macro) return this.expandMacro(v, x, env);       /* let-syntax, internes define-syntax */
+          if (v === UNASSIGNED) throw this.err(`Variable ${s.name} wird benutzt, bevor sie einen Wert hat (letrec)`);
+          return this.startArgs(v, op, this.CDR[x.i], env);
+        }
+        if (!s.orig) break;
+        e = s.menv; s = s.orig;
+        const h2 = this.SP.get(s);
+        if (h2 && (e === EMPTY || !this.findBinding(s, e))) { h2.call(this, x, env); return; }
+      }
+      const m = s.gval;
+      if (m instanceof Macro) return this.expandMacro(m, x, env);
+      if (m === UNBOUND) throw this.err(`Ungebundene Variable: ${s.name}`);
+      return this.startArgs(m, op, this.CDR[x.i], env);
     }
     if (this.lisp && op instanceof Cell) {
       const h = this.CAR[op.i];
@@ -601,7 +721,7 @@ class Interp {
     const c = this.CAR[cl.i];
     if (!(c instanceof Cell)) throw this.err(`${this.lisp ? 'COND' : 'cond'}: Klausel muss eine Liste sein: ${this.short(c)}`);
     const test = this.CAR[c.i];
-    if (!this.lisp && test === this.Q.else) return this.evalSeq(this.CDR[c.i], env);
+    if (!this.lisp && this.root(test) === this.Q.else) return this.evalSeq(this.CDR[c.i], env);
     this.push({ t: 'cond', cl, env });
     this.x = test; this.env = env; this.st = EV;
   }
@@ -629,7 +749,7 @@ class Interp {
           const body = CDR[CAR[f.cl.i].i];
           K.pop();
           if (!(body instanceof Cell)) return;            /* Wert der Bedingung */
-          if (!this.lisp && CAR[body.i] === this.Q.arrow) {
+          if (!this.lisp && this.root(CAR[body.i]) === this.Q.arrow) {
             this.push({ t: 'condarrow', v: this.val });
             this.x = this.cadr(body); this.env = f.env; this.st = EV; return;
           }
@@ -655,8 +775,8 @@ class Interp {
         const key = this.val;
         for (let c = f.cl; c instanceof Cell; c = CDR[c.i]) {
           const cl = CAR[c.i], data = this.car(cl);
-          if (data === this.Q.else) return this.evalSeq(CDR[cl.i], f.env);
-          for (let d = data; d instanceof Cell; d = CDR[d.i]) if (this.eqv(CAR[d.i], key)) return this.evalSeq(CDR[cl.i], f.env);
+          if (this.root(data) === this.Q.else) return this.evalSeq(CDR[cl.i], f.env);
+          for (let d = data; d instanceof Cell; d = CDR[d.i]) if (this.eqv(this.root(CAR[d.i]), key)) return this.evalSeq(CDR[cl.i], f.env);
         }
         this.val = UNSPEC; return;
       }
@@ -689,11 +809,39 @@ class Interp {
         if (this.traceAll) this.tline('MAKRO ⇒ ' + this.short(this.val, 80));
         this.x = this.val; this.env = f.env; this.st = EV; return;
       case 'force': {
+        const p = f.p, v = this.val;
+        if (!p.done && p.df && v instanceof Prom) {           /* delay-force: Kette ohne Stapelwachstum */
+          if (v.done) { p.done = true; p.value = v.value; p.thunk = null; K.pop(); this.val = p.value; return; }
+          p.df = v.df; p.thunk = v.thunk;
+          this.fn = p.thunk; this.args = []; this.fname = null; this.st = AP; return;
+        }
         K.pop();
-        const p = f.p;
-        if (!p.done) { p.done = true; p.value = this.val; p.thunk = null; }
+        if (!p.done) { p.done = true; p.value = v; p.thunk = null; }
         this.val = p.value; return;
       }
+      case 'dw1': {
+        K.pop();
+        const node = { before: f.before, after: f.after, next: this.dyn, depth: (this.dyn ? this.dyn.depth : 0) + 1 };
+        this.dyn = node; this.push({ t: 'dw2', node });
+        this.fn = f.thunk; this.args = []; this.fname = null; this.st = AP; return;
+      }
+      case 'dw2':
+        K.pop(); this.dyn = f.node.next; this.push({ t: 'dw3', v: this.val });
+        this.fn = f.node.after; this.args = []; this.fname = null; this.st = AP; return;
+      case 'dw3': K.pop(); this.val = f.v; return;
+      case 'rewind': f.i++; return this.rewindNext(f);
+      case 'seth': K.pop(); this.hnd = f.h; return;
+      case 'raisenc': {
+        K.pop(); this.hnd = f.h;
+        const e = this.err('Handler ist aus raise zurückgekehrt (Ausnahme: ' + this.short(f.obj, 60) + '). Mit raise-continuable oder guard arbeiten.');
+        e.noCatch = true; throw e;
+      }
+      case 'cwv':
+        K.pop(); this.fn = f.c; this.args = this.val instanceof MultiVal ? this.val.v.slice() : [this.val];
+        this.fname = null; this.st = AP; return;
+      case 'mkparam': K.pop(); this.val = new Param(this.val, f.conv); return;
+      case 'pconv': f.vs[f.i] = this.val; f.i++; return this.paramStep(f);
+      case 'cwos': K.pop(); this.val = f.port.s; return;
       case 'consstream': {
         const thunk = new Clo([], null, this.cons(f.b, EMPTY), f.env, null);
         const v = this.cons(this.val, new Prom(thunk));
@@ -718,6 +866,36 @@ class Interp {
     }
     throw this.err(`${what} außerhalb von PROG`);
   }
+  /* ---------- Fortsetzungen und dynamic-wind ---------- */
+  windSteps(from, to) {
+    const depth = n => n ? n.depth : 0, out = [], ins = [];
+    let a = from, b = to;
+    while (depth(a) > depth(b)) { out.push({ thunk: a.after, w: a.next }); a = a.next; }
+    while (depth(b) > depth(a)) { ins.push({ thunk: b.before, w: b.next }); b = b.next; }
+    while (a !== b) { out.push({ thunk: a.after, w: a.next }); a = a.next; ins.push({ thunk: b.before, w: b.next }); b = b.next; }
+    return out.concat(ins.reverse());
+  }
+  throwTo(c, v) {
+    const steps = this.windSteps(this.dyn, c.w);
+    this.K = copyK(c.k); this.hnd = c.h;
+    if (!steps.length) { this.dyn = c.w; this.val = v; this.st = RT; return; }
+    const f = { t: 'rewind', steps, i: 0, v, w: c.w };
+    this.push(f); this.rewindNext(f);
+  }
+  rewindNext(f) {
+    if (f.i < f.steps.length) { const s = f.steps[f.i]; this.dyn = s.w; this.fn = s.thunk; this.args = []; this.fname = null; this.st = AP; return; }
+    this.K.pop(); this.dyn = f.w; this.val = f.v; this.st = RT;
+  }
+  paramStep(f) {
+    while (f.i < f.ps.length && !f.ps[f.i].conv) f.i++;
+    if (f.i < f.ps.length) { this.fn = f.ps[f.i].conv; this.args = [f.vs[f.i]]; this.fname = null; this.st = AP; return; }
+    this.K.pop();
+    const data = { ps: f.ps, vs: f.vs };
+    const swap = () => { for (let k = 0; k < data.ps.length; k++) { const t = data.ps[k].value; data.ps[k].value = data.vs[k]; data.vs[k] = t; } return UNSPEC; };
+    const before = new Prim('parameterize-ein', swap, 0, 0), after = new Prim('parameterize-aus', swap, 0, 0);
+    before.data = data; after.data = data;
+    this.fn = this.P.dynwind; this.args = [before, f.thunk, after]; this.fname = null; this.st = AP;
+  }
 
   stepApply() {
     const fn = this.fn, args = this.args;
@@ -731,11 +909,23 @@ class Interp {
         this.fn = r.fn; this.args = r.args; this.fname = null; return;
       }
       if (r instanceof TailEval) { this.x = r.x; this.env = r.env; this.st = EV; return; }
+      if (r === SELF) return;
       this.val = r; this.st = RT; return;
     }
     if (fn instanceof Cont) {
-      if (args.length !== 1) throw this.arityErr('Fortsetzung', 1, args.length);
-      this.K = copyK(fn.k); this.val = args[0]; this.st = RT; return;
+      if (this.lisp && args.length !== 1) throw this.arityErr('Fortsetzung', 1, args.length);
+      return this.throwTo(fn, args.length === 1 ? args[0] : new MultiVal(args.slice()));
+    }
+    if (fn instanceof CaseLam) {
+      const n = args.length;
+      const c = fn.clauses.find(k => n === k.params.length || (k.rest && n >= k.params.length));
+      if (!c) throw this.err(`case-lambda${fn.name ? ' ' + fn.name.name : ''}: keine Klausel für ${n} Argument(e)`);
+      if (!c.name) c.name = fn.name;
+      this.fn = c; return;
+    }
+    if (fn instanceof Param) {
+      if (args.length) throw this.err('Parameterobjekt: ohne Argumente aufrufen, Wert mit parameterize ändern');
+      this.val = fn.value; this.st = RT; return;
     }
     if (this.lisp) return this.applyLisp(fn, args);
     if (fn instanceof Clo) {
@@ -811,7 +1001,9 @@ class Interp {
       lambda: s('lambda'), label: s('label'), funarg: s('funarg'), else: s('else'), arrow: s('=>'),
       ell: s('...'), under: s('_'), let: s('let'), letstar: s('let*'), set: s('set!'), begin: s('begin'), if: s('if'),
       T: s('t'), F: s('f'), expr: s('expr'), fexpr: s('fexpr'), subr: s('subr'), fsubr: s('fsubr'), apval: s('apval'),
-      define: s('define'), syntaxRules: s('syntax-rules')
+      define: s('define'), syntaxRules: s('syntax-rules'),
+      letrec: s('letrec'), letrecstar: s('letrec*'), do: s('do'), namedLambda: s('named-lambda'),
+      letValues: s('let-values'), letstarValues: s('let*-values'), receive: s('receive')
     };
     if (this.lisp) { this.putprop(this.Q.T, this.Q.apval, this.Q.T); this.putprop(this.Q.F, this.Q.apval, EMPTY); }
   }
@@ -947,12 +1139,146 @@ class Interp {
     });
     sp('delay', function (x, env) { this.val = new Prom(new Clo([], null, this.cons(this.cadr(x), EMPTY), env, null)); this.st = RT; });
     sp('cons-stream', function (x, env) { this.push({ t: 'consstream', b: this.caddr(x), env }); this.x = this.cadr(x); });
-    sp('define-syntax', function (x) {
-      const name = this.symArg(this.cadr(x), 'define-syntax');
-      const spec = this.caddr(x);
-      if (!(spec instanceof Cell) || this.CAR[spec.i] !== this.Q.syntaxRules) throw this.err('define-syntax: nur (syntax-rules …) wird unterstützt');
-      const lits = this.listToArr(this.cadr(spec), 'syntax-rules-Literale');
-      name.gval = new Macro('rules', lits, this.cddr(spec), name);
+    sp('delay-force', function (x, env) { this.val = new Prom(new Clo([], null, this.cons(this.cadr(x), EMPTY), env, null), true); this.st = RT; });
+    sp('define-syntax', function (x, env) {
+      let name = this.symArg(this.cadr(x), 'define-syntax');
+      const m = this.makeMacro(this.caddr(x), name, 'define-syntax', env);
+      if (env === EMPTY) { name = this.root(name); name.gval = m; } else this.defineVar(name, m, env);
+      this.val = name; this.st = RT;
+    });
+    const letSyntax = rec => function (x, env) {
+      const bs = this.listToArr(this.cadr(x), 'let-syntax-Bindungen');
+      const env2 = this.cons(EMPTY, env);
+      for (const b of bs) {
+        const n = this.symArg(this.car(b), 'let-syntax');
+        this.defineVar(n, this.makeMacro(this.cadr(b), n, 'let-syntax', rec ? env2 : env), env2);
+      }
+      this.evalSeq(this.cddr(x), env2);
+    };
+    sp('let-syntax', letSyntax(false)); sp('letrec-syntax', letSyntax(true));
+
+    /* --- Bibliotheken (R7RS 5.6) --- */
+    sp('import', function (x) {
+      for (const set of this.listToArr(this.CDR[x.i], 'import')) {
+        const binds = this.importSet(set);
+        if (binds) for (const [sy, v] of binds) this.defineVar(sy, v, EMPTY);
+      }
+      this.val = UNSPEC; this.st = RT;
+    });
+    sp('define-library', function (x) {
+      const key = this.libKey(this.cadr(x)), Q = this.Q, exports = [], body = [];
+      const decl = d => {
+        const nm = this.root(this.car(d)).name;
+        if (nm === 'export') {
+          for (const e of this.listToArr(this.cdr(d), 'export')) {
+            if (e instanceof Cell && this.root(this.CAR[e.i]).name === 'rename') exports.push([this.cadr(e), this.caddr(e)]);
+            else exports.push([e, e]);
+          }
+        } else if (nm === 'import') body.push(d);
+        else if (nm === 'begin') body.push(...this.listToArr(this.cdr(d)));
+        else if (nm === 'include' || nm === 'include-ci') { for (const f of this.listToArr(this.cdr(d))) body.push(...this.fileForms(f, nm === 'include-ci')); }
+        else if (nm === 'include-library-declarations') { for (const f of this.listToArr(this.cdr(d))) this.fileForms(f, false).forEach(decl); }
+        else if (nm === 'cond-expand') this.condExpandPick(this.cdr(d)).forEach(decl);
+        else throw this.err('define-library: unbekannte Deklaration ' + this.short(d));
+      };
+      this.listToArr(this.cddr(x), 'define-library').forEach(decl);
+      const exl = this.cons(this.P.list, this.arrToList(exports.map(([i, e]) => this.list(this.P.cons, this.list(Q.quote, this.root(e)), i))));
+      const reg = this.list(this.P.libreg, key, exl);
+      this.x = this.list(this.cons(Q.lambda, this.cons(EMPTY, this.arrToList(body.concat([reg])))));
+    });
+    sp('include', function (x) { this.x = this.cons(this.Q.begin, this.arrToList([].concat(...this.listToArr(this.CDR[x.i]).map(f => this.fileForms(f, false))))); });
+    sp('include-ci', function (x) { this.x = this.cons(this.Q.begin, this.arrToList([].concat(...this.listToArr(this.CDR[x.i]).map(f => this.fileForms(f, true))))); });
+    sp('cond-expand', function (x) { this.x = this.cons(this.Q.begin, this.arrToList(this.condExpandPick(this.CDR[x.i]))); });
+
+    /* --- Ausnahmen: guard nach der Referenzimplementierung aus R7RS 7.3 --- */
+    sp('guard', function (x) {
+      const spec = this.cadr(x), body = this.cddr(x), Q = this.Q, P = this.P, L = (...a) => this.list(...a);
+      const v = this.symArg(this.car(spec), 'guard');
+      let clauses = this.listToArr(this.cdr(spec), 'guard-Klauseln');
+      const G = n => new Sym(n, false);
+      const gk = G('guard-k'), hk = G('handler-k'), cnd = G('bedingung'), args = G('werte');
+      const last = clauses[clauses.length - 1];
+      if (!(last instanceof Cell && this.root(this.CAR[last.i]) === Q.else))
+        clauses = clauses.concat([L(Q.else, L(hk, L(Q.lambda, EMPTY, L(P.raiseC, cnd))))]);
+      const condForm = this.cons(this.sym('cond'), this.arrToList(clauses));
+      const handler = L(Q.lambda, L(cnd),
+        L(L(P.callcc, L(Q.lambda, L(hk),
+          L(gk, L(Q.lambda, EMPTY, L(Q.let, L(L(v, cnd)), condForm)))))));
+      const thunk = L(Q.lambda, EMPTY,
+        L(P.cwv, this.cons(Q.lambda, this.cons(EMPTY, body)),
+          L(Q.lambda, args, L(gk, L(Q.lambda, EMPTY, L(P.apply, P.values, args))))));
+      this.x = L(L(P.callcc, L(Q.lambda, L(gk), L(P.weh, handler, thunk))));
+    });
+
+    /* --- mehrere Werte --- */
+    const tempFormals = f => {
+      const pairs = [];
+      const rec = p => {
+        if (p instanceof Sym) { const t = new Sym(p.name, false); pairs.push([p, t]); return t; }
+        if (p instanceof Cell) return this.cons(rec(this.CAR[p.i]), rec(this.CDR[p.i]));
+        return p;
+      };
+      return { tf: rec(f), pairs };
+    };
+    sp('let-values', function (x) {
+      const bs = this.listToArr(this.cadr(x), 'let-values-Bindungen'), body = this.cddr(x);
+      const all = [], layers = [];
+      for (const b of bs) { const { tf, pairs } = tempFormals(this.car(b)); all.push(...pairs); layers.push([tf, this.cadr(b)]); }
+      let inner = this.cons(this.Q.let, this.cons(this.arrToList(all.map(([o, t]) => this.list(o, t))), body));
+      for (let k = layers.length - 1; k >= 0; k--)
+        inner = this.list(this.P.cwv, this.list(this.Q.lambda, EMPTY, layers[k][1]), this.list(this.Q.lambda, layers[k][0], inner));
+      this.x = inner;
+    });
+    sp('let*-values', function (x) {
+      const bs = this.listToArr(this.cadr(x), 'let*-values-Bindungen');
+      let inner = this.cons(this.Q.let, this.cons(EMPTY, this.cddr(x)));
+      for (let k = bs.length - 1; k >= 0; k--)
+        inner = this.list(this.P.cwv, this.list(this.Q.lambda, EMPTY, this.cadr(bs[k])), this.list(this.Q.lambda, this.car(bs[k]), inner));
+      this.x = inner;
+    });
+    sp('receive', function (x) {
+      this.x = this.list(this.P.cwv, this.list(this.Q.lambda, EMPTY, this.caddr(x)), this.cons(this.Q.lambda, this.cons(this.cadr(x), this.CDR[this.cddr(x).i])));
+    });
+    sp('define-values', function (x) {
+      const { tf, pairs } = tempFormals(this.cadr(x));
+      const defs = pairs.map(([o]) => this.list(this.Q.define, o, UNSPEC));
+      const sets = pairs.map(([o, t]) => this.list(this.Q.set, o, t));
+      const call = this.list(this.P.cwv, this.list(this.Q.lambda, EMPTY, this.caddr(x)), this.cons(this.Q.lambda, this.cons(tf, this.arrToList(sets.concat([UNSPEC])))));
+      this.x = this.cons(this.Q.begin, this.arrToList(defs.concat([call])));
+    });
+    sp('case-lambda', function (x, env) {
+      const cls = this.listToArr(this.CDR[x.i], 'case-lambda').map(c => this.makeClo(this.car(c), this.cdr(c), env, null));
+      this.val = new CaseLam(cls, null); this.st = RT;
+    });
+    sp('parameterize', function (x) {
+      const bs = this.listToArr(this.cadr(x), 'parameterize-Bindungen');
+      const ps = bs.map(b => this.car(b)), vs = bs.map(b => this.cadr(b));
+      this.x = this.list(this.P.param, this.cons(this.P.list, this.arrToList(ps)), this.cons(this.P.list, this.arrToList(vs)),
+        this.cons(this.Q.lambda, this.cons(EMPTY, this.cddr(x))));
+    });
+    sp('define-record-type', function (x, env) {
+      const parts = this.listToArr(this.CDR[x.i], 'define-record-type');
+      if (parts.length < 2) throw this.err('define-record-type: Form (define-record-type name (konstruktor feld …) prädikat (feld zugriff [setzer]) …) erwartet');
+      const tn = parts[0], name = tn instanceof Cell ? this.symArg(this.CAR[tn.i], 'define-record-type') : this.symArg(tn, 'define-record-type');
+      const fspecs = parts.slice(3).map(f => f instanceof Cell ? this.listToArr(f, 'Feld') : [f]);
+      const fields = fspecs.map(f => this.symArg(f[0], 'define-record-type-Feld'));
+      const rt = new RecType(name.name, fields.map(f => f.name));
+      this.defineVar(name, rt, env);
+      const ctor = parts[1];
+      if (ctor instanceof Cell || ctor instanceof Sym) {
+        const cname = ctor instanceof Cell ? this.symArg(this.CAR[ctor.i], 'Konstruktor') : ctor;
+        const cf = ctor instanceof Cell ? this.listToArr(this.CDR[ctor.i]) : fields;
+        const idx = cf.map(s => { const k = fields.indexOf(s); if (k < 0) throw this.err(`define-record-type: Feld ${this.short(s)} ist nicht deklariert`); return k; });
+        const n = idx.length;
+        this.defineVar(cname, new Prim(cname.name, a => { const vals = new Array(fields.length).fill(FALSE); idx.forEach((k, j) => { vals[k] = a[j]; }); return new Rec(rt, vals); }, n, n), env);
+      }
+      const pred = parts[2];
+      if (pred instanceof Sym) this.defineVar(pred, new Prim(pred.name, a => this.bool(a[0] instanceof Rec && a[0].type === rt), 1, 1), env);
+      fspecs.forEach((f, k) => {
+        const chk = (v, who) => { if (v instanceof Rec && v.type === rt) return v; throw this.err(`${who}: ${rt.name}-Record erwartet, erhalten: ${this.short(v)}`); };
+        if (f[1] instanceof Sym) { const nm = f[1].name; this.defineVar(f[1], new Prim(nm, a => chk(a[0], nm).vals[k], 1, 1), env); }
+        if (f[2] instanceof Sym) { const nm = f[2].name; this.defineVar(f[2], new Prim(nm, a => { chk(a[0], nm).vals[k] = a[1]; return UNSPEC; }, 2, 2), env); }
+      });
       this.val = name; this.st = RT;
     });
     sp('define-macro', function (x, env) {
@@ -988,36 +1314,117 @@ class Interp {
       this.push({ t: 'mexp', env });
       this.fn = m.a; this.args = this.listToArr(this.CDR[x.i], 'Makroaufruf'); this.fname = null; this.st = AP; return;
     }
-    for (let r = m.b; r instanceof Cell; r = this.CDR[r.i]) {
-      const rule = this.CAR[r.i];
-      const pat = this.car(rule), tmpl = this.cadr(rule);
-      const b = new Map();
-      if (this.srMatch(this.cdr(pat), this.CDR[x.i], b, m.a)) {
-        const e = this.srExpand(tmpl, b);
-        if (this.traceAll) this.tline('MAKRO ⇒ ' + this.short(e, 80));
-        this.x = e; return;
+    const saveE = this.curEll, saveM = this.curMenv;
+    this.curEll = this.root(m.ell || this.Q.ell); this.curMenv = m.env || EMPTY;
+    try {
+      for (let r = m.b; r instanceof Cell; r = this.CDR[r.i]) {
+        const rule = this.CAR[r.i];
+        const pat = this.car(rule), tmpl = this.cadr(rule);
+        const b = new Map();
+        if (this.srMatch(this.cdr(pat), this.CDR[x.i], b, m.a)) {
+          /* Hygiene: jeder Name aus der Schablone wird bei jeder Expansion zu einem frischen Alias,
+             der auf den Namen am Definitionsort des Makros verweist */
+          const e = this.srExpand(tmpl, b, new Map(), 0);
+          if (this.traceAll) this.tline('MAKRO ⇒ ' + this.short(e, 80));
+          this.x = e; return;
+        }
       }
-    }
+    } finally { this.curEll = saveE; this.curMenv = saveM; }
     throw this.err(`Makro ${m.name.name}: kein Muster passt zu ${this.short(x, 80)}`);
   }
+  makeMacro(spec, name, who, env) {
+    if (!(spec instanceof Cell) || this.root(this.CAR[spec.i]) !== this.Q.syntaxRules) throw this.err(`${who}: nur (syntax-rules …) wird unterstützt`);
+    let r = this.CDR[spec.i], ell = null;
+    if (this.car(r) instanceof Sym) { ell = this.CAR[r.i]; r = this.CDR[r.i]; }   /* eigenes Auslassungszeichen (R7RS) */
+    const lits = this.listToArr(this.car(r), 'syntax-rules-Literale');
+    const m = new Macro('rules', lits, this.cdr(r), name);
+    m.ell = ell; m.env = env || EMPTY;
+    return m;
+  }
+  /* ---------- Bibliotheken, Dateien, cond-expand ---------- */
+  libKey(name) { return '(' + this.listToArr(name, 'Bibliotheksname').map(e => e instanceof Sym ? this.root(e).name : this.print(e)).join(' ') + ')'; }
+  importSet(set) {
+    if (!(set instanceof Cell)) throw this.err('import: Bibliotheksname erwartet: ' + this.short(set));
+    const h = this.CAR[set.i] instanceof Sym ? this.root(this.CAR[set.i]).name : '';
+    const names = l => this.listToArr(l).map(v => this.root(v));
+    if (h === 'only' || h === 'except') {
+      const b = this.importSet(this.cadr(set)); if (!b) return null;
+      const ns = names(this.cddr(set));
+      return b.filter(([sy]) => ns.includes(sy) === (h === 'only'));
+    }
+    if (h === 'prefix') { const b = this.importSet(this.cadr(set)); if (!b) return null; const pre = this.root(this.caddr(set)).name; return b.map(([sy, v]) => [this.sym(pre + sy.name), v]); }
+    if (h === 'rename') {
+      const b = this.importSet(this.cadr(set)); if (!b) return null;
+      const m = new Map(this.listToArr(this.cddr(set)).map(pr => [this.root(this.car(pr)), this.root(this.cadr(pr))]));
+      return b.map(([sy, v]) => [m.get(sy) || sy, v]);
+    }
+    const key = this.libKey(set);
+    if (this.libs.has(key)) return this.libs.get(key).slice();
+    if (h === 'scheme' || h === 'srfi' || h === 'lisp-werkbank') return null;   /* eingebaut: schon alles da */
+    throw this.err(`import: Bibliothek ${key} nicht gefunden (zuerst mit define-library definieren oder mit load laden)`);
+  }
+  featureOk(r) {
+    if (r instanceof Sym) { const n = this.root(r).name; return n === 'else' || FEATURES.includes(n); }
+    if (!(r instanceof Cell)) return false;
+    const h = this.root(this.CAR[r.i]).name, args = this.listToArr(this.CDR[r.i]);
+    if (h === 'and') return args.every(a => this.featureOk(a));
+    if (h === 'or') return args.some(a => this.featureOk(a));
+    if (h === 'not') return !this.featureOk(args[0]);
+    if (h === 'library') { const l = args[0]; const k = this.libKey(l); const f = l instanceof Cell && this.CAR[l.i] instanceof Sym ? this.root(this.CAR[l.i]).name : ''; return this.libs.has(k) || f === 'scheme' || f === 'srfi'; }
+    return false;
+  }
+  condExpandPick(clauses) {
+    for (const c of this.listToArr(clauses, 'cond-expand')) if (this.featureOk(this.car(c))) return this.listToArr(this.cdr(c));
+    return [];
+  }
+  fileErr(msg) { const e = this.err(msg); e.kind = 'file'; return e; }
+  fileText(name) {
+    const n = isStr(name) ? strOf(name) : null;
+    if (n === null) throw this.err('Dateiname muss eine Zeichenkette sein: ' + this.short(name));
+    if (!this.fs.has(n)) throw this.fileErr(`Datei "${n}" nicht gefunden (Reiter „Dateien“: hochladen oder anlegen)`);
+    const d = this.fs.get(n);
+    return typeof d === 'string' ? d : new TextDecoder().decode(d);
+  }
+  fileForms(name, ci) {
+    const r = new Reader(this.fileText(name), this); if (ci) r.fold = true;
+    const ds = []; for (let d = r.read(); d !== EOF; d = r.read()) ds.push(d);
+    let need = 8; for (const d of ds) need += this.countJS(d) + 2;
+    this.ensure(need);
+    return ds.map(d => this.heapify(d));
+  }
+  fsChanged() { if (this.io.fsChanged) this.io.fsChanged(); }
+  feedInput(s) { const c = this.conIn; c.s = c.s.slice(c.p) + s; c.p = 0; c.eof = false; }
+  feedEOF() { this.conIn.eof = true; }
+  readDatum(p) {
+    const r = new Reader(p.s, this); r.p = p.p;
+    let d;
+    try { d = r.read(); }
+    catch (e) { if (e.incomplete && p.console && !p.eof) throw NEEDINPUT; throw e; }
+    if (d === EOF) { if (p.console && !p.eof) throw NEEDINPUT; p.p = r.p; return this.lisp ? EMPTY : EOFOBJ; }
+    this.ensure(this.countJS(d) + 8);
+    p.p = r.p;
+    return this.heapify(d);
+  }
+  isEll(x) { return x instanceof Sym && this.root(x) === (this.curEll || this.Q.ell); }
+  isLit(x, lits) { if (!(x instanceof Sym)) return false; const r = this.root(x); return lits.some(l => this.root(l) === r); }
   srVars(p, lits, out) {
     out = out || [];
-    if (p instanceof Sym) { if (p !== this.Q.ell && p !== this.Q.under && !lits.includes(p)) out.push(p); }
+    if (p instanceof Sym) { if (!this.isEll(p) && this.root(p) !== this.Q.under && !this.isLit(p, lits)) out.push(p); }
     else if (p instanceof Cell) { this.srVars(this.CAR[p.i], lits, out); this.srVars(this.CDR[p.i], lits, out); }
     return out;
   }
   srMatch(pat, form, b, lits) {
-    const CAR = this.CAR, CDR = this.CDR, ell = this.Q.ell;
+    const CAR = this.CAR, CDR = this.CDR;
     if (pat instanceof Sym) {
-      if (pat === this.Q.under) return true;
-      if (lits.includes(pat)) return form === pat;
+      if (this.root(pat) === this.Q.under) return true;
+      if (this.isLit(pat, lits)) return form instanceof Sym && this.root(form) === this.root(pat);
       b.set(pat, { v: form }); return true;
     }
     if (pat instanceof Cell) {
       let p = pat, f = form;
       while (p instanceof Cell) {
         const sub = CAR[p.i], nx = CDR[p.i];
-        if (nx instanceof Cell && CAR[nx.i] === ell) {
+        if (nx instanceof Cell && this.isEll(CAR[nx.i])) {
           const after = CDR[nx.i];
           let minAfter = 0; for (let q = after; q instanceof Cell; q = CDR[q.i]) minAfter++;
           let avail = 0; for (let g = f; g instanceof Cell; g = CDR[g.i]) avail++;
@@ -1034,40 +1441,64 @@ class Interp {
       if (p === EMPTY) return f === EMPTY;
       return this.srMatch(p, f, b, lits);
     }
+    if (pat instanceof Vec) {
+      if (!(form instanceof Vec)) return false;
+      return this.srMatch(this.arrToList(pat.a), this.arrToList(form.a), b, lits);
+    }
     if (pat === EMPTY) return form === EMPTY;
     return this.equal(pat, form);
   }
-  srExpand(t, b) {
-    const CAR = this.CAR, CDR = this.CDR, ell = this.Q.ell;
+  /* ren: Alias-Tabelle dieser Expansion (null = nichts umbenennen, etwa in quote); qd: Tiefe in quasiquote */
+  srExpand(t, b, ren, qd) {
+    const CAR = this.CAR, CDR = this.CDR, Q = this.Q;
     if (t instanceof Sym) {
       const e = b.get(t);
       if (e) { if (e.seq) throw this.err(`Makro: Mustervariable ${t.name} braucht "..." in der Schablone`); return e.v; }
-      return t;
+      if (!ren || qd > 0) return t;
+      const r = this.root(t);
+      if (r === Q.quote || r === Q.quasiquote || r === Q.unquote || r === Q.splice) return t;
+      let a = ren.get(t);
+      if (!a) { a = new Sym(t.name, false); a.orig = t; a.menv = this.curMenv || EMPTY; ren.set(t, a); }
+      return a;
     }
+    if (t instanceof Vec) { const l = this.srExpand(this.arrToList(t.a), b, null, 0); return new Vec(this.listToArr(l)); }
     if (!(t instanceof Cell)) return t;
-    const out = []; let p = t;
+    /* (... ...) steht für ein wörtliches ... */
+    if (this.isEll(CAR[t.i]) && CDR[t.i] instanceof Cell && !(CDR[CDR[t.i].i] instanceof Cell)) {
+      const sv = this.curEll; this.curEll = {};
+      try { return this.srExpand(CAR[CDR[t.i].i], b, ren, qd); } finally { this.curEll = sv; }
+    }
+    const h = this.root(CAR[t.i]);
+    if (h === Q.quote && qd === 0) ren = null;
+    let qi = qd;
+    if (h === Q.quasiquote) qi = qd + 1; else if ((h === Q.unquote || h === Q.splice) && qd > 0) qi = qd - 1;
+    const out = []; let p = t, first = true;
     while (p instanceof Cell) {
-      const sub = CAR[p.i], nx = CDR[p.i];
-      if (nx instanceof Cell && CAR[nx.i] === ell) {
+      const sub = CAR[p.i], nx = CDR[p.i], q = first ? qd : qi;
+      first = false;
+      if (nx instanceof Cell && this.isEll(CAR[nx.i])) {
+        let rest = CDR[nx.i], extra = 0;
+        while (rest instanceof Cell && this.isEll(CAR[rest.i])) { extra++; rest = CDR[rest.i]; }
         const vars = this.srVars(sub, []).filter(v => b.get(v) && b.get(v).seq);
         if (!vars.length) throw this.err('Makro: "..." ohne passende Mustervariable');
         let n = Infinity; for (const v of vars) n = Math.min(n, b.get(v).seq.length);
         for (let i = 0; i < n; i++) {
           const nb = new Map(b);
           for (const v of vars) for (const [k, val] of b.get(v).seq[i]) nb.set(k, val);
-          out.push(this.srExpand(sub, nb));
+          const r = this.srExpand(sub, nb, ren, q);
+          if (extra) out.push(...this.listToArr(r)); else out.push(r);
         }
-        p = CDR[nx.i]; continue;
+        p = rest; continue;
       }
-      out.push(this.srExpand(sub, b)); p = nx;
+      out.push(this.srExpand(sub, b, ren, q)); p = nx;
     }
-    return this.arrToList(out, p === EMPTY ? EMPTY : this.srExpand(p, b));
+    return this.arrToList(out, p === EMPTY ? EMPTY : this.srExpand(p, b, ren, qi));
   }
 
   /* ---------- Gleichheit ---------- */
   eqv(a, b) {
     if (a === b) return true;
-    if (isNum(a) && isNum(b)) return a == b && isInt(a) === isInt(b);
+    if (isNum(a) && isNum(b)) return isExact(a) === isExact(b) && numCmp(a, b) === 0;
     if (a instanceof Char && b instanceof Char) return a.c === b.c;
     return false;
   }
@@ -1078,8 +1509,10 @@ class Interp {
       if (++n > 3000000) throw this.err('equal: Struktur zu groß oder zyklisch');
       if (x === y) continue;
       if (x instanceof Cell && y instanceof Cell) { st.push(this.CAR[x.i], this.CAR[y.i], this.CDR[x.i], this.CDR[y.i]); continue; }
-      if (isNum(x) && isNum(y)) { if (x == y) continue; return false; }
-      if (typeof x === 'string' && typeof y === 'string') { if (x === y) continue; return false; }
+      if (isNum(x) && isNum(y)) { if (numCmp(x, y) === 0) continue; return false; }
+      if (x instanceof Vec && y instanceof Vec) { if (x.a.length !== y.a.length) return false; for (let k = 0; k < x.a.length; k++) st.push(x.a[k], y.a[k]); continue; }
+      if (isStr(x) && isStr(y)) { if (strOf(x) === strOf(y)) continue; return false; }
+      if (x instanceof Bytes && y instanceof Bytes) { if (x.a.length === y.a.length && x.a.every((v, k) => v === y.a[k])) continue; return false; }
       if (x instanceof Char && y instanceof Char && x.c === y.c) continue;
       return false;
     }
@@ -1099,7 +1532,8 @@ class Interp {
     const B = b => I.bool(b);
     const N = (v, f) => { if (isNum(v)) return v; throw I.err(`${f}: keine Zahl: ${I.short(v)}`); };
     const INT = (v, f) => { if (isInt(v)) return v; throw I.err(`${f}: ganze Zahl erwartet: ${I.short(v)}`); };
-    const STR = (v, f) => { if (typeof v === 'string') return v; throw I.err(`${f}: Zeichenkette erwartet: ${I.short(v)}`); };
+    const STR = (v, f) => { if (typeof v === 'string') return v; if (v instanceof MStr) return v.s; throw I.err(`${f}: Zeichenkette erwartet: ${I.short(v)}`); };
+    const MS = s => new MStr(s);   /* neu angelegte Zeichenketten sind veränderbar (R7RS) */
     const CH = (v, f) => { if (v instanceof Char) return v.c; throw I.err(`${f}: Zeichen erwartet: ${I.short(v)}`); };
     const idx = (v, f) => Number(INT(v, f));
     const nm = (l, s) => L ? l : s;
@@ -1113,75 +1547,99 @@ class Interp {
     });
     def('TIMES *', '*', 0, -1, a => { let r = 1; for (const v of a) r = arith(2, r, N(v, nm('TIMES', '*'))); return r; });
     const div2 = (x, y, f) => {
-      N(x, f); N(y, f); if (isZero(y)) throw I.err(`${f}: Division durch Null`);
-      if (isInt(x) && isInt(y)) { const X = toBig(x), Y = toBig(y); if (X % Y === 0n) return normBig(X / Y); }
-      return Number(x) / Number(y);
+      N(x, f); N(y, f); if (isExact(y) ? numCmp(y, 0) === 0 : isZero(y)) throw I.err(`${f}: Division durch Null`);
+      if (L) {
+        if (isInt(x) && isInt(y)) { const X = toBig(x), Y = toBig(y); if (X % Y === 0n) return normBig(X / Y); }
+        return mkF(toF(x) / toF(y));
+      }
+      if (isExact(x) && isExact(y)) { const A = toQ(x), B = toQ(y); return makeRat(A.n * B.d, A.d * B.n); }
+      return mkF(toF(x) / toF(y));
     };
     def('/', '/', 1, -1, a => { if (a.length === 1) return div2(1, a[0], '/'); let r = a[0]; for (let i = 1; i < a.length; i++) r = div2(r, a[i], '/'); return r; });
     const quot = (x, y, f) => {
       N(x, f); N(y, f); if (isZero(y)) throw I.err(`${f}: Division durch Null`);
       if (isInt(x) && isInt(y)) return normBig(toBig(x) / toBig(y));
-      return L ? Number(x) / Number(y) : Math.trunc(Number(x) / Number(y));
+      return mkF(L ? toF(x) / toF(y) : Math.trunc(toF(x) / toF(y)));
     };
     def('QUOTIENT', 'quotient', 2, 2, a => quot(a[0], a[1], nm('QUOTIENT', 'quotient')));
     const rem = (x, y, f, mod) => {
       N(x, f); N(y, f); if (isZero(y)) throw I.err(`${f}: Division durch Null`);
       if (isInt(x) && isInt(y)) { const X = toBig(x), Y = toBig(y); let r = X % Y; if (mod && r !== 0n && ((r < 0n) !== (Y < 0n))) r += Y; return normBig(r); }
-      let r = Number(x) % Number(y); if (mod && r !== 0 && ((r < 0) !== (Number(y) < 0))) r += Number(y); return r;
+      let r = toF(x) % toF(y); if (mod && r !== 0 && ((r < 0) !== (toF(y) < 0))) r += toF(y); return mkF(r);
     };
     def('REMAINDER', 'remainder', 2, 2, a => rem(a[0], a[1], nm('REMAINDER', 'remainder'), false));
     def(null, 'modulo', 2, 2, a => rem(a[0], a[1], 'modulo', true));
     def('ADD1', '1+', 1, 1, a => arith(0, N(a[0], nm('ADD1', '1+')), 1));
     def('SUB1', '-1+ 1-', 1, 1, a => arith(1, N(a[0], nm('SUB1', '-1+')), 1));
     def('MINUS', null, 1, 1, a => arith(1, 0, N(a[0], 'MINUS')));
-    def('ABS', 'abs', 1, 1, a => { const v = N(a[0], 'abs'); return v < 0 ? arith(1, 0, v) : v; });
-    def('MAX', 'max', 1, -1, a => { let r = N(a[0], 'max'); for (const v of a) if (N(v, 'max') > r) r = v; return a.some(v => !isInt(v)) ? Number(r) : r; });
-    def('MIN', 'min', 1, -1, a => { let r = N(a[0], 'min'); for (const v of a) if (N(v, 'min') < r) r = v; return a.some(v => !isInt(v)) ? Number(r) : r; });
+    def('ABS', 'abs magnitude', 1, 1, a => { const v = N(a[0], 'abs'); return numCmp(v, 0) < 0 ? arith(1, 0, v) : v; });
+    const mm = (nmx, sgn) => a => { let r = N(a[0], nmx); for (const v of a) if (numCmp(N(v, nmx), r) * sgn > 0) r = v; return a.some(v => !isExact(v)) ? mkF(toF(r)) : r; };
+    def('MAX', 'max', 1, -1, mm('max', 1));
+    def('MIN', 'min', 1, -1, mm('min', -1));
     def('EXPT', 'expt', 2, 2, a => {
       const x = N(a[0], 'expt'), y = N(a[1], 'expt');
-      if (isInt(x) && isInt(y) && y >= 0) { if (y > 100000) throw I.err('EXPT: Exponent zu groß'); return normBig(toBig(x) ** toBig(y)); }
-      return Math.pow(Number(x), Number(y));
+      if (isExact(x) && isInt(y) && (y >= 0 || !L)) {
+        const e = toBig(y); if (e > 100000n || e < -100000n) throw I.err('expt: Exponent zu groß');
+        const q = toQ(x);
+        if (e >= 0n) return makeRat(q.n ** e, q.d ** e);
+        if (q.n === 0n) throw I.err('expt: Division durch Null');
+        return makeRat(q.d ** -e, q.n ** -e);
+      }
+      return mkF(Math.pow(toF(x), toF(y)));
     });
     def('SQRT', 'sqrt', 1, 1, a => {
       const x = N(a[0], 'sqrt');
-      if (isInt(x) && x >= 0) {
-        if (typeof x === 'number') { const r = Math.round(Math.sqrt(x)); if (r * r === x) return r; }
-        else { let r = BigInt(Math.floor(Math.sqrt(Number(x)))); for (let k = 0; k < 60; k++) { const n2 = (r + x / r) >> 1n; if (n2 === r) break; r = n2; } if (r * r === x) return normBig(r); }
+      if (isExact(x) && numCmp(x, 0) >= 0) {
+        const q = toQ(x), rn = isqrtBig(q.n), rd = isqrtBig(q.d);
+        if (rn * rn === q.n && rd * rd === q.d) return makeRat(rn, rd);
       }
-      return Math.sqrt(Number(x));
+      return mkF(Math.sqrt(toF(x)));
     });
-    const cmp = (name, f) => a => { for (let i = 0; i < a.length; i++) N(a[i], name); for (let i = 0; i + 1 < a.length; i++) if (!f(a[i], a[i + 1])) return B(false); return B(true); };
-    def('GREATERP >', '>', 1, -1, cmp('>', (x, y) => x > y));
-    def('LESSP <', '<', 1, -1, cmp('<', (x, y) => x < y));
-    def('= EQP', '=', 1, -1, cmp('=', (x, y) => x == y));
-    def('>=', '>=', 1, -1, cmp('>=', (x, y) => x >= y));
-    def('<=', '<=', 1, -1, cmp('<=', (x, y) => x <= y));
+    def(null, '%isqrt', 1, 1, a => { const x = INT(a[0], 'exact-integer-sqrt'); if (x < 0) throw I.err('exact-integer-sqrt: negative Zahl'); return normBig(isqrtBig(toBig(x))); });
+    def(null, 'square', 1, 1, a => arith(2, N(a[0], 'square'), a[0]));
+    const cmp = (name, f) => a => { for (let i = 0; i < a.length; i++) N(a[i], name); for (let i = 0; i + 1 < a.length; i++) if (!f(numCmp(a[i], a[i + 1]))) return B(false); return B(true); };
+    def('GREATERP >', '>', 1, -1, cmp('>', c => c > 0));
+    def('LESSP <', '<', 1, -1, cmp('<', c => c < 0));
+    def('= EQP', '=', 1, -1, cmp('=', c => c === 0));
+    def('>=', '>=', 1, -1, cmp('>=', c => c >= 0));
+    def('<=', '<=', 1, -1, cmp('<=', c => c <= 0));
     def('ZEROP', 'zero?', 1, 1, a => B(N(a[0], nm('ZEROP', 'zero?')) == 0));
     def('MINUSP', 'negative?', 1, 1, a => B(N(a[0], nm('MINUSP', 'negative?')) < 0));
     def(null, 'positive?', 1, 1, a => B(N(a[0], 'positive?') > 0));
     def('ONEP', null, 1, 1, a => B(N(a[0], 'ONEP') == 1));
-    def('ODDP', 'odd?', 1, 1, a => B(toBig(INT(a[0], nm('ODDP', 'odd?'))) % 2n !== 0n));
-    def('EVENP', 'even?', 1, 1, a => B(toBig(INT(a[0], nm('EVENP', 'even?'))) % 2n === 0n));
+    const INTI = (v, f) => v instanceof Flo ? v.v : INT(v, f);
+    def('ODDP', 'odd?', 1, 1, a => B(toBig(INTI(a[0], nm('ODDP', 'odd?'))) % 2n !== 0n));
+    def('EVENP', 'even?', 1, 1, a => B(toBig(INTI(a[0], nm('EVENP', 'even?'))) % 2n === 0n));
     def('NUMBERP', 'number? real? complex?', 1, 1, a => B(isNum(a[0])));
-    def('FIXP', 'integer? rational?', 1, 1, a => B(isInt(a[0])));
-    def('FLOATP', null, 1, 1, a => B(isNum(a[0]) && !isInt(a[0])));
-    def(null, 'exact?', 1, 1, a => B(isInt(N(a[0], 'exact?'))));
-    def(null, 'inexact?', 1, 1, a => B(!isInt(N(a[0], 'inexact?'))));
+    def('FIXP', 'exact-integer?', 1, 1, a => B(isInt(a[0])));
+    def(null, 'integer?', 1, 1, a => B(isInt(a[0]) || a[0] instanceof Flo));
+    def(null, 'rational?', 1, 1, a => B(isExact(a[0]) || a[0] instanceof Flo || (typeof a[0] === 'number' && Number.isFinite(a[0]))));
+    def('FLOATP', null, 1, 1, a => B(isNum(a[0]) && !isExact(a[0])));
+    def(null, 'exact?', 1, 1, a => B(isExact(N(a[0], 'exact?'))));
+    def(null, 'inexact?', 1, 1, a => B(!isExact(N(a[0], 'inexact?'))));
+    def(null, 'nan?', 1, 1, a => B(Number.isNaN(toF(N(a[0], 'nan?')))));
+    def(null, 'infinite?', 1, 1, a => { const x = toF(N(a[0], 'infinite?')); return B(x === Infinity || x === -Infinity); });
+    def(null, 'finite?', 1, 1, a => B(Number.isFinite(toF(N(a[0], 'finite?')))));
+    def(null, 'numerator', 1, 1, a => { const x = N(a[0], 'numerator'); if (x instanceof Rat) return normBig(x.n); if (isInt(x)) return x; const q = toQ(floatToExact(toF(x))); return mkF(Number(q.n)); });
+    def(null, 'denominator', 1, 1, a => { const x = N(a[0], 'denominator'); if (x instanceof Rat) return normBig(x.d); if (isInt(x)) return 1; const q = toQ(floatToExact(toF(x))); return mkF(Number(q.d)); });
+    def(null, 'floor-quotient', 2, 2, a => { const x = toBig(INT(a[0], 'floor-quotient')), y = toBig(INT(a[1], 'floor-quotient')); if (y === 0n) throw I.err('floor-quotient: Division durch Null'); return normBig(ratFloor({ n: x * (y < 0n ? -1n : 1n), d: y < 0n ? -y : y })); });
+    def(null, 'exact-rational?', 1, 1, a => B(isExact(a[0])));
     const gcd2 = (x, y) => { let X = toBig(x) < 0n ? -toBig(x) : toBig(x), Y = toBig(y) < 0n ? -toBig(y) : toBig(y); while (Y) { [X, Y] = [Y, X % Y]; } return X; };
     def(null, 'gcd', 0, -1, a => { let r = 0n; for (const v of a) r = gcd2(r, INT(v, 'gcd')); return normBig(r); });
     def(null, 'lcm', 0, -1, a => { let r = 1n; for (const v of a) { const x = toBig(INT(v, 'lcm')); if (x === 0n) return 0; const g = gcd2(r, x); r = (r * (x < 0n ? -x : x)) / g; } return normBig(r); });
-    const rnd = f => a => { const x = N(a[0], 'round'); return isInt(x) ? x : f(x); };
-    def(null, 'floor', 1, 1, rnd(Math.floor)); def(null, 'ceiling', 1, 1, rnd(Math.ceil)); def(null, 'truncate', 1, 1, rnd(Math.trunc));
-    def(null, 'round', 1, 1, rnd(x => { const r = Math.round(x); return (Math.abs(x % 1) === 0.5 && r % 2 !== 0) ? r - 1 : r; }));
-    def(null, 'exact->inexact inexact', 1, 1, a => Number(N(a[0], 'exact->inexact')));
-    def(null, 'inexact->exact exact', 1, 1, a => { const x = N(a[0], 'inexact->exact'); if (isInt(x)) return x; if (Number.isInteger(x)) return x; throw I.err('inexact->exact: Brüche werden nicht unterstützt: ' + fmtNum(x)); });
+    const rnd = (f, rf) => a => { const x = N(a[0], 'round'); if (isInt(x) || x instanceof Flo) return x; if (x instanceof Rat) return normBig(rf(x)); return mkF(f(x)); };
+    def(null, 'floor', 1, 1, rnd(Math.floor, ratFloor)); def(null, 'ceiling', 1, 1, rnd(Math.ceil, q => ratFloor(q) + 1n));
+    def(null, 'truncate', 1, 1, rnd(Math.trunc, q => q.n / q.d));
+    def(null, 'round', 1, 1, rnd(x => { const r = Math.round(x); return (Math.abs(x % 1) === 0.5 && r % 2 !== 0) ? r - 1 : r; }, ratRound));
+    def(null, 'exact->inexact inexact', 1, 1, a => mkF(toF(N(a[0], 'exact->inexact'))));
+    def(null, 'inexact->exact exact', 1, 1, a => { const x = N(a[0], 'inexact->exact'); if (isExact(x)) return x; return floatToExact(toF(x)); });
     for (const [n, f] of [['exp', Math.exp], ['log', Math.log], ['sin', Math.sin], ['cos', Math.cos], ['tan', Math.tan], ['asin', Math.asin], ['acos', Math.acos]])
-      def(n.toUpperCase(), n, 1, 1, a => f(Number(N(a[0], n))));
-    def('ATAN', 'atan', 1, 2, a => a.length === 2 ? Math.atan2(Number(N(a[0], 'atan')), Number(N(a[1], 'atan'))) : Math.atan(Number(N(a[0], 'atan'))));
-    def('RANDOM', 'random', 1, 1, a => { const n = N(a[0], 'random'); return isInt(n) ? Math.floor(Math.random() * Number(n)) : Math.random() * n; });
-    def(null, 'number->string', 1, 2, a => { const x = N(a[0], 'number->string'); return a[1] !== undefined ? x.toString(Number(a[1])) : fmtNum(x); });
+      def(n.toUpperCase(), n, 1, 1, a => mkF(f(toF(N(a[0], n)))));
+    def('ATAN', 'atan', 1, 2, a => mkF(a.length === 2 ? Math.atan2(toF(N(a[0], 'atan')), toF(N(a[1], 'atan'))) : Math.atan(toF(N(a[0], 'atan')))));
+    def('RANDOM', 'random', 1, 1, a => { const n = N(a[0], 'random'); return isInt(n) ? Math.floor(Math.random() * Number(n)) : mkF(Math.random() * toF(n)); });
+    def(null, 'number->string', 1, 2, a => { const x = N(a[0], 'number->string'); if (a[1] === undefined) return MS(fmtNum(x)); const r = Number(a[1]); return MS(x instanceof Rat ? x.n.toString(r) + '/' + x.d.toString(r) : toF(x).toString(r)); });
     def(null, 'string->number', 1, 2, a => { const s = STR(a[0], 'string->number').trim(), r = a[1] !== undefined ? Number(a[1]) : 10;
-      if (r === 10) { const v = parseNumber(s); return v === null ? FALSE : v; }
+      if (r === 10) { const v = parseNumber(s, true); return v === null ? FALSE : v; }
       if (!/^[+-]?[0-9a-z]+$/i.test(s)) return FALSE; const v = parseInt(s, r); return Number.isNaN(v) ? FALSE : v; });
 
     /* Listen */
@@ -1198,7 +1656,7 @@ class Interp {
     }
     def('CONS', 'cons', 2, 2, a => I.cons(a[0], a[1]));
     def('ATOM', 'atom?', 1, 1, a => B(!(a[0] instanceof Cell)));
-    def('EQ', 'eq?', 2, 2, a => B(a[0] === a[1] || (isNum(a[0]) && isNum(a[1]) && a[0] == a[1] && isInt(a[0]) === isInt(a[1]))));
+    def('EQ', 'eq?', 2, 2, a => B(a[0] === a[1] || (isNum(a[0]) && isNum(a[1]) && isExact(a[0]) === isExact(a[1]) && numCmp(a[0], a[1]) === 0)));
     def(null, 'eqv?', 2, 2, a => B(I.eqv(a[0], a[1])));
     def('EQUAL', 'equal?', 2, 2, a => B(I.equal(a[0], a[1])));
     def('NULL NOT', 'null?', 1, 1, a => B(a[0] === EMPTY));
@@ -1206,10 +1664,10 @@ class Interp {
     def(null, 'pair?', 1, 1, a => B(a[0] instanceof Cell));
     def('LISTP', 'list?', 1, 1, a => { let x = a[0], y = a[0]; for (;;) { if (x === EMPTY) return B(true); if (!(x instanceof Cell)) return B(false); x = CDR[x.i]; if (x === EMPTY) return B(true); if (!(x instanceof Cell)) return B(false); x = CDR[x.i]; y = CDR[y.i]; if (x === y) return B(false); } });
     def('SYMBOLP', 'symbol?', 1, 1, a => B(a[0] instanceof Sym));
-    def('STRINGP', 'string?', 1, 1, a => B(typeof a[0] === 'string'));
+    def('STRINGP', 'string?', 1, 1, a => B(isStr(a[0])));
     def(null, 'char?', 1, 1, a => B(a[0] instanceof Char));
     def(null, 'boolean?', 1, 1, a => B(a[0] === TRUE || a[0] === FALSE));
-    def(null, 'procedure?', 1, 1, a => B(a[0] instanceof Prim || a[0] instanceof Clo || a[0] instanceof Cont));
+    def(null, 'procedure?', 1, 1, a => B(a[0] instanceof Prim || a[0] instanceof Clo || a[0] instanceof Cont || a[0] instanceof CaseLam || a[0] instanceof Param));
     def('LIST', 'list', 0, -1, a => I.arrToList(a));
     def('APPEND', 'append', 0, -1, a => {
       if (!a.length) return EMPTY;
@@ -1251,11 +1709,173 @@ class Interp {
       return new TailApply(a[0], a.slice(1, -1).concat(I.listToArr(a[a.length - 1], 'apply')));
     });
     def('FUNCALL', null, 1, -1, a => new TailApply(a[0], a.slice(1)));
-    def(null, 'call-with-current-continuation call/cc', 1, 1, a => new TailApply(a[0], [new Cont(copyK(I.K))]));
+    def(null, 'call-with-current-continuation call/cc', 1, 1, a => new TailApply(a[0], [new Cont(copyK(I.K), I.dyn, I.hnd)]));
     def(null, 'force', 1, 1, a => { const p = a[0]; if (!(p instanceof Prom)) return p; if (p.done) return p.value; return new TailApply(p.thunk, [], { t: 'force', p }); });
+    if (!L) {
+      def(null, 'make-promise', 1, 1, a => { if (a[0] instanceof Prom) return a[0]; const p = new Prom(null); p.done = true; p.value = a[0]; return p; });
+      def(null, 'promise?', 1, 1, a => B(a[0] instanceof Prom));
+      def(null, 'values', 0, -1, a => a.length === 1 ? a[0] : new MultiVal(a.slice()));
+      def(null, 'call-with-values', 2, 2, a => new TailApply(a[0], [], { t: 'cwv', c: a[1] }));
+      def(null, 'dynamic-wind', 3, 3, a => new TailApply(a[0], [], { t: 'dw1', before: a[0], thunk: a[1], after: a[2] }));
+      def(null, 'with-exception-handler', 2, 2, a => { const prev = I.hnd; I.hnd = { h: a[0], next: prev }; return new TailApply(a[1], [], { t: 'seth', h: prev }); });
+      const errText = o => o instanceof ErrObj
+        ? (o.kind ? o.msg : 'Fehler: ' + [o.msg].concat(I.listToArr(o.irr).map(v => I.print(v, true))).join(' '))
+        : 'Unbehandelte Ausnahme: ' + I.print(o, true);
+      const raise = (obj, cont) => {
+        const h = I.hnd;
+        if (!h) { const e = I.err(errText(obj)); e.noCatch = true; throw e; }
+        I.hnd = h.next;
+        return new TailApply(h.h, [obj], cont ? { t: 'seth', h } : { t: 'raisenc', obj, h });
+      };
+      def(null, 'raise', 1, 1, a => raise(a[0], false));
+      def(null, 'raise-continuable', 1, 1, a => raise(a[0], true));
+      def(null, 'error', 0, -1, a => {
+        const msg = a.length ? (isStr(a[0]) ? strOf(a[0]) : I.print(a[0], true)) : '';
+        return raise(new ErrObj(msg, I.arrToList(a.slice(1))), false);
+      });
+      def(null, 'error-object?', 1, 1, a => B(a[0] instanceof ErrObj));
+      def(null, 'error-object-message', 1, 1, a => a[0] instanceof ErrObj ? a[0].msg : '');
+      def(null, 'error-object-irritants', 1, 1, a => a[0] instanceof ErrObj ? a[0].irr : EMPTY);
+      def(null, 'condition/report-string', 1, 1, a => a[0] instanceof ErrObj ? [a[0].msg].concat(I.listToArr(a[0].irr).map(v => I.print(v, true))).join(' ') : I.print(a[0], false));
+      def(null, 'error-irritants/noise', 1, 1, () => EMPTY);
+      def(null, 'file-error?', 1, 1, a => B(a[0] instanceof ErrObj && a[0].kind === 'file'));
+      def(null, 'read-error?', 1, 1, a => B(a[0] instanceof ErrObj && a[0].kind === 'read'));
+      def(null, 'make-parameter', 1, 2, a => a.length > 1 ? new TailApply(a[1], [a[0]], { t: 'mkparam', conv: a[1] }) : new Param(a[0], null));
+      def(null, '%parameterize', 3, 3, a => {
+        const ps = I.listToArr(a[0], 'parameterize');
+        for (const p of ps) if (!(p instanceof Param)) throw I.err('parameterize: kein Parameterobjekt: ' + I.short(p));
+        const f = { t: 'pconv', ps, vs: I.listToArr(a[1], 'parameterize'), i: 0, thunk: a[2] };
+        I.push(f); I.paramStep(f); return SELF;
+      });
+      def(null, 'boolean=?', 2, -1, a => { for (const v of a) if (v !== TRUE && v !== FALSE) throw I.err('boolean=?: Wahrheitswert erwartet'); return B(a.every(v => v === a[0])); });
+      def(null, 'symbol=?', 2, -1, a => { for (const v of a) I.symArg(v, 'symbol=?'); return B(a.every(v => v === a[0])); });
+      def(null, 'features', 0, 0, () => I.list(I.sym('r7rs'), I.sym('exact-closed'), I.sym('ratios'), I.sym('lisp-werkbank')));
+
+      /* Vektoren */
+      const VEC = (v, f) => { if (v instanceof Vec) return v; throw I.err(`${f}: Vektor erwartet: ${I.short(v)}`); };
+      const range = (len, s, e, f) => {
+        const a0 = s === undefined ? 0 : idx(s, f), a1 = e === undefined ? len : idx(e, f);
+        if (a0 < 0 || a1 > len || a0 > a1) throw I.err(`${f}: Bereich ${a0}…${a1} ungültig (Länge ${len})`);
+        return [a0, a1];
+      };
+      const vidx = (v, k, f) => { const i = idx(k, f); if (i < 0 || i >= v.a.length) throw I.err(`${f}: Index ${i} außerhalb von 0…${v.a.length - 1}`); return i; };
+      def(null, 'vector?', 1, 1, a => B(a[0] instanceof Vec));
+      def(null, 'vector', 0, -1, a => new Vec(a.slice()));
+      def(null, 'make-vector', 1, 2, a => { const n = idx(a[0], 'make-vector'); if (n < 0 || n > 10000000) throw I.err('make-vector: ungültige Länge'); return new Vec(new Array(n).fill(a.length > 1 ? a[1] : FALSE)); });
+      def(null, 'vector-length', 1, 1, a => VEC(a[0], 'vector-length').a.length);
+      def(null, 'vector-ref', 2, 2, a => { const v = VEC(a[0], 'vector-ref'); return v.a[vidx(v, a[1], 'vector-ref')]; });
+      def(null, 'vector-set!', 3, 3, a => { const v = VEC(a[0], 'vector-set!'); v.a[vidx(v, a[1], 'vector-set!')] = a[2]; return UNSPEC; });
+      def(null, 'vector->list', 1, 3, a => { const v = VEC(a[0], 'vector->list'); const [s, e] = range(v.a.length, a[1], a[2], 'vector->list'); return I.arrToList(v.a.slice(s, e)); });
+      def(null, 'list->vector', 1, 1, a => new Vec(I.listToArr(a[0], 'list->vector')));
+      def(null, 'vector-fill!', 2, 4, a => { const v = VEC(a[0], 'vector-fill!'); const [s, e] = range(v.a.length, a[2], a[3], 'vector-fill!'); for (let k = s; k < e; k++) v.a[k] = a[1]; return UNSPEC; });
+      def(null, 'vector-copy subvector', 1, 3, a => { const v = VEC(a[0], 'vector-copy'); const [s, e] = range(v.a.length, a[1], a[2], 'vector-copy'); return new Vec(v.a.slice(s, e)); });
+      def(null, 'vector-copy!', 3, 5, a => {
+        const to = VEC(a[0], 'vector-copy!'), at = idx(a[1], 'vector-copy!'), from = VEC(a[2], 'vector-copy!');
+        const [s, e] = range(from.a.length, a[3], a[4], 'vector-copy!');
+        if (at < 0 || at + (e - s) > to.a.length) throw I.err('vector-copy!: Ziel zu kurz');
+        const part = from.a.slice(s, e); for (let k = 0; k < part.length; k++) to.a[at + k] = part[k]; return UNSPEC;
+      });
+      def(null, 'vector-append', 0, -1, a => new Vec([].concat(...a.map(v => VEC(v, 'vector-append').a))));
+      def(null, 'vector->string', 1, 3, a => { const v = VEC(a[0], 'vector->string'); const [s, e] = range(v.a.length, a[1], a[2], 'vector->string'); return MS(v.a.slice(s, e).map(c => CH(c, 'vector->string')).join('')); });
+      def(null, 'string->vector', 1, 3, a => { const cs = [...STR(a[0], 'string->vector')]; const [s, e] = range(cs.length, a[1], a[2], 'string->vector'); return new Vec(cs.slice(s, e).map(c => I.char(c))); });
+
+      /* Bytevektoren */
+      const BV = (v, f) => { if (v instanceof Bytes) return v; throw I.err(`${f}: Bytevektor erwartet: ${I.short(v)}`); };
+      const BYTE = (v, f) => { if (isInt(v) && v >= 0 && v <= 255) return Number(v); throw I.err(`${f}: Byte (0…255) erwartet: ${I.short(v)}`); };
+      def(null, 'bytevector?', 1, 1, a => B(a[0] instanceof Bytes));
+      def(null, 'bytevector', 0, -1, a => new Bytes(Uint8Array.from(a.map(v => BYTE(v, 'bytevector')))));
+      def(null, 'make-bytevector', 1, 2, a => { const n = idx(a[0], 'make-bytevector'); if (n < 0 || n > 100000000) throw I.err('make-bytevector: ungültige Länge'); return new Bytes(new Uint8Array(n).fill(a.length > 1 ? BYTE(a[1], 'make-bytevector') : 0)); });
+      def(null, 'bytevector-length', 1, 1, a => BV(a[0], 'bytevector-length').a.length);
+      def(null, 'bytevector-u8-ref', 2, 2, a => { const b = BV(a[0], 'bytevector-u8-ref'), k = idx(a[1], 'bytevector-u8-ref'); if (k < 0 || k >= b.a.length) throw I.err(`bytevector-u8-ref: Index ${k} außerhalb von 0…${b.a.length - 1}`); return b.a[k]; });
+      def(null, 'bytevector-u8-set!', 3, 3, a => { const b = BV(a[0], 'bytevector-u8-set!'), k = idx(a[1], 'bytevector-u8-set!'); if (k < 0 || k >= b.a.length) throw I.err(`bytevector-u8-set!: Index ${k} außerhalb von 0…${b.a.length - 1}`); b.a[k] = BYTE(a[2], 'bytevector-u8-set!'); return UNSPEC; });
+      def(null, 'bytevector-copy', 1, 3, a => { const b = BV(a[0], 'bytevector-copy'); const [s1, e1] = range(b.a.length, a[1], a[2], 'bytevector-copy'); return new Bytes(b.a.slice(s1, e1)); });
+      def(null, 'bytevector-copy!', 3, 5, a => {
+        const to = BV(a[0], 'bytevector-copy!'), at = idx(a[1], 'bytevector-copy!'), from = BV(a[2], 'bytevector-copy!');
+        const [s1, e1] = range(from.a.length, a[3], a[4], 'bytevector-copy!');
+        if (at < 0 || at + (e1 - s1) > to.a.length) throw I.err('bytevector-copy!: Ziel zu kurz');
+        to.a.set(from.a.slice(s1, e1), at); return UNSPEC;
+      });
+      def(null, 'bytevector-append', 0, -1, a => { const parts = a.map(v => BV(v, 'bytevector-append').a); const r = new Uint8Array(parts.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of parts) { r.set(x, o); o += x.length; } return new Bytes(r); });
+      def(null, 'utf8->string', 1, 3, a => { const b = BV(a[0], 'utf8->string'); const [s1, e1] = range(b.a.length, a[1], a[2], 'utf8->string'); return MS(new TextDecoder().decode(b.a.slice(s1, e1))); });
+      def(null, 'string->utf8', 1, 3, a => { const cs = [...STR(a[0], 'string->utf8')]; const [s1, e1] = range(cs.length, a[1], a[2], 'string->utf8'); return new Bytes(new TextEncoder().encode(cs.slice(s1, e1).join(''))); });
+
+      /* Ports: Konsole (mit Tastatureingabe), Zeichenketten, Bytevektoren und Dateien im Speicher der Seite */
+      const consolePort = new Port(false); consolePort.console = true;
+      I.consolePort = consolePort;
+      I.curIn = new Param(I.conIn, null); I.curOut = new Param(consolePort, null); I.curErr = new Param(consolePort, null);
+      I.sym('current-input-port').gval = I.curIn; I.sym('current-output-port').gval = I.curOut; I.sym('current-error-port').gval = I.curErr;
+      const open = (p, f) => { if (p.closed) throw I.err(`${f}: der Port ist geschlossen`); return p; };
+      const OUTP = (p, f) => { if (p === undefined) p = I.curOut.value; if (p instanceof Port && !p.input && !p.binary) return open(p, f); throw I.err(`${f}: textueller Ausgabe-Port erwartet: ${I.short(p)}`); };
+      const INP = (p, f) => { if (p === undefined) p = I.curIn.value; if (p instanceof Port && p.input && !p.binary) return open(p, f); throw I.err(`${f}: textueller Eingabe-Port erwartet: ${I.short(p)}`); };
+      const BOUT = (p, f) => { if (p === undefined) p = I.curOut.value; if (p instanceof Port && !p.input && p.binary) return open(p, f); throw I.err(`${f}: binärer Ausgabe-Port erwartet: ${I.short(p)}`); };
+      const BIN = (p, f) => { if (p === undefined) p = I.curIn.value; if (p instanceof Port && p.input && p.binary) return open(p, f); throw I.err(`${f}: binärer Eingabe-Port erwartet: ${I.short(p)}`); };
+      I.emit = (s, p) => {
+        if (p.console) { I.out(s); return; }
+        p.s += s;
+        if (p.file) { I.fs.set(p.file, p.s); I.fsChanged(); }
+      };
+      const bwrite = (p, arr) => { for (const x of arr) p.b.push(x); if (p.file) { I.fs.set(p.file, Uint8Array.from(p.b)); I.fsChanged(); } };
+      /* Konsole: fehlt Eingabe, wartet die Maschine (NEEDINPUT), bis im Listener etwas eingegeben wird */
+      const need = p => { if (p.console && !p.eof) throw NEEDINPUT; };
+      def(null, 'open-input-string', 1, 1, a => new Port(true, STR(a[0], 'open-input-string')));
+      def(null, 'open-output-string', 0, 0, () => new Port(false));
+      def(null, 'get-output-string', 1, 1, a => MS(OUTP(a[0], 'get-output-string').s));
+      def(null, 'call-with-output-string', 1, 1, a => { const port = new Port(false); return new TailApply(a[0], [port], { t: 'cwos', port }); });
+      def(null, 'open-input-bytevector', 1, 1, a => { const p = new Port(true); p.binary = true; p.b = BV(a[0], 'open-input-bytevector').a.slice(); return p; });
+      def(null, 'open-output-bytevector', 0, 0, () => { const p = new Port(false); p.binary = true; p.b = []; return p; });
+      def(null, 'get-output-bytevector', 1, 1, a => new Bytes(Uint8Array.from(BOUT(a[0], 'get-output-bytevector').b)));
+      def(null, 'port?', 1, 1, a => B(a[0] instanceof Port));
+      def(null, 'textual-port?', 1, 1, a => B(a[0] instanceof Port && !a[0].binary));
+      def(null, 'binary-port?', 1, 1, a => B(a[0] instanceof Port && a[0].binary));
+      def(null, 'input-port?', 1, 1, a => B(a[0] instanceof Port && a[0].input));
+      def(null, 'output-port?', 1, 1, a => B(a[0] instanceof Port && !a[0].input));
+      def(null, 'input-port-open?', 1, 1, a => B(a[0] instanceof Port && a[0].input && !a[0].closed));
+      def(null, 'output-port-open?', 1, 1, a => B(a[0] instanceof Port && !a[0].input && !a[0].closed));
+      def(null, 'close-port close-input-port close-output-port', 1, 1, a => { if (a[0] instanceof Port && !a[0].console) a[0].closed = true; return UNSPEC; });
+      def(null, 'flush-output-port', 0, 1, () => UNSPEC);
+      def(null, 'eof-object', 0, 0, () => EOFOBJ);
+      def(null, 'eof-object?', 1, 1, a => B(a[0] === EOFOBJ));
+      def(null, 'read-char', 0, 1, a => { const p = INP(a[0], 'read-char'); const c = p.s.codePointAt(p.p); if (c === undefined) { need(p); return EOFOBJ; } const ch = String.fromCodePoint(c); p.p += ch.length; return I.char(ch); });
+      def(null, 'peek-char', 0, 1, a => { const p = INP(a[0], 'peek-char'); const c = p.s.codePointAt(p.p); if (c === undefined) { need(p); return EOFOBJ; } return I.char(String.fromCodePoint(c)); });
+      def(null, 'char-ready?', 0, 1, a => { const p = INP(a[0], 'char-ready?'); return B(!p.console || p.p < p.s.length || p.eof); });
+      def(null, 'read-line', 0, 1, a => {
+        const p = INP(a[0], 'read-line'); let e = p.s.indexOf('\n', p.p);
+        if (e < 0) { need(p); if (p.p >= p.s.length) return EOFOBJ; e = p.s.length; }
+        const line = p.s.slice(p.p, e); p.p = e + 1; return MS(line);
+      });
+      def(null, 'read-string', 1, 2, a => {
+        const k = idx(a[0], 'read-string'), p = INP(a[1], 'read-string');
+        const cs = [...p.s.slice(p.p)];
+        if (cs.length < k) need(p);
+        if (!cs.length) return EOFOBJ;
+        const r = cs.slice(0, k).join(''); p.p += r.length; return MS(r);
+      });
+      def(null, 'read', 0, 1, a => I.readDatum(INP(a[0], 'read')));
+      def(null, 'read-u8', 0, 1, a => { const p = BIN(a[0], 'read-u8'); return p.p < p.b.length ? p.b[p.p++] : EOFOBJ; });
+      def(null, 'peek-u8', 0, 1, a => { const p = BIN(a[0], 'peek-u8'); return p.p < p.b.length ? p.b[p.p] : EOFOBJ; });
+      def(null, 'u8-ready?', 0, 1, a => { BIN(a[0], 'u8-ready?'); return TRUE; });
+      def(null, 'read-bytevector', 1, 2, a => { const k = idx(a[0], 'read-bytevector'), p = BIN(a[1], 'read-bytevector'); if (p.p >= p.b.length) return EOFOBJ; const r = p.b.slice(p.p, p.p + k); p.p += r.length; return new Bytes(Uint8Array.from(r)); });
+      def(null, 'write-u8', 1, 2, a => { bwrite(BOUT(a[1], 'write-u8'), [BYTE(a[0], 'write-u8')]); return UNSPEC; });
+      def(null, 'write-bytevector', 1, 4, a => { const b = BV(a[0], 'write-bytevector'); const [s1, e1] = range(b.a.length, a[2], a[3], 'write-bytevector'); bwrite(BOUT(a[1], 'write-bytevector'), b.a.slice(s1, e1)); return UNSPEC; });
+      I.OUTP = OUTP;
+
+      /* Dateien: liegen im Speicher der Seite (Reiter „Dateien“), nicht auf der Festplatte */
+      const FN = (v, f) => { if (isStr(v)) return strOf(v); throw I.err(`${f}: Dateiname (Zeichenkette) erwartet: ${I.short(v)}`); };
+      def(null, 'file-exists?', 1, 1, a => B(I.fs.has(FN(a[0], 'file-exists?'))));
+      def(null, 'delete-file', 1, 1, a => { const n = FN(a[0], 'delete-file'); if (!I.fs.delete(n)) throw I.fileErr(`delete-file: Datei "${n}" gibt es nicht`); I.fsChanged(); return UNSPEC; });
+      def(null, 'open-input-file', 1, 1, a => { const n = FN(a[0], 'open-input-file'); const p = new Port(true, I.fileText(n)); p.file = null; p.name = n; return p; });
+      def(null, 'open-binary-input-file', 1, 1, a => {
+        const n = FN(a[0], 'open-binary-input-file'); if (!I.fs.has(n)) throw I.fileErr(`Datei "${n}" nicht gefunden`);
+        const d = I.fs.get(n), p = new Port(true); p.binary = true; p.b = typeof d === 'string' ? new TextEncoder().encode(d) : d.slice(); p.name = n; return p;
+      });
+      def(null, 'open-output-file', 1, 1, a => { const n = FN(a[0], 'open-output-file'); const p = new Port(false); p.file = n; p.name = n; I.fs.set(n, ''); I.fsChanged(); return p; });
+      def(null, 'open-binary-output-file', 1, 1, a => { const n = FN(a[0], 'open-binary-output-file'); const p = new Port(false); p.binary = true; p.b = []; p.file = n; p.name = n; I.fs.set(n, new Uint8Array(0)); I.fsChanged(); return p; });
+      def(null, 'file-list', 0, 0, () => I.arrToList([...I.fs.keys()].sort()));
+    }
+    if (L) def('READ', null, 0, 0, () => I.readDatum(I.conIn));
     def(null, 'interaction-environment scheme-report-environment null-environment', 0, 1, () => EMPTY);
     def(null, 'procedure-name', 1, 1, a => a[0] instanceof Clo && a[0].name ? a[0].name : FALSE);
-    def('ERROR', 'error', 0, -1, a => { throw I.err('Fehler: ' + a.map((v, k) => k === 0 && typeof v === 'string' ? v : I.print(v, true)).join(' ')); });
+    def('ERROR', null, 0, -1, a => { throw I.err('Fehler: ' + a.map((v, k) => k === 0 && typeof v === 'string' ? v : I.print(v, true)).join(' ')); });
     def('GENSYM', 'gensym', 0, 1, () => { I.gensymCount++; return new Sym((L ? 'G' : 'g') + String(I.gensymCount).padStart(4, '0'), false); });
     const tnames = a => { const out = []; const add = v => { if (v instanceof Sym) out.push(v); else if (v instanceof Clo && v.name) out.push(v.name); else if (v instanceof Cell) for (const e of I.listToArr(v)) add(e); else if (v !== EMPTY) throw I.err('TRACE: Funktionsname erwartet: ' + I.short(v)); }; a.forEach(add); return out; };
     def('TRACE', 'trace', 0, -1, a => { const ns = tnames(a); ns.forEach(s => I.traced.add(s)); return I.arrToList(ns); });
@@ -1270,10 +1890,12 @@ class Interp {
       def('PRINC', null, 1, 1, a => { I.out(I.print(a[0], false)); return a[0]; });
       def('TERPRI', null, 0, 0, () => { I.out('\n'); return EMPTY; });
     } else {
-      def(null, 'display', 1, 2, a => { I.out(I.print(a[0], false)); return UNSPEC; });
-      def(null, 'write', 1, 2, a => { I.out(I.print(a[0], true)); return UNSPEC; });
-      def(null, 'write-char', 1, 2, a => { I.out(CH(a[0], 'write-char')); return UNSPEC; });
-      def(null, 'newline', 0, 1, () => { I.out('\n'); return UNSPEC; });
+      const OP = (p, f) => I.OUTP(p, f);
+      def(null, 'display', 1, 2, a => { I.emit(I.print(a[0], false), OP(a[1], 'display')); return UNSPEC; });
+      def(null, 'write write-shared write-simple', 1, 2, a => { I.emit(I.print(a[0], true), OP(a[1], 'write')); return UNSPEC; });
+      def(null, 'write-char', 1, 2, a => { I.emit(CH(a[0], 'write-char'), OP(a[1], 'write-char')); return UNSPEC; });
+      def(null, 'write-string', 1, 2, a => { I.emit(STR(a[0], 'write-string'), OP(a[1], 'write-string')); return UNSPEC; });
+      def(null, 'newline', 0, 1, a => { I.emit('\n', OP(a[0], 'newline')); return UNSPEC; });
     }
 
     /* Eigenschaftslisten und Definitionen (LISP 1.5) */
@@ -1301,19 +1923,47 @@ class Interp {
 
     /* Zeichenketten und Zeichen (Scheme) */
     if (!L) {
-      def(null, 'symbol->string', 1, 1, a => I.symArg(a[0], 'symbol->string').name);
+      def(null, 'symbol->string', 1, 1, a => I.root(I.symArg(a[0], 'symbol->string')).name);
       def(null, 'string->symbol', 1, 1, a => I.sym(STR(a[0], 'string->symbol')));
       def(null, 'string-length', 1, 1, a => [...STR(a[0], 'string-length')].length);
       def(null, 'string-ref', 2, 2, a => { const cs = [...STR(a[0], 'string-ref')], k = idx(a[1], 'string-ref'); if (k < 0 || k >= cs.length) throw I.err(`string-ref: Index ${k} außerhalb von 0…${cs.length - 1}`); return I.char(cs[k]); });
-      def(null, 'substring', 2, 3, a => { const cs = [...STR(a[0], 'substring')], s = idx(a[1], 'substring'), e = a.length > 2 ? idx(a[2], 'substring') : cs.length; if (s < 0 || e > cs.length || s > e) throw I.err(`substring: Bereich ${s}…${e} ungültig`); return cs.slice(s, e).join(''); });
-      def(null, 'string-append', 0, -1, a => a.map(v => STR(v, 'string-append')).join(''));
-      def(null, 'string-copy', 1, 1, a => STR(a[0], 'string-copy'));
-      def(null, 'string', 0, -1, a => a.map(v => CH(v, 'string')).join(''));
-      def(null, 'make-string', 1, 2, a => (a.length > 1 ? CH(a[1], 'make-string') : ' ').repeat(idx(a[0], 'make-string')));
-      def(null, 'string->list', 1, 1, a => I.arrToList([...STR(a[0], 'string->list')].map(c => I.char(c))));
-      def(null, 'list->string', 1, 1, a => I.listToArr(a[0], 'list->string').map(v => CH(v, 'list->string')).join(''));
-      def(null, 'string-upcase', 1, 1, a => STR(a[0], 'string-upcase').toUpperCase());
-      def(null, 'string-downcase', 1, 1, a => STR(a[0], 'string-downcase').toLowerCase());
+      const srange = (len, s0, e0, f) => {
+        const s1 = s0 === undefined ? 0 : idx(s0, f), e1 = e0 === undefined ? len : idx(e0, f);
+        if (s1 < 0 || e1 > len || s1 > e1) throw I.err(`${f}: Bereich ${s1}…${e1} ungültig (Länge ${len})`);
+        return [s1, e1];
+      };
+      const MUT = (v, f) => {
+        if (v instanceof MStr) return v;
+        if (typeof v === 'string') throw I.err(`${f}: diese Zeichenkette ist ein Literal und damit unveränderlich – (string-copy s) liefert eine veränderbare Kopie`);
+        throw I.err(`${f}: Zeichenkette erwartet: ${I.short(v)}`);
+      };
+      def(null, 'substring', 2, 3, a => { const cs = [...STR(a[0], 'substring')]; const [s1, e1] = srange(cs.length, a[1], a[2], 'substring'); return MS(cs.slice(s1, e1).join('')); });
+      def(null, 'string-append', 0, -1, a => MS(a.map(v => STR(v, 'string-append')).join('')));
+      def(null, 'string-copy', 1, 3, a => { const cs = [...STR(a[0], 'string-copy')]; const [s1, e1] = srange(cs.length, a[1], a[2], 'string-copy'); return MS(cs.slice(s1, e1).join('')); });
+      def(null, 'string', 0, -1, a => MS(a.map(v => CH(v, 'string')).join('')));
+      def(null, 'make-string', 1, 2, a => MS((a.length > 1 ? CH(a[1], 'make-string') : ' ').repeat(idx(a[0], 'make-string'))));
+      def(null, 'string->list', 1, 3, a => { const cs = [...STR(a[0], 'string->list')]; const [s1, e1] = srange(cs.length, a[1], a[2], 'string->list'); return I.arrToList(cs.slice(s1, e1).map(c => I.char(c))); });
+      def(null, 'list->string', 1, 1, a => MS(I.listToArr(a[0], 'list->string').map(v => CH(v, 'list->string')).join('')));
+      def(null, 'string-upcase', 1, 1, a => MS(STR(a[0], 'string-upcase').toUpperCase()));
+      def(null, 'string-downcase string-foldcase', 1, 1, a => MS(STR(a[0], 'string-downcase').toLowerCase()));
+      def(null, 'string-set!', 3, 3, a => {
+        const m = MUT(a[0], 'string-set!'), cs = [...m.s], k = idx(a[1], 'string-set!');
+        if (k < 0 || k >= cs.length) throw I.err(`string-set!: Index ${k} außerhalb von 0…${cs.length - 1}`);
+        cs[k] = CH(a[2], 'string-set!'); m.s = cs.join(''); return UNSPEC;
+      });
+      def(null, 'string-fill!', 2, 4, a => {
+        const m = MUT(a[0], 'string-fill!'), cs = [...m.s], c = CH(a[1], 'string-fill!');
+        const [s1, e1] = srange(cs.length, a[2], a[3], 'string-fill!');
+        for (let k = s1; k < e1; k++) cs[k] = c; m.s = cs.join(''); return UNSPEC;
+      });
+      def(null, 'string-copy!', 3, 5, a => {
+        const m = MUT(a[0], 'string-copy!'), cs = [...m.s], at = idx(a[1], 'string-copy!'), from = [...STR(a[2], 'string-copy!')];
+        const [s1, e1] = srange(from.length, a[3], a[4], 'string-copy!');
+        if (at < 0 || at + (e1 - s1) > cs.length) throw I.err('string-copy!: Ziel zu kurz');
+        const part = from.slice(s1, e1); for (let k = 0; k < part.length; k++) cs[at + k] = part[k];
+        m.s = cs.join(''); return UNSPEC;
+      });
+      def(null, 'string-mutable?', 1, 1, a => B(a[0] instanceof MStr));
       const scmp = (n, f, ci) => def(null, n, 1, -1, a => { const s = a.map(v => { const t = STR(v, n); return ci ? t.toLowerCase() : t; }); for (let k = 0; k + 1 < s.length; k++) if (!f(s[k], s[k + 1])) return FALSE; return TRUE; });
       scmp('string=?', (x, y) => x === y); scmp('string<?', (x, y) => x < y); scmp('string>?', (x, y) => x > y);
       scmp('string<=?', (x, y) => x <= y); scmp('string>=?', (x, y) => x >= y); scmp('string-ci=?', (x, y) => x === y, true);
@@ -1329,7 +1979,18 @@ class Interp {
       const ccmp = (n, f, ci) => def(null, n, 1, -1, a => { const s = a.map(v => { const c = CH(v, n); return (ci ? c.toLowerCase() : c).codePointAt(0); }); for (let k = 0; k + 1 < s.length; k++) if (!f(s[k], s[k + 1])) return FALSE; return TRUE; });
       ccmp('char=?', (x, y) => x === y); ccmp('char<?', (x, y) => x < y); ccmp('char>?', (x, y) => x > y);
       ccmp('char<=?', (x, y) => x <= y); ccmp('char>=?', (x, y) => x >= y); ccmp('char-ci=?', (x, y) => x === y, true);
-      this.P = { cons: I.sym('cons').gval, list: I.sym('list').gval, append: I.sym('append').gval };
+      def(null, 'digit-value', 1, 1, a => { const c = CH(a[0], 'digit-value'); return /^[0-9]$/.test(c) ? c.charCodeAt(0) - 48 : FALSE; });
+      def(null, 'string-index', 2, 2, a => { const cs = [...STR(a[0], 'string-index')], c = CH(a[1], 'string-index'); const k = cs.indexOf(c); return k < 0 ? FALSE : k; });
+      def(null, 'string-search-forward', 3, 3, a => { const k = STR(a[1], 'string-search-forward').indexOf(STR(a[0], 'string-search-forward'), idx(a[2], 'string-search-forward')); return k < 0 ? FALSE : k; });
+      def(null, '%lib-register', 2, 2, a => {
+        const ents = I.listToArr(a[1]).map(pr => [CAR[pr.i], CDR[pr.i]]);
+        I.libs.set(strOf(a[0]), ents);
+        return 'Bibliothek ' + strOf(a[0]) + ' definiert';
+      });
+      const G = n => I.sym(n).gval;
+      this.P = { cons: G('cons'), list: G('list'), append: G('append'), callcc: G('call/cc'), cwv: G('call-with-values'),
+        weh: G('with-exception-handler'), raise: G('raise'), raiseC: G('raise-continuable'), apply: G('apply'),
+        values: G('values'), dynwind: G('dynamic-wind'), param: G('%parameterize'), libreg: G('%lib-register') };
     }
   }
 
@@ -1355,15 +2016,21 @@ class Interp {
     }
     return { jobs, translation: null };
   }
-  countJS(d) { if (d && d.L) { let n = d.L.length; for (const e of d.L) n += this.countJS(e); if (d.T !== undefined) n += this.countJS(d.T); return n; } return 0; }
+  countJS(d) {
+    if (d && d.L) { let n = d.L.length; for (const e of d.L) n += this.countJS(e); if (d.T !== undefined) n += this.countJS(d.T); return n; }
+    if (d && d.V) { let n = 0; for (const e of d.V) n += this.countJS(e); return n; }
+    return 0;
+  }
   heapify(d) {
     if (d && d.L) { let t = d.T !== undefined ? this.heapify(d.T) : EMPTY; for (let k = d.L.length - 1; k >= 0; k--) t = this.cons(this.heapify(d.L[k]), t); return t; }
+    if (d && d.V) return new Vec(d.V.map(e => this.heapify(e)));
+    if (d && d.B) return new Bytes(Uint8Array.from(d.B));
     return d;
   }
   jobText(job) { return job.k === 'evq' ? job.fn.name + ' ' + this.printJS(job.a) : this.printJS(job.d); }
   startJob(job) {
     const need = this.countJS(job.k === 'evq' ? job.a : job.d) + 8;
-    this.K = []; this.st = DONE;
+    this.K = []; this.st = DONE; this.dyn = null; this.hnd = null;
     this.ensure(need);
     this.K = [{ t: 'halt' }]; this.traceDepth = 0; this.traceLines = 0; this.steps = 0;
     this.env = EMPTY; this.fname = null;
@@ -1382,8 +2049,10 @@ class Interp {
   atomStr(v, write) {
     const L = this.lisp;
     if (v === EMPTY) return L ? 'NIL' : '()';
-    if (v instanceof Sym) return v.name;
+    if (v instanceof Sym) return (write && !L && (v.name === '' || /[\s()|"';]/.test(v.name))) ? '|' + v.name + '|' : v.name;
     if (isNum(v)) return fmtNum(v);
+    if (v instanceof MStr) v = v.s;
+    if (v instanceof Bytes) return '#u8(' + Array.from(v.a).join(' ') + ')';
     if (typeof v === 'string') return write ? '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"' : v;
     if (v instanceof Char) { if (!write) return v.c; const nmz = { ' ': 'space', '\n': 'newline', '\t': 'tab', '\0': 'nul' }; return '#\\' + (nmz[v.c] || v.c); }
     if (v instanceof Special) return v.n;
@@ -1392,6 +2061,13 @@ class Interp {
     if (v instanceof Macro) return `#<makro ${v.name ? v.name.name : ''}>`;
     if (v instanceof Cont) return '#<continuation>';
     if (v instanceof Prom) return v.done ? '#<promise (erfüllt)>' : '#<promise>';
+    if (v instanceof CaseLam) return `#<procedure${v.name ? ' ' + v.name.name : ''} (case-lambda)>`;
+    if (v instanceof Param) return '#<parameter ' + this.short(v.value, 30) + '>';
+    if (v instanceof RecType) return `#<record-type ${v.name}>`;
+    if (v instanceof Rec) return `#<${v.type.name}` + v.type.fields.map((f, k) => ` ${f}=${this.short(v.vals[k], 30)}`).join('') + '>';
+    if (v instanceof Port) return v.console ? '#<port konsole>' : v.input ? '#<eingabe-port>' : '#<ausgabe-port>';
+    if (v instanceof ErrObj) return '#<fehler ' + this.short(v.msg, 60) + (v.irr instanceof Cell ? ' ' + this.short(v.irr, 40) : '') + '>';
+    if (v instanceof MultiVal) return v.v.map(x => this.print(x, write)).join(' ');
     return String(v);
   }
   print(v, write = true, limit = 5000) {
@@ -1412,6 +2088,12 @@ class Interp {
         if (!(t instanceof Cell) && t !== EMPTY) { out.push(' . '); rec(t, d + 1); }
         out.push(')'); return;
       }
+      if (v instanceof Vec) {
+        if (d > 150) { out.push('#(…)'); return; }
+        out.push('#(');
+        for (let k = 0; k < v.a.length; k++) { if (budget <= 0) { out.push(' …'); break; } if (k) out.push(' '); rec(v.a[k], d + 1); }
+        out.push(')'); return;
+      }
       out.push(this.atomStr(v, write));
     };
     rec(v, 0);
@@ -1420,6 +2102,9 @@ class Interp {
   short(v, n = 60) { const s = this.print(v, true, 120); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
   printJS(d) {
     if (d && d.L) return '(' + d.L.map(e => this.printJS(e)).join(' ') + (d.T !== undefined ? ' . ' + this.printJS(d.T) : '') + ')';
+    if (d && d.V) return '#(' + d.V.map(e => this.printJS(e)).join(' ') + ')';
+    if (d && d.B) return '#u8(' + d.B.join(' ') + ')';
+    if (d instanceof Vec) return this.print(d, true);
     return this.atomStr(d, true);
   }
 
@@ -1454,6 +2139,16 @@ class Interp {
       case 'force': return 'force';
       case 'condarrow': return 'cond =>';
       case 'consstream': return 'cons-stream';
+      case 'dw1': return 'dynamic-wind: before läuft';
+      case 'dw2': return 'dynamic-wind: Rumpf läuft';
+      case 'dw3': return 'dynamic-wind: after läuft';
+      case 'rewind': return `Fortsetzung: Ein-/Ausstieg ${f.i + 1} von ${f.steps.length}`;
+      case 'seth': return 'Ausnahme-Handler zurücksetzen';
+      case 'raisenc': return 'raise (Handler darf nicht zurückkehren)';
+      case 'cwv': return 'call-with-values: wartet auf die Werte';
+      case 'pconv': return 'parameterize: Konverter';
+      case 'mkparam': return 'make-parameter: Konverter';
+      case 'cwos': return 'call-with-output-string';
       default: return f.t;
     }
   }
@@ -1483,16 +2178,17 @@ class Interp {
 }
 
 /* ================================================================== */
-function parseNumber(t) {
+function parseNumber(t, rat) {
   if (/^[+-]?\d+$/.test(t)) { const s = t.replace(/^\+/, ''); return s.replace('-', '').length > 15 ? normBig(BigInt(s)) : parseInt(s, 10); }
-  if (/^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$/.test(t)) return parseFloat(t);
+  if (rat && /^[+-]?\d+\/\d+$/.test(t)) { const [n, d] = t.replace(/^\+/, '').split('/'); if (/^0+$/.test(d)) return null; return makeRat(BigInt(n), BigInt(d)); }
+  if (/^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$/.test(t)) return mkF(parseFloat(t));
   return null;
 }
 
 class Reader {
-  constructor(text, I) { this.s = text; this.p = 0; this.I = I; this.L = I.lisp; }
-  err(m) { const line = this.s.slice(0, this.p).split('\n').length; return new LispError(`Lesefehler (Zeile ${line}): ${m}`); }
-  isDelim(c) { return c === undefined || /[\s()";']/.test(c) || (this.L && c === ','); }
+  constructor(text, I) { this.s = text; this.p = 0; this.I = I; this.L = I.lisp; this.fold = !!I.foldCase; }
+  err(m, inc) { const line = this.s.slice(0, this.p).split('\n').length; const e = new LispError(`Lesefehler (Zeile ${line}): ${m}`); e.kind = 'read'; if (inc) e.incomplete = true; return e; }
+  isDelim(c) { return c === undefined || /[\s()";']/.test(c) || (this.L ? c === ',' : c === '|'); }
   ws() {
     const s = this.s;
     for (;;) {
@@ -1502,6 +2198,11 @@ class Reader {
       if (c === ';') { while (this.p < s.length && s[this.p] !== '\n') this.p++; continue; }
       if (c === '#' && s[this.p + 1] === '|') { const e = s.indexOf('|#', this.p + 2); this.p = e < 0 ? s.length : e + 2; continue; }
       if (c === '#' && s[this.p + 1] === ';') { this.p += 2; this.read(); continue; }
+      if (c === '#' && s[this.p + 1] === '!' && !this.L) {
+        const m = /^#!([a-z-]+)/i.exec(s.slice(this.p, this.p + 40));
+        if (m && m[1].toLowerCase() === 'fold-case') { this.fold = true; this.p += m[0].length; continue; }
+        if (m && m[1].toLowerCase() === 'no-fold-case') { this.fold = false; this.p += m[0].length; continue; }
+      }
       return;
     }
   }
@@ -1512,15 +2213,34 @@ class Reader {
     const c = s[this.p];
     if (c === '(') { this.p++; return this.readList(); }
     if (c === ')') { this.p++; throw this.err('unerwartete schließende Klammer )'); }
-    const pref = (sym) => { const d = this.read(); if (d === EOF) throw this.err('Ausdruck nach Präfixzeichen fehlt'); return { L: [sym, d] }; };
+    const pref = (sym) => { const d = this.read(); if (d === EOF) throw this.err('Ausdruck nach Präfixzeichen fehlt', true); return { L: [sym, d] }; };
     if (c === "'") { this.p++; return pref(I.Q.quote); }
     if (!this.L) {
       if (c === '`') { this.p++; return pref(I.Q.quasiquote); }
       if (c === ',') { this.p++; if (s[this.p] === '@') { this.p++; return pref(I.Q.splice); } return pref(I.Q.unquote); }
     }
     if (c === '"') return this.readString();
+    if (c === '|' && !this.L) {
+      const e = s.indexOf('|', this.p + 1);
+      if (e < 0) throw this.err('Symbol |… nicht abgeschlossen', true);
+      const name = s.slice(this.p + 1, e); this.p = e + 1; return I.sym(name);
+    }
     if (c === '#' && !this.L) {
       const n = s[this.p + 1];
+      if (n === 'u' && s.slice(this.p, this.p + 4).toLowerCase() === '#u8(') {
+        this.p += 4;
+        const l = this.readList(), items = l === EMPTY ? [] : l.L;
+        if (l.T !== undefined || items.some(v => !(typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 255)))
+          throw this.err('#u8( … ) darf nur ganze Zahlen von 0 bis 255 enthalten');
+        return { B: items };
+      }
+      if (n === '(') {
+        this.p += 2;
+        const l = this.readList();
+        if (l === EMPTY) return { V: [] };
+        if (l.T !== undefined) throw this.err('Punkt in einem Vektor #( … ) ist nicht erlaubt');
+        return { V: l.L };
+      }
       if (n === '\\') {
         this.p += 2; let tok = s[this.p] || ''; this.p++;
         while (this.p < s.length && !this.isDelim(s[this.p])) tok += s[this.p++];
@@ -1538,18 +2258,18 @@ class Reader {
     const items = []; let tail;
     for (;;) {
       this.ws();
-      if (this.p >= this.s.length) throw this.err('fehlende schließende Klammer )');
+      if (this.p >= this.s.length) throw this.err('fehlende schließende Klammer )', true);
       const c = this.s[this.p];
       if (c === ')') { this.p++; break; }
       if (c === '.' && this.isDelim(this.s[this.p + 1])) {
         this.p++;
         if (!items.length) throw this.err('Punkt am Anfang einer Liste');
-        tail = this.read(); if (tail === EOF) throw this.err('Ausdruck nach dem Punkt fehlt');
+        tail = this.read(); if (tail === EOF) throw this.err('Ausdruck nach dem Punkt fehlt', true);
         this.ws();
         if (this.s[this.p] !== ')') throw this.err('nach dem Ausdruck hinter dem Punkt muss ) folgen');
         this.p++; break;
       }
-      const d = this.read(); if (d === EOF) throw this.err('fehlende schließende Klammer )');
+      const d = this.read(); if (d === EOF) throw this.err('fehlende schließende Klammer )', true);
       items.push(d);
     }
     if (!items.length) return EMPTY;
@@ -1558,10 +2278,21 @@ class Reader {
   readString() {
     this.p++; let out = '';
     for (;;) {
-      if (this.p >= this.s.length) throw this.err('Zeichenkette nicht abgeschlossen (" fehlt)');
+      if (this.p >= this.s.length) throw this.err('Zeichenkette nicht abgeschlossen (" fehlt)', true);
       const c = this.s[this.p++];
       if (c === '"') break;
-      if (c === '\\') { const n = this.s[this.p++]; out += n === 'n' ? '\n' : n === 't' ? '\t' : n; continue; }
+      if (c === '\\') {
+        if (this.p >= this.s.length) throw this.err('Zeichenkette nicht abgeschlossen (" fehlt)', true);
+        const n = this.s[this.p++];
+        const esc = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', '0': '\0' };
+        if (esc[n] !== undefined) { out += esc[n]; continue; }
+        if (n === 'x' || n === 'X') { const e = this.s.indexOf(';', this.p); if (e < 0) throw this.err('\\x…; ohne Semikolon'); out += String.fromCodePoint(parseInt(this.s.slice(this.p, e), 16)); this.p = e + 1; continue; }
+        if (/[ \t\n]/.test(n)) {   /* Zeilenfortsetzung: \ am Zeilenende */
+          let q = this.p - 1; while (q < this.s.length && /[ \t]/.test(this.s[q])) q++;
+          if (this.s[q] === '\n') { q++; while (q < this.s.length && /[ \t]/.test(this.s[q])) q++; this.p = q; continue; }
+        }
+        out += n; continue;
+      }
       out += c;
     }
     return out;
@@ -1570,18 +2301,21 @@ class Reader {
     let tok = '';
     while (this.p < this.s.length && !this.isDelim(this.s[this.p])) tok += this.s[this.p++];
     if (!tok) { const c = this.s[this.p++]; throw this.err('unerwartetes Zeichen ' + c); }
-    const num = parseNumber(tok);
+    const num = parseNumber(tok, !this.L);
     if (num !== null) return num;
     if (!this.L) {
       const t = tok.toLowerCase();
+      if (t === '+inf.0') return Infinity; if (t === '-inf.0') return -Infinity; if (t === '+nan.0' || t === '-nan.0') return NaN;
       if (t === '#t' || t === '#true') return TRUE;
       if (t === '#f' || t === '#false') return FALSE;
       if (/^#x[0-9a-f]+$/.test(t)) return parseInt(t.slice(2), 16);
       if (/^#b[01]+$/.test(t)) return parseInt(t.slice(2), 2);
       if (/^#o[0-7]+$/.test(t)) return parseInt(t.slice(2), 8);
-      if (/^#d/.test(t)) { const v = parseNumber(t.slice(2)); if (v !== null) return v; }
+      if (/^#d/.test(t)) { const v = parseNumber(t.slice(2), true); if (v !== null) return v; }
+      if (/^#e/.test(t)) { const v = parseNumber(t.slice(2), true); if (v !== null) return isExact(v) ? v : floatToExact(toF(v)); }
+      if (/^#i/.test(t)) { const v = parseNumber(t.slice(2), true); if (v !== null) return mkF(toF(v)); }
       if (t[0] === '#') throw this.err('unbekannte #-Schreibweise: ' + tok);
-      return this.I.sym(t);
+      return this.I.sym(this.fold ? t : tok);
     }
     const u = tok.toUpperCase();
     if (u === 'NIL') return EMPTY;
@@ -1725,9 +2459,61 @@ const PRELUDE_SCHEME = `
 (define (stream-cdr s) (force (cdr s)))
 (define the-empty-stream '())
 (define (stream-null? s) (null? s))
+(define (vector-map f v . vs) (list->vector (apply map f (vector->list v) (map vector->list vs))))
+(define (vector-for-each f v . vs) (apply for-each f (vector->list v) (map vector->list vs)))
+(define (string-map f s . ss) (list->string (apply map f (string->list s) (map string->list ss))))
+(define (string-for-each f s . ss) (apply for-each f (string->list s) (map string->list ss)))
+(define (make-list k . fill)
+  (let loop ((i 0) (acc '())) (if (>= i k) acc (loop (+ i 1) (cons (if (null? fill) #f (car fill)) acc)))))
+(define (list-set! l k v) (set-car! (list-tail l k) v))
+(define (iota n . opt)
+  (let ((start (if (null? opt) 0 (car opt)))
+        (step (if (or (null? opt) (null? (cdr opt))) 1 (cadr opt))))
+    (let loop ((i (- n 1)) (acc '()))
+      (if (< i 0) acc (loop (- i 1) (cons (+ start (* i step)) acc))))))
+(define (reduce f initial l) (if (null? l) initial (fold-left f (car l) (cdr l))))
+(define (delete x l) (filter (lambda (y) (not (equal? x y))) l))
+(define (sort seq less?)
+  (define (merge a b)
+    (cond ((null? a) b) ((null? b) a)
+          ((less? (car b) (car a)) (cons (car b) (merge a (cdr b))))
+          (else (cons (car a) (merge (cdr a) b)))))
+  (define (msort l n)
+    (if (<= n 1)
+        (if (= n 0) '() (list (car l)))
+        (let ((h (quotient n 2)))
+          (merge (msort l h) (msort (list-tail l h) (- n h))))))
+  (if (vector? seq)
+      (list->vector (msort (vector->list seq) (vector-length seq)))
+      (msort seq (length seq))))
+(define (exact-integer-sqrt k) (let ((s (%isqrt k))) (values s (- k (* s s)))))
+(define (floor-remainder a b) (modulo a b))
+(define (truncate-quotient a b) (quotient a b))
+(define (truncate-remainder a b) (remainder a b))
+(define (floor/ a b) (values (floor-quotient a b) (modulo a b)))
+(define (truncate/ a b) (values (quotient a b) (remainder a b)))
+(define (char-foldcase c) (char-downcase c))
+(define (call-with-port port proc) (let ((r (proc port))) (close-port port) r))
+(define (call-with-input-file name proc) (call-with-port (open-input-file name) proc))
+(define (call-with-output-file name proc) (call-with-port (open-output-file name) proc))
+(define (with-input-from-file name thunk)
+  (let ((p (open-input-file name)))
+    (let ((r (parameterize ((current-input-port p)) (thunk)))) (close-port p) r)))
+(define (with-output-to-file name thunk)
+  (let ((p (open-output-file name)))
+    (let ((r (parameterize ((current-output-port p)) (thunk)))) (close-port p) r)))
+(define (with-output-to-string thunk)
+  (let ((p (open-output-string)))
+    (parameterize ((current-output-port p)) (thunk))
+    (get-output-string p)))
+(define (load name . env)
+  (call-with-input-file name
+    (lambda (p)
+      (let loop ((x (read p)) (letzter (if #f #f)))
+        (if (eof-object? x) letzter (loop (read p) (eval x)))))))
 `;
 
-return { Interp, LispError, EMPTY, TRUE, FALSE, UNSPEC, Cell, Sym, Char, Prim, Clo, Macro, Cont, Prom, Special, isNum, fmtNum };
+return { Interp, LispError, EMPTY, TRUE, FALSE, UNSPEC, Cell, Sym, Char, Prim, Clo, Macro, Cont, Prom, Special, isNum, fmtNum, Vec, Rat, MultiVal, ErrObj };
 })();
 if (typeof module !== 'undefined') module.exports = LispCore;
 
@@ -2318,7 +3104,7 @@ ausdruck
 (define kubik (eval \`(lambda (x) ,(potenz-ausdruck 3))))
 (kubik 4)
 
-; Makros mit syntax-rules (hier NICHT hygienisch)
+; Makros mit syntax-rules
 (define-syntax tausche!
   (syntax-rules ()
     ((_ a b) (let ((tmp a)) (set! a b) (set! b tmp)))))
@@ -2340,11 +3126,32 @@ ausdruck
   \`(if ,test #f (begin ,@koerper)))
 (mein-unless (> 1 2) 'ausgefuehrt)
 
-; Die Falle ohne Hygiene: die Variable heißt zufällig tmp
+; Hygiene, Richtung 1: Namen, die das Makro selbst bindet (hier tmp),
+; stoßen nicht mit Namen des Programms zusammen
 (define tmp 10)
 (define r 20)
 (tausche! tmp r)
-(list tmp r)        ; => (10 20) – nichts vertauscht!
+(list tmp r)        ; => (20 10) – richtig vertauscht
+
+; Hygiene, Richtung 2: freie Namen der Schablone (hier list) meinen die
+; Definition am Ort des Makros – auch wenn der Aufrufer list neu bindet
+(define-syntax paar (syntax-rules () ((_ a b) (list a b))))
+(let ((list vector)) (paar 1 2))   ; => (1 2), kein Vektor
+
+; define-macro ist NICHT hygienisch: dieselbe Falle, absichtlich gebaut
+(define-macro (tausche-alt! a b)
+  \`(let ((tmp ,a)) (set! ,a ,b) (set! ,b tmp)))
+(tausche-alt! tmp r)
+(list tmp r)        ; => (20 10) – nichts vertauscht, tmp wurde eingefangen
+
+; Makros mit eigenem Auslassungszeichen und lokal mit let-syntax
+(define-syntax mein-let*
+  (syntax-rules ::: ()
+    ((_ () rumpf :::) (let () rumpf :::))
+    ((_ ((x v) rest :::) rumpf :::) (let ((x v)) (mein-let* (rest :::) rumpf :::)))))
+(mein-let* ((a 2) (b (* a 10))) (+ a b))
+(let-syntax ((dreimal (syntax-rules () ((_ e) (list e e e)))))
+  (dreimal (* 6 7)))
 ` },
 { id: 's-callcc', title: '11 · call/cc: Fortsetzungen', code:
 `; Vorzeitiger Ausstieg aus einer Schleife
@@ -2448,6 +3255,9 @@ ausdruck
 (zaehle-vokale "Lisp-Werkbank")
 ; Ganze Zahlen beliebiger Größe, Gleitkomma, exakte Division
 (expt 2 100)
+(exact? 2)
+(exact? 2.0)
+(* 1.5 2)
 (/ 10 4)
 (/ 12 4)
 (quotient 17 5)
@@ -2470,6 +3280,282 @@ ausdruck
 (define teil '(c d))
 (define zwei-listen (list (cons 'a teil) (cons 'b teil)))
 zwei-listen
+` },
+{ id: 's-vec', title: '15 · Vektoren und Brüche', code:
+`; Vektoren: Felder fester Länge, Zugriff in konstanter Zeit
+(define v (vector 5 3 8 1))
+v
+(vector-ref v 2)
+(vector-set! v 0 'neu)
+v
+(vector-length #(a b c))
+(vector->list #(1 2 3))
+(list->vector '(x y z))
+(vector-map (lambda (x) (* x x)) #(1 2 3 4))
+(sort #(31 4 15 9 26 5) <)
+(sort '(3 1 2) >)
+
+; Sieb des Eratosthenes mit einem Vektor
+(define (primzahlen bis)
+  (let ((sieb (make-vector (+ bis 1) #t)))
+    (let loop ((i 2) (acc '()))
+      (cond ((> i bis) (reverse acc))
+            ((vector-ref sieb i)
+             (do ((j (* i i) (+ j i))) ((> j bis)) (vector-set! sieb j #f))
+             (loop (+ i 1) (cons i acc)))
+            (else (loop (+ i 1) acc))))))
+(primzahlen 100)
+
+; Brüche: exakte rationale Zahlen
+(/ 1 3)
+(+ 1/3 1/6)
+(* 2/3 3/4)
+(exact->inexact 22/7)
+(numerator 6/4)
+(denominator 6/4)
+(exact 0.125)
+(floor 7/2)
+(round 5/2)            ; Rundung auf gerade Zahl
+(expt 2/3 5)
+(expt 2 -10)
+(sqrt 9/16)
+
+; Harmonische Zahlen bleiben exakt
+(define (harmonisch n) (if (= n 0) 0 (+ (/ 1 n) (harmonisch (- n 1)))))
+(harmonisch 10)
+(exact->inexact (harmonisch 10))
+` },
+{ id: 's-exc', title: '16 · Ausnahmen, guard und dynamic-wind', code:
+`; error löst eine Ausnahme aus, guard fängt sie
+(define (sicher-teilen a b)
+  (guard (e ((error-object? e)
+             (display "Abgefangen: ")
+             (display (error-object-message e))
+             (display " ")
+             (write (error-object-irritants e))
+             (newline)
+             'unendlich))
+    (if (= b 0) (error "Division durch Null:" a) (/ a b))))
+(sicher-teilen 10 4)
+(sicher-teilen 10 0)
+
+; Beliebige Werte lassen sich werfen; die Klauseln wirken wie cond
+(define (pruefe x)
+  (guard (e ((symbol? e) (list 'symbol e))
+            ((string? e) (list 'text e))
+            ((assq 'code e) => cdr))
+    (raise x)))
+(pruefe 'hoppla)
+(pruefe "kaputt")
+(pruefe '((code . 404)))
+
+; Auch Fehler des Interpreters selbst werden zu Ausnahmen
+(guard (e (#t (list 'gefangen (condition/report-string e))))
+  (car '()))
+
+; raise-continuable: der Handler liefert einen Ersatzwert zurück
+(with-exception-handler
+  (lambda (bedingung) 42)
+  (lambda () (+ 1 (raise-continuable 'brauche-zahl))))
+
+; dynamic-wind: das Aufräumen läuft immer – auch bei Ausnahmen
+; und beim Verlassen über eine Fortsetzung
+(define spur '())
+(define (merke x) (set! spur (cons x spur)))
+(guard (e (#t (merke 'handler)))
+  (dynamic-wind
+    (lambda () (merke 'betreten))
+    (lambda () (merke 'arbeit) (raise 'abbruch) (merke 'nie))
+    (lambda () (merke 'verlassen))))
+(reverse spur)
+
+; Ein Generator aus call/cc: springt zurück in die laufende Schleife
+(define (make-generator liste)
+  (define zurueck #f)
+  (define (weiter)
+    (for-each (lambda (x)
+                (call/cc (lambda (hier)
+                           (set! weiter (lambda () (hier #f)))
+                           (zurueck x))))
+              liste)
+    (zurueck 'fertig))
+  (lambda () (call/cc (lambda (k) (set! zurueck k) (weiter)))))
+(define naechstes (make-generator '(pils maerzen bock)))
+(naechstes)
+(naechstes)
+(naechstes)
+(naechstes)
+` },
+{ id: 's-werte', title: '17 · Mehrere Werte, case-lambda, Parameter, Records', code:
+`; Mehrere Rückgabewerte
+(define (min-max l) (values (apply min l) (apply max l)))
+(min-max '(3 1 4 1 5 9 2 6))
+(call-with-values (lambda () (min-max '(3 1 4))) list)
+(let-values (((lo hi) (min-max '(7 2 9)))
+             ((q r) (floor/ 17 5)))
+  (list lo hi q r))
+(define-values (ganz rest) (truncate/ 100 7))
+(list ganz rest)
+(exact-integer-sqrt 17)
+
+; case-lambda: verschiedene Rümpfe je nach Zahl der Argumente
+(define flaeche
+  (case-lambda
+    ((r) (* 314/100 r r))
+    ((b h) (* b h))
+    ((a b c) (let ((s (/ (+ a b c) 2)))
+               (sqrt (* s (- s a) (- s b) (- s c)))))))
+(flaeche 2)
+(flaeche 3 4)
+(flaeche 3 4 5)
+
+; Parameter: dynamisch gebundene Werte, danach sauber zurückgesetzt
+(define einrueckung (make-parameter 0))
+(define (zeile text)
+  (display (make-string (einrueckung) #\\space)) (display text) (newline))
+(define (block titel . inhalt)
+  (zeile titel)
+  (parameterize ((einrueckung (+ (einrueckung) 2)))
+    (for-each (lambda (f) (f)) inhalt)))
+(block "Brauen"
+  (lambda () (zeile "Maischen"))
+  (lambda () (block "Läutern"
+               (lambda () (zeile "Vorderwürze"))
+               (lambda () (zeile "Nachguss"))))
+  (lambda () (zeile "Kochen")))
+(einrueckung)
+
+; Records: eigene Datentypen
+(define-record-type sud
+  (make-sud name stammwuerze menge)
+  sud?
+  (name sud-name)
+  (stammwuerze sud-stammwuerze)
+  (menge sud-menge set-sud-menge!))
+(define s1 (make-sud "Märzen" 27/2 150))
+s1
+(sud? s1)
+(sud-name s1)
+(set-sud-menge! s1 140)
+(sud-menge s1)
+(sud? 42)
+` },
+{ id: 's-ports', title: '18 · String-Ports, read und ein Rechner', code:
+`; Aus einer Zeichenkette lesen: read liefert Lisp-Daten
+(define p (open-input-string "(+ 1 2) hallo #(1 2) \\"text\\" 3/4"))
+(read p)
+(read p)
+(read p)
+(read p)
+(read p)
+(eof-object? (read p))
+
+; Zeichenweise lesen: Text in Wörter zerlegen
+(define (woerter text)
+  (let ((p (open-input-string text)))
+    (let loop ((wort '()) (acc '()))
+      (let ((c (read-char p)))
+        (define (fertig) (if (null? wort) acc (cons (list->string (reverse wort)) acc)))
+        (cond ((eof-object? c) (reverse (fertig)))
+              ((char=? c #\\space) (loop '() (fertig)))
+              (else (loop (cons c wort) acc)))))))
+(woerter "Hopfen und Malz Gott erhalts")
+
+; In eine Zeichenkette schreiben
+(define aus (open-output-string))
+(write 'sud aus)
+(display " mit " aus)
+(write "Hefe" aus)
+(get-output-string aus)
+(call-with-output-string
+  (lambda (port) (display "Stammwürze: " port) (display 27/2 port)))
+
+; Ein Rechner: Text lesen, als Programm auswerten
+(define (rechne text)
+  (eval (read (open-input-string text)) (interaction-environment)))
+(rechne "(* (+ 1 2) (- 10 4))")
+(rechne "(expt 2 64)")
+(rechne "(/ 1 7)")
+` },
+{ id: 's-input', title: '19 · Eingabe von der Tastatur: Zahlenraten', code:
+`; Das Programm wartet im Listener auf deine Eingabe.
+; Enter schickt ab, Strg+D beendet die Eingabe (Dateiende).
+(display "Wie heißt du? ")
+(define name (read-line))
+(display (string-append "Servus, " name "!"))
+(newline)
+
+(define (zahlenraten)
+  (let ((ziel (+ 1 (random 100))))
+    (display "Ich denke mir eine Zahl von 1 bis 100.")
+    (newline)
+    (let loop ((versuche 1))
+      (display "Dein Tipp: ")
+      (let ((tipp (read)))
+        (cond ((eof-object? tipp) (display "Abgebrochen.") (newline) #f)
+              ((not (number? tipp)) (display "Bitte eine Zahl.") (newline) (loop versuche))
+              ((< tipp ziel) (display "Zu klein.") (newline) (loop (+ versuche 1)))
+              ((> tipp ziel) (display "Zu groß.") (newline) (loop (+ versuche 1)))
+              (else (display "Richtig nach ") (display versuche)
+                    (display " Versuchen!") (newline) versuche))))))
+(zahlenraten)
+` },
+{ id: 's-dateien', title: '20 · Dateien, Bibliotheken, Bytes', code:
+`; Eine Bibliothek als Datei anlegen (erscheint im Reiter „Dateien“)
+(call-with-output-file "brau.sld"
+  (lambda (p)
+    (write '(define-library (brau rechnen)
+              (export alkohol plato->sg)
+              (import (scheme base))
+              (begin
+                (define faktor 0.42)                ; privat
+                (define (plato->sg p)
+                  (+ 1 (/ p (- 258.6 (* 227.1 (/ p 258.2))))))
+                (define (alkohol sw rw) (* (- sw rw) faktor))))
+           p)))
+(load "brau.sld")
+(import (brau rechnen))
+(alkohol 12.5 2.5)
+(plato->sg 12)
+(guard (e (#t (condition/report-string e))) faktor)   ; privat: nicht sichtbar
+
+; Sudprotokoll als CSV schreiben und wieder einlesen
+(define sude '(("Märzen" 13.5 150) ("Weizen" 12.5 120) ("Bock" 16.8 100)))
+(with-output-to-file "sude.csv"
+  (lambda ()
+    (display "Name;Stammwuerze;Liter") (newline)
+    (for-each (lambda (s)
+                (display (car s)) (display ";") (display (cadr s))
+                (display ";") (display (caddr s)) (newline))
+              sude)))
+(define (zerlege zeile)
+  (let loop ((cs (string->list zeile)) (feld '()) (felder '()))
+    (cond ((null? cs) (reverse (cons (list->string (reverse feld)) felder)))
+          ((char=? (car cs) #\\;) (loop (cdr cs) '() (cons (list->string (reverse feld)) felder)))
+          (else (loop (cdr cs) (cons (car cs) feld) felder)))))
+(call-with-input-file "sude.csv"
+  (lambda (p)
+    (read-line p)                          ; Kopfzeile überspringen
+    (let loop ((zeile (read-line p)) (summe 0))
+      (if (eof-object? zeile)
+          (list 'liter-gesamt summe)
+          (loop (read-line p) (+ summe (string->number (caddr (zerlege zeile)))))))))
+
+; Binärdatei: Bytes schreiben und wieder lesen
+(call-with-port (open-binary-output-file "daten.bin")
+  (lambda (p) (write-bytevector (string->utf8 "Bräu") p) (write-u8 0 p)))
+(call-with-port (open-binary-input-file "daten.bin")
+  (lambda (p) (read-bytevector 10 p)))
+(file-list)
+
+; Veränderbare Zeichenketten
+(define etikett (make-string 10 #\\-))
+(string-copy! etikett 2 "PILS")
+etikett
+(string-set! etikett 0 #\\*)
+etikett
+(guard (e (#t (error-object-message e)))
+  (string-set! "Literal" 0 #\\x))       ; Literale sind unveränderlich
 ` }
 ];
 if (typeof module !== 'undefined') module.exports = { LISP_EXAMPLES, SCHEME_EXAMPLES };
@@ -2483,7 +3569,8 @@ const $ = id => document.getElementById(id);
 const out = $('out'), inp = $('inp'), ed = $('ed'), edHl = $('edHl');
 
 let mode = 'lisp', memSize = 32768, I = null;
-let busy = false, stopReq = false, pendingStep = null, gcAnim = false;
+let busy = false, stopReq = false, pendingStep = null, gcAnim = false, pendingInput = null;
+const vfs = new Map();   /* Dateien der Seite: Name → Text oder Uint8Array (nur im Speicher, bis die Seite geschlossen wird) */
 let ttyBuf = [], ttyTimer = 0, traceBuf = [], traceTimer = 0;
 let history = [], histPos = 0;
 let editorText = { lisp: null, scheme: null };
@@ -2522,12 +3609,14 @@ function newInterp() {
   I = new C.Interp(mode, memSize, {
     out: s => tty(s, 'res'),
     trace: traceOut,
-    gc: st => { tty(`; GC: ${st.lastFreed} Zellen eingesammelt, ${I ? I.freeCount : ''} frei\n`, 'info'); }
+    gc: st => { tty(`; GC: ${st.lastFreed} Zellen eingesammelt, ${I ? I.freeCount : ''} frei\n`, 'info'); },
+    fs: vfs,
+    fsChanged: () => { if (activeTab === 'files') renderFiles(); }
   });
   I.traceAll = $('chkTrace').checked;
   boxValue = null; boxLabel = '';
   $('prompt').textContent = mode === 'lisp' ? '*' : '1 ]=>';
-  $('modeTag').textContent = mode === 'lisp' ? 'LISP 1.5 · dynamische Bindung' : 'Scheme (R4RS-Teilmenge) · lexikalische Bindung';
+  $('modeTag').textContent = mode === 'lisp' ? 'LISP 1.5 · dynamische Bindung' : 'Scheme (R7RS-small) · lexikalische Bindung';
   $('mWrap').style.display = mode === 'lisp' ? '' : 'none';
   $('mLisp').classList.toggle('on', mode === 'lisp');
   $('mScheme').classList.toggle('on', mode === 'scheme');
@@ -2568,19 +3657,41 @@ function drive() {
         if ($('chkStep').checked) {
           const done = I.run(1);
           if (done) { resolve(); return; }
+          if (I.waiting) { waitInput(tick); return; }
           pendingStep = tick; setBusy(true); showState(); return;
         }
         const t0 = performance.now();
         let done = false;
-        while (!done && performance.now() - t0 < 30) done = I.run(4000);
+        while (!done && !I.waiting && performance.now() - t0 < 30) done = I.run(4000);
         status();
-        if (done) resolve(); else setTimeout(tick, 0);
+        if (done) resolve(); else if (I.waiting) waitInput(tick); else setTimeout(tick, 0);
       } catch (e) { reject(e); }
     };
     tick();
   });
 }
 
+/* Das Programm liest von der Tastatur: Listener-Zeile wird zur Eingabezeile */
+function waitInput(resume) {
+  flushTty();
+  pendingInput = resume;
+  $('prompt').textContent = 'Eingabe ▸';
+  $('btnEval').disabled = false;
+  inp.placeholder = 'Eingabe für das Programm, Enter schickt ab · Strg+D = Dateiende (EOF)';
+  inp.focus();
+  status('wartet auf Eingabe');
+}
+function deliverInput(eof) {
+  const r = pendingInput; if (!r) return;
+  pendingInput = null;
+  if (eof) { I.feedEOF(); tty('^D\n', 'info'); }
+  else { const t = inp.value; inp.value = ''; tty(t + '\n', 'echo'); I.feedInput(t + '\n'); }
+  inp.placeholder = '';
+  $('prompt').textContent = mode === 'lisp' ? ($('chkM').checked ? 'M>' : '*') : '1 ]=>';
+  $('btnEval').disabled = true;
+  I.waiting = false;
+  r();
+}
 async function runText(text, opts) {
   opts = opts || {};
   if (busy || gcAnim) return;
@@ -2603,8 +3714,12 @@ async function runText(text, opts) {
       const v = I.lastValue;
       if (opts.silent) { boxValue = v; boxLabel = opts.label || ''; I.viewRoots = [v]; }
       else {
-        const s = I.print(v, true);
-        if (s !== '') tty(s + '\n', 'res'); else tty((mode === 'lisp' ? '' : ';Unspezifizierter Wert') + '\n', 'info');
+        if (v instanceof C.MultiVal) {
+          if (v.v.length) tty(v.v.map(x => I.print(x, true)).join('\n') + '\n', 'res'); else tty(';Keine Werte\n', 'info');
+        } else {
+          const s = I.print(v, true);
+          if (s !== '') tty(s + '\n', 'res'); else tty((mode === 'lisp' ? '' : ';Unspezifizierter Wert') + '\n', 'info');
+        }
         if ($('chkBoxLast').checked) { boxValue = v; boxLabel = I.jobText(job); I.viewRoots = [v]; }
       }
     } catch (e) {
@@ -2633,6 +3748,7 @@ function balanced(s) {
   return d <= 0 && !inStr;
 }
 function submit() {
+  if (pendingInput) { deliverInput(false); return; }
   const t = inp.value;
   if (!t.trim()) return;
   history.push(t); histPos = history.length;
@@ -2640,6 +3756,11 @@ function submit() {
   runText(t);
 }
 inp.addEventListener('keydown', e => {
+  if (pendingInput) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); deliverInput(false); return; }
+    if ((e.key === 'd' || e.key === 'D') && e.ctrlKey) { e.preventDefault(); deliverInput(true); return; }
+    return;
+  }
   if (e.key === 'Enter' && !e.shiftKey) {
     if (mode === 'lisp' && $('chkM').checked) { e.preventDefault(); submit(); return; }
     if (balanced(inp.value)) { e.preventDefault(); submit(); return; }
@@ -2649,7 +3770,11 @@ inp.addEventListener('keydown', e => {
 });
 $('btnEval').onclick = submit;
 $('btnClear').onclick = () => { out.textContent = ''; };
-$('btnStop').onclick = () => { stopReq = true; if (pendingStep) { const f = pendingStep; f(); } };
+$('btnStop').onclick = () => {
+  stopReq = true;
+  if (pendingInput) { const r = pendingInput; pendingInput = null; I.waiting = false; inp.placeholder = ''; $('prompt').textContent = mode === 'lisp' ? '*' : '1 ]=>'; r(); return; }
+  if (pendingStep) { const f = pendingStep; f(); }
+};
 $('btnStep').onclick = () => { if (pendingStep) { const f = pendingStep; f(); } };
 $('btnCont').onclick = () => { $('chkStep').checked = false; if (pendingStep) { const f = pendingStep; f(); } };
 $('chkTrace').onchange = () => { if (I) I.traceAll = $('chkTrace').checked; if ($('chkTrace').checked) switchTab('trace'); };
@@ -2756,7 +3881,9 @@ function renderHl() {
   $('edPos').textContent = `Zeile ${line}, Spalte ${col}` + (bad.size ? ` · ${bad.size} Klammer(n) ohne Partner` : '');
 }
 function setEditor(t) { ed.value = t; ed.scrollTop = 0; renderHl(); }
-const BODY = new Set(['define', 'lambda', 'let', 'let*', 'letrec', 'letrec*', 'named-lambda', 'do', 'when', 'unless', 'define-syntax', 'define-macro', 'syntax-rules', 'case', 'prog', 'defun', 'label', 'call/cc', 'call-with-current-continuation']);
+const BODY = new Set(['define', 'lambda', 'let', 'let*', 'letrec', 'letrec*', 'named-lambda', 'do', 'when', 'unless', 'define-syntax', 'define-macro', 'syntax-rules', 'case', 'prog', 'defun', 'label', 'call/cc', 'call-with-current-continuation',
+  'guard', 'parameterize', 'let-values', 'let*-values', 'define-values', 'receive', 'case-lambda', 'define-record-type',
+  'let-syntax', 'letrec-syntax', 'delay-force', 'with-exception-handler', 'dynamic-wind', 'call-with-output-string']);
 function indentFor(s, pos) {
   const stack = [];
   for (let i = 0; i < pos; i++) {
@@ -2835,6 +3962,7 @@ function refreshViews() {
   else if (activeTab === 'mem') renderMem();
   else if (activeTab === 'env') renderEnv();
   else if (activeTab === 'trace') showState();
+  else if (activeTab === 'files') renderFiles();
   status();
 }
 
@@ -3068,6 +4196,52 @@ function showState() {
 }
 $('btnTraceClear').onclick = () => { $('traceLog').textContent = ''; };
 
+/* ---------------- Dateien ---------------- */
+function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+function renderFiles() {
+  const names = [...vfs.keys()].sort();
+  const tb = $('fileTable');
+  if (!names.length) { tb.innerHTML = '<tr><td>(noch keine Dateien)</td></tr>'; return; }
+  tb.innerHTML = '<tr><th>Datei</th><th>Größe</th><th>Art</th><th></th></tr>' + names.map((n, k) => {
+    const d = vfs.get(n), text = typeof d === 'string';
+    const size = text ? new TextEncoder().encode(d).length : d.length;
+    return `<tr><td>${esc(n)}</td><td>${fmtSize(size)}</td><td>${text ? 'Text' : 'binär'}</td><td style="white-space:nowrap">` +
+      (text ? `<button data-k="${k}" data-a="open">In Editor</button> ` : '') +
+      `<button data-k="${k}" data-a="dl">Herunterladen</button> <button data-k="${k}" data-a="del">Löschen</button></td></tr>`;
+  }).join('');
+  tb.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const n = names[+b.dataset.k], d = vfs.get(n);
+    if (b.dataset.a === 'open') { setEditor(d); $('newName').value = n; tty(`; ${n} im Editor geöffnet\n`, 'info'); }
+    else if (b.dataset.a === 'dl') {
+      const blob = new Blob([d], { type: typeof d === 'string' ? 'text/plain;charset=utf-8' : 'application/octet-stream' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = n.split('/').pop();
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    } else if (b.dataset.a === 'del') { vfs.delete(n); renderFiles(); }
+  });
+}
+$('btnUpload').onclick = () => $('fileUp').click();
+$('fileUp').onchange = () => {
+  for (const f of $('fileUp').files) {
+    const r = new FileReader();
+    r.onload = () => {
+      const bytes = new Uint8Array(r.result);
+      let val = bytes;
+      try { const t = new TextDecoder('utf-8', { fatal: true }).decode(bytes); if (!t.includes('\0')) val = t; } catch (e) { /* binär */ }
+      vfs.set(f.name, val);
+      tty(`; Datei ${f.name} hochgeladen (${fmtSize(bytes.length)}, ${typeof val === 'string' ? 'Text' : 'binär'})\n`, 'info');
+      renderFiles();
+    };
+    r.readAsArrayBuffer(f);
+  }
+  $('fileUp').value = '';
+};
+$('btnEdToFile').onclick = () => {
+  const n = $('newName').value.trim();
+  if (!n) { $('newName').focus(); return; }
+  vfs.set(n, ed.value); renderFiles();
+  tty(`; Editor-Inhalt als Datei ${n} abgelegt\n`, 'info');
+};
+
 /* ---------------- Hilfe ---------------- */
 function renderHelp() {
   const L = `
@@ -3111,11 +4285,27 @@ function renderHelp() {
 <tr><td><code>quote ' quasiquote &#96; unquote , unquote-splicing ,@</code></td><td>Daten und Schablonen</td></tr>
 <tr><td><code>set!</code></td><td>Zuweisung an bestehende Bindung</td></tr>
 <tr><td><code>delay</code>, <code>cons-stream</code></td><td>verzögerte Auswertung, mit <code>force</code>, <code>stream-car/cdr</code></td></tr>
-<tr><td><code>(define-syntax n (syntax-rules (lit …) (muster schablone) …))</code></td><td>Makro mit Mustern und <code>...</code></td></tr>
-<tr><td><code>(define-macro (n . args) rumpf)</code></td><td>Makro im alten Lisp-Stil: Funktion, die Code liefert</td></tr>
+<tr><td><code>delay-force</code>, <code>make-promise</code></td><td>verzögerte Ketten ohne Stapelwachstum (R7RS)</td></tr>
+<tr><td><code>(define-syntax n (syntax-rules (lit …) (muster schablone) …))</code></td><td>hygienisches Makro mit Mustern und <code>...</code>; auch <code>(syntax-rules ::: (lit …) …)</code> mit eigenem Auslassungszeichen. Global oder lokal (im Rumpf einer Prozedur)</td></tr>
+<tr><td><code>let-syntax</code>, <code>letrec-syntax</code></td><td>Makros nur für einen Rumpf</td></tr>
+<tr><td><code>(define-macro (n . args) rumpf)</code></td><td>Makro im alten Lisp-Stil: Funktion, die Code liefert (nicht hygienisch)</td></tr>
+<tr><td><code>(guard (e klausel …) rumpf …)</code></td><td>fängt Ausnahmen; Klauseln wie bei <code>cond</code>, ohne passende Klausel wird weitergeworfen</td></tr>
+<tr><td><code>let-values</code>, <code>let*-values</code>, <code>define-values</code>, <code>receive</code></td><td>mehrere Werte binden</td></tr>
+<tr><td><code>(case-lambda ((x) …) ((x y) …) ((x . r) …))</code></td><td>Prozedur mit Rümpfen je Argumentzahl</td></tr>
+<tr><td><code>(parameterize ((p wert) …) rumpf …)</code></td><td>Parameter vorübergehend umsetzen</td></tr>
+<tr><td><code>(define-record-type t (make-t f …) t? (f t-f [set-t-f!]) …)</code></td><td>eigener Datentyp</td></tr>
+<tr><td><code>(define-library (n …) (export …) (begin …))</code>, <code>(import …)</code></td><td>Bibliotheken mit privaten Definitionen; <code>(scheme base)</code> usw. sind eingebaut</td></tr>
+<tr><td><code>include</code>, <code>include-ci</code>, <code>cond-expand</code></td><td>Quelltext aus einer Datei einfügen, nach Merkmalen auswählen</td></tr>
 </table>
 <h4>Prozeduren (Auswahl)</h4>
-<p><code>car cdr cons set-car! set-cdr! c[ad]{2,4}r list length append reverse list-tail list-ref memq memv member assq assv assoc last-pair list-copy append!</code> · <code>eq? eqv? equal? not null? pair? list? symbol? number? integer? string? char? boolean? procedure?</code> · <code>+ - * / quotient remainder modulo = &lt; &gt; &lt;= &gt;= abs min max gcd lcm expt sqrt exp log sin cos tan atan floor ceiling round truncate exact-&gt;inexact inexact-&gt;exact number-&gt;string string-&gt;number zero? positive? negative? odd? even? random</code> · <code>string-length string-ref substring string-append string-copy string=? string&lt;? string-ci=? string-&gt;list list-&gt;string string-&gt;symbol symbol-&gt;string string-upcase string-downcase</code> · <code>char-&gt;integer integer-&gt;char char-upcase char-downcase char-alphabetic? char-numeric? char-whitespace? char=? char&lt;?</code> · <code>map for-each apply eval call/cc force</code> · <code>display write newline error</code> · Extras: <code>filter fold-left fold-right gensym trace untrace gc runtime</code></p>`;
+<p><code>car cdr cons set-car! set-cdr! c[ad]{2,4}r list length append reverse list-tail list-ref memq memv member assq assv assoc last-pair list-copy append!</code> · <code>eq? eqv? equal? not null? pair? list? symbol? number? integer? string? char? boolean? procedure?</code> · <code>+ - * / quotient remainder modulo = &lt; &gt; &lt;= &gt;= abs min max gcd lcm expt sqrt exp log sin cos tan atan floor ceiling round truncate exact-&gt;inexact inexact-&gt;exact number-&gt;string string-&gt;number zero? positive? negative? odd? even? random</code> · <code>string-length string-ref substring string-append string-copy string=? string&lt;? string-ci=? string-&gt;list list-&gt;string string-&gt;symbol symbol-&gt;string string-upcase string-downcase</code> · <code>char-&gt;integer integer-&gt;char char-upcase char-downcase char-alphabetic? char-numeric? char-whitespace? char=? char&lt;?</code> · <code>map for-each apply eval call/cc force</code> · <code>display write newline error</code> · Extras: <code>filter fold-left fold-right gensym trace untrace gc runtime</code></p>
+<h4>Neu: R7RS-small</h4>
+<p><b>Brüche</b>: <code>1/3 numerator denominator exact inexact exact-integer? rational? square exact-integer-sqrt floor/ truncate/ floor-quotient floor-remainder truncate-quotient truncate-remainder nan? infinite? finite?</code> · <b>Vektoren</b>: <code>#(1 2 3) vector make-vector vector? vector-length vector-ref vector-set! vector-&gt;list list-&gt;vector vector-fill! vector-copy vector-copy! vector-append vector-map vector-for-each vector-&gt;string string-&gt;vector</code> · <b>Mehrere Werte</b>: <code>values call-with-values</code> · <b>Ausnahmen</b>: <code>raise raise-continuable with-exception-handler error error-object? error-object-message error-object-irritants condition/report-string</code> · <b>Dynamik</b>: <code>dynamic-wind make-parameter</code> · <b>Ports</b>: <code>open-input-string open-output-string get-output-string call-with-output-string read read-char peek-char read-line read-string char-ready? write-string eof-object eof-object? current-output-port</code>; <code>display write write-char newline</code> nehmen einen Port als zweites Argument · <b>Sonstiges</b>: <code>sort iota make-list list-set! reduce delete string-map string-for-each string-index digit-value char-foldcase string-foldcase boolean=? symbol=? promise? features</code></p>
+<ul>
+<li>Laufzeitfehler (z. B. <code>(car '())</code>) werden zu Ausnahmen, sobald ein <code>guard</code> oder Handler aktiv ist; ohne Handler erscheinen sie wie bisher als Fehlermeldung.</li>
+<li><code>dynamic-wind</code> arbeitet mit <code>call/cc</code> zusammen: beim Verlassen und Wiederbetreten einer Fortsetzung laufen die passenden <code>after</code>- und <code>before</code>-Thunks.</li>
+<li>Ein Handler, der aus <code>raise</code> zurückkehrt, ist ein Fehler; für einen Ersatzwert <code>raise-continuable</code> benutzen.</li>
+</ul>`;
   const D = `
 <h3>Unterschiede LISP 1.5 ↔ Scheme</h3>
 <table><tr><th></th><th>LISP 1.5</th><th>Scheme</th></tr>
@@ -3125,7 +4315,7 @@ function renderHelp() {
 <tr><td>Wahrheitswerte</td><td>NIL = falsch = leere Liste, T</td><td><code>#f</code>, <code>#t</code>; <code>()</code> ist wahr</td></tr>
 <tr><td>Iteration</td><td><code>PROG</code>, <code>GO</code>, <code>RETURN</code></td><td>endständige Rekursion, <code>do</code></td></tr>
 <tr><td>Endständige Aufrufe</td><td>jeder Aufruf belegt einen Stapelrahmen</td><td>ohne Stapelwachstum</td></tr>
-<tr><td>Groß/klein</td><td>alles groß</td><td>alles klein</td></tr>
+<tr><td>Groß/klein</td><td>alles groß</td><td>wird unterschieden (R7RS)</td></tr>
 </table>
 <h3>Wo die Werkbank abweicht</h3>
 <h4>vom LISP 1.5 Programmer's Manual (1962)</h4>
@@ -3139,22 +4329,34 @@ function renderHelp() {
 <li><code>MEMBER</code> liefert den Rest der Liste ab dem Fund statt T. <code>MAPCAR</code> nimmt die Funktion zuerst (MacLisp-Reihenfolge), <code>MAPLIST</code> wie 1962 die Liste zuerst.</li>
 <li>Ergänzt aus späteren Lisps: <code>DEFUN FUNCALL ASSOC MEMQ NTH GENSYM PUTPROP PLIST</code> und die Zeichen <code>+ - * / = &lt; &gt;</code>.</li>
 <li><code>EQ</code> vergleicht auch Zahlen nach Wert. <code>LAMBDA</code> und <code>LABEL</code> werten zu sich selbst aus. <code>GO</code> und <code>RETURN</code> wirken nur innerhalb des PROG der eigenen Funktion.</li>
-<li>Kein Compiler, keine Felder (Arrays), kein READ, keine Ein-/Ausgabe auf Band.</li>
+<li>Kein Compiler, keine Felder (Arrays), keine Ein-/Ausgabe auf Band. <code>(READ)</code> liest einen S-Ausdruck von der Tastatur (Eingabe im Listener).</li>
 </ul>
-<h4>von R4RS (1991)</h4>
+<h4>von R7RS-small (2013)</h4>
 <ul>
-<li>Keine Brüche und keine komplexen Zahlen: <code>(/ 1 3)</code> liefert <code>0.333…</code>; Gleitkommazahlen mit ganzzahligem Wert erscheinen ohne Nachkommastellen.</li>
-<li>Keine Vektoren, keine Ports, kein <code>read</code>, kein <code>dynamic-wind</code>.</li>
-<li><code>syntax-rules</code> ist <b>nicht hygienisch</b> (siehe Beispiel 10); <code>define-macro</code> ist eine Erweiterung.</li>
-<li><code>eq?</code> auf gleichen Zeichenketten liefert <code>#t</code>; Zeichen werden geteilt.</li>
-<li><code>define-syntax</code> wirkt immer global. <code>eval</code> ignoriert sein zweites Argument und wertet global aus.</li>
-<li>Symbole werden beim Einlesen klein geschrieben (wie R4RS), <code>string-&gt;symbol</code> erhält die Schreibweise.</li>
+<li>Keine komplexen Zahlen (<code>exact-complex</code> fehlt in <code>(features)</code>).</li>
+<li>Dateien liegen im Speicher der Seite (Reiter „Dateien“), nicht auf der Festplatte: hochladen, im Programm lesen und schreiben, herunterladen. Neuladen der Seite löscht sie.</li>
+<li>Tastatureingabe ist zeilenweise: das Programm hält an, bis im Listener eine Zeile mit Enter abgeschickt ist; Strg+D meldet das Dateiende.</li>
+<li><code>import</code> kopiert die Werte der exportierten Namen in die globale Umgebung; ein späteres <code>set!</code> in der Bibliothek ist danach nicht sichtbar. Die Standardbibliotheken <code>(scheme …)</code> und <code>(srfi …)</code> sind immer vollständig da, <code>only</code>/<code>except</code> schränken sie nicht ein.</li>
+<li>Makros aus Schablonen, die auf oberster Ebene <code>define</code> benutzen, machen den definierten Namen global sichtbar (auch wenn er aus der Schablone stammt).</li>
+<li><code>eq?</code> auf gleichen Zeichenketten-Literalen liefert <code>#t</code>; Zeichen werden geteilt. <code>eval</code> ignoriert sein zweites Argument und wertet global aus.</li>
+<li>Erweiterungen aus MIT-Scheme und SICP: <code>define-macro cons-stream named-lambda 1+ -1+ sort iota reduce delete condition/report-string call-with-output-string with-output-to-string file-list</code>.</li>
+</ul>
+<h4>Neu: vollständig nach R7RS</h4>
+<ul>
+<li><b>Hygienische Makros</b>: Jeder Name aus einer <code>syntax-rules</code>-Schablone wird bei jeder Expansion umbenannt und am Definitionsort des Makros gesucht. Lokale Neubindungen beim Aufrufer (<code>(let ((list vector)) …)</code>) ändern das Makro nicht mehr, Hilfsvariablen des Makros (<code>tmp</code>) fangen keine Programmnamen. Auch Vektor-Muster <code>#(a ...)</code> und <code>(... ...)</code> gehen.</li>
+<li><b>Exakt und inexakt</b>: <code>2.0</code> ist inexakt und wird so ausgegeben, <code>(exact? 2.0)</code> ⇒ <code>#f</code>, <code>(eqv? 2 2.0)</code> ⇒ <code>#f</code>, <code>(= 2 2.0)</code> ⇒ <code>#t</code>. Präfixe <code>#e</code> und <code>#i</code>, <code>+inf.0 -inf.0 +nan.0</code>.</li>
+<li><b>Groß- und Kleinschreibung</b> wird unterschieden (<code>Hallo</code> ≠ <code>hallo</code>); <code>#!fold-case</code> schaltet auf die alte Kleinschreibung um, <code>#!no-fold-case</code> zurück. Symbole mit Sonderzeichen: <code>|mit Leerzeichen|</code>.</li>
+<li><b>Veränderbare Zeichenketten</b>: <code>string-set! string-fill! string-copy!</code> auf Zeichenketten aus <code>make-string string string-copy string-append substring list-&gt;string</code> usw. Literale wie <code>"abc"</code> sind unveränderlich (wie R7RS vorschreibt). Escapes <code>\x41; \a \r</code> und Zeilenfortsetzung mit <code>\</code>.</li>
+<li><b>Bytevektoren</b>: <code>#u8(1 2 3) bytevector make-bytevector bytevector-u8-ref bytevector-u8-set! bytevector-length bytevector-copy bytevector-copy! bytevector-append utf8-&gt;string string-&gt;utf8</code>.</li>
+<li><b>Ports</b>: Konsole mit Tastatureingabe (<code>read read-line read-char peek-char read-string char-ready?</code> ohne Port-Argument), Zeichenketten, Bytevektoren (<code>open-input-bytevector open-output-bytevector get-output-bytevector read-u8 peek-u8 read-bytevector write-u8 write-bytevector</code>) und Dateien (<code>open-input-file open-output-file open-binary-input-file open-binary-output-file call-with-input-file call-with-output-file with-input-from-file with-output-to-file call-with-port file-exists? delete-file load</code>). <code>current-input-port</code> und <code>current-output-port</code> sind Parameter und lassen sich mit <code>parameterize</code> umleiten.</li>
+<li><b>Bibliotheken</b>: <code>(define-library (name …) (export …) (import …) (begin …) (include "datei"))</code>, <code>import</code> mit <code>only except prefix rename</code>, <code>include include-ci cond-expand</code>. Private Definitionen bleiben in der Bibliothek.</li>
+<li><b>Fehlerarten</b>: <code>file-error?</code> für Dateifehler, <code>read-error?</code> für Lesefehler.</li>
 </ul>
 <h3>Speicher und Garbage Collection</h3>
 <ul>
 <li>Alle Paare – Daten, Programmtext, Bindungen, Umgebungsrahmen, Eigenschaftslisten – liegen in einem Feld fester Größe aus Cons-Zellen. Freie Zellen bilden eine Freispeicherliste über ihre CDR-Hälfte.</li>
 <li>Ist die Liste leer, läuft automatisch Mark-and-Sweep: Markieren ab den Wurzeln (Symbole, Register der Maschine, Fortsetzungsstapel, letzter Wert), dann Durchlauf über alle Zellen.</li>
-<li>Symbole, Zahlen, Zeichenketten und Prozedur-Objekte liegen außerhalb des Zellspeichers; Symbole werden nie eingesammelt.</li>
+<li>Symbole, Zahlen, Zeichenketten, Vektoren, Records und Prozedur-Objekte liegen außerhalb des Zellspeichers; Symbole werden nie eingesammelt. Was in Vektoren, Records, Parametern und Fortsetzungen steckt, wird beim Markieren mit erfasst.</li>
 <li>Der Auswerter ist eine Registermaschine mit eigenem Fortsetzungsstapel (EVAL, WERT, APPLY). Darum gibt es in Scheme echte endständige Rekursion und <code>call/cc</code>, und der Einzelschritt zeigt jeden Schritt.</li>
 </ul>
 <h3>Tasten</h3>
