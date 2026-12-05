@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stirlingwerk</title>
+<style>
+:root{
+  --bg:#0f1319; --panel:#171d26; --panel2:#1d2530; --line:#2c3644; --text:#dfe6ef; --dim:#8c99ab;
+  --heiss:#ff6a3d; --kalt:#4c9dff; --reg:#b48cff; --arbeit:#5fd38a; --gelb:#ffd25a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 20px 8px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:24px;letter-spacing:.5px}
+header h1 span{color:var(--heiss)}
+header p{margin:4px 0 0;color:var(--dim);max-width:900px}
+main{padding:14px 16px;max-width:1500px;margin:0 auto}
+.oben{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px}
+@media (max-width:980px){.oben{grid-template-columns:1fr}}
+.karte{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.karte h2{margin:0 0 8px;font-size:15px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.8px}
+#ansicht{position:relative;height:520px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#14181f}
+@media (max-width:600px){#ansicht{height:380px}}
+#ansicht canvas{display:block}
+.lbl{position:absolute;pointer-events:none;font-size:12px;padding:2px 6px;border-radius:4px;background:rgba(15,19,25,.75);border:1px solid var(--line);white-space:nowrap;transform:translate(-50%,-50%)}
+#hinweisIdeal{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--gelb);background:rgba(15,19,25,.8);padding:4px 8px;border-radius:5px;display:none;max-width:70%}
+#liveBox{position:absolute;right:10px;top:10px;min-width:150px;font:12px/1.45 ui-monospace,Consolas,monospace;background:rgba(15,19,25,.8);padding:6px 9px;border-radius:6px;border:1px solid var(--line)}
+.steuer label{display:block;font-size:13px;color:var(--dim);margin-top:8px}
+.steuer label b{color:var(--text);font-weight:600;float:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.steuer input[type=range]{width:100%}
+.steuer select{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px}
+.knopfreihe{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:13px}
+button:hover{border-color:#4a5a70}
+button.an{background:#2b3a50}
+#phase{margin-top:12px;padding:10px;border-radius:8px;background:var(--panel2);border-left:4px solid var(--kalt);display:grid}
+#phase .ph{grid-area:1/1;visibility:hidden}
+#phase .ph.aktiv{visibility:visible}
+#phase h3{margin:0 0 4px;font-size:15px}
+#phase p{margin:0;font-size:13.5px;color:#c4cedb}
+.diagramme{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+@media (max-width:980px){.diagramme{grid-template-columns:1fr}}
+.diagramme .breit{grid-column:1/-1}
+.diagramme canvas{width:100%;height:230px;display:block}
+#cvGas{height:200px}
+.ergebnis{width:100%;border-collapse:collapse;font-size:13px}
+.ergebnis td{padding:3px 2px;border-bottom:1px solid var(--line)}
+.ergebnis td:last-child{text-align:right;font-family:ui-monospace,Consolas,monospace}
+.legende{font-size:12px;color:var(--dim);margin-top:4px}
+.legende i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+.text{margin-top:14px}
+.text details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px}
+.text summary{cursor:pointer;font-weight:600;font-size:16px}
+.text p,.text li{color:#c9d2de;max-width:980px}
+.text code{background:var(--panel2);padding:1px 5px;border-radius:4px}
+.formel{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:8px 10px;border-radius:6px;display:inline-block;margin:4px 0}
+footer{padding:16px 20px 28px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);margin-top:16px}
+footer a{color:#8fc1ff}
+.chk{font-size:13px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Stirling</span>werk</h1>
+  <p>Ein Alpha-Stirlingmotor zum Zuschauen, aufgebaut wie die bekannten 3D-Druck-Modelle: zwei Glasspritzen als Zylinder, Stahlwolle als Heizer, Kupferwolle als Kühler, ein Schlauch dazwischen und zwei um 90° versetzte Kurbeln auf einer Welle. Die Gasteilchen wandern so, wie die Masse im Motor tatsächlich verschoben wird – gefärbt nach ihrer Temperatur. Drei Rechenmodelle zeigen, wie aus dem idealen Lehrbuchkreisprozess eine echte Maschine wird.</p>
+</header>
+<main>
+<div class="oben">
+  <div>
+    <div id="ansicht">
+      <div id="liveBox"></div>
+      <div id="hinweisIdeal">Idealer Kreisprozess: Die Kolben bewegen sich in vier getrennten Takten. Mit einem Kurbeltrieb geht das nicht – deshalb fehlen hier die Pleuel.</div>
+    </div>
+    <div class="legende">Ziehen = drehen, Mausrad = zoomen, Rechtsklick-Ziehen = verschieben. Farbskala: <i style="background:#3b7cff"></i>kalt <i style="background:#ffd25a"></i>warm <i style="background:#e8231c"></i>heiß</div>
+  </div>
+  <div class="karte steuer">
+    <h2>Steuerung</h2>
+    <div class="knopfreihe">
+      <button id="bLauf" class="an">⏸ Pause</button>
+      <button id="bZur">◀ 5°</button>
+      <button id="bVor">5° ▶</button>
+      <button id="bPhase">Nächste Phase ⏭</button>
+      <button id="bScad" title="Alle Teile als eine OpenSCAD-Datei (mm), zusammengebaut oder als Drucklayout">⬇ OpenSCAD</button>
+    </div>
+    <label>Voreinstellung
+      <select id="preset">
+        <option value="spritze" selected>Spritzenmodell (wie das 3D-Druck-Modell)</option>
+        <option value="technik">Technische Maschine (Helium, 10 bar)</option>
+      </select></label>
+    <label>Rechenmodell
+      <select id="modell">
+        <option value="ideal">1 · Idealer Stirling-Prozess (4 Takte)</option>
+        <option value="schmidt">2 · Schmidt-Modell (isotherm, Kurbeltrieb)</option>
+        <option value="adiabat" selected>3 · Ideal-adiabatisch (Urieli)</option>
+      </select></label>
+    <label>Arbeitsgas
+      <select id="gas">
+        <option value="luft" selected>Luft</option>
+        <option value="helium">Helium</option>
+        <option value="wasserstoff">Wasserstoff</option>
+      </select></label>
+    <label>Heizertemperatur <b id="vTh"></b><input type="range" id="Th" min="80" max="900" step="10" value="250"></label>
+    <label>Kühlertemperatur <b id="vTk"></b><input type="range" id="Tk" min="0" max="120" step="5" value="30"></label>
+    <label>Mitteldruck <b id="vPm"></b><input type="range" id="pm" min="1" max="100" step="1" value="1"></label>
+    <label>Kurbelversatz (Phasenwinkel) <b id="vAl"></b><input type="range" id="al" min="0" max="180" step="5" value="90"></label>
+    <label>Totvolumen (Wolle, Düsen, Schlauch) <b id="vTot"></b><input type="range" id="tot" min="0.2" max="3" step="0.1" value="1"></label>
+    <label>Regenerator-Wirkungsgrad ε <b id="vEps"></b><input type="range" id="eps" min="0" max="1" step="0.01" value="0.2"></label>
+    <label class="chk" style="display:block;margin-top:6px"><input type="checkbox" id="patrone"> Regeneratorpatrone im Schlauch zeigen (Länge wächst mit ε)</label>
+    <label>Drehzahl (für Leistung) <b id="vN"></b><input type="range" id="rpm" min="50" max="3000" step="50" value="400"></label>
+    <label>Animationstempo <b id="vTempo"></b><input type="range" id="tempo" min="0.03" max="1.5" step="0.01" value="0.25"></label>
+    <div id="phase"></div>
+  </div>
+</div>
+
+<div class="diagramme">
+  <div class="karte breit">
+    <h2>Gasweg – wo steckt das Gas, wie heiß ist es, wohin fließt Wärme?</h2>
+    <canvas id="cvGas"></canvas>
+    <div class="legende">Füllhöhe = Anteil der Gasmasse im Raum · Pfeile zwischen den Räumen = Massenstrom · Pfeile oben = Wärme (nach oben: verlässt das Gas, nach unten: geht ins Gas)</div>
+  </div>
+  <div class="karte">
+    <h2>p-V-Diagramm</h2>
+    <canvas id="cvPV"></canvas>
+    <div class="legende"><i style="background:#fff"></i>Motor <i style="background:#777;height:2px"></i>idealer Stirling-Prozess (Grenze) <label class="chk"><input type="checkbox" id="teilraeume"> Teilräume zeigen (<span style="color:var(--heiss)">heiß</span>/<span style="color:var(--kalt)">kalt</span>)</label></div>
+  </div>
+  <div class="karte">
+    <h2>Temperaturen über dem Kurbelwinkel</h2>
+    <canvas id="cvT"></canvas>
+    <div class="legende"><i style="background:var(--heiss)"></i>Expansionsraum T<sub>e</sub> <i style="background:var(--kalt)"></i>Kompressionsraum T<sub>c</sub> <i style="background:#888"></i>Heizer/Kühler · Band oben = Phase</div>
+  </div>
+  <div class="karte">
+    <h2>Energiebilanz über einen Umlauf</h2>
+    <canvas id="cvE"></canvas>
+    <div class="legende"><i style="background:var(--heiss)"></i>Wärme heiße Seite <i style="background:var(--kalt)"></i>Wärme kalte Seite <i style="background:var(--reg)"></i>Regenerator→Gas <i style="background:var(--arbeit)"></i>Arbeit (aufsummiert)</div>
+  </div>
+  <div class="karte">
+    <h2>Ergebnis pro Umlauf</h2>
+    <table class="ergebnis" id="erg"></table>
+  </div>
+</div>
+
+<div class="text">
+<details open>
+<summary>Das Spritzenmodell – was steckt in welchem Teil?</summary>
+<ul>
+<li><b>Heiße Spritze</b> (vorne, über dem Brenner): Ihr Kolben begrenzt den Expansionsraum. Die <b>Stahlwolle</b> in der Spitze ist der Heizer – die Flamme erhitzt das Glas, die feine Wolle gibt die Wärme mit großer Oberfläche ans Gas weiter.</li>
+<li><b>Kalte Spritze</b> (hinten): Kompressionsraum. Die <b>Kupferwolle</b> in der Spitze ist der Kühler; Kupfer leitet gut und gibt die Wärme über das Glas an die Raumluft ab.</li>
+<li><b>Silikonschlauch:</b> verbindet die beiden Spitzen. Einen echten Regenerator gibt es hier nicht – der Schlauch speichert kaum Wärme. Deshalb steht ε in dieser Voreinstellung nur auf 20 %: Ein großer Teil der Wärme, die das Gas auf dem Weg nach heiß aufnehmen müsste, kommt direkt aus der Flamme und geht auf dem Rückweg an der kalten Seite verloren. Schiebe ε auf 100 % und sieh, wie sich der Wirkungsgrad verbessern würde. Mit „Regeneratorpatrone im Schlauch zeigen“ siehst du, wo ein echter Regenerator säße: ein Rohrstück voll feinem Drahtgewebe, innen mit einem Temperaturgefälle von kalt nach heiß. Je besser der Regenerator (größeres ε), desto länger ist die Patrone gezeichnet – in echten Maschinen heißt das: mehr Gewebe, mehr Speicherfläche.</li>
+<li><b>Kurbeln:</b> die heiße Kurbel läuft der kalten um 90° voraus. Stell den Kurbelversatz auf 0° oder 180° – dann bewegen sich beide Kolben gleichläufig bzw. genau gegenläufig. Bei 180° wird keine Arbeit mehr umgesetzt, bei 0° sogar negative: Die Maschine müsste angetrieben werden.</li>
+</ul>
+<p>Die berechnete Leistung ist die Obergrenze ohne Reibung, Leckage am Kolben und mit perfektem Wärmeübergang. Ein echtes Spritzenmodell kommt mit einer kleinen Flamme auf einige hundert Umdrehungen pro Minute und gerade genug Leistung, um die eigene Reibung zu überwinden.</p>
+</details>
+<details>
+<summary>Worum geht es beim Stirlingmotor?</summary>
+<p>Ein Stirlingmotor ist eine <b>Heißgasmaschine mit geschlossenem Gasvolumen</b>. Es gibt keine Verbrennung im Zylinder, kein Ventil und keinen Gaswechsel – dieselbe Gasmenge wird immer wieder zwischen einer heißen und einer kalten Seite hin- und hergeschoben. Die Wärme kommt von außen durch die Wand des Heizers (Flamme, Sonne, Abwärme), die Abwärme geht durch den Kühler weg.</p>
+<p>Der Trick ist simpel: <b>Heißes Gas hat bei gleichem Volumen einen höheren Druck als kaltes.</b> Also verdichtet man das Gas, während es kalt ist (billig, wenig Druck), schiebt es dann auf die heiße Seite (Druck steigt von allein) und lässt es dort expandieren (viel Druck, viel Arbeit). Die Differenz aus gewonnener Expansions- und aufgewendeter Verdichtungsarbeit ist die Nutzarbeit – im p-V-Diagramm die Fläche der Schleife.</p>
+</details>
+<details>
+<summary>Die vier Takte des idealen Kreisprozesses</summary>
+<ol>
+<li><b>Isotherme Verdichtung (kalt):</b> Fast alles Gas ist im kalten Raum. Der Kolben drückt es zusammen, die Verdichtungswärme fließt über den Kühler ab, die Temperatur bleibt bei T<sub>kalt</sub>.</li>
+<li><b>Isochores Überschieben kalt → heiß:</b> Beide Kolben bewegen sich gemeinsam, das Gesamtvolumen bleibt gleich. Das Gas strömt durch den Regenerator, holt sich dort die beim letzten Mal gespeicherte Wärme zurück und kommt bereits heiß im Heizer an. Der Druck steigt stark.</li>
+<li><b>Isotherme Expansion (heiß):</b> Das heiße Gas schiebt den Kolben hinaus und leistet Arbeit. Damit es dabei nicht abkühlt, liefert der Heizer laufend Wärme nach.</li>
+<li><b>Isochores Zurückschieben heiß → kalt:</b> Das Gas wandert zurück durch den Regenerator, gibt seine Wärme an die Matrix (feines Drahtgewebe) ab und kommt kalt im Kühler an. Der Druck fällt.</li>
+</ol>
+<p>Wähle Modell 1, um genau diesen Ablauf zu sehen. Im Diagramm <i>Energiebilanz</i> sieht man, dass die lila Regeneratorkurve in Takt 2 steigt und in Takt 4 wieder auf null zurückfällt: <b>Der Regenerator ist ein Wärmezwischenspeicher</b>, kein Wärmelieferant. Ohne ihn müsste der Heizer in Takt 2 das ganze Gas aufheizen und der Kühler diese Wärme in Takt 4 wieder wegschaffen – der Wirkungsgrad bricht ein (stelle ε auf 0).</p>
+<p>Mit perfektem Regenerator erreicht dieser Kreisprozess den <b>Carnot-Wirkungsgrad</b> η = 1 − T<sub>kalt</sub>/T<sub>heiß</sub>, weil Wärme nur bei den beiden Grenztemperaturen von außen zu- bzw. abgeführt wird.</p>
+</details>
+<details>
+<summary>Was ist hier eigentlich „adiabatisch“?</summary>
+<p><b>Adiabatisch heißt „ohne Wärmeaustausch“.</b> Genau das passiert im Wärmetauscher nicht – Heizer, Kühler und Regenerator sind ja gerade dazu da, Wärme zu übertragen. Dort ist das Gas näherungsweise <b>isotherm</b>: Es hat die Temperatur der Wand.</p>
+<p>Adiabatisch sind in einer echten, schnell laufenden Maschine die <b>Arbeitsräume in den Zylindern</b>. Bei 1000 U/min dauert ein Umlauf 60 ms – viel zu kurz, als dass die glatte Zylinderwand nennenswert Wärme austauschen könnte. Das Gas im Expansionszylinder wird beim Ausdehnen also kühler als der Heizer, das Gas im Kompressionszylinder beim Verdichten wärmer als der Kühler. Das siehst du im Temperaturdiagramm bei Modell 3: T<sub>e</sub> schwingt deutlich unter die Heizertemperatur, T<sub>c</sub> über die Kühlertemperatur.</p>
+<p>Daraus folgt die Grundidee des <b>ideal-adiabatischen Modells</b> (Urieli &amp; Berchowitz, 1984): Zylinder adiabatisch, Wärmetauscher isotherm, Regenerator mit linearem Temperaturverlauf. Die Folge: Gas, das aus dem Expansionsraum zu kühl in den Heizer zurückströmt, muss dort erst wieder aufgeheizt werden – das kostet zusätzliche Wärme, die keine Arbeit bringt. Deshalb liegt der Wirkungsgrad in Modell 3 unter Carnot, obwohl Regenerator und Wärmetauscher perfekt sind. Je größer der Isentropenexponent γ (Helium 1,67, Luft 1,4), desto stärker die Temperaturschwankung.</p>
+<p class="formel">dp = −γ·p·(dV<sub>c</sub>/T<sub>ck</sub> + dV<sub>e</sub>/T<sub>he</sub>) / (V<sub>c</sub>/T<sub>ck</sub> + γ·(V<sub>k</sub>/T<sub>k</sub> + V<sub>r</sub>/T<sub>r</sub> + V<sub>h</sub>/T<sub>h</sub>) + V<sub>e</sub>/T<sub>he</sub>)</p>
+<p>T<sub>ck</sub> und T<sub>he</sub> sind die Temperaturen des Gases, das gerade über die Grenze Zylinder/Wärmetauscher strömt – je nach Strömungsrichtung die Zylinder- oder die Wärmetauschertemperatur. Die Seite integriert dieses Gleichungssystem mit Runge-Kutta (720 Schritte pro Umlauf) so lange, bis sich ein periodischer Zustand eingestellt hat.</p>
+</details>
+<details>
+<summary>Die drei Rechenmodelle im Vergleich</summary>
+<ul>
+<li><b>1 · Idealer Prozess:</b> Kolben bewegen sich ruckartig in vier getrennten Takten, alle Räume isotherm. Lehrbuchschleife, Carnot-Wirkungsgrad.</li>
+<li><b>2 · Schmidt-Modell (1871):</b> Echte sinusförmige Kolbenbewegung durch die Kurbel, aber weiterhin alle Räume isotherm. Die Takte gehen ineinander über, die p-V-Schleife wird zur abgerundeten „Kartoffel“ und füllt die ideale Grenze (gestrichelt) nicht mehr aus. Der Wirkungsgrad bleibt (mit perfektem Regenerator) trotzdem Carnot – es wird nur weniger Arbeit pro Umlauf umgesetzt, als bei gleichen Grenzvolumina möglich wäre.</li>
+<li><b>3 · Ideal-adiabatisch:</b> Wie Schmidt, aber die Zylinder adiabatisch. Realistischerer Temperaturverlauf, Wirkungsgrad unter Carnot.</li>
+</ul>
+<p>Echte Motoren verlieren zusätzlich durch Strömungsreibung im Regenerator, endliche Wärmeübergänge, Wärmeleitung von heiß nach kalt und Dichtungsleckage; praktisch erreicht man etwa 40–60 % des Carnot-Wirkungsgrads.</p>
+</details>
+<details>
+<summary>Warum schadet Totvolumen?</summary>
+<p>Gas in Heizer, Regenerator, Kühler und in den Spalträumen wird nie verdichtet oder entspannt, es wird nur mitgedrückt. Es macht das Verdichtungsverhältnis kleiner, damit schwankt der Druck weniger und die Schleife wird schmaler. Andererseits braucht man Wärmetauscherfläche – und die steckt nun einmal in Volumen. Mit dem Schieberegler „Totvolumen“ kannst du diesen Zielkonflikt direkt an der Arbeit pro Umlauf ablesen.</p>
+</details>
+<details>
+<summary>Alpha, Beta, Gamma – die Bauformen</summary>
+<p>Hier simuliert ist die <b>Alpha-Bauform</b>: zwei Arbeitskolben in zwei Zylindern – beim Modell zwei Glasspritzen nebeneinander –, deren Kurbeln auf derselben Welle um den Phasenwinkel (meist 90°) versetzt sind. Die heiße Seite eilt der kalten voraus: Erst wenn das Gas überwiegend heiß ist, soll der Druck auf die Kolben wirken. Bei <b>Beta</b> und <b>Gamma</b> gibt es stattdessen einen Arbeitskolben und einen lose sitzenden <b>Verdränger</b>, der das Gas nur zwischen heißem und kaltem Ende verschiebt – thermodynamisch derselbe Kreisprozess, nur anders aufgeteilte Volumina. Die bekannten Tischmodelle über einer Kaffeetasse sind meist Gamma-Maschinen mit dem Verdränger als Regenerator-Ersatz.</p>
+</details>
+</div>
+</main>
+<footer>
+  Stirlingwerk – eigenständige Lern- und Simulationsseite. 3D-Darstellung frei nachempfunden dem Modell „3D Printed Stirling Engine Type Alpha“ von petrzmax (<a href="https://www.thingiverse.com/thing:2778891" target="_blank" rel="noopener">Thingiverse 2778891</a>, CC BY-NC-SA). Mehr Technik: <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · Mehr Brauen: <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a> · Weitere Seiten: <a href="https://sky4walk.github.io/SmallCircuits/SmallHtml/" target="_blank" rel="noopener">SmallCircuits/SmallHtml</a>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script id="simkern">
+"use strict";
+/* ===================== Simulationskern ===================== */
+const GASE = {
+  luft:        { name: 'Luft',        R: 287.05, cp: 1005,  cv: 718   },
+  helium:      { name: 'Helium',      R: 2077.1, cp: 5193,  cv: 3116  },
+  wasserstoff: { name: 'Wasserstoff', R: 4124,   cp: 14304, cv: 10180 }
+};
+const N = 720;
+const ZWEIPI = 2 * Math.PI;
+
+function volIdeal(th, Vsw, Vclc, Vcle) {
+  th = ((th % ZWEIPI) + ZWEIPI) % ZWEIPI;
+  let q = Math.floor(th / (Math.PI / 2)); if (q > 3) q = 3;
+  const t = th / (Math.PI / 2) - q, s = (1 - Math.cos(Math.PI * t)) / 2, x = Vsw * 0.5;
+  switch (q) {
+    case 0: return [Vclc + Vsw - (Vsw - x) * s, Vcle];          // Verdichten kalt
+    case 1: return [Vclc + x * (1 - s), Vcle + x * s];            // Überschieben kalt -> heiß
+    case 2: return [Vclc, Vcle + x + (Vsw - x) * s];              // Expandieren heiß
+    default: return [Vclc + Vsw * s, Vcle + Vsw * (1 - s)];       // Zurückschieben
+  }
+}
+
+function rechne(P) {
+  const g = GASE[P.gas], R = g.R, cp = g.cp, cv = g.cv, gam = cp / cv;
+  const Th = P.Th, Tk = P.Tk, Tr = (Th - Tk) / Math.log(Th / Tk);
+  const Vsw = P.Vsw, Vclc = P.Vcl, Vcle = P.Vcl, Vk = P.Vk, Vr = P.Vr, Vh = P.Vh, al = P.alpha;
+  const vol = P.modell === 'ideal'
+    ? th => volIdeal(th, Vsw, Vclc, Vcle)
+    : th => [Vclc + Vsw / 2 * (1 + Math.cos(th - al)), Vcle + Vsw / 2 * (1 + Math.cos(th))];
+  const dvol = th => { const h = 1e-5, a = vol(th + h), b = vol(th - h); return [(a[0] - b[0]) / (2 * h), (a[1] - b[1]) / (2 * h)]; };
+  const dth = ZWEIPI / N;
+
+  // Gasmasse so wählen, dass der (isotherme) Mitteldruck stimmt
+  let acc = 0;
+  for (let i = 0; i < N; i++) { const v = vol(i * dth); acc += 1 / (v[0] / Tk + Vk / Tk + Vr / Tr + Vh / Th + v[1] / Th); }
+  const M = P.pm / (R * acc / N);
+
+  const S = [];
+  if (P.modell !== 'adiabat') {
+    for (let i = 0; i < N; i++) {
+      const th = i * dth, [Vc, Ve] = vol(th), [dVc, dVe] = dvol(th);
+      const s = Vc / Tk + Vk / Tk + Vr / Tr + Vh / Th + Ve / Th, p = M * R / s;
+      const dp = -p * (dVc / Tk + dVe / Th) / s;
+      const mc = p * Vc / (R * Tk), mk = p * Vk / (R * Tk), mr = p * Vr / (R * Tr), mh = p * Vh / (R * Th), me = p * Ve / (R * Th);
+      const dmc = (p * dVc + Vc * dp) / (R * Tk), dme = (p * dVe + Ve * dp) / (R * Th);
+      const dmk = Vk * dp / (R * Tk), dmh = Vh * dp / (R * Th);
+      const gck = -dmc, gkr = gck - dmk, ghe = dme, grh = ghe + dmh;
+      const dQr = Vr * dp * cv / R - cp * (Tk * gkr - Th * grh);
+      S.push({ th, Vc, Ve, dVc, dVe, p, Tc: Tk, Te: Th, m: [mc, mk, mr, mh, me], g: [gck, gkr, grh, ghe],
+               dQkalt: -(Vc + Vk) * dp, dQr, dQheiss: -(Ve + Vh) * dp, dW: p * (dVc + dVe) });
+    }
+  } else {
+    let sgC = 1, sgE = 1;
+    const abl = (th, y, out) => {
+      const Tc = y[0], Te = y[1];
+      const [Vc, Ve] = vol(th), [dVc, dVe] = dvol(th);
+      const p = M * R / (Vc / Tc + Vk / Tk + Vr / Tr + Vh / Th + Ve / Te);
+      let Tck, The, dp, dmc, dme, gck, ghe;
+      for (let versuch = 0; ; versuch++) {
+        Tck = sgC > 0 ? Tc : Tk; The = sgE > 0 ? Th : Te;
+        dp = -gam * p * (dVc / Tck + dVe / The) / (Vc / Tck + gam * (Vk / Tk + Vr / Tr + Vh / Th) + Ve / The);
+        dmc = (p * dVc + Vc * dp / gam) / (R * Tck);
+        dme = (p * dVe + Ve * dp / gam) / (R * The);
+        gck = -dmc; ghe = dme;
+        const nC = gck > 0 ? 1 : -1, nE = ghe > 0 ? 1 : -1;
+        const ok = nC === sgC && nE === sgE;
+        sgC = nC; sgE = nE;
+        if (ok || versuch >= 1) break;
+      }
+      const mc = p * Vc / (R * Tc), me = p * Ve / (R * Te);
+      const dmk = Vk * dp / (R * Tk), dmh = Vh * dp / (R * Th);
+      const gkr = gck - dmk, grh = ghe + dmh;
+      const dTc = Tc * (dp / p + dVc / Vc - dmc / mc);
+      const dTe = Te * (dp / p + dVe / Ve - dme / me);
+      const dQk = Vk * dp * cv / R - cp * (Tck * gck - Tk * gkr);
+      const dQr = Vr * dp * cv / R - cp * (Tk * gkr - Th * grh);
+      const dQh = Vh * dp * cv / R - cp * (Th * grh - The * ghe);
+      if (out) out.push({ th, Vc, Ve, dVc, dVe, p, Tc, Te,
+        m: [mc, Vk * p / (R * Tk), Vr * p / (R * Tr), Vh * p / (R * Th), me], g: [gck, gkr, grh, ghe],
+        dQkalt: dQk, dQr, dQheiss: dQh, dW: p * (dVc + dVe) });
+      return [dTc, dTe];
+    };
+    let y = [Tk, Th];
+    const schritt = (th) => {
+      const k1 = abl(th, y);
+      const k2 = abl(th + dth / 2, [y[0] + k1[0] * dth / 2, y[1] + k1[1] * dth / 2]);
+      const k3 = abl(th + dth / 2, [y[0] + k2[0] * dth / 2, y[1] + k2[1] * dth / 2]);
+      const k4 = abl(th + dth, [y[0] + k3[0] * dth, y[1] + k3[1] * dth]);
+      y = [y[0] + dth / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+           y[1] + dth / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])];
+    };
+    let zyklen = 0;
+    for (; zyklen < 60; zyklen++) {
+      const y0 = y.slice();
+      for (let i = 0; i < N; i++) schritt(i * dth);
+      if (Math.abs(y[0] - y0[0]) + Math.abs(y[1] - y0[1]) < 1e-4) break;
+    }
+    for (let i = 0; i < N; i++) { abl(i * dth, y, S); schritt(i * dth); }
+    S.zyklen = zyklen + 1;
+  }
+
+  // Aufsummieren
+  let Qk = 0, Qr = 0, Qh = 0, W = 0;
+  for (const s of S) {
+    s.cQk = Qk; s.cQr = Qr; s.cQh = Qh; s.cW = W;
+    Qk += s.dQkalt * dth; Qr += s.dQr * dth; Qh += s.dQheiss * dth; W += s.dW * dth;
+  }
+  // Phasen bestimmen
+  const mHot = S.map(s => s.m[4] + s.m[3] + s.m[2] / 2);
+  let maxDV = 1e-30, maxDM = 1e-30;
+  const dM = S.map((s, i) => (mHot[(i + 1) % N] - mHot[(i - 1 + N) % N]) / (2 * dth));
+  S.forEach((s, i) => { maxDV = Math.max(maxDV, Math.abs(s.dVc + s.dVe)); maxDM = Math.max(maxDM, Math.abs(dM[i])); });
+  S.forEach((s, i) => {
+    const a = (s.dVc + s.dVe) / maxDV, b = dM[i] / maxDM;
+    s.phase = Math.abs(a) >= Math.abs(b) ? (a < 0 ? 'verdichten' : 'expandieren') : (b > 0 ? 'zuHeiss' : 'zuKalt');
+  });
+  let crMin = Infinity, crMax = -Infinity;
+  for (const s of S) { crMin = Math.min(crMin, s.cQr); crMax = Math.max(crMax, s.cQr); }
+  const QrAmp = crMax - crMin;
+  const verlust = (1 - P.eps) * QrAmp;
+  const Vt = Vk + Vr + Vh;
+  return {
+    S, M, R, Tk, Th, Tr, Vk, Vr, Vh, Vtot: Vt, W, Qkalt: Qk - verlust, Qheiss: Qh + verlust, Qr, QrAmp, verlust,
+    eta: W / (Qh + verlust), carnot: 1 - Tk / Th, zyklen: S.zyklen || 1,
+    pmin: Math.min(...S.map(s => s.p)), pmax: Math.max(...S.map(s => s.p)),
+    Tcmin: Math.min(...S.map(s => s.Tc)), Tcmax: Math.max(...S.map(s => s.Tc)),
+    Temin: Math.min(...S.map(s => s.Te)), Temax: Math.max(...S.map(s => s.Te)),
+    gmax: Math.max(...S.map(s => Math.max(...s.g.map(Math.abs)))),
+    qmax: Math.max(...S.map(s => Math.max(Math.abs(s.dQkalt), Math.abs(s.dQheiss), Math.abs(s.dQr))))
+  };
+}
+</script>
+
+<script>
+"use strict";
+/* ===================== Oberfläche ===================== */
+const $ = id => document.getElementById(id);
+const PH = {
+  verdichten:  { t: '① Verdichten – überwiegend kalt', f: '#4c9dff',
+    p: 'Der größte Teil des Gases steht auf der kalten Seite. Das Gesamtvolumen nimmt ab, der Druck steigt. Weil kaltes Gas wenig Druck hat, kostet das Verdichten nur wenig Arbeit. Die entstehende Wärme geht über den Kühler weg.' },
+  zuHeiss:     { t: '② Überschieben kalt → heiß', f: '#b48cff',
+    p: 'Die Kolben schieben das Gas durch den Regenerator auf die heiße Seite, das Volumen ändert sich dabei kaum. Die warme Regeneratormatrix gibt ihre gespeicherte Wärme ans Gas ab – es kommt vorgewärmt im Heizer an. Der Druck steigt kräftig, ganz ohne Kolbenarbeit.' },
+  expandieren: { t: '③ Arbeiten – überwiegend heiß', f: '#ff6a3d',
+    p: 'Jetzt steckt das meiste Gas heiß und unter hohem Druck im Expansionsraum. Es dehnt sich aus und drückt die Kolben – das ist der Arbeitstakt, der das Schwungrad antreibt. Der Heizer liefert Wärme nach.' },
+  zuKalt:      { t: '④ Zurückschieben heiß → kalt', f: '#7fd0ff',
+    p: 'Das Gas strömt zurück durch den Regenerator und lädt dabei seine Wärme in der Matrix ab – sie wird für den nächsten Umlauf gespeichert. Abgekühlt kommt es im Kühler an, der Druck fällt, und der nächste Verdichtungstakt wird wieder billig.' }
+};
+
+let E = null, theta = 0, laeuft = true;
+for (const k in PH) $('phase').insertAdjacentHTML('beforeend', `<div class="ph" data-ph="${k}"><h3>${PH[k].t}</h3><p>${PH[k].p}</p></div>`);
+const PRESETS = {
+  spritze: { gas: 'luft', Th: 250, Tk: 30, pm: 1, al: 90, tot: 1, eps: 0.2, rpm: 400,
+    V: { Vsw: 5.3e-6, Vcl: 0.3e-6, Vk: 2.6e-6, Vr: 1.0e-6, Vh: 2.6e-6 },
+    namen: ['kalte\nSpritze', 'Kupferwolle\n(Kühler)', 'Schlauch\n(Regenerator)', 'Stahlwolle\n(Heizer)', 'heiße\nSpritze'] },
+  technik: { gas: 'helium', Th: 650, Tk: 40, pm: 10, al: 90, tot: 1, eps: 0.95, rpm: 1000,
+    V: { Vsw: 100e-6, Vcl: 15e-6, Vk: 20e-6, Vr: 40e-6, Vh: 20e-6 },
+    namen: ['Kompressions-\nraum', 'Kühler', 'Regenerator', 'Heizer', 'Expansions-\nraum'] }
+};
+const preset = () => PRESETS[$('preset').value];
+function setzePreset() {
+  const P = preset();
+  for (const k of ['Th', 'Tk', 'pm', 'al', 'tot', 'eps', 'rpm']) $(k).value = P[k];
+  $('gas').value = P.gas;
+  $('patrone').checked = $('preset').value === 'technik';
+}
+const par = () => {
+  const tot = +$('tot').value;
+  return {
+    modell: $('modell').value, gas: $('gas').value,
+    Th: +$('Th').value + 273.15, Tk: +$('Tk').value + 273.15,
+    pm: +$('pm').value * 1e5, alpha: +$('al').value * Math.PI / 180,
+    Vsw: preset().V.Vsw, Vcl: preset().V.Vcl, Vk: preset().V.Vk * tot, Vr: preset().V.Vr * tot, Vh: preset().V.Vh * tot,
+    eps: +$('eps').value
+  };
+};
+const ej = x => Math.abs(x) < 1 ? zahl(x * 1000, 1) + ' mJ' : zahl(x, 2) + ' J';
+const ew = x => Math.abs(x) < 1 ? zahl(x * 1000, 0) + ' mW' : zahl(x, 1) + ' W';
+function zahl(x, n = 1) { return x.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }); }
+
+let TFmin = 270, TFmax = 1000;
+const STOPS = [[0, [0x3b, 0x7c, 0xff]], [0.3, [0x7f, 0xd0, 0xff]], [0.55, [0xff, 0xd2, 0x5a]], [0.78, [0xff, 0x7a, 0x2e]], [1, [0xe8, 0x23, 0x1c]]];
+function tFarbe(T) {
+  const t = Math.max(0, Math.min(1, (T - TFmin) / (TFmax - TFmin)));
+  for (let i = 1; i < STOPS.length; i++) if (t <= STOPS[i][0]) {
+    const a = STOPS[i - 1], b = STOPS[i], u = (t - a[0]) / (b[0] - a[0]);
+    return a[1].map((v, k) => (v + (b[1][k] - v) * u) / 255);
+  }
+  return STOPS[STOPS.length - 1][1].map(v => v / 255);
+}
+const css = T => { const c = tFarbe(T); return `rgb(${c.map(v => Math.round(v * 255)).join(',')})`; };
+
+function neuRechnen() {
+  const P = par();
+  $('vTh').textContent = $('Th').value + ' °C'; $('vTk').textContent = $('Tk').value + ' °C';
+  $('vPm').textContent = $('pm').value + ' bar'; $('vAl').textContent = $('al').value + '°';
+  { const V = preset().V; $('vTot').textContent = zahl((V.Vk + V.Vr + V.Vh) * 1e6 * $('tot').value, 1) + ' cm³'; }
+  $('vEps').textContent = zahl(+$('eps').value * 100, 0) + ' %'; $('vN').textContent = $('rpm').value + ' U/min';
+  $('vTempo').textContent = zahl(+$('tempo').value, 2) + ' U/s';
+  if (P.Th <= P.Tk + 20) { P.Th = P.Tk + 20; }
+  E = rechne(P);
+  TFmin = Math.min(E.Tk, E.Tcmin) - 20; TFmax = Math.max(E.Th, E.Temax) + 40;
+  const rpm = +$('rpm').value;
+  const zeilen = [
+    ['Arbeit pro Umlauf', ej(E.W)],
+    ['Leistung bei ' + rpm + ' U/min', ew(E.W * rpm / 60)],
+    ['Wärmezufuhr heiße Seite', ej(E.Qheiss)],
+    ['Wärmeabfuhr kalte Seite', ej(-E.Qkalt)],
+    ['im Regenerator umgeladen', ej(E.QrAmp)],
+    ['davon verloren (1−ε)', ej(E.verlust)],
+    ['Wirkungsgrad η', zahl(E.eta * 100, 1) + ' %'],
+    ['Carnot-Grenze', zahl(E.carnot * 100, 1) + ' %'],
+    ['η / Carnot', zahl(E.eta / E.carnot * 100, 0) + ' %'],
+    ['Druck min … max', zahl(E.pmin / 1e5, 1) + ' … ' + zahl(E.pmax / 1e5, 1) + ' bar'],
+    ['T Expansionsraum', zahl(E.Temin - 273.15, 0) + ' … ' + zahl(E.Temax - 273.15, 0) + ' °C'],
+    ['T Kompressionsraum', zahl(E.Tcmin - 273.15, 0) + ' … ' + zahl(E.Tcmax - 273.15, 0) + ' °C'],
+    ['Gasmasse', zahl(E.M * 1e6, E.M < 1e-4 ? 2 : 1) + ' mg'],
+    ['Energiebilanz W − ΣQ', ej(E.W - E.Qheiss - E.Qkalt)]
+  ];
+  $('erg').innerHTML = zeilen.map(z => `<tr><td>${z[0]}</td><td>${z[1]}</td></tr>`).join('');
+  $('hinweisIdeal').style.display = P.modell === 'ideal' ? 'block' : 'none';
+}
+
+/* ===================== 3D: Spritzenmodell ===================== */
+/* Frei nachempfunden: „3D Printed Stirling Engine Type Alpha“ von petrzmax (Thingiverse 2778891).
+   Maßstab: 1 Einheit = 1 cm. Kurbelwelle entlang z, Spritzen entlang +x. */
+let scene, camera, renderer, controls, MA = null;
+const G3 = { r: 1.5, y: 6, zH: 1.95, zC: -1.95, zW: 1.45, zWelle: 1.65, zZapfen: 2.25, Rin: 0.75, Rout: 0.9, xFlansch: 8.8, xTDC: 12.5, cl: 0.3, wolle: 1.6, stange: 4 };
+G3.L = G3.xTDC - G3.stange - G3.r;   // Abstand Welle – Kolbenbolzen in Mittelstellung
+G3.xWolle = G3.xTDC + G3.cl;          // hier beginnt die Wolle
+G3.xSpitze = G3.xWolle + G3.wolle;    // Ende des Glaszylinders
+G3.xDuese = G3.xSpitze + 1.2;         // Ende der Düse
+G3.xWm = (G3.xWolle + G3.xSpitze) / 2;
+const NP = 90;
+const jit = Array.from({ length: NP }, () => ({ a: Math.random() * Math.PI * 2, r: Math.sqrt(Math.random()), b: Math.random() * 2 - 1 }));
+
+function init3D() {
+  const box = $('ansicht');
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  box.insertBefore(renderer.domElement, box.firstChild);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x14181f);
+  camera = new THREE.PerspectiveCamera(36, 1, 0.1, 300);
+  camera.position.set(5, 11, 19);
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(8.5, 4.8, 0); controls.enableDamping = true;
+  scene.add(new THREE.HemisphereLight(0xeef2ff, 0x202020, 0.8));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(4, 16, 12); scene.add(dl);
+  const dl2 = new THREE.DirectionalLight(0x99aaff, 0.3); dl2.position.set(-10, 6, -8); scene.add(dl2);
+  const grid = new THREE.GridHelper(60, 60, 0x2c3644, 0x1d2530); grid.position.set(6, -0.02, 0); scene.add(grid);
+  const rs = () => { const w = box.clientWidth, h = box.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  rs(); new ResizeObserver(rs).observe(box);
+  baueMaschine();
+}
+const metall = (c, rough = 0.35) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.3, roughness: rough });
+function kegel(a, b, r1, r2, mat, grp, seg = 24, offen = false) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, seg, 1, offen), mat);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+  grp.add(m); return m;
+}
+const rohr = (a, b, rad, mat, grp, seg, offen) => kegel(a, b, rad, rad, mat, grp, seg, offen);
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+function baueMaschine() {
+  const root = new THREE.Group(); scene.add(root);
+  const y = G3.y;
+  const weiss = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.6 });
+  const glas = new THREE.MeshStandardMaterial({ color: 0xdcecff, transparent: true, opacity: 0.17, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+  const glasDick = new THREE.MeshStandardMaterial({ color: 0xdcecff, transparent: true, opacity: 0.35, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
+  const stahl = metall(0xc4c8cf, 0.3);
+
+  // Grundplatte („Knochenform“)
+  const sh = new THREE.Shape(), oben = [];
+  for (let i = 0; i <= 80; i++) {
+    const x = -6.5 + 24 * i / 80, e = Math.pow(Math.abs((x - 5.5) / 12), 6);
+    const w = (2.4 + 2.4 * Math.exp(-(((x + 0.5) / 3.6) ** 2)) + 1.8 * Math.exp(-(((x - 13.5) / 3.8) ** 2))) * Math.sqrt(Math.max(0, 1 - e));
+    oben.push([x, w]);
+  }
+  sh.moveTo(oben[0][0], 0);
+  oben.forEach(p => sh.lineTo(p[0], p[1]));
+  for (let i = oben.length - 1; i >= 0; i--) sh.lineTo(oben[i][0], -oben[i][1]);
+  const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.8, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 });
+  bg.rotateX(Math.PI / 2); bg.translate(0, 0.8, 0);
+  root.add(new THREE.Mesh(bg, weiss));
+
+  // Lagerböcke (A-Rahmen) links und rechts vom Schwungrad
+  for (const z of [0.85, -0.85]) {
+    const s = new THREE.Shape();
+    s.moveTo(-2.4, 0.8); s.lineTo(2.4, 0.8); s.lineTo(0.75, y); s.absarc(0, y, 0.75, 0, Math.PI, false); s.lineTo(-2.4, 0.8);
+    const loch = new THREE.Path(); loch.absarc(0, 3.0, 0.75, 0, Math.PI * 2, true); s.holes.push(loch);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.4, bevelEnabled: false }); g.translate(0, 0, -0.2);
+    const m = new THREE.Mesh(g, weiss); m.position.z = z; root.add(m);
+    rohr(V3(0, y, z - 0.28), V3(0, y, z + 0.28), 0.42, stahl, root);  // Kugellager
+  }
+  // Welle: endet in den Kurbelscheiben (fliegende Kurbeln außen, Pleuel laufen außerhalb der Welle)
+  rohr(V3(0, y, -G3.zWelle), V3(0, y, G3.zWelle), 0.2, stahl, root);
+
+  // Schwungrad mit Mutternkranz
+  const schwung = new THREE.Group(); schwung.position.set(0, y, 0); root.add(schwung);
+  const rs = new THREE.Shape(); rs.absarc(0, 0, 4.8, 0, Math.PI * 2, false);
+  const innen = new THREE.Path(); innen.absarc(0, 0, 2.9, 0, Math.PI * 2, true); rs.holes.push(innen);
+  for (let i = 0; i < 12; i++) {
+    const h = new THREE.Path(), a = i * Math.PI / 6, cx = 3.85 * Math.cos(a), cy = 3.85 * Math.sin(a);
+    for (let k = 0; k <= 6; k++) { const b = k * Math.PI / 3; k ? h.lineTo(cx + 0.42 * Math.cos(b), cy + 0.42 * Math.sin(b)) : h.moveTo(cx + 0.42, cy); }
+    rs.holes.push(h);
+  }
+  const rg = new THREE.ExtrudeGeometry(rs, { depth: 0.5, bevelEnabled: false, curveSegments: 48 }); rg.translate(0, 0, -0.25);
+  schwung.add(new THREE.Mesh(rg, weiss));
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, n = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.62, 6), metall(0xd0d3d8, 0.25));
+    n.rotation.x = Math.PI / 2; n.position.set(3.85 * Math.cos(a), 3.85 * Math.sin(a), 0); schwung.add(n);
+  }
+  for (let i = 0; i < 3; i++) {   // geschwungene Speichen
+    const a0 = i * 2 * Math.PI / 3, pts = [];
+    for (let k = 0; k <= 12; k++) { const t = k / 12, rr = 0.7 + 2.3 * t, a = a0 + 1.1 * t; pts.push(V3(rr * Math.cos(a), rr * Math.sin(a), 0)); }
+    schwung.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.22, 8), weiss));
+  }
+  rohr(V3(0, 0, -0.3), V3(0, 0, 0.3), 0.8, weiss, schwung);
+
+  // Kurbeln (heiß vorne z>0, kalt hinten z<0), Pleuel, Kolbenaufnahmen
+  const mkKurbel = (zs) => {
+    const g = new THREE.Group(); g.position.set(0, y, 0); root.add(g);
+    // Kurbelscheibe sitzt am Wellenende (innen zum Lager), der Zapfen zeigt nach außen
+    const zw = zs * G3.zW;
+    rohr(V3(0, 0, zw - 0.2), V3(0, 0, zw + 0.2), 0.75, weiss, g);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(G3.r, 1.1, 0.4), weiss); arm.position.set(G3.r / 2, 0, zw); g.add(arm);
+    rohr(V3(G3.r, 0, zw - 0.2), V3(G3.r, 0, zw + 0.2), 0.55, weiss, g);
+    rohr(V3(G3.r, 0, zw), V3(G3.r, 0, zs * G3.zZapfen), 0.15, stahl, g);   // Kurbelzapfen
+    rohr(V3(G3.r, 0, zs * (G3.zZapfen - 0.06)), V3(G3.r, 0, zs * (G3.zZapfen + 0.02)), 0.26, stahl, g, 16);   // Sicherungsscheibe
+    return g;
+  };
+  const mkPleuel = () => {
+    const g = new THREE.Group();
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.42, 0.25), weiss); bar.geometry.translate(0.5, 0, 0); g.add(bar);
+    const auge1 = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.25, 20), weiss); auge1.rotation.x = Math.PI / 2; g.add(auge1);
+    const auge2 = auge1.clone(); g.add(auge2);
+    root.add(g); return { g, bar, auge2 };
+  };
+  const mkSpritze = (zs, heiss) => {
+    const z = zs === 1 ? G3.zH : G3.zC;
+    rohr(V3(G3.xFlansch, y, z), V3(G3.xSpitze, y, z), G3.Rout, glas, root, 40, true);
+    for (let k = 1; k < 9; k++) {   // Skalenstriche
+      const x = G3.xFlansch + 0.5 + k * 0.6;
+      if (x > G3.xWolle - 0.1) break;
+      const t = new THREE.Mesh(new THREE.TorusGeometry(G3.Rout, 0.012, 4, 40, k % 2 ? 1.2 : 2.2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
+      t.rotation.y = Math.PI / 2; t.position.set(x, y, z); t.rotation.x = 0.5; root.add(t);
+    }
+    rohr(V3(G3.xFlansch - 0.2, y, z), V3(G3.xFlansch, y, z), 1.45, glasDick, root, 40);
+    kegel(V3(G3.xSpitze, y, z), V3(G3.xSpitze + 0.55, y, z), G3.Rout, 0.24, glasDick, root, 32, true);
+    rohr(V3(G3.xSpitze + 0.55, y, z), V3(G3.xDuese, y, z), 0.2, glasDick, root, 16);
+    // Wolle
+    const woll = new THREE.MeshStandardMaterial({ color: heiss ? 0x4e4a46 : 0xb4643a, roughness: 1, metalness: 0.4, transparent: true, opacity: 0.88 });
+    rohr(V3(G3.xWolle, y, z), V3(G3.xSpitze, y, z), G3.Rin * 0.97, woll, root, 24);
+    const kr = new THREE.Mesh(new THREE.CylinderGeometry(G3.Rin * 0.99, G3.Rin * 0.99, G3.wolle, 14, 10, true),
+      new THREE.MeshBasicMaterial({ color: heiss ? 0x8a8580 : 0xe08a55, wireframe: true, transparent: true, opacity: 0.6 }));
+    kr.rotation.z = Math.PI / 2; kr.position.set(G3.xWm, y, z); root.add(kr);
+    // Gas zwischen Kolben und Wolle
+    const gg = new THREE.CylinderGeometry(G3.Rin * 0.96, G3.Rin * 0.96, 1, 32); gg.translate(0, 0.5, 0); gg.rotateZ(-Math.PI / 2);
+    const gas = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false }));
+    gas.position.set(0, y, z); root.add(gas);
+    // Kolben, Kolbenstange, Kolbenaufnahme (bewegt sich als Gruppe entlang x; Ursprung = Kolbenbolzen)
+    const kolben = new THREE.Group(); kolben.position.set(0, y, z); root.add(kolben);
+    rohr(V3(G3.stange - 0.6, 0, 0), V3(G3.stange, 0, 0), G3.Rin * 0.99, new THREE.MeshStandardMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.75, roughness: 0.1 }), kolben, 32);
+    rohr(V3(0.5, 0, 0), V3(G3.stange - 0.6, 0, 0), 0.32, new THREE.MeshStandardMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.6, roughness: 0.1 }), kolben, 20);
+    rohr(V3(0.45, 0, 0), V3(1.25, 0, 0), 0.62, weiss, kolben, 24);           // Klemmhülse
+    const gabel = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.9), weiss); gabel.position.set(0.1, 0, 0); kolben.add(gabel);
+    rohr(V3(0, 0, -0.55), V3(0, 0, 0.55), 0.09, stahl, kolben, 10);
+    return { z, gas, kolben };
+  };
+  const kH = mkKurbel(1), kC = mkKurbel(-1);
+  const pH = mkPleuel(), pC = mkPleuel();
+  const sH = mkSpritze(1, true), sC = mkSpritze(-1, false);
+
+  // Zylinderhalter: zwei Klemmen + Steg + Stütze
+  for (const x of [G3.xFlansch + 0.35, G3.xSpitze + 0.25]) {
+    for (const z of [G3.zH, G3.zC]) rohr(V3(x - 0.3, y, z), V3(x + 0.3, y, z), G3.Rout + 0.17, weiss, root, 32, true);
+    const steg = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 2.0), weiss); steg.position.set(x, y, 0); root.add(steg);
+  }
+  const platte = new THREE.Mesh(new THREE.BoxGeometry(G3.xSpitze - G3.xFlansch + 0.8, 0.2, 1.2), weiss);
+  platte.position.set((G3.xFlansch + G3.xSpitze) / 2 + 0.3, y - 0.6, 0); root.add(platte);
+  const stuetze = new THREE.Shape();
+  stuetze.moveTo(G3.xFlansch - 0.6, 0.8); stuetze.lineTo(G3.xSpitze + 1.2, 0.8); stuetze.lineTo(G3.xSpitze + 0.4, y - 0.7);
+  stuetze.lineTo(G3.xFlansch + 0.4, y - 0.7); stuetze.lineTo(G3.xFlansch - 0.6, 0.8);
+  const fenster = new THREE.Path(); fenster.absellipse((G3.xFlansch + G3.xSpitze) / 2 + 0.3, 3.0, 2.0, 1.4, 0, Math.PI * 2, true); stuetze.holes.push(fenster);
+  const stg = new THREE.ExtrudeGeometry(stuetze, { depth: 0.4, bevelEnabled: false }); stg.translate(0, 0, -0.2);
+  root.add(new THREE.Mesh(stg, weiss));
+
+  // Silikonschlauch (Reihenfolge: kalte Düse -> heiße Düse)
+  const xs = G3.xDuese;
+  const kurve = new THREE.CatmullRomCurve3([V3(xs - 0.4, y, G3.zC), V3(xs + 1.2, y, G3.zC), V3(xs + 2.5, y, G3.zC + 0.7),
+    V3(xs + 2.9, y, -0.9), V3(xs + 2.9, y, 0.9), V3(xs + 2.5, y, G3.zH - 0.7), V3(xs + 1.2, y, G3.zH), V3(xs - 0.4, y, G3.zH)]);
+  root.add(new THREE.Mesh(new THREE.TubeGeometry(kurve, 100, 0.26, 14), new THREE.MeshStandardMaterial({ color: 0xe8f2f0, transparent: true, opacity: 0.35, roughness: 0.3, depthWrite: false })));
+
+  // Regeneratorpatrone (optional): Rohrstück mit Drahtgewebe, Scheiben zeigen den Temperaturverlauf kalt → heiß
+  const patrone = new THREE.Group(); root.add(patrone);
+  const NPS = 12, patScheiben = [];
+  for (let i = 0; i < NPS; i++) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1 / NPS * 0.94, 24),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.2, transparent: true, opacity: 0.4, depthWrite: false }));
+    m.position.y = (i + 0.5) / NPS - 0.5; patrone.add(m); patScheiben.push(m);
+  }
+  const gewebe = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.53, 1, 16, 10, true),
+    new THREE.MeshBasicMaterial({ color: 0x2a2a2a, wireframe: true, transparent: true, opacity: 0.55 }));
+  patrone.add(gewebe);
+  const huelle = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1, 32, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xd8e4ea, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+  patrone.add(huelle);
+  for (const yy of [-0.5, 0.5]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.06, 8, 28), metall(0x9aa0a8)); r.rotation.x = Math.PI / 2; r.position.y = yy; patrone.add(r); }
+
+  // Spiritusbrenner unter der Stahlwolle
+  const xb = G3.xWm;
+  rohr(V3(xb, 0.8, G3.zH), V3(xb, 2.3, G3.zH), 0.95, new THREE.MeshStandardMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.3, depthWrite: false }), root, 28);
+  rohr(V3(xb, 0.85, G3.zH), V3(xb, 1.6, G3.zH), 0.88, new THREE.MeshStandardMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.35, depthWrite: false }), root, 28);
+  rohr(V3(xb, 2.3, G3.zH), V3(xb, 2.5, G3.zH), 0.55, metall(0x8a8f99), root, 20);
+  rohr(V3(xb, 2.5, G3.zH), V3(xb, 2.75, G3.zH), 0.09, new THREE.MeshStandardMaterial({ color: 0x222222 }), root, 8);
+  const flammen = [];
+  for (const [r, h, c, o] of [[0.42, 2.3, 0xff8a1f, 0.55], [0.26, 1.6, 0xffd060, 0.8], [0.15, 0.6, 0x7ab8ff, 0.7]]) {
+    const f = new THREE.Mesh(new THREE.ConeGeometry(r, 1, 18), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false }));
+    f.userData.h = h; f.position.set(xb, 0, G3.zH); root.add(f); flammen.push(f);
+  }
+
+  // Wärmepfeile
+  const pfH = new THREE.ArrowHelper(V3(0, 1, 0), V3(), 1, 0xff6a3d, 0.4, 0.3);
+  const pfK = new THREE.ArrowHelper(V3(0, 1, 0), V3(), 1, 0x4c9dff, 0.4, 0.3);
+  const pfR = new THREE.ArrowHelper(V3(0, 1, 0), V3(), 1, 0xb48cff, 0.4, 0.3);
+  root.add(pfH, pfK, pfR);
+
+  // Gasteilchen
+  const teil = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), NP);
+  teil.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < NP; i++) teil.setColorAt(i, new THREE.Color(1, 1, 1));
+  root.add(teil);
+
+  // Beschriftungen
+  const labels = [];
+  const lab = (txt, farbe, pos) => { const el = document.createElement('div'); el.className = 'lbl'; el.style.color = farbe; el.textContent = txt; $('ansicht').appendChild(el); labels.push({ el, pos }); };
+  lab('heiße Spritze – Expansionsraum', '#ff9a72', V3(10.6, y - 2.0, G3.zH + 1.2));
+  lab('kalte Spritze – Kompressionsraum', '#7fb4ff', V3(10.6, y + 2.0, G3.zC));
+  lab('Kupferwolle (Kühler)', '#e8a070', V3(G3.xWm + 0.5, y + 3.9, G3.zC));
+  lab('Stahlwolle (Heizer)', '#ff9a72', V3(G3.xWm + 3.2, y - 1.1, G3.zH + 0.6));
+  lab('Schlauch', '#c6a8ff', V3(xs + 1.6, y + 1.1, G3.zC - 0.4));
+  lab('Regeneratorpatrone', '#c6a8ff', V3(xs + 4.4, y - 0.9, 0)); labels[labels.length - 1].nur = () => $('patrone').checked;
+  lab('Spiritusbrenner', '#ffd25a', V3(xb + 2.4, 1.3, G3.zH + 0.8));
+
+  MA = { root, kH, kC, pH, pC, sH, sC, schwung, flammen, teil, labels, pfH, pfK, pfR, kurve, kurvenLaenge: kurve.getLength(), patrone, patScheiben,
+         posH: V3(G3.xWm, y - 1.1, G3.zH), posK: V3(G3.xWm, y + 1.1, G3.zC), posR: V3(xs + 2.7, y + 0.35, 0) };
+}
+
+function update3D(s, zeit) {
+  if (!MA) return;
+  const P = par(), y = G3.y, r = G3.r;
+  // Kolbenstellung aus dem Volumen: Stirnfläche bei xTDC, wenn V = Totraum des Zylinders
+  const stirn = V => G3.xTDC - 2 * r * (V - P.Vcl) / P.Vsw;
+  const fH = stirn(s.Ve), fC = stirn(s.Vc);
+  for (const [sp, f, T] of [[MA.sH, fH, s.Te], [MA.sC, fC, s.Tc]]) {
+    sp.kolben.position.x = f - G3.stange;
+    sp.gas.position.x = f; sp.gas.scale.x = Math.max(0.01, G3.xWolle - f);
+    sp.gas.material.color.setRGB(...tFarbe(T));
+  }
+  // Kurbelwinkel: heiße Kurbel θ−π, kalte um den Phasenwinkel nacheilend
+  const thH = s.th - Math.PI, thC = s.th - P.alpha - Math.PI;
+  MA.kH.rotation.z = thH; MA.kC.rotation.z = thC; MA.schwung.rotation.z = thH;
+  const ideal = P.modell === 'ideal';
+  for (const [pl, th, sp, z] of [[MA.pH, thH, MA.sH, G3.zH], [MA.pC, thC, MA.sC, G3.zC]]) {
+    pl.g.visible = !ideal;
+    const a = V3(r * Math.cos(th), y + r * Math.sin(th), z);
+    const b = V3(sp.kolben.position.x, y, z);
+    const d = b.clone().sub(a), len = d.length();
+    pl.g.position.copy(a); pl.g.rotation.set(0, 0, Math.atan2(d.y, d.x));
+    pl.bar.scale.x = len; pl.auge2.position.x = len;
+  }
+  MA.flammen.forEach((f, i) => {
+    const k = 0.85 + 0.2 * Math.sin(zeit * 11 + i * 1.7) + 0.08 * Math.sin(zeit * 29 + i);
+    const h = f.userData.h * k; f.scale.set(1, h, 1); f.position.y = 2.75 + h / 2;
+  });
+  // Regeneratorpatrone: Länge wächst mit ε, sitzt mittig im geraden Schlauchstück
+  const mitPatrone = $('patrone').checked;
+  let u0 = 0, u1 = 1;
+  MA.patrone.visible = mitPatrone;
+  if (mitPatrone) {
+    const Lp = Math.min(2.0, 0.6 + 1.5 * P.eps), du = Lp / 2 / MA.kurvenLaenge;
+    u0 = 0.5 - du; u1 = 0.5 + du;
+    const a = MA.kurve.getPointAt(u0), b = MA.kurve.getPointAt(u1), d = b.clone().sub(a);
+    MA.patrone.position.copy(a).add(b).multiplyScalar(0.5);
+    MA.patrone.quaternion.setFromUnitVectors(V3(0, 1, 0), d.clone().normalize());
+    MA.patrone.scale.set(1, d.length(), 1);
+    MA.patScheiben.forEach((m, i) => m.material.color.setRGB(...tFarbe(E.Tk + (E.Th - E.Tk) * (i + 0.5) / MA.patScheiben.length)));
+  }
+  // Wärmepfeile (Wert > 0: Wärme ins Gas)
+  const q = E.qmax || 1;
+  const setzePfeil = (pf, anker, seite, wert) => {
+    const st = Math.abs(wert) / q; pf.visible = st > 0.03;
+    const len = 0.5 + 1.6 * st, rein = wert > 0, sg = seite === 'unten' ? -1 : 1;
+    if (rein) { pf.position.copy(anker).setY(anker.y + sg * len); pf.setDirection(V3(0, -sg, 0)); }
+    else { pf.position.copy(anker); pf.setDirection(V3(0, sg, 0)); }
+    pf.setLength(len, 0.35, 0.28);
+  };
+  setzePfeil(MA.pfH, MA.posH, 'unten', s.dQheiss);
+  setzePfeil(MA.pfK, MA.posK, 'oben', s.dQkalt);
+  setzePfeil(MA.pfR, mitPatrone ? MA.patrone.position.clone().setY(y + 0.65) : MA.posR, 'oben', s.dQr);
+  // Teilchen: Massenkoordinate läuft vom kalten Kolben über Kupferwolle, Schlauch, Stahlwolle zum heißen Kolben
+  const mg = s.m, Mt = mg.reduce((a, b) => a + b, 0), kum = [0];
+  for (const x of mg) kum.push(kum[kum.length - 1] + x / Mt);
+  const v = new THREE.Vector3(), mat = new THREE.Matrix4(), col = new THREE.Color();
+  const lauf = G3.xDuese - G3.xWolle;
+  for (let k = 0; k < NP; k++) {
+    const mu = (k + 0.5) / NP; let i = 0; while (i < 4 && mu > kum[i + 1]) i++;
+    const f = (mu - kum[i]) / (kum[i + 1] - kum[i] || 1), j = jit[k];
+    let x, z, rad, T;
+    if (i === 0) { x = fC + 0.06 + f * (G3.xWolle - fC - 0.1); z = G3.zC; rad = G3.Rin * 0.8; T = s.Tc; }
+    else if (i === 4) { x = G3.xWolle - 0.04 - f * (G3.xWolle - fH - 0.1); z = G3.zH; rad = G3.Rin * 0.8; T = s.Te; }
+    let uSchlauch = -1;   // ≥ 0: Teilchen sitzt im Schlauch an dieser Stelle
+    if (i === 1 || i === 3) {
+      // Kühler bzw. Heizer: Wolle + Düse, mit Patrone auch das Schlauchstück bis zur Patrone
+      const Lt = (i === 1 ? u0 : 1 - u1) * MA.kurvenLaenge, sw = f * (lauf + Lt);
+      if (i === 1) { if (sw < lauf) x = G3.xWolle + sw; else uSchlauch = (sw - lauf) / MA.kurvenLaenge; }
+      else { if (sw < Lt) uSchlauch = u1 + sw / MA.kurvenLaenge; else x = G3.xDuese - (sw - Lt); }
+      z = i === 1 ? G3.zC : G3.zH;
+      rad = x < G3.xSpitze ? G3.Rin * 0.85 : Math.max(0.1, 0.8 - (x - G3.xSpitze) * 1.2);
+      T = i === 1 ? E.Tk : E.Th;
+    }
+    if (i === 2) uSchlauch = u0 + f * (u1 - u0);
+    if (uSchlauch >= 0) {
+      MA.kurve.getPointAt(Math.min(1, Math.max(0, uSchlauch)), v);
+      const rr = (i === 2 && mitPatrone) ? 0.4 : 0.12;
+      v.x += Math.cos(j.a) * j.r * rr; v.y += j.b * rr; v.z += Math.sin(j.a) * j.r * rr;
+      if (i === 2) T = E.Tk + (E.Th - E.Tk) * f;
+    } else {
+      v.set(x, y + Math.cos(j.a) * j.r * rad, z + Math.sin(j.a) * j.r * rad);
+    }
+    mat.makeTranslation(v.x, v.y, v.z); MA.teil.setMatrixAt(k, mat);
+    col.setRGB(...tFarbe(T)); MA.teil.setColorAt(k, col);
+  }
+  MA.teil.instanceMatrix.needsUpdate = true; if (MA.teil.instanceColor) MA.teil.instanceColor.needsUpdate = true;
+  const box = $('ansicht'), w = box.clientWidth, h = box.clientHeight;
+  for (const l of MA.labels) {
+    const p = l.pos.clone().project(camera);
+    l.el.style.display = p.z < 1 && (!l.nur || l.nur()) ? 'block' : 'none';
+    l.el.style.left = ((p.x + 1) / 2 * w) + 'px'; l.el.style.top = ((1 - p.y) / 2 * h) + 'px';
+  }
+}
+
+/* ===================== 2D-Diagramme ===================== */
+function flaeche(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, w = Math.max(10, r.width), h = Math.max(10, r.height);
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h); return { c, w, h };
+}
+function ticks(a, b, n) {
+  const span = b - a || 1, roh = span / n, p = Math.pow(10, Math.floor(Math.log10(roh))), s = [1, 2, 2.5, 5, 10].find(k => k * p >= roh) * p;
+  const t = []; for (let x = Math.ceil(a / s) * s; x <= b + 1e-9; x += s) t.push(+x.toFixed(10)); return t;
+}
+function achsen(c, w, h, x0, x1, y0, y1, xl, yl, oben = 10) {
+  const L = 52, Rr = 10, T = oben, B = 30;
+  const X = x => L + (x - x0) / (x1 - x0) * (w - L - Rr), Y = y => h - B - (y - y0) / (y1 - y0) * (h - B - T);
+  c.strokeStyle = '#2c3644'; c.fillStyle = '#8c99ab'; c.font = '11px system-ui'; c.lineWidth = 1;
+  c.textAlign = 'center';
+  for (const t of ticks(x0, x1, 6)) { c.beginPath(); c.moveTo(X(t), T); c.lineTo(X(t), h - B); c.stroke(); c.fillText(zahl(t, Math.abs(t) < 10 && t % 1 ? 1 : 0), X(t), h - B + 14); }
+  c.textAlign = 'right';
+  for (const t of ticks(y0, y1, 5)) { c.beginPath(); c.moveTo(L, Y(t)); c.lineTo(w - Rr, Y(t)); c.stroke(); c.fillText(zahl(t, Math.abs(y1 - y0) < 5 ? 1 : 0), L - 5, Y(t) + 4); }
+  c.textAlign = 'center'; c.fillText(xl, (L + w - Rr) / 2, h - 3);
+  c.save(); c.translate(12, (T + h - B) / 2); c.rotate(-Math.PI / 2); c.fillText(yl, 0, 0); c.restore();
+  return { X, Y, L, T, B, Rr };
+}
+function linie(c, pts, farbe, breite = 1.6, strich) {
+  c.strokeStyle = farbe; c.lineWidth = breite; c.setLineDash(strich || []); c.beginPath();
+  pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+}
+function punkt(c, x, y, farbe, r = 5) { c.fillStyle = farbe; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke(); }
+
+function zeichnePV(i) {
+  const { c, w, h } = flaeche($('cvPV')), S = E.S, cm = 1e6;
+  const Vg = s => (s.Vc + s.Ve + E.Vtot) * cm;
+  const teil = $('teilraeume').checked;
+  let vmin = Infinity, vmax = -Infinity; for (const s of S) { vmin = Math.min(vmin, Vg(s)); vmax = Math.max(vmax, Vg(s)); }
+  const pIso = (V, T) => E.M * E.R * T / (V / cm) / 1e5;
+  const pTop = Math.max(E.pmax / 1e5, pIso(vmin, E.Th)) * 1.05, pBot = Math.min(E.pmin / 1e5, pIso(vmax, E.Tk)) * 0.9;
+  const x0 = teil ? 0 : vmin * 0.92;
+  const A = achsen(c, w, h, x0, vmax * 1.04, pBot, pTop, 'Gasvolumen gesamt  V [cm³]', 'Druck p [bar]');
+  // ideale Grenze
+  const iso = (T, a, b) => { const p = []; for (let k = 0; k <= 40; k++) { const V = a + (b - a) * k / 40; p.push([A.X(V), A.Y(pIso(V, T))]); } return p; };
+  const grenz = [...iso(E.Tk, vmax, vmin), ...iso(E.Th, vmin, vmax)]; grenz.push(grenz[0]);
+  c.fillStyle = 'rgba(255,255,255,0.04)'; c.beginPath(); grenz.forEach((p, k) => k ? c.lineTo(...p) : c.moveTo(...p)); c.fill();
+  linie(c, grenz, '#777', 1.2, [5, 4]);
+  if (teil) {
+    linie(c, S.map(s => [A.X(s.Ve * cm), A.Y(s.p / 1e5)]).concat([[A.X(S[0].Ve * cm), A.Y(S[0].p / 1e5)]]), 'rgba(255,106,61,.7)', 1.3);
+    linie(c, S.map(s => [A.X(s.Vc * cm), A.Y(s.p / 1e5)]).concat([[A.X(S[0].Vc * cm), A.Y(S[0].p / 1e5)]]), 'rgba(76,157,255,.7)', 1.3);
+  }
+  // Schleife nach Phase eingefärbt
+  for (let k = 0; k < S.length; k++) {
+    const a = S[k], b = S[(k + 1) % S.length];
+    c.strokeStyle = PH[a.phase].f; c.lineWidth = 2.6; c.beginPath(); c.moveTo(A.X(Vg(a)), A.Y(a.p / 1e5)); c.lineTo(A.X(Vg(b)), A.Y(b.p / 1e5)); c.stroke();
+  }
+  const s = S[i]; punkt(c, A.X(Vg(s)), A.Y(s.p / 1e5), '#fff');
+  if (teil) { punkt(c, A.X(s.Ve * cm), A.Y(s.p / 1e5), '#ff6a3d', 4); punkt(c, A.X(s.Vc * cm), A.Y(s.p / 1e5), '#4c9dff', 4); }
+  c.fillStyle = '#5fd38a'; c.font = '12px system-ui'; c.textAlign = 'left';
+  c.fillText('Fläche = Arbeit ' + ej(E.W), A.L + 8, A.T + 14);
+}
+function zeichneT(i) {
+  const { c, w, h } = flaeche($('cvT')), S = E.S;
+  const lo = Math.min(E.Tk, E.Tcmin) - 273.15, hi = Math.max(E.Th, E.Temax) - 273.15, pad = (hi - lo) * 0.08;
+  const A = achsen(c, w, h, 0, 360, lo - pad, hi + pad, 'Kurbelwinkel θ [°]', 'Temperatur [°C]', 22);
+  // Phasenband
+  for (let k = 0; k < S.length; k++) { c.fillStyle = PH[S[k].phase].f; c.fillRect(A.X(k / N * 360), 6, A.X(360 / N) - A.X(0) + 0.6, 10); }
+  linie(c, [[A.X(0), A.Y(E.Th - 273.15)], [A.X(360), A.Y(E.Th - 273.15)]], '#999', 1, [4, 4]);
+  linie(c, [[A.X(0), A.Y(E.Tk - 273.15)], [A.X(360), A.Y(E.Tk - 273.15)]], '#999', 1, [4, 4]);
+  linie(c, [[A.X(0), A.Y(E.Tr - 273.15)], [A.X(360), A.Y(E.Tr - 273.15)]], 'rgba(180,140,255,.5)', 1, [2, 4]);
+  linie(c, S.map((s, k) => [A.X(k / N * 360), A.Y(s.Te - 273.15)]), '#ff6a3d', 2);
+  linie(c, S.map((s, k) => [A.X(k / N * 360), A.Y(s.Tc - 273.15)]), '#4c9dff', 2);
+  const x = A.X(i / N * 360);
+  linie(c, [[x, A.T], [x, h - A.B]], 'rgba(255,255,255,.5)', 1);
+  punkt(c, x, A.Y(S[i].Te - 273.15), '#ff6a3d', 4); punkt(c, x, A.Y(S[i].Tc - 273.15), '#4c9dff', 4);
+  c.fillStyle = '#8c99ab'; c.textAlign = 'left'; c.font = '11px system-ui';
+  c.fillText('Heizer', A.X(2), A.Y(E.Th - 273.15) - 4); c.fillText('Kühler', A.X(2), A.Y(E.Tk - 273.15) - 4);
+}
+function zeichneE(i) {
+  const { c, w, h } = flaeche($('cvE')), S = E.S;
+  const reihen = [['cQh', '#ff6a3d'], ['cQk', '#4c9dff'], ['cQr', '#b48cff'], ['cW', '#5fd38a']];
+  let lo = 0, hi = 0; for (const s of S) for (const [k] of reihen) { lo = Math.min(lo, s[k]); hi = Math.max(hi, s[k]); }
+  lo = Math.min(lo, E.Qkalt); hi = Math.max(hi, E.W, E.Qheiss);
+  const pad = (hi - lo) * 0.08 || 1;
+  const A = achsen(c, w, h, 0, 360, lo - pad, hi + pad, 'Kurbelwinkel θ [°]', 'Energie [J]');
+  linie(c, [[A.X(0), A.Y(0)], [A.X(360), A.Y(0)]], '#555', 1);
+  for (const [k, f] of reihen) linie(c, S.map((s, j) => [A.X(j / N * 360), A.Y(s[k])]), f, 2);
+  const x = A.X(i / N * 360); linie(c, [[x, A.T], [x, h - A.B]], 'rgba(255,255,255,.5)', 1);
+}
+function pfeil(c, x1, y1, x2, y2, farbe, breite) {
+  const a = Math.atan2(y2 - y1, x2 - x1), k = Math.max(7, breite * 2.2);
+  c.strokeStyle = c.fillStyle = farbe; c.lineWidth = breite; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2 - Math.cos(a) * k * 0.8, y2 - Math.sin(a) * k * 0.8); c.stroke();
+  c.beginPath(); c.moveTo(x2, y2); c.lineTo(x2 - k * Math.cos(a - 0.45), y2 - k * Math.sin(a - 0.45)); c.lineTo(x2 - k * Math.cos(a + 0.45), y2 - k * Math.sin(a + 0.45)); c.closePath(); c.fill();
+}
+function zeichneGas(i) {
+  const { c, w, h } = flaeche($('cvGas')), s = E.S[i];
+  const namen = preset().namen.slice();
+  if ($('patrone').checked && $('preset').value === 'spritze') namen[2] = 'Regenerator-\npatrone';
+  const Ts = [s.Tc, E.Tk, E.Tr, E.Th, s.Te], Vs = [s.Vc, E.Vk, E.Vr, E.Vh, s.Ve];
+  const Mt = s.m.reduce((a, b) => a + b, 0);
+  const gap = Math.min(70, w * 0.06), bw = (w - gap * 6) / 5, top = 62, bh = h - top - 34;
+  c.font = '12px system-ui'; c.textAlign = 'center';
+  const xs = [];
+  for (let k = 0; k < 5; k++) {
+    const x = gap + k * (bw + gap); xs.push(x);
+    c.strokeStyle = '#3a4656'; c.lineWidth = 1.5; c.strokeRect(x, top, bw, bh);
+    const anteil = s.m[k] / Mt, fh = Math.min(1, anteil / 0.6) * bh;
+    if (k === 2) { const gr = c.createLinearGradient(x, 0, x + bw, 0); gr.addColorStop(0, css(E.Tk)); gr.addColorStop(1, css(E.Th)); c.fillStyle = gr; }
+    else c.fillStyle = css(Ts[k]);
+    c.globalAlpha = 0.85; c.fillRect(x + 1, top + bh - fh, bw - 2, fh); c.globalAlpha = 1;
+    c.fillStyle = '#dfe6ef'; c.font = 'bold 12px system-ui';
+    namen[k].split('\n').forEach((t, z, arr) => c.fillText(t, x + bw / 2, top + 16 + z * 14 - (arr.length - 1) * 0));
+    c.font = '12px ui-monospace,Consolas,monospace'; c.fillStyle = '#fff';
+    const ty = top + bh - 8;
+    c.fillText((k === 2 ? 'Ø ' : '') + zahl(Ts[k] - 273.15, 0) + ' °C', x + bw / 2, ty - 16);
+    c.fillText(zahl(anteil * 100, 1) + ' %', x + bw / 2, ty);
+    c.fillStyle = '#8c99ab'; c.font = '11px system-ui'; c.fillText(zahl(Vs[k] * 1e6, 1) + ' cm³', x + bw / 2, top + bh + 14);
+  }
+  // Massenströme
+  const g = s.g, Tfluss = [g[0] > 0 ? s.Tc : E.Tk, E.Tk, E.Th, g[3] > 0 ? E.Th : s.Te];
+  for (let k = 0; k < 4; k++) {
+    const st = Math.abs(g[k]) / (E.gmax || 1); if (st < 0.02) continue;
+    const xa = xs[k] + bw, xb = xs[k + 1], ym = top + bh / 2 + 8, bre = 1.5 + 8 * st;
+    if (g[k] > 0) pfeil(c, xa + 3, ym, xb - 3, ym, css(Tfluss[k]), bre); else pfeil(c, xb - 3, ym, xa + 3, ym, css(Tfluss[k]), bre);
+  }
+  // Wärmeströme
+  const q = E.qmax || 1;
+  const wp = (k, wert, farbe, txt) => {
+    const st = Math.abs(wert) / q, x = xs[k] + bw / 2;
+    c.fillStyle = '#8c99ab'; c.font = '11px system-ui'; c.fillText(txt, x + (k === 2 ? 0 : 0), 12);
+    if (st < 0.02) return;
+    const L = 12 + 26 * st, bre = 1.5 + 5 * st;
+    if (wert > 0) pfeil(c, x, top - 6 - L, x, top - 4, farbe, bre); else pfeil(c, x, top - 4, x, top - 6 - L, farbe, bre);
+  };
+  wp(1, s.dQkalt, '#4c9dff', 'Wärme kalt'); wp(2, s.dQr, '#b48cff', 'Matrix ↔ Gas'); wp(3, s.dQheiss, '#ff6a3d', 'Wärme heiß');
+}
+
+/* ===================== Ablauf ===================== */
+let letzteZeit = performance.now(), letztePhase = '';
+function idx() { return Math.floor((((theta % ZWEIPI) + ZWEIPI) % ZWEIPI) / ZWEIPI * N) % N; }
+function zeichneAlles(zeit) {
+  const i = idx(), s = E.S[i];
+  zeichneGas(i); zeichnePV(i); zeichneT(i); zeichneE(i);
+  update3D(s, zeit);
+  $('liveBox').innerHTML = `θ = ${zahl(i / N * 360, 0)}°<br>p = ${zahl(s.p / 1e5, 2)} bar<br><span style="color:#ff9a72">T<sub>e</sub> = ${zahl(s.Te - 273.15, 0)} °C</span><br><span style="color:#7fb4ff">T<sub>c</sub> = ${zahl(s.Tc - 273.15, 0)} °C</span>`;
+  if (s.phase !== letztePhase) {
+    letztePhase = s.phase;
+    $('phase').style.borderLeftColor = PH[s.phase].f;
+    for (const el of $('phase').children) el.classList.toggle('aktiv', el.dataset.ph === s.phase);
+  }
+}
+function schleife(t) {
+  const dt = Math.min(0.1, (t - letzteZeit) / 1000); letzteZeit = t;
+  if (laeuft) theta += dt * (+$('tempo').value) * ZWEIPI;
+  if (renderer) { controls.update(); }
+  zeichneAlles(t / 1000);
+  if (renderer) renderer.render(scene, camera);
+  requestAnimationFrame(schleife);
+}
+
+$('preset').addEventListener('input', () => { setzePreset(); neuRechnen(); letztePhase = ''; });
+$('patrone').addEventListener('input', () => {});
+['Th', 'Tk', 'pm', 'al', 'tot', 'eps', 'rpm', 'modell', 'gas'].forEach(id => $(id).addEventListener('input', () => { neuRechnen(); letztePhase = ''; }));
+$('tempo').addEventListener('input', () => { $('vTempo').textContent = zahl(+$('tempo').value, 2) + ' U/s'; });
+$('bLauf').onclick = () => { laeuft = !laeuft; $('bLauf').textContent = laeuft ? '⏸ Pause' : '▶ Weiter'; $('bLauf').classList.toggle('an', laeuft); };
+const stopp = () => { laeuft = false; $('bLauf').textContent = '▶ Weiter'; $('bLauf').classList.remove('an'); };
+$('bVor').onclick = () => { stopp(); theta += 5 * Math.PI / 180; };
+$('bZur').onclick = () => { stopp(); theta -= 5 * Math.PI / 180; };
+$('bPhase').onclick = () => {
+  stopp(); const start = E.S[idx()].phase; let n = 0;
+  while (E.S[idx()].phase === start && n++ < N) theta += ZWEIPI / N;
+  theta += 3 * ZWEIPI / N; // ein Stück in die neue Phase hinein
+};
+
+/* ===================== OpenSCAD-Export (monolithisch, mm) ===================== */
+function scadText() {
+  const mm = v => +(v * 10).toFixed(2);
+  const P = par();
+  const grad = a => +((a * 180 / Math.PI) % 360 + 360) % 360;
+  // Grundplatte: dieselbe Knochenform wie in der 3D-Ansicht
+  const oben = [];
+  for (let i = 0; i <= 80; i++) {
+    const x = -6.5 + 24 * i / 80, e = Math.pow(Math.abs((x - 5.5) / 12), 6);
+    const w = (2.4 + 2.4 * Math.exp(-(((x + 0.5) / 3.6) ** 2)) + 1.8 * Math.exp(-(((x - 13.5) / 3.8) ** 2))) * Math.sqrt(Math.max(0, 1 - e));
+    oben.push([mm(x), mm(Math.max(w, 0.05))]);
+  }
+  const poly = oben.concat(oben.slice().reverse().map(p => [p[0], -p[1]])).map(p => `[${p[0]},${p[1]}]`).join(',');
+  const kw = Math.round(grad(theta - Math.PI)), ph = Math.round(P.alpha * 180 / Math.PI);
+  return `// =====================================================================
+// Stirlingwerk – Alpha-Stirlingmotor mit zwei Glasspritzen
+// Export aus https://sky4walk.github.io/SmallCircuits/SmallHtml/stirlingwerk.html
+// Frei nachempfunden: "3D Printed Stirling Engine Type Alpha", petrzmax,
+// Thingiverse 2778891 (CC BY-NC-SA). Mehr: https://itzwieseltal.wordpress.com
+// Monolithisch, keine include/use. Alle Maße in mm.
+//
+// Kaufteile: Welle Ø4 x ${mm(2 * G3.zWelle)} mm (Silberstahl), 2 Kugellager 4x8x3 (MR84),
+//   2 Kurbelzapfen Ø3 x ${mm(G3.zZapfen - G3.zW + 0.2)} mm, 2 Kolbenbolzen Ø2, 12 Muttern M4 (Schwungmasse),
+//   2 Glasspritzen (Außen-Ø ${mm(2 * G3.Rout)}), Stahlwolle, Kupferwolle, Silikonschlauch.
+// Kurbeln sitzen fliegend AUSSEN an den Wellenenden: Die Welle endet in der
+// Kurbelscheibe, der Zapfen zeigt nach außen, das Pleuel läuft außerhalb der Welle.
+// =====================================================================
+
+/* [Ansicht] */
+// zusammen = Zusammenbau, druck = alle Teile flach, sonst ein einzelnes Teil druckfertig
+ansicht = "zusammen"; // [zusammen, druck, grundplatte, lagerbock, schwungrad, kurbelscheibe, pleuel, kolbenaufnahme, zylinderbock]
+// Stückzahl beim Einzelteil (Lagerbock, Kurbelscheibe, Pleuel, Kolbenaufnahme brauchst du je 2x)
+anzahl = 1; // [1:4]
+kurbelwinkel = ${kw};          // Winkel der heißen Kurbel (0° = Kolben am inneren Totpunkt)
+phase        = ${ph};          // die kalte Kurbel eilt um diesen Winkel nach
+geister      = true;         // Kaufteile (Welle, Spritzen, Zapfen) transparent zeigen
+
+/* [Kaufteile] */
+welle_d      = 4;
+lager_di     = 4;
+lager_da     = 8;
+lager_b      = 3;
+zapfen_d     = 3;
+bolzen_d     = 2;
+spritze_da   = ${mm(2 * G3.Rout)};     // Außen-Ø Glaszylinder
+stange_d     = 6.4;    // Ø Kolbenstange der Spritze
+spiel        = 0.2;    // Druckspiel für Bohrungen
+
+/* [Geometrie aus der Simulation] */
+wh   = ${mm(G3.y)};      // Wellenhöhe über Tisch
+kr   = ${mm(G3.r)};      // Kurbelradius (Hub = 2*kr)
+pl   = ${mm(G3.L)};      // Pleuellänge (Augenabstand)
+yZyl = ${mm(G3.zH)};     // Abstand Spritzenachse / Pleuelebene von der Mitte
+yLag = 8.5;    // Lagerböcke
+yScheibe = ${mm(G3.zW)}; // Mitte Kurbelscheibe
+weEnde = ${mm(G3.zWelle)};
+zaEnde = ${mm(G3.zZapfen)};
+xF   = ${mm(G3.xFlansch)};   // Spritzenflansch
+xS   = ${mm(G3.xSpitze)};   // Ende Glaszylinder
+xOT  = ${mm(G3.xTDC)};   // Kolbenstirn im oberen Totpunkt
+stangeL = ${mm(G3.stange)};   // Kolbenbolzen -> Kolbenstirn
+pd   = 3;      // Pleueldicke
+$fn  = 64;
+
+function kolbenx(a) = kr*cos(a) + sqrt(pl*pl - pow(kr*sin(a), 2));
+function pleuelwinkel(a) = atan2(-kr*sin(a), kolbenx(a) - kr*cos(a));
+
+// ---------------------------------------------------------------- Teile
+module grundplatte() {
+  linear_extrude(8) polygon([${poly}]);
+}
+
+module lagerbock_profil() {
+  difference() {
+    union() {
+      polygon([[-24,8],[24,8],[7.5,wh],[-7.5,wh]]);
+      translate([0,wh]) circle(7.5);
+    }
+    translate([0,30]) circle(7.5);
+    translate([0,wh]) circle(d=lager_da);   // Lager einpressen
+  }
+}
+module lagerbock() { linear_extrude(lager_b + 1) lagerbock_profil(); }
+
+function spirale(a0, t) = [ (7 + 23*t)*cos(a0 + 63*t), (7 + 23*t)*sin(a0 + 63*t) ];
+module schwungrad() {
+  difference() {
+    union() {
+      linear_extrude(5, center=true) difference() {
+        circle(48);
+        circle(29);
+        for (i = [0:11]) rotate(i*30) translate([38.5,0]) circle(r=4.2, $fn=6);   // M4-Muttern
+      }
+      for (i = [0:2]) linear_extrude(4.4, center=true)
+        for (k = [0:11]) hull() {
+          translate(spirale(i*120, k/12)) circle(2.2, $fn=20);
+          translate(spirale(i*120, (k+1)/12)) circle(2.2, $fn=20);
+        }
+      cylinder(r=8, h=6, center=true);
+    }
+    cylinder(d=welle_d + spiel, h=10, center=true);
+  }
+}
+
+// liegt mit der Lagerseite auf z=0, Zapfen zeigt nach +z (außen)
+module kurbelscheibe() {
+  difference() {
+    linear_extrude(4) hull() { circle(7.5); translate([kr,0]) circle(5.5); }
+    translate([0,0,-1]) cylinder(d=welle_d + spiel/2, h=6);      // Welle (Sackloch wäre auch möglich)
+    translate([kr,0,-1]) cylinder(d=zapfen_d, h=6);              // Zapfen einpressen
+    translate([-8,0,2]) rotate([0,90,0]) cylinder(d=2.6, h=8);   // M3-Madenschraube
+  }
+}
+
+module pleuel() {
+  difference() {
+    linear_extrude(pd) hull() { circle(3.6); translate([pl,0]) circle(3.6); }
+    translate([0,0,-1]) cylinder(d=zapfen_d + spiel, h=pd+2);
+    translate([pl,0,-1]) cylinder(d=bolzen_d + spiel, h=pd+2);
+  }
+}
+
+// Ursprung = Kolbenbolzen, Spritzenstange zeigt nach +x
+module kolbenaufnahme() {
+  difference() {
+    union() {
+      translate([-3.5,-4.5,-2.5]) cube([9,9,5]);
+      translate([4.5,0,0]) rotate([0,90,0]) cylinder(r=6.2, h=8);
+    }
+    translate([-5,-(pd+0.8)/2,-4]) cube([9.4, pd+0.8, 8]);           // Schlitz fürs Pleuel
+    rotate([90,0,0]) cylinder(d=bolzen_d, h=12, center=true);        // Kolbenbolzen
+    translate([5.6,0,0]) rotate([0,90,0]) cylinder(d=stange_d + spiel, h=8);
+    translate([9,0,0]) cylinder(d=2.6, h=8);                         // M3 zum Klemmen
+  }
+}
+
+// Spritzenhalter: Stütze + Auflage + zwei Doppelklemmen (Weltkoordinaten, steht auf z=8)
+module zylinderbock() {
+  xm = (xF + xS)/2 + 3;
+  rotate([90,0,0]) linear_extrude(4, center=true) difference() {
+    polygon([[xF-6,8],[xS+12,8],[xS+4,wh-7],[xF+4,wh-7]]);
+    translate([xm,30]) scale([20,14]) circle(1);
+  }
+  translate([xm - (xS-xF+8)/2, -6, wh-7]) cube([xS-xF+8, 12, 2]);
+  for (x = [xF+3.5, xS+2.5]) {
+    translate([x-3, -10, wh-5]) cube([6, 20, 10]);
+    for (s = [-1,1]) translate([x-3, s*yZyl, wh]) rotate([0,90,0]) difference() {
+      cylinder(r=spritze_da/2 + 1.7, h=6);
+      translate([0,0,-1]) cylinder(d=spritze_da + spiel, h=8);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Kaufteile (Geister)
+module spritze(s, a) {
+  x = kolbenx(a);
+  translate([0, s*yZyl, wh]) {
+    translate([xF,0,0]) rotate([0,90,0]) difference() {
+      cylinder(d=spritze_da, h=xS-xF);
+      translate([0,0,-1]) cylinder(d=spritze_da-3, h=xS-xF+2);
+    }
+    translate([xF-2,0,0]) rotate([0,90,0]) cylinder(r=14.5, h=2);
+    translate([xS,0,0]) rotate([0,90,0]) cylinder(d1=spritze_da, d2=4.8, h=5.5);
+    translate([x+5,0,0]) rotate([0,90,0]) cylinder(d=stange_d, h=stangeL-11);   // Kolbenstange
+    translate([x+stangeL-6,0,0]) rotate([0,90,0]) cylinder(d=spritze_da-3, h=6);  // Kolben
+  }
+}
+
+// ---------------------------------------------------------------- Zusammenbau
+// s = -1: heiße Seite (vorne, -y), s = +1: kalte Seite (hinten, +y)
+module triebwerk(s, a) {
+  m = s < 0 ? [0,0,0] : [0,1,0];
+  translate([0,0,wh]) mirror(m) rotate([90,0,0]) {
+    translate([0,0,yScheibe-2]) rotate(a) {
+      kurbelscheibe();
+      if (geister) %translate([kr,0,-2]) cylinder(d=zapfen_d, h=zaEnde-yScheibe+2);
+    }
+    translate([kr*cos(a), kr*sin(a), yZyl - pd/2]) rotate(pleuelwinkel(a)) pleuel();
+  }
+  translate([kolbenx(a), s*yZyl, wh]) kolbenaufnahme();
+  if (geister) %spritze(s, a);
+}
+
+module zusammen() {
+  color("white") grundplatte();
+  for (s = [-1,1]) color("white") translate([0, s*yLag, 0]) rotate([90,0,0]) translate([0,0,-(lager_b+1)/2]) lagerbock();
+  translate([0,0,wh]) rotate([90,0,0]) rotate(kurbelwinkel) color("white") schwungrad();
+  if (geister) %translate([0,0,wh]) rotate([90,0,0]) cylinder(d=welle_d, h=2*weEnde, center=true);
+  color("white") triebwerk(-1, kurbelwinkel);
+  color("white") triebwerk( 1, kurbelwinkel - phase);
+  color("white") zylinderbock();
+}
+
+module druck() {
+  translate([0,0,0]) grundplatte();
+  for (i = [0:1]) translate([-35 + i*55, -240, 0]) lagerbock();
+  translate([90, -105, 3]) schwungrad();
+  for (i = [0:1]) translate([160, -70 - i*22, 0]) kurbelscheibe();
+  for (i = [0:1]) translate([-60, -125 - i*12, 0]) pleuel();
+  for (i = [0:1]) translate([-60 + i*20, -160, 3.5]) rotate([0,-90,0]) kolbenaufnahme();
+  translate([-40, 120, -8]) zylinderbock();   // Klemmringe brauchen Stützmaterial
+}
+
+if (ansicht == "zusammen") zusammen();
+else if (ansicht == "druck") druck();
+else for (i = [0:anzahl-1]) {
+  if (ansicht == "grundplatte") translate([0, i*110, 0]) grundplatte();
+  else if (ansicht == "lagerbock") translate([i*55, 0, 0]) lagerbock();
+  else if (ansicht == "schwungrad") translate([i*105, 0, 3]) schwungrad();
+  else if (ansicht == "kurbelscheibe") translate([0, i*20, 0]) kurbelscheibe();
+  else if (ansicht == "pleuel") translate([0, i*12, 0]) pleuel();
+  else if (ansicht == "kolbenaufnahme") translate([i*20, 0, 3.5]) rotate([0,-90,0]) kolbenaufnahme();
+  else if (ansicht == "zylinderbock") translate([0, i*70, -8]) zylinderbock();
+}
+`;
+}
+$('bScad').onclick = () => {
+  const blob = new Blob([scadText()], { type: 'text/plain' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'stirlingmotor_alpha.scad';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+if (window.THREE && THREE.OrbitControls) { init3D(); }
+else { $('ansicht').insertAdjacentHTML('beforeend', '<p style="padding:20px;color:#ffd25a">Die 3D-Ansicht braucht eine Internetverbindung (three.js vom CDN). Die Diagramme funktionieren trotzdem.</p>'); }
+neuRechnen();
+requestAnimationFrame(schleife);
+</script>
+</body>
+</html>
