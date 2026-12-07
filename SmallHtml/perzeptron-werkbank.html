@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perzeptron-Werkbank</title>
+<style>
+  :root{
+    --bg:#16181d; --panel:#1f232b; --panel2:#262b35; --line:#363c48;
+    --text:#e6e8ec; --dim:#9aa2b1; --acc:#f2b84b;
+    --c1:#4ea1ff; --c0:#ff8a4c; --bad:#ff4d6d; --ok:#5fd38d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:20px;letter-spacing:.3px}
+  header h1 span{color:var(--acc)}
+  header .sub{color:var(--dim)}
+  nav.tabs{display:flex;gap:4px;padding:10px 20px 0}
+  nav.tabs button{background:var(--panel);color:var(--dim);border:1px solid var(--line);border-bottom:none;padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;font:inherit}
+  nav.tabs button.on{background:var(--panel2);color:var(--text)}
+  main{padding:0 20px 20px}
+  .tab{display:none;background:var(--panel2);border:1px solid var(--line);border-radius:0 10px 10px 10px;padding:16px}
+  .tab.on{display:block}
+  .grid{display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:18px}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  canvas.plane{width:100%;aspect-ratio:1/1;background:#0f1115;border:1px solid var(--line);border-radius:8px;cursor:crosshair;touch-action:none}
+  canvas.chart{width:100%;height:120px;background:#0f1115;border:1px solid var(--line);border-radius:8px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px}
+  .box h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--acc)}
+  .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+  button.b{background:#2e3440;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}
+  button.b:hover{border-color:var(--acc)}
+  button.b.pri{background:#3b3220;border-color:#6b5525}
+  button.b.sel{outline:2px solid var(--acc)}
+  label{color:var(--dim)}
+  input[type=range]{width:140px;vertical-align:middle}
+  input[type=number]{width:70px;background:#12151a;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:3px}
+  select{background:#12151a;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:3px}
+  .mono{font-family:ui-monospace,Consolas,"DejaVu Sans Mono",monospace;font-size:12.5px}
+  .vals{display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
+  .vals b{color:var(--acc);font-weight:600}
+  #log{height:190px;overflow:auto;white-space:pre;background:#0f1115;border:1px solid var(--line);border-radius:6px;padding:6px}
+  .status{padding:6px 10px;border-radius:6px;margin-top:8px;background:#12151a;border:1px solid var(--line)}
+  .status.ok{border-color:var(--ok);color:var(--ok)}
+  .status.bad{border-color:var(--bad);color:var(--bad)}
+  .legend span{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:middle}
+  .doc{max-width:900px}
+  .doc h2{color:var(--acc);font-size:17px;margin-top:22px}
+  .doc pre{background:#0f1115;border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto}
+  .doc table{border-collapse:collapse}
+  .doc td,.doc th{border:1px solid var(--line);padding:4px 10px}
+  footer{padding:14px 20px;color:var(--dim);border-top:1px solid var(--line)}
+  a{color:var(--c1)}
+  .hint{color:var(--dim);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Perzeptron</span>-Werkbank</h1>
+  <div class="sub">Rosenblatts Lernregel, das XOR-Problem und die Lösung mit Backpropagation zum Anfassen</div>
+</header>
+
+<nav class="tabs">
+  <button class="on" data-tab="t1">1 · Perzeptron</button>
+  <button data-tab="t2">2 · Mehrschicht-Netz (Backprop)</button>
+  <button data-tab="t3">3 · Erklärung &amp; Experimente</button>
+</nav>
+
+<main>
+<!-- ================= TAB 1 ================= -->
+<section class="tab on" id="t1">
+  <div class="grid">
+    <div>
+      <canvas id="p1" class="plane" width="560" height="560"></canvas>
+      <div class="hint">Linksklick: Punkt der gewählten Klasse setzen · Rechtsklick oder Shift+Klick: Punkt löschen</div>
+      <div class="row legend"><span style="background:var(--c1)"></span>Klasse 1 (t = 1)<span style="background:var(--c0)"></span>Klasse 0 (t = 0)<span style="background:none;border:2px solid var(--bad)"></span>falsch klassifiziert<span style="background:none;border:2px solid var(--acc)"></span>aktueller Punkt</div>
+      <canvas id="c1" class="chart" width="560" height="120"></canvas>
+      <div class="hint">Fehler pro Epoche</div>
+    </div>
+    <div>
+      <div class="box">
+        <h3>Daten</h3>
+        <div class="row">
+          <button class="b" data-pre="und">UND</button>
+          <button class="b" data-pre="oder">ODER</button>
+          <button class="b" data-pre="nand">NAND</button>
+          <button class="b" data-pre="xor">XOR</button>
+          <button class="b" data-pre="lin">Wolken trennbar</button>
+          <button class="b" data-pre="jog">Jogger (überlappend)</button>
+          <button class="b" data-pre="ring">Ring</button>
+          <button class="b" data-pre="leer">leeren</button>
+        </div>
+        <div class="row">
+          <label>Neuer Punkt:</label>
+          <button class="b sel" id="k1">Klasse 1</button>
+          <button class="b" id="k0">Klasse 0</button>
+          <span style="flex:1"></span>
+          <button class="b" id="exp1">Daten speichern</button>
+          <button class="b" id="imp1">Daten laden</button>
+          <input type="file" id="file1" accept=".json" style="display:none">
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>Training</h3>
+        <div class="row">
+          <button class="b pri" id="step1">Ein Schritt</button>
+          <button class="b pri" id="epoch1">Eine Epoche</button>
+          <button class="b pri" id="run1">▶ Laufen</button>
+          <button class="b" id="reset1">Gewichte zurücksetzen</button>
+        </div>
+        <div class="row">
+          <label>Lernrate η</label><input type="range" id="eta1" min="0.01" max="1" step="0.01" value="0.1"><span id="eta1v" class="mono">0.10</span>
+          <label>Tempo</label><input type="range" id="spd1" min="1" max="60" value="12">
+        </div>
+        <div class="row">
+          <label>Startgewichte</label>
+          <select id="init1"><option value="null">alle 0 (wie im Artikel)</option><option value="rand">zufällig</option></select>
+          <label><input type="checkbox" id="shuf1"> Reihenfolge je Epoche mischen</label>
+        </div>
+        <div class="row">
+          <label>Halt nach max.</label><input type="number" id="maxep1" value="200" min="5" max="5000"><label>Epochen</label>
+        </div>
+      </div>
+
+      <div class="box">
+        <h3>Zustand</h3>
+        <div class="vals mono">
+          <span>w₁</span><b id="vw1">0</b>
+          <span>w₂</span><b id="vw2">0</b>
+          <span>b</span><b id="vb">0</b>
+          <span>Epoche</span><b id="vep">0</b>
+          <span>Fehler (letzte Epoche)</span><b id="verr">–</b>
+          <span>Trenngerade</span><b id="vline">–</b>
+        </div>
+        <div id="stat1" class="status">Bereit. Wähle Daten und starte das Training.</div>
+      </div>
+
+      <div class="box">
+        <h3>Protokoll der Lernregel</h3>
+        <div id="log" class="mono"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TAB 2 ================= -->
+<section class="tab" id="t2">
+  <div class="grid">
+    <div>
+      <canvas id="p2" class="plane" width="560" height="560"></canvas>
+      <div class="hint">Gleiche Bedienung wie bei Tab 1. Farbe im Hintergrund = Netzausgabe y (blau ≈ 1, orange ≈ 0).</div>
+      <canvas id="c2" class="chart" width="560" height="120"></canvas>
+      <div class="hint">Fehler E = Σ (t − y)² (logarithmisch)</div>
+    </div>
+    <div>
+      <div class="box">
+        <h3>Daten</h3>
+        <div class="row">
+          <button class="b" data-pre2="xor">XOR</button>
+          <button class="b" data-pre2="und">UND</button>
+          <button class="b" data-pre2="jog">Jogger</button>
+          <button class="b" data-pre2="ring">Ring</button>
+          <button class="b" data-pre2="spir">Spirale</button>
+          <button class="b" data-pre2="leer">leeren</button>
+          <button class="b" id="copy12">Daten aus Tab 1 übernehmen</button>
+        </div>
+        <div class="row">
+          <label>Neuer Punkt:</label>
+          <button class="b sel" id="m1">Klasse 1</button>
+          <button class="b" id="m0">Klasse 0</button>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Netz 2 – H – 1</h3>
+        <div class="row">
+          <label>verdeckte Neuronen H</label><input type="range" id="hid" min="1" max="10" value="2"><span id="hidv" class="mono">2</span>
+        </div>
+        <div class="row">
+          <label>Aktivierung</label>
+          <select id="act"><option value="sig">Sigmoid</option><option value="tanh">tanh (verdeckt)</option><option value="relu">ReLU (verdeckt)</option></select>
+          <label>Seed</label><input type="number" id="seed" value="1">
+        </div>
+        <div class="row">
+          <label>Lernrate η</label><input type="range" id="eta2" min="0.01" max="3" step="0.01" value="0.5"><span id="eta2v" class="mono">0.50</span>
+        </div>
+        <div class="row">
+          <button class="b pri" id="run2">▶ Trainieren</button>
+          <button class="b pri" id="ep2">+100 Epochen</button>
+          <button class="b" id="init2">Neu initialisieren</button>
+          <label><input type="checkbox" id="showh" checked> Geraden der verdeckten Neuronen</label>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Zustand</h3>
+        <div class="vals mono">
+          <span>Epoche</span><b id="v2ep">0</b>
+          <span>Fehler E</span><b id="v2E">–</b>
+          <span>richtig klassifiziert</span><b id="v2acc">–</b>
+        </div>
+        <div id="stat2" class="status">XOR geladen. Ein Perzeptron scheitert hier – ein 2-2-1-Netz nicht.</div>
+      </div>
+      <div class="box">
+        <h3>Gewichte</h3>
+        <div id="wts" class="mono" style="white-space:pre;overflow:auto;max-height:220px"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TAB 3 ================= -->
+<section class="tab" id="t3">
+  <div class="doc">
+    <h2>Das Perzeptron (Rosenblatt 1958)</h2>
+    <p>Ein Perzeptron mit zwei Eingängen berechnet</p>
+    <pre>s = w₁·x₁ + w₂·x₂ + b        y = 1, wenn s &gt; 0, sonst 0</pre>
+    <p>Die Punkte mit s = 0 bilden eine Gerade, die <b>Trenngerade</b> (Entscheidungsgrenze). Auf der einen Seite antwortet das Perzeptron 1, auf der anderen 0. Der Vektor (w₁, w₂) steht senkrecht auf der Geraden und zeigt zur 1-Seite (gelber Pfeil im Bild).</p>
+    <h2>Die Lernregel</h2>
+    <pre>d  = t − y              (Zielwert minus Ist-Wert: −1, 0 oder +1)
+w₁ ← w₁ + η · d · x₁
+w₂ ← w₂ + η · d · x₂
+b  ← b  + η · d</pre>
+    <p>Bei richtiger Antwort passiert nichts. Bei falscher Antwort kippt und verschiebt sich die Gerade ein Stück in Richtung des Punktes. Das Protokoll in Tab 1 zeigt jede dieser Rechnungen. Das <b>Konvergenztheorem</b> garantiert: Sind die Klassen linear trennbar, findet die Regel nach endlich vielen Korrekturen eine Trenngerade.</p>
+    <h2>XOR: Minsky und Papert 1969</h2>
+    <table><tr><th>x₁</th><th>x₂</th><th>XOR</th></tr><tr><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>0</td></tr></table>
+    <p>Keine Gerade trennt diese vier Punkte. Das Perzeptron korrigiert endlos, die Gewichte laufen im Kreis. Die Werkbank bricht nach der eingestellten Höchstzahl an Epochen ab.</p>
+    <h2>Mehrere Schichten und Backpropagation (1986)</h2>
+    <p>Tab 2 trainiert ein Netz mit einer verdeckten Schicht und glatter Aktivierung (Sigmoid σ(s) = 1/(1+e<sup>−s</sup>)). Der Fehler wird mit der Kettenregel rückwärts verteilt:</p>
+    <pre>δy = (y − t) · y · (1 − y)                     Ausgang
+δj = δy · v_j · f'(h_j)                       verdecktes Neuron j
+w  ← w − η · δ · (Eingang dieses Gewichts)</pre>
+    <p>Mit H = 2 lernen die beiden verdeckten Neuronen typischerweise etwas wie ODER und UND (oder NAND). Der Ausgang verknüpft beides zu „ODER und nicht UND“, also XOR. Die gestrichelten Linien zeigen die Geraden der verdeckten Neuronen.</p>
+    <h2>Experimente</h2>
+    <ol>
+      <li><b>Artikel nachrechnen:</b> Tab 1, „UND“, Startgewichte 0, η = 0,1, ohne Mischen. Mit „Eine Epoche“ erhältst du dieselbe Folge wie im Python-Programm: Nach sechs Epochen ist w = (0,2; 0,1), b = −0,2.</li>
+      <li><b>XOR scheitern lassen:</b> Lade XOR und klicke „Laufen“. Beobachte, wie die Gerade hin- und herspringt.</li>
+      <li><b>Lernrate:</b> Bei den trennbaren Wolken η auf 1 stellen. Die Gerade springt wilder, findet aber trotzdem eine Lösung. Warum ändert η beim Perzeptron mit Startgewichten 0 nichts an der Lage der Lösung?</li>
+      <li><b>Jogger:</b> Überlappende Klassen sind nicht trennbar. Das Perzeptron kommt nie zur Ruhe, das Mehrschicht-Netz in Tab 2 findet eine gekrümmte Grenze.</li>
+      <li><b>Lokale Minima:</b> Tab 2, XOR, H = 2. Probiere die Seeds 1 bis 10. Bei welchen bleibt das Netz hängen (Fehler bleibt bei ≈ 1)? Mit H = 3 oder 4 passiert das viel seltener.</li>
+      <li><b>Ring und Spirale:</b> Wie viele verdeckte Neuronen braucht der Ring mindestens? Die Spirale ist für ein so kleines Netz eine echte Herausforderung.</li>
+    </ol>
+    <p>Begleitartikel: <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> – „Ist das intelligent oder kann das weg?“ (Jaromir Konecny).</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  Perzeptron-Werkbank · ein Projekt von <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+  weitere Seiten: <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/" target="_blank" rel="noopener">SmallHtml</a> ·
+  <a href="https://sky4walk.github.io/SmallCircuits/SmallHtml/mnist_advanced.html" target="_blank" rel="noopener">MNIST-Netz</a>
+</footer>
+
+<script>
+"use strict";
+/* ---------- Gemeinsames ---------- */
+const XMIN = -0.5, XMAX = 1.5;           // sichtbarer Bereich in beiden Achsen
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL1 = css("--c1"), COL0 = css("--c0"), BAD = css("--bad"), ACC = css("--acc");
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+let rnd = mulberry32(12345);
+const gauss = r => { let u=0,v=0; while(!u)u=r(); while(!v)v=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+
+function presetData(name, r){
+  const P = [];
+  const add = (x,y,t)=>P.push({x,y,t});
+  switch(name){
+    case "und":  add(0,0,0);add(0,1,0);add(1,0,0);add(1,1,1);break;
+    case "oder": add(0,0,0);add(0,1,1);add(1,0,1);add(1,1,1);break;
+    case "nand": add(0,0,1);add(0,1,1);add(1,0,1);add(1,1,0);break;
+    case "xor":  add(0,0,0);add(0,1,1);add(1,0,1);add(1,1,0);break;
+    case "lin":
+      for(let i=0;i<20;i++) add(0.15+0.12*gauss(r), 0.85+0.12*gauss(r), 1);
+      for(let i=0;i<20;i++) add(0.85+0.12*gauss(r), 0.15+0.12*gauss(r), 0);
+      break;
+    case "jog":   // Strecke gegen Zeit: Radfahrer schnell, Fußgänger+Jogger langsam, teils überlappend
+      for(let i=0;i<18;i++){const d=r()*1.1; add(d, 0.2*d+0.05+0.06*gauss(r), 1);}            // Radfahrer
+      for(let i=0;i<18;i++){const d=r()*1.1; add(d, 0.9*d+0.10+0.08*gauss(r), 0);}            // Fußgänger
+      for(let i=0;i<8;i++){const d=0.3+r()*0.8; add(d, 0.35*d+0.08+0.06*gauss(r), 0);}        // Jogger
+      break;
+    case "ring":
+      for(let i=0;i<24;i++){const a=r()*6.283,q=0.12*Math.sqrt(r()); add(0.5+q*Math.cos(a),0.5+q*Math.sin(a),1);}
+      for(let i=0;i<30;i++){const a=r()*6.283,q=0.42+0.08*r(); add(0.5+q*Math.cos(a),0.5+q*Math.sin(a),0);}
+      break;
+    case "spir":
+      for(let k=0;k<2;k++) for(let i=0;i<30;i++){
+        const s=i/30, a=s*3.5*Math.PI + k*Math.PI, q=0.05+0.45*s;
+        add(0.5+q*Math.cos(a)+0.01*gauss(r), 0.5+q*Math.sin(a)+0.01*gauss(r), k?0:1);
+      }
+      break;
+  }
+  return P;
+}
+
+function toPx(cv, x, y){ const W=cv.width,H=cv.height; return [ (x-XMIN)/(XMAX-XMIN)*W, H-(y-XMIN)/(XMAX-XMIN)*H ]; }
+function toData(cv, ev){
+  const r = cv.getBoundingClientRect();
+  const px = (ev.clientX-r.left)/r.width, py = (ev.clientY-r.top)/r.height;
+  return [XMIN+px*(XMAX-XMIN), XMIN+(1-py)*(XMAX-XMIN)];
+}
+function drawAxes(ctx, cv){
+  ctx.strokeStyle="#262b35"; ctx.lineWidth=1;
+  for(let v=-0.5; v<=1.5001; v+=0.25){
+    const [x0,y0]=toPx(cv,v,XMIN),[x1,y1]=toPx(cv,v,XMAX);
+    ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+    const [a0,b0]=toPx(cv,XMIN,v),[a1,b1]=toPx(cv,XMAX,v);
+    ctx.beginPath();ctx.moveTo(a0,b0);ctx.lineTo(a1,b1);ctx.stroke();
+  }
+  ctx.strokeStyle="#4a5160";
+  let [x0,y0]=toPx(cv,0,XMIN),[x1,y1]=toPx(cv,0,XMAX); ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  [x0,y0]=toPx(cv,XMIN,0);[x1,y1]=toPx(cv,XMAX,0); ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  ctx.fillStyle="#6b7383"; ctx.font="12px system-ui";
+  ctx.fillText("x₁",cv.width-18,toPx(cv,0,0)[1]-6); ctx.fillText("x₂",toPx(cv,0,0)[0]+6,14);
+  for(const v of [0,1]){ const [px,py]=toPx(cv,v,0); ctx.fillText(v,px+3,py+14); const [qx,qy]=toPx(cv,0,v); if(v) ctx.fillText(v,qx+4,qy-3); }
+}
+function drawPoint(ctx, cv, p, opts={}){
+  const [x,y]=toPx(cv,p.x,p.y);
+  ctx.beginPath(); ctx.arc(x,y,7,0,6.2832);
+  ctx.fillStyle = p.t ? COL1 : COL0; ctx.fill();
+  ctx.lineWidth=1.5; ctx.strokeStyle="#0f1115"; ctx.stroke();
+  if(opts.wrong){ ctx.beginPath(); ctx.arc(x,y,11,0,6.2832); ctx.strokeStyle=BAD; ctx.lineWidth=2; ctx.stroke(); }
+  if(opts.cur){ ctx.beginPath(); ctx.arc(x,y,15,0,6.2832); ctx.strokeStyle=ACC; ctx.lineWidth=2.5; ctx.stroke(); }
+}
+// Gerade a·x + b·y + c = 0 in den sichtbaren Bereich clippen
+function lineSeg(a,b,c){
+  const pts=[];
+  if(Math.abs(b)>1e-12){ for(const x of [XMIN,XMAX]){const y=-(a*x+c)/b; if(y>=XMIN-1e-9&&y<=XMAX+1e-9) pts.push([x,y]);} }
+  if(Math.abs(a)>1e-12){ for(const y of [XMIN,XMAX]){const x=-(b*y+c)/a; if(x>=XMIN-1e-9&&x<=XMAX+1e-9) pts.push([x,y]);} }
+  return pts.length>=2 ? [pts[0],pts[pts.length-1]] : null;
+}
+function drawChart(cv, data, opts={}){
+  const ctx=cv.getContext("2d"), W=cv.width, H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  if(!data.length) return;
+  const log = !!opts.log;
+  const f = v => log ? Math.log10(Math.max(v,1e-5)) : v;
+  let mx = Math.max(...data.map(f)), mn = log ? Math.min(...data.map(f)) : 0;
+  if(mx===mn) mx=mn+1;
+  ctx.strokeStyle="#262b35"; ctx.beginPath(); ctx.moveTo(30,H-18); ctx.lineTo(W-6,H-18); ctx.stroke();
+  ctx.fillStyle="#6b7383"; ctx.font="11px system-ui";
+  ctx.fillText(log? (10**mx).toPrecision(2) : mx, 2, 12);
+  ctx.fillText(log? (10**mn).toPrecision(2) : "0", 2, H-20);
+  ctx.fillText(data.length, W-30, H-4);
+  ctx.strokeStyle=opts.color||ACC; ctx.lineWidth=1.6; ctx.beginPath();
+  const n=data.length;
+  data.forEach((v,i)=>{ const x=30+(W-40)*(n===1?0:i/(n-1)); const y=(H-22)-(f(v)-mn)/(mx-mn)*(H-32); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+  ctx.stroke();
+}
+function download(name, text){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));
+  a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav.tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id===b.dataset.tab));
+  if(b.dataset.tab==="t2") draw2();
+});
+
+/* =========================================================
+   TAB 1 – Perzeptron
+   ========================================================= */
+const cv1=document.getElementById("p1"), ctx1=cv1.getContext("2d");
+const S1 = { pts:[], w1:0, w2:0, b:0, idx:0, order:[], epoch:0, errThis:0, errHist:[], newClass:1, running:false, timer:null, done:false, cur:-1 };
+const $=id=>document.getElementById(id);
+
+function eta1(){ return parseFloat($("eta1").value); }
+function resetWeights1(){
+  if($("init1").value==="rand"){ S1.w1=+(gauss(rnd)*0.5).toFixed(3); S1.w2=+(gauss(rnd)*0.5).toFixed(3); S1.b=+(gauss(rnd)*0.5).toFixed(3); }
+  else { S1.w1=0; S1.w2=0; S1.b=0; }
+  S1.idx=0; S1.epoch=0; S1.errThis=0; S1.errHist=[]; S1.done=false; S1.cur=-1;
+  newOrder1(); $("log").textContent=""; stop1();
+  status1("Gewichte zurückgesetzt.","");
+  draw1();
+}
+function newOrder1(){
+  S1.order = S1.pts.map((_,i)=>i);
+  if($("shuf1").checked) for(let i=S1.order.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[S1.order[i],S1.order[j]]=[S1.order[j],S1.order[i]];}
+}
+const out1 = p => (S1.w1*p.x + S1.w2*p.y + S1.b) > 0 ? 1 : 0;
+const f3 = v => (Math.round(v*1000)/1000).toFixed(2).replace(/\.?0+$/,m=>m.startsWith(".")?"":m) ;
+const fx = v => (Math.abs(v)<5e-10?0:v).toFixed(3);
+
+function log1(s){ const L=$("log"); L.textContent += s+"\n"; if(L.textContent.length>40000) L.textContent=L.textContent.slice(-30000); L.scrollTop=L.scrollHeight; }
+function status1(msg, cls){ const s=$("stat1"); s.textContent=msg; s.className="status "+(cls||""); }
+
+function step1(){
+  if(!S1.pts.length){ status1("Keine Punkte vorhanden.","bad"); stop1(); return false; }
+  if(S1.done) return false;
+  if(S1.order.length!==S1.pts.length) newOrder1();
+  const i = S1.order[S1.idx], p = S1.pts[i];
+  S1.cur = i;
+  const s = S1.w1*p.x + S1.w2*p.y + S1.b, y = s>0?1:0, d = p.t - y;
+  if(d!==0){
+    const e=eta1();
+    const nw1=S1.w1+e*d*p.x, nw2=S1.w2+e*d*p.y, nb=S1.b+e*d;
+    log1(`Punkt (${fx(p.x)}, ${fx(p.y)}) t=${p.t} s=${fx(s)} y=${y} d=${d>0?"+1":"−1"}\n`+
+         `  w₁ = ${fx(S1.w1)} + ${e}·(${d})·${fx(p.x)} = ${fx(nw1)}\n`+
+         `  w₂ = ${fx(S1.w2)} + ${e}·(${d})·${fx(p.y)} = ${fx(nw2)}\n`+
+         `  b  = ${fx(S1.b)} + ${e}·(${d}) = ${fx(nb)}`);
+    S1.w1=nw1; S1.w2=nw2; S1.b=nb; S1.errThis++;
+  }
+  S1.idx++;
+  if(S1.idx>=S1.order.length){
+    S1.errHist.push(S1.errThis);
+    log1(`── Epoche ${S1.epoch}: w = (${fx(S1.w1)}, ${fx(S1.w2)}), b = ${fx(S1.b)}, Korrekturen: ${S1.errThis}`);
+    if(S1.errThis===0){
+      S1.done=true; status1(`Konvergiert nach ${S1.epoch+1} Epochen: alle Punkte richtig klassifiziert.`,"ok"); stop1();
+    } else if(S1.epoch+1 >= parseInt($("maxep1").value)){
+      S1.done=true; status1(`Abbruch nach ${S1.epoch+1} Epochen ohne fehlerfreie Epoche. Die Klassen sind vermutlich nicht linear trennbar.`,"bad"); stop1();
+    }
+    S1.epoch++; S1.errThis=0; S1.idx=0; newOrder1();
+    return "epoch";
+  }
+  return true;
+}
+function epoch1(){ if(S1.done) return; let r; let guard=0; do{ r=step1(); guard++; }while(r===true && guard<100000); draw1(); }
+function run1(){
+  if(S1.running){ stop1(); return; }
+  if(S1.done){ status1("Training beendet. Erst Gewichte zurücksetzen.",""); return; }
+  S1.running=true; $("run1").textContent="⏸ Anhalten";
+  const tick=()=>{
+    if(!S1.running) return;
+    const sp=parseInt($("spd1").value);
+    // langsam: einzelne Schritte, schnell: mehrere Epochen pro Frame
+    const steps = sp<=20 ? 1 : (sp<=40 ? Math.max(1,S1.pts.length) : S1.pts.length*10);
+    for(let k=0;k<steps && S1.running;k++){ if(step1()===false) break; }
+    draw1();
+    if(S1.running) S1.timer=setTimeout(tick, sp<=20 ? (420-sp*20) : 16);
+  };
+  tick();
+}
+function stop1(){ S1.running=false; clearTimeout(S1.timer); $("run1").textContent="▶ Laufen"; }
+
+function draw1(){
+  const W=cv1.width,H=cv1.height;
+  ctx1.clearRect(0,0,W,H);
+  // Halbebenen tönen
+  const n=70, cw=W/n, ch=H/n;
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++){
+    const x=XMIN+(i+0.5)/n*(XMAX-XMIN), y=XMAX-(j+0.5)/n*(XMAX-XMIN);
+    const s=S1.w1*x+S1.w2*y+S1.b;
+    if(S1.w1===0&&S1.w2===0&&S1.b===0) continue;
+    ctx1.fillStyle = s>0 ? "rgba(78,161,255,0.10)" : "rgba(255,138,76,0.08)";
+    ctx1.fillRect(i*cw,j*ch,cw+0.5,ch+0.5);
+  }
+  drawAxes(ctx1,cv1);
+  // Trenngerade + Normalenvektor
+  const seg=lineSeg(S1.w1,S1.w2,S1.b);
+  if(seg){
+    const [a,b]=seg.map(q=>toPx(cv1,q[0],q[1]));
+    ctx1.strokeStyle="#e6e8ec"; ctx1.lineWidth=2.2; ctx1.beginPath(); ctx1.moveTo(a[0],a[1]); ctx1.lineTo(b[0],b[1]); ctx1.stroke();
+    const nn=S1.w1*S1.w1+S1.w2*S1.w2;
+    if(nn>1e-12){
+      // Fußpunkt der Geraden, der der Bildmitte (0.5,0.5) am nächsten liegt
+      const cx=0.5, cy=0.5, t=(S1.w1*cx+S1.w2*cy+S1.b)/nn;
+      let fx0=cx-S1.w1*t, fy0=cy-S1.w2*t;
+      const L=Math.sqrt(nn), ux=S1.w1/L*0.25, uy=S1.w2/L*0.25;
+      const [p0x,p0y]=toPx(cv1,fx0,fy0), [p1x,p1y]=toPx(cv1,fx0+ux,fy0+uy);
+      ctx1.strokeStyle=ACC; ctx1.fillStyle=ACC; ctx1.lineWidth=2;
+      ctx1.beginPath(); ctx1.moveTo(p0x,p0y); ctx1.lineTo(p1x,p1y); ctx1.stroke();
+      const ang=Math.atan2(p1y-p0y,p1x-p0x);
+      ctx1.beginPath(); ctx1.moveTo(p1x,p1y); ctx1.lineTo(p1x-10*Math.cos(ang-0.4),p1y-10*Math.sin(ang-0.4)); ctx1.lineTo(p1x-10*Math.cos(ang+0.4),p1y-10*Math.sin(ang+0.4)); ctx1.closePath(); ctx1.fill();
+      ctx1.font="12px system-ui"; ctx1.fillText("w",p1x+6,p1y-4);
+    }
+  }
+  let wrong=0;
+  S1.pts.forEach((p,i)=>{ const w=out1(p)!==p.t; if(w) wrong++; drawPoint(ctx1,cv1,p,{wrong:w,cur:i===S1.cur}); });
+  // Anzeige
+  $("vw1").textContent=fx(S1.w1); $("vw2").textContent=fx(S1.w2); $("vb").textContent=fx(S1.b);
+  $("vep").textContent=S1.epoch; $("verr").textContent=S1.errHist.length?S1.errHist[S1.errHist.length-1]:"–";
+  $("vline").textContent = (S1.w1||S1.w2) ? `${fx(S1.w1)}·x₁ + ${fx(S1.w2)}·x₂ + ${fx(S1.b)} = 0   (aktuell ${wrong} falsch)` : "– (w = 0)";
+  drawChart($("c1"), S1.errHist, {color:ACC});
+}
+
+function loadPreset1(name){
+  S1.pts = presetData(name, rnd);
+  resetWeights1();
+  if(name==="xor") status1("XOR geladen: nicht linear trennbar. Starte das Training und sieh zu, wie das Perzeptron scheitert.","");
+  else if(name==="jog") status1("Jogger-Beispiel nach Konecny: Strecke (x₁) gegen Zeit (x₂). Radfahrer = Klasse 1, Fußgänger und Jogger = Klasse 0.","");
+}
+document.querySelectorAll("[data-pre]").forEach(b=>b.onclick=()=>loadPreset1(b.dataset.pre));
+
+function setClass1(c){ S1.newClass=c; $("k1").classList.toggle("sel",c===1); $("k0").classList.toggle("sel",c===0); }
+$("k1").onclick=()=>setClass1(1); $("k0").onclick=()=>setClass1(0);
+
+function nearest(pts, x, y, maxd){
+  let bi=-1, bd=maxd*maxd;
+  pts.forEach((p,i)=>{ const d=(p.x-x)**2+(p.y-y)**2; if(d<bd){bd=d;bi=i;} });
+  return bi;
+}
+cv1.addEventListener("contextmenu",e=>e.preventDefault());
+cv1.addEventListener("pointerdown",e=>{
+  const [x,y]=toData(cv1,e);
+  if(e.button===2 || e.shiftKey){ const i=nearest(S1.pts,x,y,0.06); if(i>=0) S1.pts.splice(i,1); }
+  else if(e.button===0) S1.pts.push({x:+x.toFixed(3),y:+y.toFixed(3),t:S1.newClass});
+  S1.done=false; S1.cur=-1; S1.idx=0; newOrder1(); draw1();
+});
+$("step1").onclick=()=>{ stop1(); step1(); draw1(); };
+$("epoch1").onclick=()=>{ stop1(); epoch1(); };
+$("run1").onclick=run1;
+$("reset1").onclick=resetWeights1;
+$("eta1").oninput=()=>$("eta1v").textContent=eta1().toFixed(2);
+$("init1").onchange=resetWeights1;
+$("shuf1").onchange=()=>newOrder1();
+$("exp1").onclick=()=>download("perzeptron-daten.json", JSON.stringify({punkte:S1.pts},null,1));
+$("imp1").onclick=()=>$("file1").click();
+$("file1").onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  f.text().then(t=>{ try{ const j=JSON.parse(t); const arr=(j.punkte||j).filter(p=>typeof p.x==="number"&&typeof p.y==="number"); S1.pts=arr.map(p=>({x:p.x,y:p.y,t:p.t?1:0})); resetWeights1(); status1(`${S1.pts.length} Punkte geladen.`,"ok"); }catch(err){ status1("Datei konnte nicht gelesen werden.","bad"); } });
+  e.target.value="";
+};
+
+/* =========================================================
+   TAB 2 – Mehrschicht-Netz mit Backpropagation
+   ========================================================= */
+const cv2=document.getElementById("p2"), ctx2=cv2.getContext("2d");
+const S2 = { pts:[], H:2, W1:[], b1:[], V:[], c:0, epoch:0, hist:[], running:false, raf:0, newClass:1, r:null };
+const sig=s=>1/(1+Math.exp(-s));
+const ACT = {
+  sig:  { f:sig, d:(h)=>h*(1-h) },
+  tanh: { f:Math.tanh, d:(h)=>1-h*h },
+  relu: { f:s=>s>0?s:0.01*s, d:(h)=>h>0?1:0.01 }
+};
+function init2(){
+  S2.H=parseInt($("hid").value);
+  S2.r=mulberry32(parseInt($("seed").value)||0);
+  const U=()=>S2.r()*2-1;
+  S2.W1=[]; S2.b1=[]; S2.V=[];
+  for(let j=0;j<S2.H;j++){ S2.W1.push([U(),U()]); S2.b1.push(U()); S2.V.push(U()); }
+  S2.c=U(); S2.epoch=0; S2.hist=[];
+  draw2();
+}
+function fwd(x,y){
+  const a=ACT[$("act").value], h=new Array(S2.H);
+  let s=S2.c;
+  for(let j=0;j<S2.H;j++){ h[j]=a.f(S2.W1[j][0]*x+S2.W1[j][1]*y+S2.b1[j]); s+=S2.V[j]*h[j]; }
+  return {h, y:sig(s)};
+}
+function epoch2(){
+  const a=ACT[$("act").value], eta=parseFloat($("eta2").value);
+  let E=0;
+  for(const p of S2.pts){             // stochastischer Gradientenabstieg, feste Reihenfolge wie im Artikel
+    const {h,y}=fwd(p.x,p.y);
+    E+=(p.t-y)**2;
+    const dy=(y-p.t)*y*(1-y);
+    for(let j=0;j<S2.H;j++){
+      const dh=dy*S2.V[j]*a.d(h[j]);
+      S2.V[j]-=eta*dy*h[j];
+      S2.W1[j][0]-=eta*dh*p.x; S2.W1[j][1]-=eta*dh*p.y; S2.b1[j]-=eta*dh;
+    }
+    S2.c-=eta*dy;
+  }
+  S2.epoch++; S2.hist.push(E);
+  if(S2.hist.length>3000) S2.hist=S2.hist.filter((_,i)=>i%2===0);   // Diagramm ausdünnen
+  return E;
+}
+function lerp(a,b,t){return a+(b-a)*t;}
+function draw2(){
+  const W=cv2.width,H=cv2.height;
+  ctx2.clearRect(0,0,W,H);
+  if(S2.W1.length){
+    const n=80, img=ctx2.createImageData(n,n);
+    for(let j=0;j<n;j++) for(let i=0;i<n;i++){
+      const x=XMIN+(i+0.5)/n*(XMAX-XMIN), y=XMAX-(j+0.5)/n*(XMAX-XMIN);
+      const v=fwd(x,y).y, k=(j*n+i)*4;
+      // orange (0) -> dunkel (0.5) -> blau (1)
+      const t=Math.abs(v-0.5)*2, base=[15,17,21];
+      const col = v>0.5 ? [78,161,255] : [255,138,76];
+      img.data[k]=lerp(base[0],col[0],t*0.45); img.data[k+1]=lerp(base[1],col[1],t*0.45); img.data[k+2]=lerp(base[2],col[2],t*0.45); img.data[k+3]=255;
+    }
+    const off=document.createElement("canvas"); off.width=n; off.height=n; off.getContext("2d").putImageData(img,0,0);
+    ctx2.imageSmoothingEnabled=true; ctx2.drawImage(off,0,0,W,H);
+  }
+  drawAxes(ctx2,cv2);
+  // Grenze y = 0.5 als Konturpunkte
+  if(S2.W1.length){
+    ctx2.fillStyle="#e6e8ec";
+    const n=140;
+    for(let j=0;j<n;j++) for(let i=0;i<n;i++){
+      const x=XMIN+(i+0.5)/n*(XMAX-XMIN), y=XMAX-(j+0.5)/n*(XMAX-XMIN), d=(XMAX-XMIN)/n;
+      const a=fwd(x,y).y>0.5, b=fwd(x+d,y).y>0.5, c=fwd(x,y-d).y>0.5;
+      if(a!==b||a!==c) ctx2.fillRect((i+0.5)/n*W-1,(j+0.5)/n*H-1,2,2);
+    }
+    if($("showh").checked){
+      ctx2.setLineDash([6,5]); ctx2.lineWidth=1.5;
+      const hues=["#c9a0ff","#7be0d6","#ffd36e","#ff9ad5","#a8e06b","#9fb4ff","#ffb38a","#d0d0d0","#7fc8ff","#ff7f7f"];
+      const off = $("act").value==="sig" ? 0 : 0;   // Schwelle des Neurons: Vorzeichenwechsel der Summe
+      S2.W1.forEach((w,j)=>{
+        const seg=lineSeg(w[0],w[1],S2.b1[j]-off); if(!seg) return;
+        const [a,b]=seg.map(q=>toPx(cv2,q[0],q[1]));
+        ctx2.strokeStyle=hues[j%hues.length]; ctx2.beginPath(); ctx2.moveTo(a[0],a[1]); ctx2.lineTo(b[0],b[1]); ctx2.stroke();
+        ctx2.fillStyle=hues[j%hues.length]; ctx2.font="12px system-ui"; ctx2.fillText("h"+(j+1),b[0]-22,b[1]+(b[1]<20?16:-6));
+      });
+      ctx2.setLineDash([]);
+    }
+  }
+  let ok=0;
+  S2.pts.forEach(p=>{ const c=S2.W1.length?((fwd(p.x,p.y).y>0.5?1:0)===p.t):true; if(c) ok++; drawPoint(ctx2,cv2,p,{wrong:!c}); });
+  $("v2ep").textContent=S2.epoch;
+  $("v2E").textContent=S2.hist.length?S2.hist[S2.hist.length-1].toFixed(4):"–";
+  $("v2acc").textContent=S2.pts.length?`${ok} / ${S2.pts.length}`:"–";
+  drawChart($("c2"),S2.hist,{log:true,color:"#7be0d6"});
+  // Gewichte
+  let s="";
+  for(let j=0;j<S2.H&&j<S2.W1.length;j++) s+=`h${j+1}: w = (${S2.W1[j][0].toFixed(3)}, ${S2.W1[j][1].toFixed(3)})  b = ${S2.b1[j].toFixed(3)}  → v = ${S2.V[j].toFixed(3)}\n`;
+  s+=`Ausgang: c = ${S2.c.toFixed(3)}`;
+  $("wts").textContent=s;
+}
+function status2(msg,cls){ const s=$("stat2"); s.textContent=msg; s.className="status "+(cls||""); }
+function run2(){
+  if(S2.running){ stop2(); return; }
+  if(!S2.pts.length){ status2("Keine Punkte vorhanden.","bad"); return; }
+  S2.running=true; $("run2").textContent="⏸ Anhalten";
+  let stall=0, last=Infinity;
+  const loop=()=>{
+    if(!S2.running) return;
+    let E=0; for(let k=0;k<40;k++) E=epoch2();
+    draw2();
+    const ok=S2.pts.every(p=>(fwd(p.x,p.y).y>0.5?1:0)===p.t);
+    if(E<0.003*S2.pts.length && ok){ status2(`Gelernt nach ${S2.epoch} Epochen. Alle Punkte richtig.`,"ok"); stop2(); return; }
+    if(Math.abs(last-E)<1e-6) stall++; else stall=0; last=E;
+    if(stall>60){ status2(`Fehler ändert sich nicht mehr (E = ${E.toFixed(3)}). Vermutlich lokales Minimum: anderen Seed oder mehr verdeckte Neuronen probieren.`,"bad"); stop2(); return; }
+    if(S2.epoch>200000){ status2("Abbruch nach 200 000 Epochen.","bad"); stop2(); return; }
+    S2.raf=requestAnimationFrame(loop);
+  };
+  status2("Training läuft …","");
+  loop();
+}
+function stop2(){ S2.running=false; cancelAnimationFrame(S2.raf); $("run2").textContent="▶ Trainieren"; }
+function loadPreset2(name){
+  stop2(); S2.pts=presetData(name, mulberry32(777)); init2();
+  status2(name==="xor"?"XOR geladen. Ein Perzeptron scheitert hier – ein 2-2-1-Netz nicht.":`„${name}“ geladen.`,"");
+}
+document.querySelectorAll("[data-pre2]").forEach(b=>b.onclick=()=>loadPreset2(b.dataset.pre2));
+$("copy12").onclick=()=>{ stop2(); S2.pts=S1.pts.map(p=>({...p})); init2(); status2(`${S2.pts.length} Punkte aus Tab 1 übernommen.`,""); };
+function setClass2(c){ S2.newClass=c; $("m1").classList.toggle("sel",c===1); $("m0").classList.toggle("sel",c===0); }
+$("m1").onclick=()=>setClass2(1); $("m0").onclick=()=>setClass2(0);
+cv2.addEventListener("contextmenu",e=>e.preventDefault());
+cv2.addEventListener("pointerdown",e=>{
+  const [x,y]=toData(cv2,e);
+  if(e.button===2||e.shiftKey){ const i=nearest(S2.pts,x,y,0.06); if(i>=0) S2.pts.splice(i,1); }
+  else if(e.button===0) S2.pts.push({x:+x.toFixed(3),y:+y.toFixed(3),t:S2.newClass});
+  draw2();
+});
+$("run2").onclick=run2;
+$("ep2").onclick=()=>{ stop2(); if(!S2.pts.length) return; for(let k=0;k<100;k++) epoch2(); draw2(); };
+$("init2").onclick=()=>{ stop2(); init2(); status2("Neu initialisiert mit Seed "+$("seed").value+".",""); };
+$("hid").oninput=()=>{ $("hidv").textContent=$("hid").value; stop2(); init2(); };
+$("seed").onchange=()=>{ stop2(); init2(); };
+$("act").onchange=()=>{ stop2(); init2(); };
+$("eta2").oninput=()=>$("eta2v").textContent=parseFloat($("eta2").value).toFixed(2);
+$("showh").onchange=draw2;
+
+/* ---------- Start ---------- */
+loadPreset1("und");
+status1("UND geladen, Startgewichte 0, η = 0,1 – genau wie im Artikel. Klicke „Eine Epoche“.","");
+loadPreset2("xor");
+</script>
+</body>
+</html>
