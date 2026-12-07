@@ -77,6 +77,7 @@
   .chan button{padding:0 7px}
   .pinbtns{display:flex;flex-wrap:wrap;gap:4px}
   .pinbtns button{padding:1px 6px;font-size:12px}
+  #overlay, #simLayer{pointer-events:none}   /* Hilfsgrafik unter der Maus darf Doppelklicks nicht unterbrechen */
   #scope{position:absolute;left:0;right:0;bottom:0;height:190px;display:none;border-top:1px solid #2b3540;background:#10151b}
   #scope canvas{width:100%;height:100%;display:block}
   footer a{color:var(--accent)}
@@ -94,6 +95,7 @@
   <button id="bLib" title="Eigene Symbolbibliothek (JSON) hinzuladen">Bibliothek laden</button>
   <button id="bLibSave" title="Alle eigenen Symbole als JSON sichern">Bibliothek speichern</button>
   <button id="bSheet" title="Titel, Autor, Version, Rahmen">Blatt</button>
+  <button id="bBlock" title="Aktuelle Schaltung als Block-Symbol übernehmen – die Port-Symbole werden zu den Anschlüssen">Als Block</button>
   <button id="bPrint">Drucken</button>
   <span class="sep"></span>
   <button id="bUndo" title="Strg+Z">Rückgängig</button>
@@ -189,6 +191,7 @@ const GRID = 10;
 const DIODE = [['l',-30,0,-10,0],['p',[-10,-8,-10,8,10,0]],['l',10,-8,10,8],['l',10,0,30,0]];
 const CONTACT = [['l',-30,0,-20,0],['c',-20,0,2.5],['l',-18,-1,18,-11],['c',20,-10,2.5],['l',22,-10,30,-10],['c',20,10,2.5],['l',22,10,30,10]];
 const CONTACT_PINS = [{id:'COM',x:-30,y:0},{id:'NC',x:30,y:-10},{id:'NO',x:30,y:10}];
+const CONTACT_UNIT = label => ({label, shapes:CONTACT, pins:CONTACT_PINS, refOff:[0,-22], pinNames:true});
 const COIL = {shapes:[['l',0,-30,0,-20],['r',-10,-20,20,40],['l',0,20,0,30]],pins:[{id:'1',x:0,y:-30},{id:'2',x:0,y:30}],refOff:[24,-6],valOff:[24,12]};
 const MOS = [['l',-30,0,-12,0],['l',-12,-10,-12,10],['l',-6,-14,-6,-6],['l',-6,-4,-6,4],['l',-6,6,-6,14],['l',-6,-10,10,-10],['l',10,-10,10,-30],['l',-6,10,10,10],['l',10,10,10,30],['l',-6,0,10,0],['c',2,0,19]];
 const BUILTIN = {
@@ -196,6 +199,7 @@ const BUILTIN = {
   vsource:{name:'Spannungsquelle',prefix:'V',group:'Quellen',value:'12V',units:{main:{shapes:[['l',0,-30,0,-16],['c',0,0,16],['t',0,-3,'+',13],['t',0,12,'−',13],['l',0,16,0,30]],pins:[{id:'+',x:0,y:-30},{id:'-',x:0,y:30}],refOff:[30,-10],valOff:[30,10]}}},
   power:{name:'Versorgung (+V)',prefix:'#PWR',group:'Quellen',value:'+12V',showRef:false,units:{main:{shapes:[['l',0,0,0,-20],['p',[0,-30,-6,-20,6,-20]]],pins:[{id:'1',x:0,y:0}],valOff:[0,-36]}}},
   gnd:{name:'Masse (GND)',prefix:'#GND',group:'Quellen',value:'GND',showRef:false,units:{main:{shapes:[['l',0,0,0,12],['l',-14,12,14,12],['l',-9,17,9,17],['l',-4,22,4,22]],pins:[{id:'1',x:0,y:0}],valOff:[0,38]}}},
+  port:{name:'Block-Anschluss (Port)',prefix:'#PORT',group:'Quellen',value:'A',showRef:false,units:{main:{shapes:[['l',0,0,8,0],['p',[8,0,16,-8,58,-8,58,8,16,8]]],pins:[{id:'1',x:0,y:0}],valOff:[20,4],labelAnchor:'start',keepY:true}}},
   netlabel:{name:'Netzname',prefix:'#NET',group:'Quellen',value:'A',showRef:false,units:{main:{shapes:[['l',0,0,10,0],['p',[10,-7,10,7,32,7,38,0,32,-7]]],pins:[{id:'1',x:0,y:0}],valOff:[24,4],labelAnchor:'start',keepY:true}}},
   resistor:{name:'Widerstand',prefix:'R',group:'Passiv',value:'1k',units:{main:{shapes:[['l',-30,0,-20,0],['r',-20,-8,40,16],['l',20,0,30,0]],pins:[{id:'1',x:-30,y:0},{id:'2',x:30,y:0}],refOff:[0,-16],valOff:[0,24]}}},
   pot:{name:'Potentiometer',prefix:'RV',group:'Passiv',value:'10k',units:{main:{shapes:[['l',-30,0,-20,0],['r',-20,-8,40,16],['l',20,0,30,0],['l',0,-30,0,-16],['p',[0,-8,-4,-16,4,-16],1]],pins:[{id:'1',x:-30,y:0},{id:'2',x:0,y:-30},{id:'3',x:30,y:0}],refOff:[22,-20],valOff:[0,24]}}},
@@ -217,6 +221,8 @@ const BUILTIN = {
   switch_spdt:{name:'Umschalter',prefix:'S',group:'Schalter',value:'',units:{main:{shapes:CONTACT,pins:[{id:'COM',x:-30,y:0},{id:'1',x:30,y:-10},{id:'2',x:30,y:10}],refOff:[0,-22],valOff:[0,24]}}},
   relay_spdt:{name:'Relais 1 Wechsler',prefix:'K',group:'Relais',value:'12V',block:{coil:[0,0],a:[80,0]},units:{coil:COIL,a:{label:'a',shapes:CONTACT,pins:CONTACT_PINS,refOff:[0,-22],pinNames:true}}},
   relay_dpdt:{name:'Relais 2 Wechsler',prefix:'K',group:'Relais',value:'12V',block:{coil:[0,0],a:[80,-30],b:[80,30]},units:{coil:COIL,a:{label:'a',shapes:CONTACT,pins:CONTACT_PINS,refOff:[0,-22],pinNames:true},b:{label:'b',shapes:CONTACT,pins:CONTACT_PINS,refOff:[0,-22],pinNames:true}}},
+  relay_3pdt:{name:'Relais 3 Wechsler',prefix:'K',group:'Relais',value:'12V',block:{coil:[0,0],a:[80,-60],b:[80,0],c:[80,60]},units:{coil:COIL,a:CONTACT_UNIT('a'),b:CONTACT_UNIT('b'),c:CONTACT_UNIT('c')}},
+  relay_4pdt:{name:'Relais 4 Wechsler',prefix:'K',group:'Relais',value:'12V',block:{coil:[0,0],a:[80,-90],b:[80,-30],c:[80,30],d:[80,90]},units:{coil:COIL,a:CONTACT_UNIT('a'),b:CONTACT_UNIT('b'),c:CONTACT_UNIT('c'),d:CONTACT_UNIT('d')}},
   lamp:{name:'Lampe',prefix:'LA',group:'Sonstiges',value:'12V',units:{main:{shapes:[['l',-30,0,-15,0],['c',0,0,15],['l',-10,-10,10,10],['l',-10,10,10,-10],['l',15,0,30,0]],pins:[{id:'1',x:-30,y:0},{id:'2',x:30,y:0}],refOff:[0,-24],valOff:[0,30]}}},
   ne555:{name:'Timer NE555',prefix:'U',group:'Sonstiges',value:'NE555',icon:[['r',-20,-20,40,40],['l',-30,-10,-20,-10],['l',-30,10,-20,10],['l',20,0,30,0],['l',-10,-30,-10,-20],['l',10,20,10,30],['t',0,5,'555',12]],
     units:{main:{shapes:[['r',-40,-40,80,80],['l',-20,-60,-20,-40],['l',20,-60,20,-40],['l',-20,40,-20,60],['l',20,40,20,60],['l',-60,-20,-40,-20],['l',-60,0,-40,0],['l',-60,20,-40,20],['l',40,0,60,0],
@@ -552,7 +558,7 @@ const SEG7 = {a:[-8,-44,16,-44], b:[20,-40,20,-4], c:[20,4,20,40], d:[-8,44,16,4
       units:{main:{shapes:sh, pins, refOff:[46,-66], valOff:[46,-50], labelAnchor:'start'}}};
   }
 })();
-const GROUPS = ['Quellen','Passiv','Halbleiter','Schalter','Relais','Messgeräte','Sonstiges','Logik: Gatter','Logik: Flipflops','Logik: Zähler','Logik: Schieberegister','Logik: Dekoder & Mux','Logik: Rechnen & Bus','Logik: Speicher'];
+const GROUPS = ['Quellen','Passiv','Halbleiter','Schalter','Relais','Messgeräte','Sonstiges','Blöcke','Logik: Gatter','Logik: Flipflops','Logik: Zähler','Logik: Schieberegister','Logik: Dekoder & Mux','Logik: Rechnen & Bus','Logik: Speicher'];
 let LIB = Object.assign({}, BUILTIN);
 
 /* IC-Block: Geometrie aus der Pinliste des Bauteils */
@@ -573,6 +579,74 @@ function icDef(comp){
   return {shapes, pins, refOff:[-hw, -hh-8], valOff:[-hw, hh+16], labelAnchor:'start'};
 }
 function udef(comp, ukey){ const d = LIB[comp.type]; return d.dynamic ? icDef(comp) : d.units[ukey]; }
+
+/* ============================================================
+   Unterschaltungen (Blöcke): Eine Schaltung mit Port-Symbolen wird als Symbol gespeichert. Für Simulation, Netzliste
+   und SPICE wird jeder Block aufgelöst: sein Inhalt kommt verschoben in einen unsichtbaren Bereich, Ports und interne
+   Netznamen bekommen den Bezeichner der Instanz als Vorsatz (X1/A), Versorgung und Masse bleiben global.
+   ============================================================ */
+function blockSymbol(left, right, name){
+  const rows = Math.max(left.length, right.length, 1), wl = Math.max(0, ...left.map(n => n.length)), wr = Math.max(0, ...right.map(n => n.length));
+  const hw = Math.max(40, Math.ceil(((wl + wr)*6.5 + 30)/20)*10), hh = rows*10 + 10, shapes = [['r', -hw, -hh, 2*hw, 2*hh], ['r', -hw + 3, -hh + 3, 2*hw - 6, 2*hh - 6]], pins = [];
+  const side = (arr, sg) => arr.forEach((n, i) => { const y = (i - (arr.length - 1)/2)*20, x = sg*(hw + 20); shapes.push(['l', x, y, sg*hw, y], ['t', sg*(hw - 6), y + 4, n, 10, sg < 0 ? 'start' : 'end']); pins.push({id:n, x, y}); });
+  side(left, -1); side(right, 1);
+  return {shapes, pins, refOff:[-hw, -hh - 8], valOff:[-hw, hh + 16], labelAnchor:'start'};
+}
+function blockDef(name, doc){
+  const ports = doc.components.filter(c => c.type === 'port'), names = ports.map(c => (c.value || '').trim());
+  if(!ports.length) throw new Error('Die Schaltung hat keine Port-Symbole („Block-Anschluss“ unter Quellen). Über sie wird der Block später angeschlossen.');
+  const dup = names.find((n, i) => !n || names.indexOf(n) !== i); if(dup !== undefined) throw new Error('Jeder Port braucht einen eigenen Namen' + (dup ? ' – „' + dup + '“ kommt doppelt vor.' : '.'));
+  const xs = doc.components.flatMap(c => Object.values(c.units).map(u => u.x)), mid = (Math.min(...xs) + Math.max(...xs))/2;
+  const sorted = ports.slice().sort((a, b) => a.units.main.y - b.units.main.y || a.units.main.x - b.units.main.x);
+  const left = sorted.filter(c => c.units.main.x <= mid).map(c => c.value.trim()), right = sorted.filter(c => c.units.main.x > mid).map(c => c.value.trim());
+  const sym = blockSymbol(left, right, name);
+  return {name, prefix:'X', group:'Blöcke', value:name, upright:true, icon:[['r',-20,-22,40,44],['r',-16,-18,32,36],['l',-30,-10,-20,-10],['l',-30,10,-20,10],['l',20,0,30,0]],
+    sub:JSON.parse(JSON.stringify({components:doc.components, wires:doc.wires || [], junctions:doc.junctions || []})), units:{main:sym}};
+}
+const isBlock = t => !!(LIB[t] && LIB[t].sub);
+// alle Bibliothekseinträge, die eine Liste von Bauteilen (auch über verschachtelte Blöcke) braucht
+function libClosure(comps, out){ out = out || {}; for(const c of comps){ if(BUILTIN[c.type] || !LIB[c.type] || out[c.type]) continue; out[c.type] = LIB[c.type]; if(LIB[c.type].sub) libClosure(LIB[c.type].sub.components, out); } return out; }
+function flatDoc(){
+  const comps = [], wires = S.wires.slice(), junctions = S.junctions.slice(); let off = 0;
+  const walk = (list, depth) => { for(const c of list){ if(isBlock(c.type)) expand(c, depth); else comps.push(c); } };
+  const expand = (inst, depth) => {
+    if(depth > 8) throw new Error('Blöcke sind zu tief verschachtelt (enthält sich ein Block selbst?).');
+    const pre = inst.id + '/', dx = 500000*(++off), sub = JSON.parse(JSON.stringify(LIB[inst.type].sub)), inner = [];
+    for(const w of sub.wires){ w.id = pre + w.id; w.points = w.points.map(q => [q[0] + dx, q[1]]); wires.push(w); }
+    for(const j of sub.junctions) junctions.push([j[0] + dx, j[1]]);
+    for(const ic of sub.components){ if(!LIB[ic.type]) continue; ic.id = pre + ic.id; for(const k in ic.units) ic.units[k].x += dx;
+      if(ic.type === 'port'){ ic.type = 'netlabel'; ic.value = pre + (ic.value || '').trim(); } else if(ic.type === 'netlabel') ic.value = pre + (ic.value || '').trim();
+      inner.push(ic); }
+    for(const q of unitPins(inst, 'main')) comps.push({id:pre + '#P' + q.id, type:'netlabel', value:pre + q.id, blockPin:[inst.id, q.id], units:{main:{x:q.pos[0], y:q.pos[1], rot:0, mirror:false}}});
+    walk(inner, depth + 1);
+  };
+  walk(S.components, 0);
+  return {components:comps, wires, junctions};
+}
+// fn mit aufgelösten Blöcken ausführen (S zeigt währenddessen auf die flache Schaltung)
+function withFlat(fn){
+  if(!S.components.some(c => isBlock(c.type))) return fn();
+  const saved = S; S = Object.assign({}, saved, flatDoc());
+  try { return fn(); } finally { S = saved; }
+}
+function makeBlock(){
+  if(sim.on) return;
+  let name = prompt('Name des Blocks (so erscheint er in der Palette unter „Blöcke“):', (S.sheet.title || '').trim() || 'Mein Block'); if(!name) return; name = name.trim();
+  const key = 'blk_' + name.toLowerCase().replace(/[äöüß]/g, m => ({ä:'ae',ö:'oe',ü:'ue',ß:'ss'})[m]).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  if(BUILTIN[key]){ alert('Dieser Name ist reserviert.'); return; }
+  if(S.components.some(c => c.type === key) || Object.keys(libClosure(S.components)).includes(key)){ alert('Ein Block kann sich nicht selbst enthalten.'); return; }
+  if(LIB[key] && !confirm('Block „' + name + '“ gibt es schon. Überschreiben? Alle Instanzen nehmen dann den neuen Inhalt.')) return;
+  try { LIB[key] = blockDef(name, S); } catch(err){ alert(err.message); return; }
+  buildPalette(); render();
+  document.getElementById('hint').textContent = 'Block „' + name + '“ steht in der Palette unter „Blöcke“ (' + LIB[key].units.main.pins.length + ' Anschlüsse). „Neu“ beginnt eine leere Schaltung zum Einsetzen – die Blöcke bleiben erhalten.';
+}
+function openBlock(c){
+  const d = LIB[c.type]; if(!d || !d.sub) return;
+  if((S.components.length || S.wires.length) && !confirm('Inhalt von „' + d.name + '“ öffnen? Die aktuelle Schaltung wird dabei ersetzt – vorher speichern, wenn nötig.')) return;
+  loadDoc({components:JSON.parse(JSON.stringify(d.sub.components)), wires:JSON.parse(JSON.stringify(d.sub.wires)), junctions:JSON.parse(JSON.stringify(d.sub.junctions)), texts:[], sheet:{title:d.name}});
+  document.getElementById('bZoomFit').click();
+  document.getElementById('hint').textContent = 'Inhalt von „' + d.name + '“ geöffnet. Nach dem Ändern „Als Block“ mit demselben Namen wählen, dann übernehmen alle Instanzen den neuen Inhalt.';
+}
 
 /* ============================================================ Zustand */
 let S = newDoc();
@@ -660,7 +734,7 @@ function connectivity(){
   for(const q of allPins()){ const k = key(q.pos); if(ends[k] || inter[k] || (pins[k] > 1) || S.junctions.some(j => key(j)===k)) connectedPins.add(k); }
   return {dots, connectedPins};
 }
-const isLabelType = t => t === 'power' || t === 'gnd' || t === 'netlabel';
+const isLabelType = t => t === 'power' || t === 'gnd' || t === 'netlabel' || t === 'port';
 function pinName(q){ const d = udef(q.comp, q.unit); return q.comp.id + (d.label || '') + '.' + q.id; }
 function netAnalysis(){
   const parent = {}; const find = k => { if(parent[k] === undefined) parent[k] = k; while(parent[k] !== k){ parent[k] = parent[parent[k]]; k = parent[k]; } return k; };
@@ -1060,9 +1134,11 @@ function showProps(focus){
         <div class="row"><span>rechts</span><textarea id="icR">${esc(c.ic.right.join('\n'))}</textarea></div>
         <div class="row"><span>oben</span><textarea id="icT">${esc(c.ic.top.join('\n'))}</textarea></div>
         <div class="row"><span>unten</span><textarea id="icB">${esc(c.ic.bottom.join('\n'))}</textarea></div>` : ''}
-      <div class="btns"><button id="pRot">Drehen (R)</button><button id="pMir">Spiegeln (X)</button><button id="pDel">Löschen</button>${def.dynamic ? '<button id="pAdopt">In Bibliothek übernehmen</button>' : ''}</div>
+      ${def.sub ? `<p class="muted">Block mit ${def.sub.components.filter(x => !isLabelType(x.type)).length} Bauteilen. Anschlüsse: ${esc(udef(c, 'main').pins.map(q => q.id).join(', '))}.</p>` : ''}
+      <div class="btns"><button id="pRot">Drehen (R)</button><button id="pMir">Spiegeln (X)</button><button id="pDel">Löschen</button>${def.sub ? '<button id="pOpen">Inhalt öffnen</button>' : ''}${def.dynamic ? '<button id="pAdopt">In Bibliothek übernehmen</button>' : ''}</div>
       <div id="warn"></div>`;
     if(def.dynamic) document.getElementById('pAdopt').onclick = () => adoptSymbol(c);
+    if(def.sub) document.getElementById('pOpen').onclick = () => openBlock(c);
     document.getElementById('pRef').onchange = e => { const v = e.target.value.trim(); if(!v || v === c.id) return; if(S.components.some(x=>x!==c && x.id===v)){ document.getElementById('warn').textContent = 'Bezeichner ' + v + ' ist schon vergeben.'; e.target.value = c.id; return; } once(); c.id = v; sel.id = v; render(); showProps(); };
     document.getElementById('pVal').oninput = e => { once(); c.value = e.target.value; render(); };
     document.getElementById('pRot').onclick = () => { commit(); rotateUnit(u); render(); showProps(); };
@@ -1117,15 +1193,16 @@ function openDialog(title, text, warnings, fname, mime){
 }
 document.getElementById('dlgClose').onclick = () => document.getElementById('dlg').close();
 document.getElementById('dlgDl').onclick = () => { if(dlgFile) download(dlgFile.name, dlgFile.data, dlgFile.mime); };
-document.getElementById('bNet').onclick = () => { const n = netlistText(); openDialog('Netzliste', n.text, n.warnings, docName() + '-netzliste.txt', 'text/plain'); };
-document.getElementById('bSpice').onclick = () => { const n = spiceNetlist(); openDialog('SPICE-Netzliste (LTspice / ngspice)', n.text, n.warnings, docName() + '.cir', 'text/plain'); };
+document.getElementById('bBlock').onclick = makeBlock;
+document.getElementById('bNet').onclick = () => { const n = withFlat(netlistText); openDialog('Netzliste', n.text, n.warnings, docName() + '-netzliste.txt', 'text/plain'); };
+document.getElementById('bSpice').onclick = () => { const n = withFlat(spiceNetlist); openDialog('SPICE-Netzliste (LTspice / ngspice)', n.text, n.warnings, docName() + '.cir', 'text/plain'); };
 document.getElementById('bSim').onclick = () => sim.on ? stopSim() : startSim(false);
 document.getElementById('bBom').onclick =() => { const b = bomText(); openDialog('Stückliste', b.text, [], docName() + '-stueckliste.csv', 'text/csv'); dlgFile.data = b.csv; };
 
 /* ============================================================ Dateien */
 function download(name, data, mime){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:mime})); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000); }
 function docJSON(){
-  const lib = {}; for(const c of S.components) if(!BUILTIN[c.type] && LIB[c.type]) lib[c.type] = LIB[c.type];
+  const lib = libClosure(S.components);
   return JSON.stringify({version:1, library:lib, sheet:S.sheet, components:S.components, wires:S.wires, junctions:S.junctions, texts:S.texts, view}, null, 1);
 }
 function resetExSel(){ const s = document.getElementById('exSel'); if(s){ s.value = ''; s.dataset.cur = ''; } if(location.hash) try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} }
@@ -1314,14 +1391,21 @@ window.addEventListener('beforeunload', e => { if(S.components.length || S.wires
    Simuliert werden außerdem NE555, CD4017 und die Logikbausteine
    der 74er-Reihe (Verhaltensmodelle); andere ICs und eigene Symbole nicht.
    ============================================================ */
-const VT = 0.025852, GMIN = 1e-12, GNODE = 1e-10, RON = 0.01, GOFF = 1e-9;
-const SIM_TYPES = new Set(['battery','vsource','resistor','pot','capacitor','capacitor_pol','inductor','fuse','diode','zener','schottky','led','npn','pnp','nmos','pmos','switch','button_no','button_nc','switch_spdt','relay_spdt','relay_dpdt','lamp','speaker','voltmeter','ammeter','scope','monitor','seg7_cc','seg7_ca']);
+const VT = 0.025852, GMIN = 1e-12, GNODE = 1e-10, RON = 0.01, GOFF = 1e-9, GCOFF = 1e-12;   // GCOFF: offener Relaiskontakt (Isolation > 1 TΩ), damit offene Leitungen in Relaisschaltungen nicht scheinbar Spannung führen
+/* Kontaktprellen: Ein schließender Kontakt öffnet in den ersten 4 ms noch einige Male kurz (Abschnitte von 0,6 ms) */
+function bouncer(){
+  const b = {cmd:null, t0:-1};
+  return (cmd, t) => { if(cmd !== b.cmd){ if(b.cmd !== null && cmd && sim.bounce) b.t0 = t; b.cmd = cmd; }
+    if(cmd && b.t0 >= 0){ const d = t - b.t0; if(d >= 0 && d < 0.004) return Math.floor(d/0.0006) % 2 === 0 || d > 0.0035; }
+    return cmd; };
+}
+const SIM_TYPES = new Set(['battery','vsource','resistor','pot','capacitor','capacitor_pol','inductor','fuse','diode','zener','schottky','led','npn','pnp','nmos','pmos','switch','button_no','button_nc','switch_spdt','relay_spdt','relay_dpdt','relay_3pdt','relay_4pdt','lamp','speaker','voltmeter','ammeter','scope','monitor','seg7_cc','seg7_ca']);
 const SPEEDS = [10, 1, 0.1, 0.01, 1e-3, 1e-4, 1e-5];
 const SPEED_LABELS = ['10 s/s (Zeitraffer)', '1 s/s (Echtzeit)', '100 ms/s', '10 ms/s', '1 ms/s', '100 µs/s', '10 µs/s'];
 const CH_COLORS = ['#ffd400', '#3ad1ff', '#ff5ad1', '#7dff5a'];
 const sim = {dcStart:true, dcOk:null, on:false, paused:false, ckt:null, x:null, t:0, dt:1e-3, speed:1, error:'', lag:false, raf:0, lastNow:0, lastPanel:0,
   channels:[], selComp:null, wireEls:[], needRender:false, potDrag:null, pressed:null, rt:new Map(), probeG:null};
-let simDraw = false, M = null, RHS = null, NMS = 0, NZ = null;
+let simDraw = false, M = null, RHS = null, NMS = 0, NZ = null, PI = null, UIDX = null, UOFF = null, REC = null;
 
 /* ---------- Werte: 4k7, 100n, 2,2µF, 5V1, 0R22, 1Meg, +12V ---------- */
 const PFX = {f:1e-15, p:1e-12, n:1e-9, u:1e-6, 'µ':1e-6, 'μ':1e-6, m:1e-3, k:1e3, K:1e3, M:1e6, G:1e9};
@@ -1388,30 +1472,64 @@ function srcFn(w, A, f, off, du){
 
 /* ---------- Matrix-Stempel. Knotenindex -1 = Masse ---------- */
 const vx = (x, i) => (i == null || i < 0) ? 0 : x[i];
-function A_(i, j, v){ if(i >= 0 && j >= 0) M[i*NMS + j] += v; }
-function B_(i, v){ if(i >= 0) RHS[i] += v; }
+/* Die Gleichungen stehen umgeordnet in M (Zeile/Spalte PI[i] statt i): Die Reihenfolge wird vor der Simulation so gewählt,
+   dass beim Eliminieren möglichst wenig neue Einträge entstehen (Minimalgrad-Verfahren, siehe orderUnknowns). */
+function A_(i, j, v){ if(i >= 0 && j >= 0){ if(REC) REC.add(i*NMS + j); M[PI[i]*NMS + PI[j]] += v; } }
+function B_(i, v){ if(i >= 0) RHS[PI[i]] += v; }
 function stampG(a, b, g){ A_(a,a,g); A_(b,b,g); A_(a,b,-g); A_(b,a,-g); }
 function stampI(a, b, i){ B_(a, -i); B_(b, i); }            // Strom i fließt von a durchs Bauteil nach b
 /* Nichtlineares Bauteil, linearisiert: Strom in Pin k = I0[k] + Σ G[k][j]·(U(ctrl j) − v0[j]) */
 function stampDev(pins, I0, G, ctrl, v0){
   for(let k = 0; k < pins.length; k++){ const pk = pins[k]; let cst = I0[k];
-    for(let j = 0; j < ctrl.length; j++){ const g = G[k][j]; if(!g) continue; A_(pk, ctrl[j][0], g); A_(pk, ctrl[j][1], -g); cst -= g*v0[j]; }
+    for(let j = 0; j < ctrl.length; j++){ const g = G[k][j]; if(!g && !REC) continue; A_(pk, ctrl[j][0], g); A_(pk, ctrl[j][1], -g); cst -= g*v0[j]; }
     B_(pk, -cst); }
 }
+/* LU-Zerlegung auf der umgeordneten Matrix. Pivot: bevorzugt das Diagonalelement, solange es nicht kleiner als
+   1/1000 des größten Eintrags der Spalte ist (Schwellen-Pivotsuche wie in SPICE) – dann bleibt die günstige Reihenfolge
+   erhalten. Je Zeile werden nur die besetzten Spalten verrechnet und für das Rückwärtseinsetzen gemerkt. */
 function luSolve(n){
   const a = M, b = RHS; if(!NZ || NZ.length < n) NZ = new Int32Array(n);
+  if(!UIDX || UIDX.length < n*n) UIDX = new Int32Array(n*n); if(!UOFF || UOFF.length < n + 1) UOFF = new Int32Array(n + 1);
+  let fill = 0;
   for(let k = 0; k < n; k++){
-    let p = k, mx = Math.abs(a[k*n + k]);
+    const rk = k*n, dk = Math.abs(a[rk + k]); let p = k, mx = dk;
     for(let i = k+1; i < n; i++){ const v = Math.abs(a[i*n + k]); if(v > mx){ mx = v; p = i; } }
     if(mx < 1e-13) return null;
-    if(p !== k){ for(let j = k; j < n; j++){ const t = a[k*n + j]; a[k*n + j] = a[p*n + j]; a[p*n + j] = t; } const t = b[k]; b[k] = b[p]; b[p] = t; }
-    const piv = a[k*n + k], rk = k*n; let cnt = 0;
-    for(let j = k+1; j < n; j++) if(a[rk + j] !== 0) NZ[cnt++] = j;     // nur besetzte Spalten der Pivotzeile
+    if(dk >= 1e-3*mx) p = k;
+    if(p !== k){ const rp = p*n; for(let j = k; j < n; j++){ const t = a[rk + j]; a[rk + j] = a[rp + j]; a[rp + j] = t; } const t = b[k]; b[k] = b[p]; b[p] = t; }
+    const piv = a[rk + k]; let cnt = 0; UOFF[k] = fill;
+    for(let j = k+1; j < n; j++) if(a[rk + j] !== 0){ NZ[cnt++] = j; UIDX[fill++] = j; }   // nur besetzte Spalten der Pivotzeile
     for(let i = k+1; i < n; i++){ const ri = i*n, f = a[ri + k] / piv; if(f === 0) continue; a[ri + k] = 0; for(let q = 0; q < cnt; q++){ const j = NZ[q]; a[ri + j] -= f*a[rk + j]; } b[i] -= f*b[k]; }
   }
-  const x = new Float64Array(n);
-  for(let i = n-1; i >= 0; i--){ let s = b[i]; for(let j = i+1; j < n; j++) s -= a[i*n + j]*x[j]; x[i] = s / a[i*n + i]; }
+  UOFF[n] = fill;
+  const xp = new Float64Array(n);
+  for(let i = n-1; i >= 0; i--){ const ri = i*n; let s = b[i]; for(let q = UOFF[i], e = UOFF[i+1]; q < e; q++){ const j = UIDX[q]; s -= a[ri + j]*xp[j]; } xp[i] = s / a[ri + i]; }
+  const x = new Float64Array(n); for(let i = 0; i < n; i++) x[i] = xp[PI[i]];
   return x;
+}
+/* Reihenfolge der Unbekannten: Besetzungsmuster einmal aufnehmen (alle Bauteile stempeln), dann immer die Unbekannte
+   mit den wenigsten Nachbarn zuerst eliminieren (Minimalgrad). Zweigströme von Spannungsquellen haben eine leere
+   Diagonale; sie kommen erst dran, wenn ein Nachbarknoten eliminiert ist und die Diagonale damit besetzt wurde. */
+function orderUnknowns(ck){
+  const n = ck.NM; PI = new Int32Array(n); for(let i = 0; i < n; i++) PI[i] = i;
+  REC = new Set();
+  try { for(const dc of [false, true]){ const c = {x:new Float64Array(n), dt:1e-3, t:0, scale:1, limited:false, dc}; M.fill(0); RHS.fill(0); for(const e of ck.els) e.stamp(c); } }
+  catch(err){ console.warn('Muster nicht vollständig:', err); }
+  const adj = Array.from({length:n}, () => new Set()), diag = new Uint8Array(n);
+  for(let i = 0; i < ck.nn; i++) diag[i] = 1;
+  for(const key of REC){ const i = Math.floor(key / n), j = key % n; if(i === j) diag[i] = 1; else { adj[i].add(j); adj[j].add(i); } }
+  REC = null;
+  const done = new Uint8Array(n);
+  for(let pos = 0; pos < n; pos++){
+    let best = -1, bd = Infinity;
+    for(let v = 0; v < n; v++) if(!done[v] && diag[v] && adj[v].size < bd){ bd = adj[v].size; best = v; }
+    if(best < 0) for(let v = 0; v < n; v++) if(!done[v] && adj[v].size < bd){ bd = adj[v].size; best = v; }
+    done[best] = 1; PI[best] = pos;
+    const nb = [...adj[best]];
+    for(const u of nb){ adj[u].delete(best); diag[u] = 1; for(const w of nb) if(w !== u) adj[u].add(w); }
+    adj[best].clear();
+  }
+  M.fill(0); RHS.fill(0);
 }
 function expL(a){ if(a > 60){ const e = Math.exp(60); return [e*(1 + a - 60), e]; } const e = Math.exp(a); return [e, e]; }
 function pnjlim(vn, vo, vt, vcrit, c){            // Schrittbegrenzung an pn-Übergängen wie in SPICE
@@ -1554,7 +1672,7 @@ function buildCircuit(){
   const node = (c, id, u) => nodeOf.get(rootOf(c, id, u));
   const newNode = () => { nodeNames[nn] = ''; return nn++; };
   let v5 = null; const vcc5 = () => { if(v5 === null){ v5 = newNode(); nodeNames[v5] = 'VCC (intern 5 V)'; els.push(elV(null, v5, -1, () => 5, 0)); vScale = Math.max(vScale, 5); } return v5; };
-  const els = [], views = {}, glows = [], relayOn = {}, speakers = [], scopes = [], monitors = [];
+  const els = [], views = {}, glows = [], relayOn = {}, speakers = [], scopes = [], monitors = []; let hasRelays = false;
   let vScale = 0, fmax = 0, fmin = Infinity;
   const UI = e => `U = ${fmtEng(e.v,'V')}\nI = ${fmtEng(e.i,'A')}\nP = ${fmtEng(e.v*e.i,'W')}`;
 
@@ -1653,11 +1771,11 @@ function buildCircuit(){
         scopes.push({c, ref, chans});
         views[c.id] = {info:() => (chans.length ? chans.map(ch => `${ch.pin}: ${fmtEng(vx(sim.x, ch.node) - vx(sim.x, ref), 'V')}`).join('\n') : 'kein Eingang angeschlossen') + `\nBezug: ${ref < 0 ? 'Masse (COM offen)' : 'COM'}\nEingangswiderstand 1 MΩ`};
         glows.push({kind:'scope', c, unit:'main'}); break; }
-      case 'switch': { const e = elG(c, n('1'), n('2'), () => sp.on ? 1/RON : GOFF, P('1'), P('2')); els.push(e);
+      case 'switch': { const bc = bouncer(), e = elG(c, n('1'), n('2'), cx => bc(!!sp.on, cx.t) ? 1/RON : GOFF, P('1'), P('2')); els.push(e);
         views[c.id] = {I:() => e.i, info:() => (sp.on ? 'geschlossen' : 'offen') + `\nU = ${fmtEng(e.v,'V')}\nI = ${fmtEng(e.i,'A')}`}; break; }
-      case 'button_no': case 'button_nc': { const nc = c.type === 'button_nc', e = elG(c, n('1'), n('2'), () => (!!sp.pressed !== nc) ? 1/RON : GOFF, P('1'), P('2')); els.push(e);
+      case 'button_no': case 'button_nc': { const nc = c.type === 'button_nc', bc = bouncer(), e = elG(c, n('1'), n('2'), cx => bc(!!sp.pressed !== nc, cx.t) ? 1/RON : GOFF, P('1'), P('2')); els.push(e);
         views[c.id] = {I:() => e.i, info:() => (sp.pressed ? 'gedrückt' : 'losgelassen') + ` – Kontakt ${(!!sp.pressed !== nc) ? 'geschlossen' : 'offen'}\nU = ${fmtEng(e.v,'V')}\nI = ${fmtEng(e.i,'A')}`}; break; }
-      case 'switch_spdt': { const e1 = elG(c, n('COM'), n('1'), () => sp.pos ? GOFF : 1/RON, P('COM'), P('1')), e2 = elG(c, n('COM'), n('2'), () => sp.pos ? 1/RON : GOFF, P('COM'), P('2'));
+      case 'switch_spdt': { const b1 = bouncer(), b2 = bouncer(), e1 = elG(c, n('COM'), n('1'), cx => b1(!sp.pos, cx.t) ? 1/RON : GOFF, P('COM'), P('1')), e2 = elG(c, n('COM'), n('2'), cx => b2(!!sp.pos, cx.t) ? 1/RON : GOFF, P('COM'), P('2'));
         els.push(e1, e2); views[c.id] = {I:() => e1.i + e2.i, info:() => `Stellung ${sp.pos ? 2 : 1} (COM–${sp.pos ? 2 : 1})\nI = ${fmtEng(e1.i + e2.i,'A')}`}; break; }
       case 'battery': case 'vsource': {
         if(!isFinite(v)){ bad('Spannung'); break; }
@@ -1702,27 +1820,29 @@ function buildCircuit(){
         // Body-Diode zwischen Source und Drain
         els.push(p > 0 ? elD(c, n('S'), n('D'), {Is:1e-12, N:1.2, Rs:0}, P('S'), P('D'), n('S')) : elD(c, n('D'), n('S'), {Is:1e-12, N:1.2, Rs:0}, P('D'), P('S'), n('D')));
         views[c.id] = {I:() => e.id, info:() => `${e.reg || ''}\nId = ${fmtEng(e.id,'A')}\nUgs = ${fmtEng(e.vgs,'V')}\nUds = ${fmtEng(e.vds,'V')}\nP = ${fmtEng(e.id*e.vds,'W')}`}; break; }
-      case 'relay_spdt': case 'relay_dpdt': {
+      case 'relay_spdt': case 'relay_dpdt': case 'relay_3pdt': case 'relay_4pdt': {
         const vn = parseValue(c.value); if(!(vn > 0)){ bad('Spulenspannung'); break; }
         const R = Math.max(5, vn*vn/0.4), L = R*0.004, In = vn/R, st = {on:false, tm:0};
         const coil = elL(c, n('1','coil'), n('2','coil'), L, R, P('1','coil'), P('2','coil'));
         coil.after = cx => { const I = Math.abs(coil.i);
-          if(!st.on){ if(I >= 0.7*In){ st.tm += cx.dt; if(st.tm >= 0.005){ st.on = true; st.tm = 0; relayOn[c.id] = true; sim.needRender = true; } } else st.tm = 0; }
-          else { if(I <= 0.3*In){ st.tm += cx.dt; if(st.tm >= 0.003){ st.on = false; st.tm = 0; relayOn[c.id] = false; sim.needRender = true; } } else st.tm = 0; }
+          if(!st.on){ if(I >= 0.7*In){ st.tm += cx.dt; if(st.tm >= 0.005){ st.on = true; st.tm = 0; relayOn[c.id] = true; sim.needRender = true; relayClick(1); } } else st.tm = 0; }
+          else { if(I <= 0.3*In){ st.tm += cx.dt; if(st.tm >= 0.003){ st.on = false; st.tm = 0; relayOn[c.id] = false; sim.needRender = true; relayClick(0.6); } } else st.tm = 0; }
           if(Math.abs(coil.v) > 3*vn + 30) sim.rt.set(c.id + 'spike', c.id + ': Spannungsspitze ' + fmtEng(coil.v,'V') + ' an der Spule – Freilaufdiode fehlt?'); };
         els.push(coil);
         for(const u of Object.keys(c.units)) if(u !== 'coil'){
           const com = n('COM', u);
-          els.push(elG(c, com, n('NC', u), () => st.on ? GOFF : 1/RON, P('COM', u), P('NC', u)), elG(c, com, n('NO', u), () => st.on ? 1/RON : GOFF, P('COM', u), P('NO', u)));
+          const bnc = bouncer(), bno = bouncer();
+          els.push(elG(c, com, n('NC', u), cx => bnc(!st.on, cx.t) ? 1/RON : GCOFF, P('COM', u), P('NC', u)), elG(c, com, n('NO', u), cx => bno(st.on, cx.t) ? 1/RON : GCOFF, P('COM', u), P('NO', u)));
         }
         views[c.id] = {I:() => coil.i, info:() => `${st.on ? 'angezogen' : 'abgefallen'}\nSpule: U = ${fmtEng(coil.v,'V')}   I = ${fmtEng(coil.i,'A')}\n(R ≈ ${fmtEng(R,'Ω')}, zieht ab ${fmtEng(0.7*In,'A')} an)`};
+        hasRelays = true;
         glows.push({kind:'coil', c, unit:'coil', color:'#ff9800', b:() => st.on ? 1 : Math.min(0.6, Math.abs(coil.i || 0)/In*0.6)}); break; }
     }
   }
   let nb = nn; for(const e of els) if(e.branch) e.br = nb++;
   const pinNode = {}; for(const k in ng.pinKeyOf) pinNode[k] = nodeOf.get(find(ng.pinKeyOf[k]));
   const wireNode = {}; for(const w of S.wires) wireNode[w.id] = nodeOf.get(find(key(w.points[0])));
-  return {evEls:els.filter(e => e.event), nlEls:els.filter(e => e.nl), nn, NM:nb, els, views, glows, relayOn, speakers, scopes, monitors, err, warn, nodeNames, nodeOf, find, pinKeyOf:ng.pinKeyOf, pinNode, wireNode,
+  return {hasRelays, evEls:els.filter(e => e.event), nlEls:els.filter(e => e.nl), nn, NM:nb, els, views, glows, relayOn, speakers, scopes, monitors, err, warn, nodeNames, nodeOf, find, pinKeyOf:ng.pinKeyOf, pinNode, wireNode,
     graph:buildWireGraph(ng.labelKeys), vScale:Math.max(vScale, 1), fmax, fmin, linear:!els.some(e => e.nl)};
 }
 
@@ -1827,7 +1947,7 @@ function newton(ck, c){
   for(let it = 0; it < 60; it++){
     M.fill(0); RHS.fill(0); c.limited = false;
     for(const e of ck.els) e.stamp(c);
-    for(let i = 0; i < ck.nn; i++) M[i*n + i] += GNODE;
+    for(let i = 0; i < ck.nn; i++) M[PI[i]*n + PI[i]] += GNODE;
     const xn = luSolve(n); if(!xn){ ck.singular = true; return false; }
     let ok = !c.limited && it > 0;
     for(let i = 0; i < n; i++){ if(!isFinite(xn[i])) return false; if(Math.abs(xn[i] - c.x[i]) > 1e-6 + 1e-4*Math.abs(xn[i])) ok = false; }
@@ -1889,14 +2009,27 @@ function recordScope(){
 /* ---------- Tonausgabe ----------
    Jeder Lautsprecher bekommt einen Oszillator. Die Tonhöhe ist die in der
    Simulation gemessene Frequenz (Originalhöhe, auch in Zeitlupe). */
-const audio = {ctx:null, voices:[], on:true};
+const audio = {ctx:null, voices:[], on:true, click:true, pend:[], buf:null};
+/* Relaisklacken: kurzer, gefilterter Rauschstoß je Umschaltung; gesammelt und je Bild höchstens einige Male gespielt */
+function relayClick(v){ if(audio.click && sim.on && !sim.lag) audio.pend.push(v); }
+function clickFlush(){
+  const n = audio.pend.length; if(!n) return; const vs = audio.pend.splice(0);
+  if(!audio.ctx || !audio.click || sim.paused) return;
+  if(!audio.buf){ const sr = audio.ctx.sampleRate, len = Math.round(sr*0.012), b = audio.ctx.createBuffer(1, len, sr), d = b.getChannelData(0);
+    for(let i = 0; i < len; i++){ const t = i/sr; d[i] = (Math.random()*2 - 1)*Math.exp(-t/0.0015) + 0.6*Math.sin(2*Math.PI*1800*t)*Math.exp(-t/0.003); } audio.buf = b; }
+  const now = audio.ctx.currentTime;
+  vs.slice(0, 6).forEach((v, i) => { const src = audio.ctx.createBufferSource(), g = audio.ctx.createGain(); src.buffer = audio.buf; src.playbackRate.value = v < 1 ? 0.8 : 1;
+    g.gain.value = 0.25*v*Math.min(1, 2/Math.sqrt(n)); src.connect(g); g.connect(audio.ctx.destination); src.start(now + i*0.004); });
+}
 function audioStart(){
-  audioStop(); const ck = sim.ckt; if(!ck || !ck.speakers.length) return;
+  audioStop(); const ck = sim.ckt; audio.pend = [];
+  if(!ck || (!ck.speakers.length && !Object.keys(ck.relayOn).length && !ck.hasRelays)) return;
   try { audio.ctx = audio.ctx || new (window.AudioContext || window.webkitAudioContext)(); audio.ctx.resume(); } catch(e){ return; }
   audio.voices = ck.speakers.slice(0, 4).map(sp => { const o = audio.ctx.createOscillator(), g = audio.ctx.createGain(); o.type = 'square'; g.gain.value = 0; o.connect(g); g.connect(audio.ctx.destination); o.start(); return {sp, o, g}; });
 }
 function audioStop(){ for(const v of audio.voices){ try { v.g.gain.value = 0; v.o.stop(); v.o.disconnect(); v.g.disconnect(); } catch(e){} } audio.voices = []; }
 function audioUpdate(){
+  clickFlush();
   if(!audio.ctx || !audio.voices.length) return; const now = audio.ctx.currentTime;
   for(const v of audio.voices){ const s = v.sp.st, live = audio.on && !sim.paused && !sim.error && v.sp.sounding();
     v.g.gain.setTargetAtTime(live ? 0.05*Math.min(1, s.amp/1.5) : 0, now, 0.008);
@@ -1907,15 +2040,21 @@ function audioUpdate(){
 function startSim(keepChannels){
   if(draft) finishDraft();
   setTool('select'); selection = []; drag = null; marquee = null;
-  const ck = buildCircuit(); sim.ckt = ck;
+  let ck;
+  try { ck = withFlat(() => { const c = buildCircuit(); c.blocks = S.components.filter(x => x.blockPin); return c; }); }
+  catch(err){ alert('Simulation nicht möglich: ' + err.message); return; }
+  // Anschlüsse der Blöcke: Spannung messbar wie bei einem Bauteil
+  for(const lp of ck.blocks){ const [id, pin] = lp.blockPin, k = lp.id + '|main|1'; ck.pinKeyOf[id + '|main|' + pin] = ck.pinKeyOf[k]; ck.pinNode[id + '|main|' + pin] = ck.pinNode[k]; }
+  for(const c of S.components) if(isBlock(c.type)) ck.views[c.id] = {info:() => 'Block ' + LIB[c.type].name + '\n' + unitPins(c, 'main').map(q => { const nd = ck.pinNode[c.id + '|main|' + q.id]; return q.id + ': ' + (nd === undefined ? 'offen' : fmtEng(vx(sim.x, nd), 'V')); }).join('\n')};
+  sim.ckt = ck;
   Object.assign(sim, {on:true, paused:false, error:'', t:0, lag:false, rt:new Map(), needRender:false, potDrag:null, pressed:null});
   if(!keepChannels){ sim.channels = []; sim.selComp = null; }
   for(const ch of sim.channels){ ch.t = []; ch.v = []; ch.lastT = -1; }
   const wasEmpty = !sim.channels.length; addScopeChannels(ck);
-  sim.x = new Float64Array(ck.NM); NMS = ck.NM; M = new Float64Array(NMS*NMS); RHS = new Float64Array(NMS);
+  sim.x = new Float64Array(ck.NM); NMS = ck.NM; M = new Float64Array(NMS*NMS); RHS = new Float64Array(NMS); orderUnknowns(ck);
   if(!keepChannels) sim.speed = autoSpeed(ck);
   sim.dt = calcDt();
-  if(!keepChannels) sim.dcStart = S.sheet.simDc !== 'aus';   // Beispiele mit Kippstufen starten wie beim Einschalten
+  if(!keepChannels){ sim.dcStart = S.sheet.simDc !== 'aus'; sim.bounce = S.sheet.simBounce === 'an'; }   // Beispiele mit Kippstufen starten wie beim Einschalten
   sim.dcOk = sim.dcStart && !ck.err.length ? dcOperatingPoint() : null;
   for(const c of S.components) if(c.sim) c.sim.pressed = false;
   document.body.classList.add('sim'); document.getElementById('bSim').classList.add('on'); document.getElementById('bSim').textContent = 'Simulation beenden';
@@ -1957,7 +2096,7 @@ function simShapes(c, ukey, shapes){
   if(t === 'button_no' && st.pressed) return swap(s => s[0] === 'l' && (s[2] === -8 || s[4] === -8), s => s[1] === 0 ? ['l',0,-3,0,-15] : ['l',-22,-3,22,-3]);
   if(t === 'button_nc' && st.pressed) return swap(s => s[0] === 'l' && (s[2] === -3 || s[4] === -3), s => s[1] === 0 ? ['l',0,-10,0,-23] : ['l',-22,-10,22,-10]);
   if(t === 'switch_spdt' && st.pos) return swap(s => s[0] === 'l' && s[1] === -18, () => lever);
-  if((t === 'relay_spdt' || t === 'relay_dpdt') && ukey !== 'coil' && sim.ckt && sim.ckt.relayOn[c.id]) return swap(s => s[0] === 'l' && s[1] === -18, () => lever);
+  if(t.startsWith('relay_') && ukey !== 'coil' && sim.ckt && sim.ckt.relayOn[c.id]) return swap(s => s[0] === 'l' && s[1] === -18, () => lever);
   return shapes;
 }
 function voltColor(v){
@@ -2159,6 +2298,8 @@ function showSimPanel(){
     <div class="row"><span>Tempo</span><select id="sSpeed">${SPEEDS.map((s, i) => `<option value="${s}"${s === sim.speed ? ' selected' : ''}>${SPEED_LABELS[i]}</option>`).join('')}</select></div>
     <label class="tog" title="Aus: Die Schaltung wird mit leeren Kondensatoren eingeschaltet."><input type="checkbox" id="sDc"${sim.dcStart ? ' checked' : ''}> mit Arbeitspunkt starten</label>
     ${ck.speakers.length ? `<label class="tog"><input type="checkbox" id="sSnd"${audio.on ? ' checked' : ''}> Ton ausgeben (Lautsprecher)</label>` : ''}
+    ${ck.hasRelays ? `<label class="tog"><input type="checkbox" id="sClick"${audio.click ? ' checked' : ''}> Relais klacken hörbar</label>` : ''}
+    <label class="tog" title="Schließende Kontakte von Schaltern, Tastern und Relais öffnen in den ersten 4 ms noch ein paar Mal – wie echte Kontakte."><input type="checkbox" id="sBounce"${sim.bounce ? ' checked' : ''}> Kontakte prellen</label>
     ${sim.dcStart && sim.dcOk === false ? '<div class="simmsg wrn">Arbeitspunkt nicht gefunden – die Schaltung startet aus dem ausgeschalteten Zustand.</div>' : ''}
     <div id="sStatus" class="muted"></div>${msgs}<div id="sRt"></div>
     <h3>Bedienen</h3><div id="sCtl"></div>
@@ -2167,6 +2308,8 @@ function showSimPanel(){
     <p class="muted" style="font-size:12px">Leitungsfarbe = Spannung (grau 0 V, rot positiv, blau negativ). Gelbe Punkte = Stromfluss in technischer Stromrichtung, je schneller desto mehr Strom.</p>`;
   document.getElementById('sPause').onclick = togglePause;
   if(document.getElementById('sSnd')) document.getElementById('sSnd').onchange = e => { audio.on = e.target.checked; if(audio.on && audio.ctx) audio.ctx.resume(); };
+  if(document.getElementById('sClick')) document.getElementById('sClick').onchange = e => { audio.click = e.target.checked; if(audio.click && audio.ctx) audio.ctx.resume(); };
+  document.getElementById('sBounce').onchange = e => { sim.bounce = e.target.checked; };
   document.getElementById('sDc').onchange = e => { sim.dcStart = e.target.checked; startSim(true); };
   document.getElementById('sRestart').onclick = () => startSim(true);
   document.getElementById('sStop').onclick = stopSim;
@@ -2364,7 +2507,7 @@ function spiceNetlist(){
       case 'nmos': case 'pmos': { const m = lookupModel(MOS_MODELS, c.value) || {Vto:2, Kp:1}, tag = String(c.value || c.type).replace(/[^A-Za-z0-9_]/g, '_') + (c.type === 'pmos' ? '_P' : '_N');
         const nm = model('M_' + tag, `.model M_${tag} ${c.type.toUpperCase()}(Level=1 Vto=${c.type === 'pmos' ? -m.Vto : m.Vto} Kp=${F(m.Kp)} Lambda=0.01)`);
         out.push(`${ref('M', c.id)} ${n('D')} ${n('G')} ${n('S')} ${n('S')} ${nm}`); break; }
-      case 'relay_spdt': case 'relay_dpdt': { const vn = parseValue(c.value), R = Math.max(5, vn*vn/0.4), on = sim.on && sim.ckt && sim.ckt.relayOn[c.id];
+      case 'relay_spdt': case 'relay_dpdt': case 'relay_3pdt': case 'relay_4pdt': { const vn = parseValue(c.value), R = Math.max(5, vn*vn/0.4), on = sim.on && sim.ckt && sim.ckt.relayOn[c.id];
         out.push(`${ref('R', c.id)}_spule ${n('1','coil')} ${c.id}_m ${F(R)}   ; Relais ${c.value}, Spule`, `${ref('L', c.id)}_spule ${c.id}_m ${n('2','coil')} ${F(R*0.004)}`);
         for(const u of Object.keys(c.units)) if(u !== 'coil') out.push(`${ref('R', c.id)}${u}_NC ${n('COM', u)} ${n('NC', u)} ${on ? '1G' : '10m'}   ; Kontakt ${u}, ${on ? 'angezogen' : 'Ruhestellung'}`, `${ref('R', c.id)}${u}_NO ${n('COM', u)} ${n('NO', u)} ${on ? '10m' : '1G'}`);
         dynamic = true; warn.push(c.id + ': Relaiskontakte sind feste Widerstände in der ' + (on ? 'angezogenen' : 'Ruhe-') + 'Stellung.'); break; }
@@ -2387,6 +2530,63 @@ function odyStub(b){
     const q = Math.abs(dx) >= Math.abs(dy) ? [p[0] + (dx >= 0 ? 20 : -20), p[1]] : [p[0], p[1] + (dy >= 0 ? 20 : -20)];
     b.w(p, q); b.lbl(q, name);
   };
+}
+/* Hilfsfunktionen der Relais-Beispiele: Relais mit verteilten Einheiten (Spule links, Kontakte rechts,
+   wie in der aufgelösten Darstellung), Spule mit Freilaufdiode, Kippschalter nach +12 V, LED-Anzeige */
+function relayKit(b){
+  const V = '+12V', k = {};
+  k.relay = (type, id) => { const r = b.add(type, 0, 0); r.id = id; return r; };
+  k.at = (r, u, x, y, o = {}) => { const q = r.units[u]; q.x = x; q.y = y; q.rot = o.rot || 0; q.mirror = !!o.mirror; return r; };
+  // Spule bei (x, y), Freilaufdiode links daneben, Fußpunkt an Masse; liefert den oberen Anschluss
+  k.coil = (r, x, y) => { k.at(r, 'coil', x, y);
+    const d = b.add('diode', x - 50, y, {rot:270, value:'1N4148', ref:[-34, -4], val:[-34, 12]});
+    b.w(b.p(d, 'K'), [x, y - 30]); b.w(b.p(d, 'A'), [x, y + 30]); b.gnd([x, y + 30]); return [x, y - 30]; };
+  // Kippschalter nach +12 V, liefert den Ausgang
+  k.sw = (x, y, name, on) => { const s = b.add('switch', x, y, on ? {value:name, sim:{on:true}} : {value:name}); s.id = 'S' + name; b.pwr(b.p(s, '1'), V); return b.p(s, '2'); };
+  // Schalter treibt Spule direkt
+  k.input = (x, y, name, r, cx, cy, on) => { const p = k.sw(x, y, name, on), t = k.coil(r, cx, cy); b.w(p, [cx, p[1]], t); };
+  // Spule, die über einen Netznamen angesteuert wird
+  k.coilNet = (r, x, y, name) => { const t = k.coil(r, x, y); b.w(t, [x, y - 50], [x - 30, y - 50]); b.add('netlabel', x - 30, y - 50, {value:name, mirror:true}); };
+  // senkrechte +12-V-Schiene, Stiche nach rechts zu den Mittelkontakten (COM) bei x + 30
+  k.rail = (x, top, ys) => { b.w([x, top], [x, Math.max(...ys)]); b.pwr([x, top], V); for(const y of ys) b.w([x, y], [x + 30, y]); };
+  // Anzeige: 680 Ω und LED nach Masse, Beschriftung rechts
+  k.led = (p, label, col) => { const [x, y] = p, r = b.add('resistor', x + 30, y, {value:'680'}), d = b.add('led', x + 130, y, {value:col || 'rot'});
+    b.w(b.p(r, '2'), b.p(d, 'A')); b.gnd(b.p(d, 'K')); if(label) b.txt(x + 190, y + 5, label, 15); };
+  k.out = (from, xo, label, col) => { b.w(from, [xo, from[1]]); k.led([xo, from[1]], label, col); };
+  k.ledNet = (x, y, name, label, col) => { b.add('netlabel', x, y, {value:name, mirror:true}); k.led([x, y], label, col); };
+  /* Volladdierer aus drei Relais A, B, C mit je drei Wechslern.
+     Summe im Zweidrahtverfahren: K_A legt +12 V auf die Schiene T1 (A = 1) oder F1 (A = 0), K_B vertauscht die
+     beiden Schienen (T2/F2 = A XOR B), K_C wählt: S = C ? F2 : T2 = A XOR B XOR C.
+     Übertrag: K_B wählt zwischen „A ODER C“ (B = 1) und „A UND C“ (B = 0) – das ist die Mehrheit von A, B, C. */
+  /* alu = true: Übertrag = C ? (A ODER B) : (A UND B) – dann liegen die Knoten A ODER B und A UND B offen
+     und lassen sich für die Logikfunktionen der ALU abgreifen (B braucht dafür vier Wechsler, C nur zwei) */
+  k.fa = (x0, y0, A, B, C, alu) => {
+    const y1 = y0 + 190, bx = x0 + 260, cx = x0 + 430;
+    const [orR, orU, andR, andU, selR, selU] = alu ? [B, 'c', B, 'd', C, 'b'] : [C, 'b', C, 'c', B, 'c'];
+    k.at(A, 'a', x0, y0); k.at(B, 'a', bx, y0 - 50, {rot:180}); k.at(B, 'b', bx, y0 + 50, {mirror:true}); k.at(C, 'a', cx, y0, {mirror:true});
+    b.w([x0 + 30, y0 - 10], [x0 + 170, y0 - 10]); b.w([bx - 30, y0 - 60], [x0 + 170, y0 - 60], [x0 + 170, y0 + 40], [bx - 30, y0 + 40]);   // F1 (A = 0)
+    b.w([x0 + 30, y0 + 10], [x0 + 140, y0 + 10]); b.w([bx - 30, y0 - 40], [x0 + 140, y0 - 40], [x0 + 140, y0 + 60], [bx - 30, y0 + 60]);   // T1 (A = 1)
+    b.w([bx + 30, y0 - 50], [cx - 70, y0 - 50], [cx - 70, y0 - 10], [cx - 30, y0 - 10]);   // T2 (A XOR B)
+    b.w([bx + 30, y0 + 50], [cx - 80, y0 + 50], [cx - 80, y0 + 10], [cx - 30, y0 + 10]);   // F2
+    k.at(A, 'b', x0, y1); k.at(orR, orU, x0, y1 + 70); k.at(A, 'c', x0, y1 + 150); k.at(andR, andU, x0 + 130, y1 + 160); k.at(selR, selU, bx, y1 + 90, {rot:180});
+    b.w([x0 + 30, y1 + 10], [x0 + 70, y1 + 10], [x0 + 70, y1 + 80]); b.w([x0 + 30, y1 + 80], [bx - 30, y1 + 80]);   // A ODER C
+    b.w([x0 + 30, y1 + 160], [x0 + 100, y1 + 160]); b.w([x0 + 160, y1 + 170], [x0 + 190, y1 + 170], [x0 + 190, y1 + 100], [bx - 30, y1 + 100]);   // A UND C
+    k.rail(x0 - 60, y0 - 80, [y0, y1, y1 + 70, y1 + 150]);
+    return {S:[cx + 30, y0], C:[bx + 30, y1 + 90], XOR:[x0 + 330, y0 - 50], OR:[x0 + 110, y1 + 80], AND:[x0 + 175, y1 + 170]};
+  };
+  // Versorgung an einem Kontakt: +12 V oder eine eigene Schiene (Netzname, z. B. hinter einem Rücksetztaster)
+  k.supply = (p, rail) => { if(rail) b.add('netlabel', p[0], p[1], {value:rail, mirror:true}); else b.pwr(p, V); };
+  k.lab = (p, name, left) => { const q = [p[0] + (left ? -30 : 30), p[1]]; b.w(p, q); b.add('netlabel', q[0], q[1], {value:name, mirror:!!left}); };
+  /* Speicherzelle mit Selbsthaltung (wie „Relais 11“): Relais M hält sich über Ma; ein Wechsler (Einheit u von Relais C) legt
+     die Spule entweder an die Haltung oder an die Datenleitung. hold = 'nc': Haltung bei abgefallenem C, sonst bei angezogenem. */
+  k.cell = (M, C, u, cx, cy, data, hold, rail) => {
+    k.at(C, u, cx + 100, cy + 90, hold === 'nc' ? {mirror:true} : {rot:180});
+    k.lab([cx + 70, cy + 100], data, true);
+    k.at(M, 'a', cx + 100, cy); k.supply([cx + 70, cy], rail);
+    b.w([cx + 130, cy + 10], [cx + 150, cy + 10], [cx + 150, cy + 50], [cx + 60, cy + 50], [cx + 60, cy + 80], [cx + 70, cy + 80]);
+    b.w([cx + 130, cy + 90], [cx + 200, cy + 90], k.coil(M, cx + 200, cy + 180));
+  };
+  return k;
 }
 const EXAMPLES = [
   {title:'Stromkreis mit Sicherung', text:[
@@ -3694,20 +3894,510 @@ const EXAMPLES = [
     outLed(0, OY, 'C8', 'rot'); b.txt(200, OY + 300, 'C8 (256)', 16);
     b.txt(40, OY - 4, 'Ergebnis C8 S7 … S0', 20);
    }},
+  /* --- Relaislogik: Gatter, Addierer und Kippstufen nur aus Relais (wie Zuse Z3, Aiken Mark I, Stibitz Model K) --- */
+  {group:'Relaislogik', id:'relais-gatter-1', title:'Relais 1: NICHT, UND, ODER, NAND', text:[
+    'Ein Relais ist ein Schalter, der von einem Strom betätigt wird. Liegt am Eingang A Spannung, zieht die Spule KA an und alle Kontakte KAa … KAd',
+    'schalten gleichzeitig um: der Öffner (NC) öffnet, der Schließer (NO) schließt. Signal 1 = +12 V liegt an, Signal 0 = Leitung offen.',
+    'NICHT: über den Öffner. UND: zwei Schließer in Reihe. ODER: zwei Schließer parallel. NAND: zwei Öffner parallel.',
+    'Simulation starten und SA, SB anklicken. Die gelben Punkte zeigen, über welche Kontakte der Strom zur LED fließt.',
+    'Die Dioden D1 und D2 fangen die Induktionsspannung der Spulen beim Abschalten ab (Freilaufdioden).'],
+   build(b){
+    const k = relayKit(b), A = k.relay('relay_4pdt', 'KA'), B = k.relay('relay_4pdt', 'KB');
+    k.input(100, 160, 'A', A, 240, 250); k.input(100, 390, 'B', B, 240, 480);
+    k.rail(340, 110, [160, 240, 330, 430, 490, 580, 630]);
+    k.at(A, 'a', 400, 160); k.out([430, 150], 760, 'NICHT A', 'rot');
+    k.at(B, 'd', 400, 240); k.out([430, 230], 760, 'NICHT B', 'rot');
+    k.at(A, 'b', 400, 330); k.at(B, 'a', 560, 340); b.w([430, 340], [530, 340]); k.out([590, 350], 760, 'A UND B', 'gelb');
+    k.at(A, 'c', 400, 430); k.at(B, 'b', 400, 490); k.out([430, 440], 760, 'A ODER B', 'grün'); b.w([430, 500], [600, 500], [600, 440]);
+    k.at(A, 'd', 400, 580); k.at(B, 'c', 400, 630); k.out([430, 570], 760, 'A NAND B', 'blau'); b.w([430, 620], [620, 620], [620, 570]);
+   }},
+  {group:'Relaislogik', id:'relais-gatter-2', title:'Relais 2: NOR, XOR, XNOR – die Wechselschaltung', text:[
+    'NOR: zwei Öffner in Reihe – nur wenn A und B beide 0 sind, kommt Strom durch.',
+    'XOR braucht Wechsler: KAb legt +12 V entweder auf die obere oder die untere Leitung, KBb nimmt sie von der anderen Seite ab.',
+    'Genau eins von beiden umgeschaltet = Verbindung. Das ist die Wechselschaltung im Treppenhaus: zwei Schalter, eine Lampe, jeder schaltet um.',
+    'XNOR (Äquivalenz) ist dieselbe Schaltung mit vertauschten Anschlüssen an KBc: die LED leuchtet, wenn A und B gleich sind.'],
+   build(b){
+    const k = relayKit(b), A = k.relay('relay_3pdt', 'KA'), B = k.relay('relay_3pdt', 'KB');
+    k.input(100, 160, 'A', A, 240, 250); k.input(100, 390, 'B', B, 240, 480);
+    k.rail(340, 110, [160, 280, 400]);
+    k.at(A, 'a', 400, 160); k.at(B, 'a', 560, 150); b.w([430, 150], [530, 150]); k.out([590, 140], 760, 'A NOR B', 'rot');
+    k.at(A, 'b', 400, 280); k.at(B, 'b', 600, 280, {rot:180}); b.w([430, 270], [570, 270]); b.w([430, 290], [570, 290]); k.out([630, 280], 760, 'A XOR B', 'gelb');
+    k.at(A, 'c', 400, 400); k.at(B, 'c', 600, 400, {mirror:true}); b.w([430, 390], [570, 390]); b.w([430, 410], [570, 410]); k.out([630, 400], 760, 'A XNOR B', 'grün');
+   }},
+  {group:'Relaislogik', id:'relais-halbaddierer', title:'Relais 3: Halbaddierer aus zwei Relais', text:[
+    'Zwei einstellige Binärzahlen addieren: 0 + 0 = 00, 0 + 1 = 01, 1 + 0 = 01, 1 + 1 = 10.',
+    'Die Summenstelle S ist A XOR B (Wechselschaltung KAa/KBa), der Übertrag C ist A UND B (Schließer KAb und KBb in Reihe).',
+    'So rechnete 1937 George Stibitz’ „Model K“ auf seinem Küchentisch – mit zwei Telefonrelais, Taschenlampenbirnen und Blechstreifen als Tastern.'],
+   build(b){
+    const k = relayKit(b), A = k.relay('relay_dpdt', 'KA'), B = k.relay('relay_dpdt', 'KB');
+    k.input(100, 160, 'A', A, 240, 250); k.input(100, 390, 'B', B, 240, 480);
+    k.rail(340, 110, [180, 320]);
+    k.at(A, 'a', 400, 180); k.at(B, 'a', 600, 180, {rot:180}); b.w([430, 170], [570, 170]); b.w([430, 190], [570, 190]); k.out([630, 180], 760, 'Summe S (1)', 'rot');
+    k.at(A, 'b', 400, 320); k.at(B, 'b', 560, 330); b.w([430, 330], [530, 330]); k.out([590, 340], 760, 'Übertrag C (2)', 'gelb');
+   }},
+  {group:'Relaislogik', id:'relais-volladdierer', title:'Relais 4: Volladdierer aus drei Relais', text:[
+    'Der Volladdierer rechnet A + B + C, wobei C der Übertrag aus der Stelle davor ist. Ergebnis: Summe S und Übertrag Cout (0 … 3).',
+    'Summe im Zweidrahtverfahren: KAa legt +12 V auf die Schiene „A = 1“ oder „A = 0“. KBa/KBb vertauschen die Schienen, wenn B = 1 ist,',
+    'KCa ebenso für C. Bei jedem Wechsel kippt die Summe – also S = A XOR B XOR C. Es ist immer genau eine Schiene unter Spannung.',
+    'Übertrag: Ist B = 1, genügt A ODER C (KAb ∥ KCb), ist B = 0, braucht es A UND C (KAc und KCc in Reihe). Das ist die Mehrheit von A, B, C.',
+    'Konrad Zuse hat seine Z3 (1941) mit 2600 Relais nach demselben Prinzip gebaut. SA, SB und SC anklicken und die Summe ablesen.'],
+   build(b){
+    const k = relayKit(b), A = k.relay('relay_3pdt', 'KA'), B = k.relay('relay_3pdt', 'KB'), C = k.relay('relay_3pdt', 'KC');
+    k.input(100, 160, 'A', A, 260, 250); k.input(100, 390, 'B', B, 260, 480); k.input(100, 620, 'C', C, 260, 710);
+    const o = k.fa(460, 220, A, B, C);
+    k.out(o.S, 1000, 'Summe S (1)', 'rot'); k.out(o.C, 1000, 'Übertrag Cout (2)', 'gelb');
+   }},
+  {group:'Relaislogik', id:'relais-4bit-addierer', title:'Relais 5: 4-Bit-Addierer aus zwölf Relais', text:[
+    'Vier Volladdierer aus Beispiel „Relais 4“ nebeneinander: Der Übertrag einer Stelle (C1 … C4) treibt die Spule KC der nächsten Stelle.',
+    'Oben die Zahl A (SA3 … SA0) und B (SB3 … SB0), links das höchste Bit. SC0 ist der Übertrag-Eingang der niedrigsten Stelle.',
+    'Voreingestellt ist 7 + 1 = 8 (0111 + 0001 = 1000): Der Übertrag läuft durch alle Stellen. Weil jedes Relais einige Millisekunden zum',
+    'Anziehen braucht, sieht man in der Zeitlupe (100 ms/s), wie C1, C2, C3 und C4 nacheinander kommen – deshalb hatte Zuses Z3 ein',
+    'eigenes Übertragswerk. Die Spulen hängen über Netznamen an den Schaltern (A3 … B0) und an den Überträgen (C1 … C4).'],
+   speed:0.1,
+   build(b){
+    const k = relayKit(b), A0 = 7, B0 = 1;
+    for(let i = 3; i >= 0; i--){
+      const ox = 100 + (3 - i)*680, KA = k.relay('relay_3pdt', 'KA' + i), KB = k.relay('relay_3pdt', 'KB' + i), KC = k.relay('relay_3pdt', 'KC' + i);
+      b.txt(ox + 20, 40, 'Bit ' + i + ' (' + (1 << i) + ')', 20);
+      for(const [y, n, v] of [[100, 'A', A0], [200, 'B', B0]]){ const p = k.sw(ox + 60, y, n + i, (v >> i) & 1); b.w(p, [ox + 130, y]); b.add('netlabel', ox + 130, y, {value:n + i}); }
+      k.coilNet(KA, ox + 100, 400, 'A' + i); k.coilNet(KB, ox + 300, 400, 'B' + i); k.coilNet(KC, ox + 500, 400, 'C' + i);
+      const o = k.fa(ox + 120, 600, KA, KB, KC);
+      b.w(o.S, [o.S[0] + 30, o.S[1]]); b.add('netlabel', o.S[0] + 30, o.S[1], {value:'S' + i});
+      b.w(o.C, [o.S[0] + 30, o.C[1]]); b.add('netlabel', o.S[0] + 30, o.C[1], {value:'C' + (i + 1)});
+      k.ledNet(ox + 220, 1100, 'S' + i, 'S' + i + ' (' + (1 << i) + ')', 'rot'); k.ledNet(ox + 220, 1180, 'C' + (i + 1), 'C' + (i + 1), 'gelb');
+    }
+    const p = k.sw(100 + 3*680 + 300, 200, 'C0', 0); b.w(p, [100 + 3*680 + 370, 200]); b.add('netlabel', 100 + 3*680 + 370, 200, {value:'C0'});
+    b.txt(40, 1060, 'Ergebnis C4 S3 S2 S1 S0 (rot, C4 = 16), Überträge C1 … C4 (gelb)', 18);
+   }},
+  {group:'Relaislogik', id:'relais-selbsthaltung', title:'Relais 6: Bistabile Kippstufe – Selbsthaltung', text:[
+    'Ein Bit Speicher aus einem Relais: SEin kurz drücken, das Relais zieht an. Sein eigener Schließer K1a überbrückt dann den Taster –',
+    'das Relais hält sich selbst, auch nach dem Loslassen. SAus (ein Öffner) unterbricht den Haltestrom, das Relais fällt ab.',
+    'Das ist ein RS-Flipflop (Setzen = Ein, Rücksetzen = Aus). Beide gedrückt: Aus gewinnt. So sind Motorschütze in jeder Maschine geschaltet.',
+    'K1b zeigt den Zustand: rot = Q (gespeichert 1), grün = Q̄.'],
+   build(b){
+    const k = relayKit(b), K = k.relay('relay_dpdt', 'K1');
+    const s2 = b.add('button_nc', 160, 160, {value:'Aus'}), s1 = b.add('button_no', 300, 160, {value:'Ein'}); s2.id = 'SAus'; s1.id = 'SEin';
+    b.pwr(b.p(s2, '1'), '+12V'); b.w(b.p(s2, '2'), b.p(s1, '1'));
+    const t = k.coil(K, 440, 250); b.w(b.p(s1, '2'), [440, 160], t);
+    k.at(K, 'a', 300, 100); b.w([270, 100], [230, 100], [230, 160]); b.w([330, 110], [360, 110], [360, 160]);
+    k.at(K, 'b', 620, 160); b.pwr([590, 160], '+12V');
+    b.w([650, 150], [690, 150], [690, 110]); k.out([690, 110], 760, 'Q̄', 'grün');
+    b.w([650, 170], [710, 170], [710, 210]); k.out([710, 210], 760, 'Q', 'rot');
+   }},
+  {group:'Relaislogik', id:'relais-stromstoss', title:'Relais 7: Stromstoßschalter (T-Flipflop) aus drei Relais', text:[
+    'Jeder Druck auf ST schaltet um: einmal drücken = an, nochmal drücken = aus. Das ist ein T-Flipflop, die Grundzelle jedes Zählers.',
+    'KT wird vom Taster betätigt, KQ ist der Speicher, KH ein Hilfsspeicher. Taster gedrückt: KQ übernimmt das Gegenteil von KH (KHa),',
+    'KH hält sich selbst (KHb). Taster losgelassen: KQ hält sich selbst (KQa), KH übernimmt den Wert von KQ (KQb).',
+    'Weil KH erst nach dem Loslassen nachzieht, schaltet ein langer Druck nur einmal um – zwei Speicher im Wechsel wie ein Master-Slave-Flipflop.',
+    'In Zeitlupe (z. B. 10 ms/s) sieht man die Reihenfolge der Relais.'],
+   build(b){
+    const k = relayKit(b), T = k.relay('relay_dpdt', 'KT'), Q = k.relay('relay_3pdt', 'KQ'), H = k.relay('relay_dpdt', 'KH');
+    const st = b.add('button_no', 100, 160, {value:'Takt'}); st.id = 'ST'; b.pwr(b.p(st, '1'), '+12V');
+    b.w(b.p(st, '2'), [220, 160], k.coil(T, 220, 250));
+    k.rail(360, 110, [180, 380, 580]);
+    // Spule KQ: Taster gedrückt und KH abgefallen, oder Taster los und KQ angezogen
+    k.at(T, 'a', 420, 180); k.at(Q, 'a', 540, 120); k.at(H, 'a', 540, 190);
+    b.w([450, 170], [480, 170], [480, 120], [510, 120]); b.w([450, 190], [510, 190]);
+    b.w([570, 130], [620, 130], [620, 180]); b.w([570, 180], [720, 180], k.coil(Q, 720, 250));
+    // Spule KH: Taster los und KQ angezogen, oder Taster gedrückt und KH angezogen
+    k.at(T, 'b', 420, 380); k.at(Q, 'b', 540, 320); k.at(H, 'b', 540, 390);
+    b.w([450, 370], [480, 370], [480, 320], [510, 320]); b.w([450, 390], [510, 390]);
+    b.w([570, 330], [620, 330], [620, 400]); b.w([570, 400], [720, 400], k.coil(H, 720, 450));
+    k.at(Q, 'c', 420, 580); k.out([450, 590], 800, 'Q', 'rot');
+   }},
+  {group:'Relaislogik', id:'relais-blinker', title:'Relais 8: Astabile Kippstufe – Relais-Blinker', text:[
+    'Das Relais schaltet sich über seinen eigenen Öffner K1a selbst ab: Strom fließt, die Spule zieht an, K1a öffnet.',
+    'Jetzt hält der Elko C1 das Relais noch eine Weile, bis er sich über die Spule entladen hat (τ = 360 Ω · 2200 µF ≈ 0,8 s).',
+    'Dann fällt das Relais ab, K1a schließt, C1 lädt über R1 schnell nach – und alles beginnt von vorn. K1b schaltet die beiden LEDs um.',
+    'Ohne C1 schwingt das Relais nur mit seiner eigenen Trägheit – so funktioniert eine elektrische Klingel (Wagnerscher Hammer).',
+    'C1 ersetzt hier auch die Freilaufdiode. Ausprobieren: C1 auf 1000u oder 4700u ändern und neu starten.'],
+   build(b){
+    const k = relayKit(b), K = k.relay('relay_dpdt', 'K1');
+    const r = b.add('resistor', 160, 160, {value:'47'}); b.pwr(b.p(r, '1'), '+12V');
+    k.at(K, 'a', 250, 160); b.w(b.p(r, '2'), [220, 160]);
+    k.at(K, 'coil', 380, 250); const c = b.add('capacitor_pol', 460, 250, {value:'2200u'});
+    b.w([280, 150], [380, 150], [380, 220]); b.w([380, 180], [460, 180], b.p(c, '+')); b.w([380, 280], b.p(c, '-')); b.gnd([380, 280]);
+    k.at(K, 'b', 250, 380); b.pwr([220, 380], '+12V');
+    b.w([280, 370], [320, 370], [320, 300]); k.out([320, 300], 600, 'Relais abgefallen', 'grün');
+    k.out([280, 390], 600, 'Relais angezogen', 'rot');
+   }},
+  {group:'Relaislogik', id:'relais-monoflop', title:'Relais 9: Monostabile Kippstufe – Wischrelais', text:[
+    'Ein Druck auf S1 erzeugt einen Impuls fester Länge, egal ob man kurz tippt oder lange drückt – ein Monoflop.',
+    'Beim Drücken ist C1 leer und wirkt wie ein Kurzschluss: Die Spule bekommt vollen Strom und zieht an. K1a überbrückt sofort den Taster,',
+    'so läuft der Impuls auch nach kurzem Tippen weiter. C1 lädt sich auf, der Strom sinkt auf den kleinen Rest über R1 (12 V / 1,36 kΩ ≈ 9 mA).',
+    'Das reicht nicht zum Halten: K1 fällt nach etwa 1,8 s ab, K1a öffnet. R1 entlädt den Elko danach wieder (einige Sekunden Erholzeit).',
+    'Zum Vergleich die Abfallverzögerung (Treppenlicht): Elko parallel zur Spule – dort verlängert ein langer Druck das Licht.'],
+   build(b){
+    const k = relayKit(b), K = k.relay('relay_dpdt', 'K1');
+    const s = b.add('button_no', 100, 200, {value:'Start'}); b.pwr(b.p(s, '1'), '+12V');
+    k.at(K, 'a', 100, 120); b.pwr([70, 120], '+12V'); b.w([130, 130], [150, 130], [150, 200]);
+    const c = b.add('capacitor_pol', 230, 200, {rot:270, value:'2200u', ref:[0, 30], val:[0, 46]}), r = b.add('resistor', 230, 140, {value:'1k'});
+    b.w(b.p(s, '2'), b.p(c, '+')); b.w(b.p(r, '1'), [170, 140], [170, 200]); b.w(b.p(r, '2'), [290, 140], [290, 200]);
+    b.w(b.p(c, '-'), [400, 200], k.coil(K, 400, 290));
+    k.at(K, 'b', 560, 200); b.pwr([530, 200], '+12V'); k.out([590, 210], 680, 'Impuls', 'gelb');
+   }},
+  {group:'Relaislogik', id:'relais-alu', title:'Relais 10: 4-Bit-ALU aus 17 Relais (ADD, SUB, UND, ODER, XOR)', text:[
+    'Eine Rechen- und Logikeinheit wie im Herzen jedes Prozessors. Oben die Zahl A (SA3 … SA0) und B (Umschalter SB3 … SB0, Stellung 2 = 1), rechts die Steuerung:',
+    'F1 F0 wählt die Funktion: 00 = Rechnen, 01 = UND, 10 = ODER, 11 = XOR. SUB = 1 rechnet A − B im Zweierkomplement: Die Kontakte KS dreht jedes B-Bit um (Wechselschaltung),',
+    'und SUB zieht zugleich KC0 an, das ist die „+1“. Bei UND, ODER, XOR wirkt SUB als NICHT B. Ergebnis Y3 … Y0, Carry C4 (beim Subtrahieren: 1 = kein Borgen) und Zero (alle Bits 0).',
+    'Jede Stelle ist der Volladdierer aus „Relais 4“, nur mit vertauschten Rollen: K_C wählt zwischen A ODER B und A UND B. Diese beiden Knoten und die XOR-Schiene',
+    'werden für die Logikfunktionen abgegriffen (Netznamen O, U, X) – ohne ein einziges zusätzliches Relais. KF1/KF0A/KF0B bilden je Stelle einen 4-zu-1-Umschalter.',
+    'Zero: Die Dioden bilden ein ODER aller Ergebnisbits, KZ fällt nur ab, wenn alle 0 sind – sein Öffner meldet dann Zero. Voreingestellt: 6 + 3 = 9.'],
+   speed:1,
+   build(b){
+    const k = relayKit(b), A0 = 6, B0 = 3, CX = 100 + 4*680;
+    const KS = k.relay('relay_4pdt', 'KS'), KF1 = k.relay('relay_4pdt', 'KF1'), KF0A = k.relay('relay_4pdt', 'KF0A'), KF0B = k.relay('relay_4pdt', 'KF0B'), KZ = k.relay('relay_spdt', 'KZ');
+    const lab = (p, name, left) => { const q = [p[0] + (left ? -30 : 30), p[1]]; b.w(p, q); b.add('netlabel', q[0], q[1], {value:name, mirror:!!left}); };
+    for(let i = 3; i >= 0; i--){
+      const ox = 100 + (3 - i)*680, u = 'abcd'[3 - i];
+      const KA = k.relay('relay_3pdt', 'KA' + i), KB = k.relay('relay_4pdt', 'KB' + i), KC = k.relay('relay_dpdt', 'KC' + i);
+      b.txt(ox + 20, 40, 'Bit ' + i + ' (' + (1 << i) + ')', 20);
+      // Eingaben: A als Kippschalter, B als Umschalter (liefert B und NICHT B)
+      { const p = k.sw(ox + 60, 100, 'A' + i, (A0 >> i) & 1); lab(p, 'A' + i); }
+      { const sb = b.add('switch_spdt', ox + 60, 200, {value:'B' + i, sim:{pos:(B0 >> i) & 1}}); sb.id = 'SB' + i; b.pwr(b.p(sb, 'COM'), '+12V');
+        lab(b.p(sb, '1'), 'NB' + i); lab(b.p(sb, '2'), 'B' + i); }
+      // Spulen: KB über den Wechsler KS (SUB = 0: B, SUB = 1: NICHT B)
+      k.coilNet(KA, ox + 100, 400, 'A' + i);
+      k.at(KS, u, ox + 270, 300, {mirror:true}); lab([ox + 240, 290], 'B' + i, true); lab([ox + 240, 310], 'NB' + i, true);
+      b.w([ox + 300, 300], k.coil(KB, ox + 300, 400));
+      k.coilNet(KC, ox + 500, 400, i === 0 ? 'SUB' : 'C' + i);
+      // Volladdierer mit Abgriffen
+      const o = k.fa(ox + 120, 620, KA, KB, KC, true);
+      lab(o.S, 'S' + i); lab(o.C, 'C' + (i + 1));
+      b.w(o.XOR, [o.XOR[0], o.XOR[1] - 40]); b.add('netlabel', o.XOR[0], o.XOR[1] - 40, {value:'X' + i});
+      b.w(o.OR, [o.OR[0], o.OR[1] - 40]); b.add('netlabel', o.OR[0], o.OR[1] - 40, {value:'O' + i});
+      b.w(o.AND, [o.AND[0], o.AND[1] + 40]); b.add('netlabel', o.AND[0], o.AND[1] + 40, {value:'U' + i});
+      // Funktionswahl: Y = F1 ? (F0 ? X : O) : (F0 ? U : S)
+      const mx = ox + 420, my = 1180, KF0 = i >= 2 ? KF0A : KF0B, ux = i % 2 ? 'a' : 'c', uy = i % 2 ? 'b' : 'd';
+      k.at(KF0, ux, mx, my - 50); k.at(KF0, uy, mx, my + 50); k.at(KF1, u, mx - 120, my);
+      lab([mx + 30, my - 60], 'S' + i); lab([mx + 30, my - 40], 'U' + i); lab([mx + 30, my + 40], 'O' + i); lab([mx + 30, my + 60], 'X' + i);
+      b.w([mx - 90, my - 10], [mx - 60, my - 10], [mx - 60, my - 50], [mx - 30, my - 50]); b.w([mx - 90, my + 10], [mx - 50, my + 10], [mx - 50, my + 50], [mx - 30, my + 50]);
+      lab([mx - 150, my], 'Y' + i, true);
+      k.ledNet(ox + 220, 1360, 'Y' + i, 'Y' + i + ' (' + (1 << i) + ')', 'rot');
+    }
+    b.txt(40, 1310, 'Ergebnis Y3 … Y0', 18);
+    // Steuerung
+    b.txt(CX + 20, 40, 'Steuerung', 20);
+    for(const [y, n] of [[100, 'SUB'], [200, 'F1'], [300, 'F0']]){ const p = k.sw(CX + 60, y, n, 0); lab(p, n); }
+    k.coilNet(KS, CX + 100, 520, 'SUB'); k.coilNet(KF1, CX + 300, 520, 'F1'); k.coilNet(KF0A, CX + 500, 520, 'F0'); k.coilNet(KF0B, CX + 700, 520, 'F0');
+    // Zero-Flag: Dioden-ODER der Ergebnisbits auf KZ, dessen Öffner meldet „alles 0“
+    for(let i = 3; i >= 0; i--){ const y = 700 + 40*(3 - i), d = b.add('diode', CX + 200, y, {value:'1N4148', ref:[0, -12], val:[60, -12]}); b.add('netlabel', CX + 170, y, {value:'Y' + i, mirror:true}); b.w(b.p(d, 'K'), [CX + 260, y]); }
+    b.w([CX + 260, 700], [CX + 260, 820], [CX + 360, 820], k.coil(KZ, CX + 360, 900));
+    k.at(KZ, 'a', CX + 500, 720); b.pwr([CX + 470, 720], '+12V'); k.out([CX + 530, 710], CX + 600, 'Zero', 'grün');
+    k.ledNet(CX + 170, 1060, 'C4', 'Carry C4', 'gelb');
+   }},
+  {group:'Relaislogik', id:'relais-register', title:'Relais 11: 4-Bit-Speicher (Register) aus fünf Relais', text:[
+    'Jedes Bit ist eine Selbsthaltung wie in „Relais 6“: KQ hält sich über seinen eigenen Schließer KQa. Neu ist der Umschalter KW vor jeder Spule.',
+    'Ruhe: KW verbindet die Spule mit dem Haltekontakt – das Bit bleibt, wie es ist, egal was an den Schaltern D3 … D0 eingestellt ist.',
+    'Schreiben gedrückt: KW trennt die Haltung und legt die Spule direkt an den Datenschalter. Eine 1 zieht KQ an, eine 0 lässt es abfallen.',
+    'Beim Loslassen übernimmt die Haltung den neuen Wert. Das ist ein D-Latch mit Freigabe, wie ein 74HC75 – nur viermal so laut.',
+    'Ausprobieren: D-Schalter einstellen, Schreiben drücken, loslassen, dann die D-Schalter ändern – Q3 … Q0 bleiben stehen.',
+    'Zuses Z3 hatte so 64 Speicherwörter zu je 22 Bit aus rund 1400 Relais. KQb zeigt den gespeicherten Wert an.'],
+   build(b){
+    const k = relayKit(b), W = k.relay('relay_4pdt', 'KW');
+    const sw = b.add('button_no', 100, 140, {value:'Schreiben'}); sw.id = 'SW'; b.pwr(b.p(sw, '1'), '+12V');
+    b.w(b.p(sw, '2'), [220, 140], k.coil(W, 220, 250));
+    for(let i = 3; i >= 0; i--){
+      const ox = 380 + (3 - i)*380, Q = k.relay('relay_dpdt', 'KQ' + i);
+      b.txt(ox, 60, 'Bit ' + i, 18);
+      const d = b.add('switch', ox + 20, 140, {value:'D' + i}); d.id = 'SD' + i; b.pwr(b.p(d, '1'), '+12V');
+      k.at(W, 'abcd'[3 - i], ox + 100, 330, {mirror:true});                 // Umschalter: NO = Daten, NC = Haltung
+      b.w(b.p(d, '2'), [ox + 50, 340], [ox + 70, 340]);
+      k.at(Q, 'a', ox + 100, 240); b.pwr([ox + 70, 240], '+12V');          // Haltekontakt
+      b.w([ox + 130, 250], [ox + 150, 250], [ox + 150, 290], [ox + 60, 290], [ox + 60, 320], [ox + 70, 320]);
+      b.w([ox + 130, 330], [ox + 200, 330], k.coil(Q, ox + 200, 420));
+      k.at(Q, 'b', ox + 100, 540); b.pwr([ox + 70, 540], '+12V'); k.led([ox + 130, 550], 'Q' + i, 'rot');
+    }
+   }},
+  {group:'Relaislogik', id:'relais-ram', title:'Relais 12: Speicher mit Adressdekoder – 4 Wörter × 4 Bit aus 26 Relais', text:[
+    'Ein adressierbarer Speicher (RAM): Die Adressschalter A1 A0 wählen eines von vier Wörtern, die LEDs Q3 … Q0 zeigen immer dessen Inhalt.',
+    'Adressdekoder: KA1 und KA0 bilden einen Relaisbaum. KA1 schickt +12 V nach links oder rechts, KA0 teilt jeden Zweig noch einmal – am Ende liegt genau eine',
+    'von vier Leitungen unter Spannung (R0 … R3). Ein zweiter, gleicher Baum hängt am Taster Schreiben und liefert W0 … W3.',
+    'Lesen: R0 … R3 ziehen die Wortrelais KR0 … KR3 an. Deren Schließer legen +12 V an die Lesekontakte des gewählten Worts, jedes gespeicherte Bit 1 erreicht seine Q-Leitung.',
+    'Weil jeder Lesepfad über einen eigenen Kontakt von KR läuft, kann kein Strom über ein anderes Wort zurückfließen („Schleichpfade“ – in einer Diodenmatrix bräuchte man dafür Dioden).',
+    'Schreiben: Wie in „Relais 11“, nur dass W0 … W3 über die Relais KW0 … KW3 nur die Zellen des gewählten Worts auf die Datenschalter D3 … D0 umschalten.',
+    'Ausprobieren: Adresse einstellen, D-Schalter setzen, Schreiben drücken – dann andere Adressen wählen und zurückblättern. Die Adresse nicht bei gedrücktem Schreiben ändern!'],
+   speed:1,
+   build(b){
+    const k = relayKit(b), A1 = k.relay('relay_dpdt', 'KA1'), A0 = k.relay('relay_4pdt', 'KA0');
+    const lab = (p, name, left) => { const q = [p[0] + (left ? -30 : 30), p[1]]; b.w(p, q); b.add('netlabel', q[0], q[1], {value:name, mirror:!!left}); };
+    // Eingaben
+    [['A1', 100], ['A0', 180], ['D3', 300], ['D2', 380], ['D1', 460], ['D0', 540]].forEach(([n, y]) => lab(k.sw(100, y, n, 0), n));
+    const sw = b.add('button_no', 100, 660, {value:'Schreiben'}); sw.id = 'SW'; b.pwr(b.p(sw, '1'), '+12V'); lab(b.p(sw, '2'), 'WR');
+    // Adressdekoder: Relaisbaum, einmal für Lesen (+12 V), einmal für Schreiben (WR)
+    b.txt(40, 820, 'Adressdekoder', 18);
+    k.coilNet(A1, 140, 940, 'A1'); k.coilNet(A0, 320, 940, 'A0');
+    const tree = (y, ua, ub, uc, pre, feed) => {
+      k.at(A1, ua, 130, y + 40); k.at(A0, ub, 260, y); k.at(A0, uc, 260, y + 90);
+      if(feed) lab([100, y + 40], feed, true); else b.pwr([100, y + 40], '+12V');
+      b.w([160, y + 30], [200, y + 30], [200, y], [230, y]); b.w([160, y + 50], [210, y + 50], [210, y + 90], [230, y + 90]);
+      [[290, y - 10, 0], [290, y + 10, 1], [290, y + 80, 2], [290, y + 100, 3]].forEach(([x, yy, n]) => lab([x, yy], pre + n)); };
+    tree(1080, 'a', 'a', 'b', 'R', null); tree(1260, 'b', 'c', 'd', 'W', 'WR');
+    b.txt(40, 1230, 'Lesen: R0 … R3', 13); b.txt(40, 1410, 'Schreiben: W0 … W3', 13);
+    // Wortrelais
+    const KR = [], KW = [];
+    for(let j = 0; j < 4; j++){ KR.push(k.relay('relay_4pdt', 'KR' + j)); KW.push(k.relay('relay_4pdt', 'KW' + j)); }
+    b.txt(500, 1590, 'Wortrelais: KR = lesen, KW = schreiben', 18);
+    for(let j = 0; j < 4; j++){ k.coilNet(KR[j], 600 + j*200, 1700, 'R' + j); k.coilNet(KW[j], 1500 + j*200, 1700, 'W' + j); }
+    // Speichermatrix: Zeile = Wort, Spalte = Bit
+    for(let j = 0; j < 4; j++){
+      const cy = 160 + j*340; b.txt(480, cy - 60, 'Wort ' + j, 18);
+      for(let i = 3; i >= 0; i--){
+        const cx = 500 + (3 - i)*540, u = 'abcd'[3 - i], M = k.relay('relay_dpdt', 'KM' + j + i);
+        if(j === 0) b.txt(cx + 180, 84, 'Bit ' + i, 18);
+        k.at(KW[j], u, cx + 100, cy + 90, {mirror:true}); lab([cx + 70, cy + 100], 'D' + i, true);   // Schreiben: Daten statt Haltung
+        k.at(M, 'a', cx + 100, cy); b.pwr([cx + 70, cy], '+12V');                                      // Selbsthaltung
+        b.w([cx + 130, cy + 10], [cx + 150, cy + 10], [cx + 150, cy + 50], [cx + 60, cy + 50], [cx + 60, cy + 80], [cx + 70, cy + 80]);
+        b.w([cx + 130, cy + 90], [cx + 200, cy + 90], k.coil(M, cx + 200, cy + 180));
+        k.at(KR[j], u, cx + 300, cy); b.pwr([cx + 270, cy], '+12V'); k.at(M, 'b', cx + 400, cy + 10);   // Lesen: Wortrelais und Zelle in Reihe
+        b.w([cx + 330, cy + 10], [cx + 370, cy + 10]); lab([cx + 430, cy + 20], 'Q' + i);
+      }
+    }
+    // Ausgabe
+    b.txt(2700, 110, 'Ausgabe des gewählten Worts', 18);
+    for(let i = 3; i >= 0; i--) k.ledNet(2700, 160 + (3 - i)*80, 'Q' + i, 'Q' + i + ' (' + (1 << i) + ')', 'rot');
+   }},
+  {group:'Relaislogik', id:'relais-bloecke', title:'Relais 13: 4-Bit-Addierer aus Volladdierer-Blöcken', text:[
+    'Dieselbe Schaltung wie „Relais 5“, aber übersichtlich: Jeder Volladdierer ist ein Block (X1 … X4) mit den Anschlüssen A, B, Cin, S und Cout.',
+    'Einen Block legt man so an: Schaltung zeichnen, ihre Anschlüsse mit dem Symbol „Block-Anschluss (Port)“ (Palette Quellen) benennen und oben „Als Block“ wählen.',
+    'Der Block erscheint in der Palette unter „Blöcke“ und lässt sich beliebig oft einsetzen, drehen und verdrahten. Ports links im Inhalt werden linke Anschlüsse, rechts rechte.',
+    'X1 anklicken, dann „Inhalt öffnen“ zeigt die drei Relais im Block. Ändern und wieder „Als Block“ mit demselben Namen übernimmt den neuen Inhalt in alle Instanzen.',
+    'Für Simulation, Netzliste und SPICE werden die Blöcke aufgelöst (Netze heißen dann z. B. X1/A). Blöcke dürfen weitere Blöcke enthalten; sie werden mit der Datei gespeichert.',
+    'Voreingestellt ist 5 + 6 = 11. Ein Block in der Simulation angeklickt zeigt die Spannungen an seinen Anschlüssen.'],
+   speed:0.1,
+   lib(){
+    const sub = exampleDoc({noText:true, build(b){
+      const k = relayKit(b), A = k.relay('relay_3pdt', 'KA'), B = k.relay('relay_3pdt', 'KB'), C = k.relay('relay_3pdt', 'KC');
+      [[A, 'A', 120], [B, 'B', 300], [C, 'Cin', 480]].forEach(([R, n, x]) => { const t = k.coil(R, x, 300); b.w(t, [x, 200], [x - 60, 200]); b.add('port', x - 60, 200, {value:n, mirror:true}); });
+      const o = k.fa(680, 300, A, B, C);
+      b.w(o.S, [1200, o.S[1]]); b.add('port', 1200, o.S[1], {value:'S'}); b.w(o.C, [1200, o.C[1]]); b.add('port', 1200, o.C[1], {value:'Cout'});
+    }});
+    return {blk_volladdierer:blockDef('Volladdierer', sub)};
+   },
+   build(b){
+    const k = relayKit(b), A0 = 5, B0 = 6;
+    const lab = (p, name, left) => { const q = [p[0] + (left ? -30 : 30), p[1]]; b.w(p, q); b.add('netlabel', q[0], q[1], {value:name, mirror:!!left}); };
+    for(let i = 3; i >= 0; i--){
+      const ox = 100 + (3 - i)*340;
+      b.txt(ox, 52, 'Bit ' + i + ' (' + (1 << i) + ')', 18);
+      lab(k.sw(ox + 40, 120, 'A' + i, (A0 >> i) & 1), 'A' + i); lab(k.sw(ox + 40, 200, 'B' + i, (B0 >> i) & 1), 'B' + i);
+      const x = b.add('blk_volladdierer', ox + 170, 360); x.id = 'X' + (4 - i);
+      lab(b.p(x, 'A'), 'A' + i, true); lab(b.p(x, 'B'), 'B' + i, true); lab(b.p(x, 'Cin'), 'C' + i, true);
+      lab(b.p(x, 'S'), 'S' + i); lab(b.p(x, 'Cout'), 'C' + (i + 1));
+      k.ledNet(ox + 60, 520, 'S' + i, 'S' + i, 'rot');
+    }
+    lab(k.sw(100 + 4*340 + 40, 120, 'C0', 0), 'C0');
+    k.ledNet(100 + 4*340 + 60, 520, 'C4', 'C4 (16)', 'gelb');
+   }},
+  {group:'Relaislogik', id:'relais-zaehler', title:'Relais 14: 4-Bit-Binärzähler mit Relais-Taktgeber (13 Relais)', text:[
+    'Der Blinker aus „Relais 8“ liefert den Takt (etwa 0,8 s). Vier Zählstufen zählen ihn binär: 0, 1, 2 … 15, dann wieder 0.',
+    'Jede Stufe ist ein Flipflop aus drei Relais, das bei der fallenden Flanke seines Eingangs umschaltet: Takt an – KH merkt sich das Gegenteil von KQ;',
+    'Takt aus – KQ übernimmt KH. So kippt jede Stufe genau einmal je Takt, auch wenn der Takt lange anliegt (Master-Slave-Prinzip, KH = Master, KQ = Slave).',
+    'Der Ausgang Q einer Stufe ist der Takt der nächsten: fällt Q0 von 1 auf 0, schaltet Stufe 1 weiter – ein asynchroner Zähler wie der 74HC393.',
+    'RESET (ein Öffner) unterbricht die Versorgung ZV aller Stufen und setzt so alles auf 0. Mit Ton: Man hört die Relais im Takt arbeiten.'],
+   speed:1,
+   build(b){
+    const k = relayKit(b);
+    // Taktgeber (wie Relais 8), Takt über KB1b auf die Leitung T0
+    const K = k.relay('relay_dpdt', 'KB1'), r = b.add('resistor', 160, 160, {value:'47'}); b.pwr(b.p(r, '1'), '+12V');
+    k.at(K, 'a', 250, 160); b.w(b.p(r, '2'), [220, 160]);
+    k.at(K, 'coil', 380, 250); const c = b.add('capacitor_pol', 460, 250, {value:'2200u'});
+    b.w([280, 150], [380, 150], [380, 220]); b.w([380, 180], [460, 180], b.p(c, '+')); b.w([380, 280], b.p(c, '-')); b.gnd([380, 280]);
+    k.at(K, 'b', 250, 380); b.pwr([220, 380], '+12V'); k.lab([280, 390], 'T0'); b.txt(100, 100, 'Taktgeber', 18);
+    k.ledNet(150, 500, 'T0', 'Takt', 'gelb');
+    // Rücksetzen: Versorgung der Zählstufen
+    const rs = b.add('button_nc', 160, 640, {value:'RESET'}); rs.id = 'SRESET'; b.pwr(b.p(rs, '1'), '+12V'); k.lab(b.p(rs, '2'), 'ZV');
+    for(let st = 0; st < 4; st++){
+      const ox = 560 + st*660, T = k.relay('relay_dpdt', 'KT' + st), Q = k.relay('relay_3pdt', 'KQ' + st), H = k.relay('relay_dpdt', 'KH' + st);
+      b.txt(ox + 100, 100, 'Stufe ' + st + ' (' + (1 << st) + ')', 18);
+      const tt = k.coil(T, ox + 100, 250); b.w(tt, [ox + 100, 170], [ox + 70, 170]); b.add('netlabel', ox + 70, 170, {value:'T' + st, mirror:true});
+      b.w([ox + 200, 160], [ox + 200, 560]); b.add('netlabel', ox + 200, 160, {value:'ZV'});
+      for(const y of [180, 380, 560]) b.w([ox + 200, y], [ox + 230, y]);
+      // Spule KQ: Takt an und KQ angezogen (hält), oder Takt aus und KH angezogen (übernimmt)
+      k.at(T, 'a', ox + 260, 180); k.at(H, 'a', ox + 380, 120); k.at(Q, 'a', ox + 380, 190);
+      b.w([ox + 290, 170], [ox + 320, 170], [ox + 320, 120], [ox + 350, 120]); b.w([ox + 290, 190], [ox + 350, 190]);
+      b.w([ox + 410, 130], [ox + 460, 130], [ox + 460, 200]); b.w([ox + 410, 200], [ox + 560, 200], k.coil(Q, ox + 560, 250));
+      // Spule KH: Takt an und KQ abgefallen (Gegenteil merken), oder Takt aus und KH angezogen (hält)
+      k.at(T, 'b', ox + 260, 380); k.at(H, 'b', ox + 380, 320); k.at(Q, 'b', ox + 380, 390);
+      b.w([ox + 290, 370], [ox + 320, 370], [ox + 320, 320], [ox + 350, 320]); b.w([ox + 290, 390], [ox + 350, 390]);
+      b.w([ox + 410, 330], [ox + 460, 330], [ox + 460, 380]); b.w([ox + 410, 380], [ox + 560, 380], [ox + 560, 420]); k.coil(H, ox + 560, 450);
+      // Ausgang: Anzeige und Takt der nächsten Stufe
+      k.at(Q, 'c', ox + 260, 560); k.lab([ox + 290, 570], st < 3 ? 'T' + (st + 1) : 'Q3');
+      k.ledNet(ox + 100, 700, st < 3 ? 'T' + (st + 1) : 'Q3', 'Q' + st + ' (' + (1 << st) + ')', 'rot');
+    }
+   }},
+  {group:'Relaislogik', id:'relais-schieberegister', title:'Relais 15: Schieberegister und Lauflicht (11 Relais)', text:[
+    'Vier Bits, jedes aus zwei Speicherzellen wie in „Relais 11“: Master KM und Slave KS. Die Taktrelais KTa/KTb schalten alle Zellen gemeinsam um.',
+    'Takt an: Jeder Master übernimmt den Slave links von ihm (Bit 0 den Eingang E), die Slaves halten. Takt aus: Jeder Slave übernimmt seinen Master.',
+    'Ein Takt schiebt das Muster also genau eine Stelle nach rechts. So arbeiteten Fernschreiber und serielle Schnittstellen.',
+    'Ausprobieren: SEIN an, ein Takt läuft durch (Lauf an oder Taster TAKT), dann SEIN aus und SRING auf Stellung 2 – das Bit kreist als Lauflicht.',
+    'SRING Stellung 2 verbindet den letzten Ausgang Q3 mit dem Eingang E. Takt kommt vom Blinker (SLAUF) oder von Hand (TAKT).'],
+   speed:1,
+   build(b){
+    const k = relayKit(b);
+    // Taktgeber über SLAUF, parallel dazu der Taster TAKT
+    const K = k.relay('relay_dpdt', 'KB1'), r = b.add('resistor', 160, 160, {value:'47'}); b.pwr(b.p(r, '1'), '+12V');
+    k.at(K, 'a', 250, 160); b.w(b.p(r, '2'), [220, 160]);
+    k.at(K, 'coil', 380, 250); const c = b.add('capacitor_pol', 460, 250, {value:'2200u'});
+    b.w([280, 150], [380, 150], [380, 220]); b.w([380, 180], [460, 180], b.p(c, '+')); b.w([380, 280], b.p(c, '-')); b.gnd([380, 280]);
+    k.at(K, 'b', 250, 380); k.lab(k.sw(130, 380, 'LAUF', 1), 'LT'); b.add('netlabel', 220, 380, {value:'LT', mirror:true}); k.lab([280, 390], 'CLK');
+    const tk = b.add('button_no', 130, 480, {value:'TAKT'}); tk.id = 'STAKT'; b.pwr(b.p(tk, '1'), '+12V'); k.lab(b.p(tk, '2'), 'CLK');
+    // Eingabe und Ringschalter
+    k.lab(k.sw(130, 580, 'EIN', 1), 'DIN');
+    const ring = b.add('switch_spdt', 130, 680, {value:'RING', sim:{pos:0}}); ring.id = 'SRING'; k.lab(b.p(ring, 'COM'), 'E', true);
+    k.lab(b.p(ring, '1'), 'DIN'); k.lab(b.p(ring, '2'), 'Q3');
+    const T1 = k.relay('relay_4pdt', 'KTa'), T2 = k.relay('relay_4pdt', 'KTb');
+    k.coilNet(T1, 200, 900, 'CLK'); k.coilNet(T2, 380, 900, 'CLK'); b.txt(100, 780, 'Taktrelais', 18);
+    for(let i = 0; i < 4; i++){
+      const ox = 600 + i*620, Mr = k.relay('relay_dpdt', 'KM' + i), Sr = k.relay('relay_dpdt', 'KS' + i), T = i < 2 ? T1 : T2, um = i % 2 ? 'c' : 'a', us = i % 2 ? 'd' : 'b';
+      b.txt(ox + 60, 100, 'Bit ' + i, 18);
+      k.cell(Mr, T, um, ox, 200, i ? 'Q' + (i - 1) : 'E', 'nc');      // Master: Takt an = Daten
+      k.cell(Sr, T, us, ox + 300, 200, 'M' + i, 'no');                 // Slave: Takt aus = Daten
+      k.at(Mr, 'b', ox + 100, 500); b.pwr([ox + 70, 500], '+12V'); k.lab([ox + 130, 510], 'M' + i);
+      k.at(Sr, 'b', ox + 400, 500); b.pwr([ox + 370, 500], '+12V'); k.lab([ox + 430, 510], 'Q' + i);
+      k.ledNet(ox + 300, 640, 'Q' + i, 'Q' + i, 'rot');
+    }
+   }},
+  {group:'Relaislogik', id:'relais-7segment', title:'Relais 16: Binär → 7-Segment, Relaisdekoder und Diodenmatrix', text:[
+    'Die vier Schalter D3 … D0 geben eine Hex-Ziffer 0 … F vor. Ein Relaisbaum (K3, K2, K1, K0A/K0B) legt +12 V auf genau eine der 16 Leitungen Z0 … ZF.',
+    'Die Diodenmatrix verteilt diese Leitung auf die Segmente: Eine Diode an der Kreuzung von Zeile ZD und Spalte a heißt „bei Ziffer D leuchtet a“.',
+    'Die Dioden verhindern, dass der Strom über eine Spalte in eine andere Zeile zurückfließt – ohne sie würden bei „1“ auch andere Segmente aufleuchten.',
+    'So waren früher Festwertspeicher und Zeichengeneratoren gebaut: Die Diodenmatrix ist ein ROM mit 16 Wörtern zu 7 Bit, die Relais sind der Adressdekoder.'],
+   speed:1,
+   build(b){
+    const k = relayKit(b), segs = 'abcdefg';
+    const PAT = ['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg','abcefg','cdefg','adef','bcdeg','adefg','aefg'];
+    const K3 = k.relay('relay_spdt', 'K3'), K2 = k.relay('relay_dpdt', 'K2'), K1 = k.relay('relay_4pdt', 'K1'), K0A = k.relay('relay_4pdt', 'K0A'), K0B = k.relay('relay_4pdt', 'K0B');
+    [3, 2, 1, 0].forEach((i, j) => k.lab(k.sw(100, 100 + j*80, 'D' + i, i === 0 || i === 2 ? 1 : 0), 'D' + i));
+    k.coilNet(K3, 140, 520, 'D3'); k.coilNet(K2, 320, 520, 'D2'); k.coilNet(K1, 140, 700, 'D1'); k.coilNet(K0A, 320, 700, 'D0'); k.coilNet(K0B, 140, 880, 'D0');
+    // Relaisbaum: jede Stufe teilt jede Leitung in zwei (NC = Bit 0, NO = Bit 1)
+    const lv = [[K3, ['a'], 'D3'], [K2, ['a', 'b'], 'D2'], [K1, ['a', 'b', 'c', 'd'], 'D1'], [null, null, 'D0']];
+    let ins = ['+12V'];
+    const stage = (x, units, names, outPre, last) => { const outs = [];
+      names.forEach((nm, j) => { const [R, u] = units[j], y = 120 + j*(last ? 90 : 720/names.length) + (last ? 0 : 360/names.length - 30);
+        k.at(R, u, x, y); if(nm === '+12V') b.pwr([x - 30, y], '+12V'); else k.lab([x - 30, y], nm, true);
+        const o0 = outPre(2*j), o1 = outPre(2*j + 1); k.lab([x + 30, y - 10], o0); k.lab([x + 30, y + 10], o1); outs.push(o0, o1); });
+      return outs; };
+    ins = stage(640, [[K3, 'a']], ins, n => 'L3_' + n);
+    ins = stage(840, [[K2, 'a'], [K2, 'b']], ins, n => 'L2_' + n);
+    ins = stage(1040, [[K1, 'a'], [K1, 'b'], [K1, 'c'], [K1, 'd']], ins, n => 'L1_' + n);
+    ins = stage(1240, [[K0A, 'a'], [K0A, 'b'], [K0A, 'c'], [K0A, 'd'], [K0B, 'a'], [K0B, 'b'], [K0B, 'c'], [K0B, 'd']], ins, n => 'Z' + n.toString(16).toUpperCase(), true);
+    b.txt(600, 80, 'Adressdekoder (Relaisbaum)', 18);
+    // Diodenmatrix: Zeilen Z0 … ZF, Spalten a … g
+    const X0 = 1500, Y0 = 160, DX = 90, DY = 80, colX = s => X0 + 120 + s*DX, yEnd = Y0 + 15*DY + 60;
+    b.txt(X0, 80, 'Diodenmatrix (ROM 16 × 7)', 18);
+    segs.split('').forEach((sg, si) => { b.w([colX(si), Y0 - 20], [colX(si), yEnd + 40]); b.txt(colX(si) - 4, Y0 - 30, sg, 15); });
+    for(let d = 0; d < 16; d++){
+      const y = Y0 + d*DY, xs = PAT[d].split('').map(sg => colX(segs.indexOf(sg)) - 30);
+      b.add('netlabel', X0, y, {value:'Z' + d.toString(16).toUpperCase(), mirror:true});
+      b.w(...[[X0, y]].concat(xs.map(x => [x, y]))); for(const x of xs.slice(0, -1)) b.junction([x, y]);
+      for(const x of xs){ b.add('diode', x, y + 30, {rot:90, value:'', ref:[-14, 4]}); b.w([x, y + 60], [x + 30, y + 60]); }
+    }
+    // Anzeige: Spalten über 680 Ω an die Segmente (gemeinsame Kathode an Masse)
+    const ds = b.add('seg7_cc', X0 + 1000, yEnd + 300, {value:'rot'}); b.gnd(b.p(ds, 'COM'));
+    segs.split('').forEach((sg, si) => { const y = yEnd + 160 + si*30, r = b.add('resistor', X0 + 820, y, {value:'680', ref:[0, -10], val:[0, 50]}); const t = b.p(ds, sg);
+      b.w([colX(si), yEnd + 40], [colX(si), y], b.p(r, '1')); b.w(b.p(r, '2'), [t[0] - 30 - si*6, y], [t[0] - 30 - si*6, t[1]], t); });
+   }},
+  {group:'Relaislogik', id:'relais-rechner', title:'Relais 17: Mini-Relaisrechner – Akku, Addierwerk und Speicher (50 Relais)', text:[
+    'Ein kleiner Rechner wie Zuses Z3, nur mit 4 Bit und Tastern statt Lochstreifen. Teile: Speicher 4 × 4 Bit („Relais 12“), Akkumulator (Master-Slave), Addierwerk („Relais 5“).',
+    'EINGEBEN schreibt die Zahl der Schalter E3 … E0 in Speicherwort A1 A0. LADEN holt das Speicherwort in den Akku. ADDIEREN rechnet Akku + Speicherwort → Akku.',
+    'SPEICHERN schreibt den Akku in das Speicherwort. AKKU 0 (ein Öffner) löscht den Akku. Die LEDs zeigen Akku und Speicherwort; „Übertrag“ zeigt laufend, ob Akku + Wort über 15 geht.',
+    'Der Akku hat Master und Slave: Solange LADEN/ADDIEREN gedrückt ist, übernimmt der Master das Ergebnis, der Slave (= Akku) bleibt stehen. Erst beim Loslassen',
+    'übernimmt der Slave. Ohne diese Trennung würde das Addierwerk sein eigenes Ergebnis sofort wieder addieren. Die Elkos an KL und KE lassen diese Relais etwas später abfallen als die Taktrelais.',
+    'Programm von Hand: 3 nach Wort 0 und 5 nach Wort 1 eingeben, Adresse 0: LADEN, Adresse 1: ADDIEREN, Adresse 2: SPEICHERN – in Wort 2 steht jetzt 8.'],
+   speed:1,
+   build(b){
+    const k = relayKit(b), lab = k.lab;
+    b.txt(40, 50, 'Bedienung', 18);
+    [['A1', 100], ['A0', 180], ['E3', 300], ['E2', 380], ['E1', 460], ['E0', 540]].forEach(([n, y]) => lab(k.sw(100, y, n, 0), n));
+    [['EINGEBEN', 'BE', 660], ['LADEN', 'BL', 740], ['ADDIEREN', 'BA', 820], ['SPEICHERN', 'BS', 900]].forEach(([n, net, y]) => { const t = b.add('button_no', 100, y, {value:n}); t.id = 'S' + n; b.pwr(b.p(t, '1'), '+12V'); lab(b.p(t, '2'), net); });
+    { const t = b.add('button_nc', 100, 980, {value:'AKKU 0'}); t.id = 'SAKKU0'; b.pwr(b.p(t, '1'), '+12V'); lab(b.p(t, '2'), 'AV'); }
+    // Dioden-ODER: Schreibimpuls WR (EINGEBEN, SPEICHERN), Takt CLK des Akkus (LADEN, ADDIEREN)
+    [['BE', 'WR', 1080], ['BS', 'WR', 1130], ['BL', 'CLK', 1200], ['BA', 'CLK', 1250]].forEach(([a, c, y]) => { const d = b.add('diode', 130, y, {value:'1N4148', ref:[0, -12], val:[56, -12]}); b.add('netlabel', 100, y, {value:a, mirror:true}); lab(b.p(d, 'K'), c); });
+    // Steuerrelais: KE (Eingabe statt Akku auf den Speicher), KL (Speicher statt Summe in den Akku), mit Abfallverzögerung
+    const KE = k.relay('relay_4pdt', 'KE'), KL = k.relay('relay_4pdt', 'KL'), KK1 = k.relay('relay_4pdt', 'KK1'), KK2 = k.relay('relay_4pdt', 'KK2');
+    [[KE, 'BE', 100], [KL, 'BL', 300]].forEach(([R, net, x]) => { k.coilNet(R, x, 1420, net); const c = b.add('capacitor_pol', x + 60, 1430, {value:'470u', ref:[34, -4], val:[34, 12]}); b.w([x, 1400], [x + 60, 1400], b.p(c, '+')); b.w(b.p(c, '-'), [x, 1460]); });
+    k.coilNet(KK1, 100, 1620, 'CLK'); k.coilNet(KK2, 300, 1620, 'CLK');
+    b.txt(40, 1340, 'Steuerrelais', 18);
+    // Adressdekoder wie Relais 12
+    const A1 = k.relay('relay_dpdt', 'KA1'), A0 = k.relay('relay_4pdt', 'KA0');
+    k.coilNet(A1, 100, 1820, 'A1'); k.coilNet(A0, 300, 1820, 'A0'); b.txt(40, 1740, 'Adressdekoder', 18);
+    const tree = (y, ua, ub, uc, pre, feed) => {
+      k.at(A1, ua, 130, y + 40); k.at(A0, ub, 260, y); k.at(A0, uc, 260, y + 90);
+      if(feed) lab([100, y + 40], feed, true); else b.pwr([100, y + 40], '+12V');
+      b.w([160, y + 30], [200, y + 30], [200, y], [230, y]); b.w([160, y + 50], [210, y + 50], [210, y + 90], [230, y + 90]);
+      [[290, y - 10, 0], [290, y + 10, 1], [290, y + 80, 2], [290, y + 100, 3]].forEach(([x, yy, n]) => lab([x, yy], pre + n)); };
+    tree(1960, 'a', 'a', 'b', 'R', null); tree(2140, 'b', 'c', 'd', 'W', 'WR');
+    // Speicher 4 × 4
+    const KR = [], KW = [];
+    for(let j = 0; j < 4; j++){ KR.push(k.relay('relay_4pdt', 'KR' + j)); KW.push(k.relay('relay_4pdt', 'KW' + j)); }
+    b.txt(500, 50, 'Speicher 4 Wörter × 4 Bit', 18);
+    for(let j = 0; j < 4; j++){ k.coilNet(KR[j], 600 + j*200, 1520, 'R' + j); k.coilNet(KW[j], 1500 + j*200, 1520, 'W' + j); }
+    for(let j = 0; j < 4; j++){ const cy = 160 + j*320; b.txt(480, cy - 60, 'Wort ' + j, 16);
+      for(let i = 3; i >= 0; i--){ const cx = 500 + (3 - i)*540, u = 'abcd'[3 - i], Mr = k.relay('relay_dpdt', 'KM' + j + i);
+        k.cell(Mr, KW[j], u, cx, cy, 'D' + i, 'nc');
+        k.at(KR[j], u, cx + 300, cy); b.pwr([cx + 270, cy], '+12V'); k.at(Mr, 'b', cx + 400, cy + 10); b.w([cx + 330, cy + 10], [cx + 370, cy + 10]); lab([cx + 430, cy + 20], 'Q' + i); } }
+    // Datenweg zum Speicher: EINGEBEN = Schalter E, sonst Akku
+    // Akku: Master (KMA) und Slave (KAK), Datenweg: LADEN = Speicherwort Q, sonst Summe S
+    b.txt(2800, 50, 'Akkumulator (Master | Slave)', 18);
+    for(let i = 3; i >= 0; i--){ const cy = 160 + (3 - i)*320, Ma = k.relay('relay_dpdt', 'KMA' + i), Ak = k.relay('relay_dpdt', 'KAK' + i), KK = i >= 2 ? KK1 : KK2;
+      const um = i % 2 ? 'a' : 'c', us = i % 2 ? 'b' : 'd';
+      k.at(KE, 'abcd'[3 - i], 2700, cy + 220); k.lab([2670, cy + 220], 'D' + i, true); lab([2730, cy + 210], 'AK' + i); lab([2730, cy + 230], 'E' + i);
+      k.at(KL, 'abcd'[3 - i], 2700, cy + 100); k.lab([2670, cy + 100], 'DA' + i, true); lab([2730, cy + 90], 'S' + i); lab([2730, cy + 110], 'Q' + i);
+      k.cell(Ma, KK, um, 2900, cy, 'DA' + i, 'nc', 'AV');
+      k.cell(Ak, KK, us, 3200, cy, 'MA' + i, 'no', 'AV');
+      k.at(Ma, 'b', 3500, cy + 10); k.supply([3470, cy + 10], 'AV'); lab([3530, cy + 20], 'MA' + i);
+      k.at(Ak, 'b', 3500, cy + 120); b.pwr([3470, cy + 120], '+12V'); lab([3530, cy + 130], 'AK' + i);
+    }
+    // Addierwerk: A = Akku, B = Speicherwort
+    b.txt(500, 1740, 'Addierwerk: Akku + Speicherwort', 18);
+    for(let i = 3; i >= 0; i--){ const ox = 500 + (3 - i)*680, KA = k.relay('relay_3pdt', 'KX' + i), KB = k.relay('relay_3pdt', 'KY' + i), KC = k.relay('relay_3pdt', 'KZ' + i);
+      k.coilNet(KA, ox + 100, 1880, 'AK' + i); k.coilNet(KB, ox + 300, 1880, 'Q' + i); k.coilNet(KC, ox + 500, 1880, 'C' + i);
+      const o = k.fa(ox + 120, 2080, KA, KB, KC); lab(o.S, 'S' + i); b.w(o.C, [o.S[0] + 30, o.C[1]]); b.add('netlabel', o.S[0] + 30, o.C[1], {value:'C' + (i + 1)}); }
+    // Anzeige
+    b.txt(3800, 50, 'Anzeige', 18);
+    for(let i = 3; i >= 0; i--){ k.ledNet(3800, 160 + (3 - i)*70, 'AK' + i, 'Akku ' + i + ' (' + (1 << i) + ')', 'rot'); k.ledNet(3800, 520 + (3 - i)*70, 'Q' + i, 'Wort ' + i + ' (' + (1 << i) + ')', 'grün'); }
+    k.ledNet(3800, 860, 'C4', 'Übertrag', 'gelb');
+   }},
+  {group:'Relaislogik', id:'kontaktprellen', title:'Kontaktprellen: Warum man Taster entprellt (74HC393, 74HC14)', text:[
+    'Ein mechanischer Kontakt schließt nicht sauber: Er federt in den ersten Millisekunden einige Male zurück. In dieser Schaltung ist „Kontakte prellen“ eingeschaltet.',
+    'Oben zählt die erste Hälfte des 74HC393 die fallenden Flanken direkt am Taster (Netz T): Jeder Druck zählt mehrfach. Unten liegt ein RC-Glied (10 kΩ, 1 µF, τ = 10 ms)',
+    'mit Schmitt-Trigger 74HC14 dazwischen: Die kurzen Unterbrechungen kommen am Kondensator kaum an, die zweite Zählerhälfte zählt genau einmal je Druck.',
+    'Läuft in Zeitlupe (100 ms/s), damit man das Prellen auf dem Oszilloskop sieht (gelb T, blau RC). Ohne Haken bei „Kontakte prellen“ zählen beide gleich.'],
+   speed:0.1, bounce:true,
+   build(b){
+    const k = relayKit(b), lab = k.lab;
+    const s = b.add('button_no', 120, 200, {value:'Druck'}); s.id = 'SDRUCK'; b.pwr(b.p(s, '1'), '+5V');
+    const rp = b.add('resistor', 200, 280, {rot:90, value:'10k'}); b.w(b.p(s, '2'), [260, 200]); b.add('netlabel', 260, 200, {value:'T'}); b.w([200, 200], b.p(rp, '1')); b.gnd(b.p(rp, '2'));
+    const r = b.add('resistor', 330, 400, {value:'10k'}), c = b.add('capacitor', 420, 460, {value:'1u'}); lab(b.p(r, '1'), 'T', true);
+    b.w(b.p(r, '2'), [420, 400]); b.w([420, 400], b.p(c, '1')); b.gnd(b.p(c, '2')); b.add('netlabel', 420, 400, {value:'RC'});
+    const u2 = b.add('ttl7414', 520, 400); u2.units.a.x = 520; u2.units.a.y = 400; 'bcdef'.split('').forEach((un, i) => { u2.units[un].x = 200 + i*130; u2.units[un].y = 860; }); u2.units.p.x = 880; u2.units.p.y = 860;
+    b.txt(160, 800, 'unbenutzte Gatter und Versorgung (intern 5 V)', 13); b.w([420, 400], [480, 400]);
+    lab(b.p(u2, '2', 'a'), 'TE');
+    const u = b.add('ttl74393', 760, 200); u.units.a.x = 760; u.units.a.y = 200; u.units.b.x = 760; u.units.b.y = 440; u.units.p.x = 1000; u.units.p.y = 860;
+    lab(b.p(u, '1', 'a'), 'T', true); lab(b.p(u, '13', 'b'), 'TE', true);
+    for(const [pin, un] of [['2', 'a'], ['12', 'b']]){ const q = b.p(u, pin, un); b.w(q, [q[0] - 20, q[1]], [q[0] - 20, q[1] + 30]); b.gnd([q[0] - 20, q[1] + 30]); }
+    ['3', '4', '5', '6'].forEach((pn, i) => lab(b.p(u, pn, 'a'), 'P' + i)); ['11', '10', '9', '8'].forEach((pn, i) => lab(b.p(u, pn, 'b'), 'F' + i));
+    b.txt(1080, 110, 'direkt vom Taster', 16); b.txt(1080, 420, 'entprellt (RC + Schmitt-Trigger)', 16);
+    for(let i = 0; i < 4; i++){ k.ledNet(1100, 160 + i*64, 'P' + i, 'Bit ' + i, 'rot'); k.ledNet(1100, 470 + i*64, 'F' + i, 'Bit ' + i, 'grün'); }
+    const sc = b.add('scope', 1600, 320); lab(b.p(sc, 'CH1'), 'T', true); lab(b.p(sc, 'CH2'), 'RC', true); b.gnd(b.p(sc, 'COM'));
+   }},
 ];
 function exampleDoc(ex){
   if(ex.doc) return JSON.parse(JSON.stringify(ex.doc));
-  const comps = [], wires = [], texts = [], cnt = {};
-  const add = (type, x, y, o = {}) => { const pre = BUILTIN[type].prefix; cnt[pre] = (cnt[pre] || 0) + 1;
+  const comps = [], wires = [], texts = [], junctions = [], cnt = {};
+  const lib = ex.lib ? ex.lib() : {}; Object.assign(LIB, lib);
+  const add = (type, x, y, o = {}) => { const pre = (BUILTIN[type] || LIB[type]).prefix; cnt[pre] = (cnt[pre] || 0) + 1;
     const c = makeComp(type, x, y, o.rot || 0, !!o.mirror, pre + cnt[pre]); if(o.value !== undefined) c.value = o.value; if(o.ref) c.units.main.refOff = o.ref; if(o.val) c.units.main.valOff = o.val; if(o.sim) c.sim = JSON.parse(JSON.stringify(o.sim)); comps.push(c); return c; };
   const b = {add, p:(c, id, u) => unitPins(c, u || 'main').find(q => q.id === id).pos.slice(),
     w:(...pts) => wires.push({id:'e' + (wires.length + 1), points:pts.map(q => q.slice())}),
     gnd:(p, o) => add('gnd', p[0], p[1], o), pwr:(p, v, o) => add('power', p[0], p[1], Object.assign({value:v}, o || {})), lbl:(p, v) => add('netlabel', p[0], p[1], {value:v}),
-    txt:(x, y, t, size) => texts.push({id:'x' + (texts.length + 1), x, y, text:t, size:size || 13})};
+    txt:(x, y, t, size) => texts.push({id:'x' + (texts.length + 1), x, y, text:t, size:size || 13}), junction:p => junctions.push(p.slice())};
   ex.build(b);
+  if(ex.noText) return {components:comps, wires, junctions, texts:[]};
   ex.text.forEach((t, i) => texts.push({id:'t' + (i + 1), x:40, y:-70 + i*18, text:t, size:13}));
   texts.push({id:'t9', x:40, y:-100, text:ex.title, size:17});
-  return {version:1, library:{}, sheet:{title:ex.title, author:'', rev:'', date:'', frame:false, simSpeed:ex.speed ? String(ex.speed) : '', simDc:ex.dc === false ? 'aus' : ''}, components:comps, wires, junctions:[], texts};
+  return {version:1, library:lib, sheet:{title:ex.title, author:'', rev:'', date:'', frame:false, simSpeed:ex.speed ? String(ex.speed) : '', simDc:ex.dc === false ? 'aus' : '', simBounce:ex.bounce ? 'an' : ''}, components:comps, wires, junctions, texts};
 }
 (function(){
   const sel = document.getElementById('exSel');
