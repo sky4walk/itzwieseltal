@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pi-Werkbank – Archimedes, Reihen, Chudnovsky, BBP und Statistik</title>
+<meta name="description" content="Pi-Werkbank: Polygonverfahren des Archimedes, Wettlauf der Reihen, Millionen Stellen mit Chudnovsky, BBP-Hexziffern, Statistik, Monte Carlo und Gedächtnistrainer – komplett offline.">
+<style>
+:root {
+  --bg: #15171c; --panel: #1c1f26; --panel2: #222631; --line: #2e3340; --text: #d8dde8; --dim: #8a93a6;
+  --accent: #ffd43b; --blue: #4b8bbe; --blue2: #6aa6d8; --green: #7bd88f; --red: #ff6b6b; --orange: #f5a35c; --purple: #c792ea; --cyan: #5fd3e6;
+  --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, "DejaVu Sans Mono", "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { display: flex; flex-direction: column; min-height: 100vh; }
+a { color: var(--blue2); }
+code { font-family: var(--mono); background: #2a2f3b; padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+button, select, input, textarea { font: inherit; color: inherit; }
+header { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: linear-gradient(90deg, #3a2a12, #1c1f26 60%); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+.logo .pi { font-size: 30px; color: var(--accent); font-family: Georgia, serif; line-height: 1; }
+.logo small { font-weight: 400; color: var(--dim); font-size: 12px; display: block; margin-top: -2px; }
+nav.tabs { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+nav.tabs button { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px 11px; cursor: pointer; color: var(--dim); }
+nav.tabs button.active { color: var(--text); background: var(--panel2); border-color: var(--line); }
+main { flex: 1; padding: 14px; }
+.view { display: none; }
+.view.active { display: block; }
+.grid2 { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr); gap: 14px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+.card h2 { margin: 0 0 8px; font-size: 16px; color: var(--accent); }
+.card h3 { margin: 12px 0 6px; font-size: 14px; color: var(--blue2); }
+.card p { margin: 6px 0; }
+.dim { color: var(--dim); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: #48506a; background: #283041; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.run { background: #2f5d3a; border-color: #3f7a4c; }
+.btn.stop { background: #5d2f2f; border-color: #7a3f3f; }
+input[type=number], input[type=text], select, textarea { background: #12141a; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+input[type=range] { accent-color: var(--accent); }
+textarea { width: 100%; min-height: 90px; font-family: var(--mono); resize: vertical; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: right; font-family: var(--mono); }
+th { color: var(--dim); font-family: inherit; font-weight: 600; }
+td.l, th.l { text-align: left; }
+canvas { background: #101217; border: 1px solid var(--line); border-radius: 8px; width: 100%; display: block; }
+.digits { font-family: var(--mono); font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; background: #101217; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 420px; overflow: auto; }
+.digits .hl { background: var(--accent); color: #000; border-radius: 2px; }
+.big { font-family: var(--mono); font-size: 22px; color: var(--accent); }
+.ok { color: var(--green); } .bad { color: var(--red); }
+.progress { height: 6px; background: #101217; border-radius: 3px; overflow: hidden; border: 1px solid var(--line); flex: 1; min-width: 120px; }
+.progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 12px; }
+.legend i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13px; }
+.kv b { color: var(--dim); font-weight: 500; }
+.kv span { font-family: var(--mono); }
+.formula { font-family: var(--mono); background: #101217; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre; overflow-x: auto; font-size: 12.5px; }
+.trainer { font-family: var(--mono); font-size: 18px; letter-spacing: 1px; }
+footer.links { padding: 10px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="pi">π</span><div>Pi-Werkbank<small>von Archimedes bis Chudnovsky</small></div></div>
+  <nav class="tabs" id="tabs">
+    <button data-v="arch" class="active">🔷 Archimedes</button>
+    <button data-v="race">🏁 Wettlauf</button>
+    <button data-v="digits">🔢 Ziffern</button>
+    <button data-v="bbp">🧮 BBP</button>
+    <button data-v="stats">📊 Statistik</button>
+    <button data-v="mc">🎯 Monte Carlo</button>
+    <button data-v="prec">📏 Genauigkeit</button>
+    <button data-v="mem">🧠 Gedächtnis</button>
+  </nav>
+</header>
+<main>
+
+<!-- ================= ARCHIMEDES ================= -->
+<section class="view active" id="v-arch">
+  <div class="grid2">
+    <div class="card">
+      <h2>Polygonverfahren des Archimedes</h2>
+      <p class="dim">Kreis mit Durchmesser 1: Der Umfang ist genau π. Das innere Vieleck liefert eine untere, das äußere eine obere Schranke.</p>
+      <canvas id="archCv" width="560" height="560"></canvas>
+      <div class="row">
+        <label>Ecken n = <b id="archN">6</b></label>
+        <input type="range" id="archK" min="0" max="12" value="0" style="flex:1">
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="archIn" checked> innen</label>
+        <label><input type="checkbox" id="archOut" checked> außen</label>
+        <label>Lupe ×<b id="archZv">1</b></label>
+        <input type="range" id="archZ" min="0" max="100" value="0" style="flex:1">
+        <button class="btn run" id="archAnim">▶ Verdoppeln</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Schranken</h2>
+      <div class="kv" id="archKV"></div>
+      <h3>Verdopplungsformel</h3>
+      <div class="formula">a(2n) = 2·a(n)·b(n) / (a(n)+b(n))   (außen, harmonisches Mittel)
+b(2n) = √( a(2n) · b(n) )          (innen, geometrisches Mittel)
+Start: b(6) = 3,  a(6) = 2√3</div>
+      <h3>Tabelle</h3>
+      <table id="archTab"><thead><tr><th>Ecken</th><th>innen</th><th>außen</th><th>Breite</th><th>Stellen</th></tr></thead><tbody></tbody></table>
+      <p class="dim">Archimedes selbst gab bei 96 Ecken 223/71 ≈ 3,14085 &lt; π &lt; 22/7 ≈ 3,14286 an. Er rundete die Wurzeln bewusst „sicher“, deshalb ist seine Spanne etwas breiter. Ab etwa 2²⁶ Ecken frisst die Rundung der Gleitkommazahlen den Gewinn wieder auf.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WETTLAUF ================= -->
+<section class="view" id="v-race">
+  <div class="card">
+    <h2>Wettlauf der Verfahren</h2>
+    <p class="dim">Wie viele korrekte Nachkommastellen liefert jedes Verfahren nach k Gliedern bzw. Iterationen? (Gemessen als −log₁₀ des Fehlers, gekappt bei 200 Stellen.) Die Gleitkomma-Verfahren rechnen mit 64-Bit-Zahlen, die schnellen Verfahren mit beliebig großen Ganzzahlen.</p>
+    <div class="row"><button class="btn run" id="raceRun">▶ Wettlauf starten</button><div class="progress"><div id="raceProg"></div></div><span id="raceInfo" class="dim"></span></div>
+    <canvas id="raceCv" width="1100" height="420"></canvas>
+    <div class="legend" id="raceLeg"></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Einzelwert</h2>
+      <div class="row">
+        <select id="raceM"></select>
+        <label>k = <input type="number" id="raceK" value="10" min="1" max="10000000" style="width:110px"></label>
+        <button class="btn" id="raceOne">Berechnen</button>
+      </div>
+      <div class="digits" id="raceOut" style="max-height:200px"></div>
+    </div>
+    <div class="card">
+      <h2>Formeln</h2>
+      <div class="formula" id="raceF"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ZIFFERN ================= -->
+<section class="view" id="v-digits">
+  <div class="grid2">
+    <div class="card">
+      <h2>Chudnovsky mit Binary Splitting</h2>
+      <p class="dim">Etwa 14,18 Stellen pro Glied. Die Rechnung läuft im Hintergrund (Web Worker) mit den BigInt-Ganzzahlen des Browsers.</p>
+      <div class="row">
+        <label>Stellen <input type="number" id="digN" value="100000" min="10" max="5000000" step="1000" style="width:120px"></label>
+        <select id="digBase"><option value="10">dezimal</option><option value="16">hexadezimal</option><option value="2">binär</option></select>
+        <button class="btn run" id="digRun">▶ Berechnen</button>
+        <button class="btn stop" id="digStop" disabled>■ Abbrechen</button>
+        <button class="btn" id="digSave" disabled>💾 Als .txt speichern</button>
+      </div>
+      <div class="row"><span id="digInfo" class="dim">Bereit.</span></div>
+      <div class="kv" id="digKV"></div>
+    </div>
+    <div class="card">
+      <h2>Spigot – Ziffern zum Zuschauen</h2>
+      <p class="dim">Gibbons' unbeschränkter Spigot-Algorithmus (2006): Ziffer für Ziffer, nur mit Ganzzahlen. Er wird mit jeder Ziffer langsamer.</p>
+      <div class="row">
+        <button class="btn run" id="spgRun">▶ Tropfen lassen</button>
+        <button class="btn stop" id="spgStop" disabled>■ Stopp</button>
+        <label>Tempo <input type="range" id="spgSpeed" min="1" max="200" value="20"></label>
+        <span id="spgInfo" class="dim"></span>
+      </div>
+      <div class="digits" id="spgOut" style="max-height:200px">3.</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Ergebnis</h2>
+    <p class="dim">Angezeigt werden höchstens die ersten 20.000 und die letzten 500 Stellen, die vollständige Zahl gibt es über „Speichern“.</p>
+    <div class="digits" id="digOut">—</div>
+  </div>
+</section>
+
+<!-- ================= BBP ================= -->
+<section class="view" id="v-bbp">
+  <div class="grid2">
+    <div class="card">
+      <h2>BBP: Hex-Ziffern ab beliebiger Position</h2>
+      <div class="formula">       ∞    1     4       2       1       1
+π  =   Σ  ────( ───── − ───── − ───── − ───── )
+      k=0  16^k  8k+1    8k+4    8k+5    8k+6</div>
+      <p class="dim">Liefert die hexadezimalen Nachkommastellen ab Position n+1, ohne die Stellen davor zu berechnen. Rechenzeit wächst etwa linear mit n, der Speicher bleibt praktisch null. Gleitkomma-Rundung erlaubt etwa 8 sichere Hex-Ziffern.</p>
+      <div class="row">
+        <label>Position n = <input type="number" id="bbpN" value="1000000" min="0" max="10000000" style="width:130px"></label>
+        <button class="btn run" id="bbpRun">▶ Extrahieren</button>
+        <button class="btn stop" id="bbpStop" disabled>■</button>
+      </div>
+      <div class="row">
+        <button class="btn" data-bbp="0">n = 0</button><button class="btn" data-bbp="999">1.000</button><button class="btn" data-bbp="99999">100.000</button><button class="btn" data-bbp="999999">1 Mio.</button><button class="btn" data-bbp="9999999">10 Mio. (~20 s)</button>
+      </div>
+      <div class="row"><div class="progress"><div id="bbpProg"></div></div></div>
+      <div class="kv" id="bbpKV"></div>
+    </div>
+    <div class="card">
+      <h2>Gegenprobe wie bei den Weltrekorden</h2>
+      <p class="dim">y-cruncher prüft Rekordläufe, indem es die letzten Hex-Ziffern des Chudnovsky-Ergebnisses mit BBP vergleicht. Hier lässt sich das im Kleinen nachstellen: Chudnovsky rechnet alle Hex-Stellen bis Position n+8, BBP nur die letzten.</p>
+      <div class="row">
+        <label>n = <input type="number" id="vfyN" value="200000" min="10" max="2000000" style="width:120px"></label>
+        <button class="btn run" id="vfyRun">▶ Gegenprobe</button>
+      </div>
+      <div class="kv" id="vfyKV"></div>
+      <h3>Bekannte Werte (Bailey)</h3>
+      <table><thead><tr><th class="l">Position</th><th class="l">Hex-Ziffern</th></tr></thead><tbody>
+        <tr><td class="l">10⁶ + 1</td><td class="l">26C65E52CB4593</td></tr>
+        <tr><td class="l">10⁷ + 1</td><td class="l">17AF5863EFED8D</td></tr>
+        <tr><td class="l">10⁸ + 1</td><td class="l">ECB840E21926EC</td></tr>
+        <tr><td class="l">10⁹ + 1</td><td class="l">85895585A0428B</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= STATISTIK ================= -->
+<section class="view" id="v-stats">
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">Ist Pi normal?</h2>
+      <span class="spacer" style="flex:1"></span>
+      <label>Stellen <select id="stN"><option>10000</option><option selected>100000</option><option>1000000</option><option>3000000</option></select></label>
+      <button class="btn run" id="stRun">▶ Analysieren</button>
+      <span id="stInfo" class="dim"></span>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Ziffernhäufigkeit</h2>
+      <canvas id="stCv" width="560" height="280"></canvas>
+      <div class="kv" id="stKV" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>Suche in Pi</h2>
+      <p class="dim">Geburtsdatum (TTMMJJ), PLZ, Telefonnummer … Ein Block aus k Ziffern steht im Mittel nach etwa 10ᵏ Stellen.</p>
+      <div class="row">
+        <input type="text" id="srQ" value="999999" style="width:160px" inputmode="numeric">
+        <button class="btn run" id="srRun">🔍 Suchen</button>
+        <button class="btn" data-sr="999999">Feynman-Punkt</button>
+        <button class="btn" data-sr="314159">314159</button>
+        <button class="btn" data-sr="0123456789">0123456789</button>
+      </div>
+      <div class="kv" id="srKV"></div>
+      <div class="digits" id="srCtx" style="max-height:140px;margin-top:8px"></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Ziffernbild</h2>
+      <p class="dim">Jede Ziffer ein Pixel, Farbe nach Ziffer. Eine normale Zahl sieht aus wie Rauschen, und genau das zeigt Pi.</p>
+      <canvas id="pxCv" width="560" height="280"></canvas>
+      <div class="row"><label><input type="checkbox" id="pxBin"> nur gerade/ungerade (schwarz/weiß)</label></div>
+    </div>
+    <div class="card">
+      <h2>Weitere Tests</h2>
+      <div class="kv" id="st2KV"></div>
+      <h3>Längste Wiederholungen</h3>
+      <table id="runTab"><thead><tr><th class="l">Ziffer</th><th>längste Folge</th><th>erstmals ab Stelle</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MONTE CARLO ================= -->
+<section class="view" id="v-mc">
+  <div class="grid2">
+    <div class="card">
+      <h2>Regentropfen auf ein Quadrat</h2>
+      <p class="dim">Zufallspunkte im Einheitsquadrat: Der Anteil im Viertelkreis nähert sich π/4. Der Fehler schrumpft nur mit 1/√N, für jede weitere Stelle braucht man also hundertmal so viele Punkte.</p>
+      <canvas id="mcCv" width="520" height="520"></canvas>
+      <div class="row">
+        <button class="btn run" id="mcRun">▶ Regnen lassen</button>
+        <button class="btn stop" id="mcStop" disabled>■ Stopp</button>
+        <button class="btn" id="mcReset">↺ Neu</button>
+        <label>Tropfen/Bild <select id="mcRate"><option>10</option><option selected>200</option><option>5000</option><option>100000</option></select></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Stand</h2>
+      <div class="kv" id="mcKV"></div>
+      <canvas id="mcErr" width="560" height="260" style="margin-top:10px"></canvas>
+      <p class="dim">Graue Linie: erwarteter Fehler 1,64/√N. Die Schätzung tanzt ständig um diesen Wert herum. Monte Carlo ist ein schönes Experiment, aber das schlechteste Verfahren dieser Werkbank.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GENAUIGKEIT ================= -->
+<section class="view" id="v-prec">
+  <div class="grid2">
+    <div class="card">
+      <h2>Wie viele Stellen braucht man?</h2>
+      <p class="dim">Fehler im Umfang ≤ d · 10⁻ⁿ  ⇒  n ≈ log₁₀(d / Genauigkeit)</p>
+      <div class="row"><label>Durchmesser <input type="number" id="pD" value="12742" style="width:130px"></label><select id="pDu"></select></div>
+      <div class="row"><label>Genauigkeit <input type="number" id="pT" value="1" style="width:130px"></label><select id="pTu"></select></div>
+      <div class="big" id="pRes">—</div>
+      <div class="kv" id="pKV"></div>
+    </div>
+    <div class="card">
+      <h2>Beispiele</h2>
+      <table id="pTab"><thead><tr><th class="l">Anwendung</th><th>Durchmesser</th><th>Ziel</th><th>Stellen</th></tr></thead><tbody></tbody></table>
+      <p class="dim">Klick auf eine Zeile übernimmt die Werte. Zum Vergleich: <code>Math.PI</code> = 3.141592653589793 hat 15 Nachkommastellen, das entspricht der Genauigkeit einer 64-Bit-Gleitkommazahl.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GEDÄCHTNIS ================= -->
+<section class="view" id="v-mem">
+  <div class="grid2">
+    <div class="card">
+      <h2>Pi-Trainer</h2>
+      <p class="dim">Tippe die Nachkommastellen aus dem Gedächtnis. Fehler werden rot markiert.</p>
+      <div class="row"><span class="trainer">3,</span><input type="text" id="trIn" class="trainer" style="flex:1" autocomplete="off" inputmode="numeric" placeholder="14159…"></div>
+      <div class="row"><button class="btn" id="trHint">💡 nächste Ziffer</button><button class="btn" id="trClr">↺ Neu</button><span id="trInfo"></span></div>
+      <div class="digits trainer" id="trOut" style="font-size:16px"></div>
+      <h3>Zum Lernen in Zehnerblöcken</h3>
+      <div class="digits" id="trBlocks" style="max-height:180px"></div>
+    </div>
+    <div class="card">
+      <h2>Major-System</h2>
+      <p class="dim">Jede Ziffer wird zu einem Konsonanten, Vokale sind frei. Ziffernpaare werden so zu Wörtern und die Wörter zu Bildern.</p>
+      <table id="majTab"><thead><tr><th>Ziffer</th><th class="l">Laut</th><th class="l">Eselsbrücke</th></tr></thead><tbody></tbody></table>
+      <div class="row"><label>Ab Stelle <input type="number" id="majS" value="1" min="1" style="width:90px"></label><label>Paare <input type="number" id="majC" value="10" min="1" max="50" style="width:70px"></label><button class="btn run" id="majRun">Wörter zeigen</button></div>
+      <div class="digits" id="majOut" style="max-height:200px"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Pilish-Prüfer</h2>
+    <p class="dim">Die Buchstabenzahl jedes Wortes ergibt die nächste Ziffer von Pi, ein Wort mit 10 Buchstaben steht für 0. Satzzeichen zählen nicht.</p>
+    <textarea id="plIn">Wie o dies π macht ernstlich so vielen viele Müh</textarea>
+    <div class="row"><button class="btn run" id="plRun">✔ Prüfen</button><span id="plInfo"></span></div>
+    <div class="digits" id="plOut" style="max-height:200px"></div>
+  </div>
+</section>
+
+</main>
+<footer class="links">Pi-Werkbank – Begleitseite zum Artikel „Die wunderbare Welt des Pi“ auf <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · alles läuft lokal im Browser, es werden keine Daten gespeichert</footer>
+
+<script type="text/plain" id="coreSrc">
+// ===== Pi-Werkbank Rechenkern (läuft im Web Worker, testbar mit node) =====
+function bitLen(n){ return n === 0n ? 0 : n.toString(16).length * 4; }
+function isqrt(n){
+  if (n < 0n) throw new Error("negativ");
+  if (n < 4503599627370496n){ // 2^52
+    let x = BigInt(Math.floor(Math.sqrt(Number(n))));
+    while (x*x > n) x--; while ((x+1n)*(x+1n) <= n) x++;
+    return x;
+  }
+  const k = BigInt(Math.floor(bitLen(n) / 4));
+  let x = isqrt(n >> (2n*k)) << k;
+  x = (x + n / x) >> 1n;
+  while (x*x > n) x--;
+  while ((x+1n)*(x+1n) <= n) x++;
+  return x;
+}
+const C3_24 = 640320n**3n / 24n;
+function bs(a, b){
+  if (b - a === 1){
+    let P, Q;
+    if (a === 0){ P = 1n; Q = 1n; }
+    else { const A = BigInt(a); P = (6n*A-5n)*(2n*A-1n)*(6n*A-1n); Q = A*A*A*C3_24; }
+    let T = P * (13591409n + 545140134n*BigInt(a));
+    if (a & 1) T = -T;
+    return [P, Q, T];
+  }
+  const m = (a + b) >> 1;
+  const [P1, Q1, T1] = bs(a, m), [P2, Q2, T2] = bs(m, b);
+  return [P1*P2, Q1*Q2, Q2*T1 + P1*T2];
+}
+// floor(pi * base^digits)
+function chudnovsky(digits, base){
+  base = base || 10;
+  const perTerm = 14.181647462725477 * Math.log(10) / Math.log(base);
+  const N = Math.floor(digits / perTerm) + 2;
+  const [, Q, T] = bs(0, N);
+  const guard = 10;
+  const one = BigInt(base) ** BigInt(digits + guard);
+  const sq = isqrt(10005n * one * one);
+  return (Q * 426880n * sq / T) / (BigInt(base) ** BigInt(guard));
+}
+// BBP: Hex-Ziffern ab Nachkommastelle n+1
+function modpow(b, e, m){
+  let r = 1; b %= m;
+  while (e > 0){ if (e & 1) r = (r * b) % m; b = (b * b) % m; e = Math.floor(e / 2); }
+  return r;
+}
+function bbpS(j, n, prog){
+  let s = 0;
+  for (let k = 0; k <= n; k++){
+    const m = 8*k + j;
+    s = (s + modpow(16, n - k, m) / m) % 1;
+    if (prog && (k & 0x3FFFF) === 0) prog(k / n);
+  }
+  for (let k = n + 1; ; k++){
+    const t = Math.pow(16, n - k) / (8*k + j);
+    if (t < 1e-17) break;
+    s += t;
+  }
+  return s % 1;
+}
+function bbpHex(n, prog){
+  const p = (i) => prog ? (f) => prog((i + f) / 4) : null;
+  let x = 4*bbpS(1, n, p(0)) - 2*bbpS(4, n, p(1)) - bbpS(5, n, p(2)) - bbpS(6, n, p(3));
+  x = ((x % 1) + 1) % 1;
+  let out = "";
+  for (let i = 0; i < 10; i++){ x *= 16; const d = Math.floor(x); out += d.toString(16); x -= d; }
+  return out;
+}
+// Reihen für den Wettlauf (BigInt Festkomma, prec Dezimalstellen)
+function machinLike(prec, terms){  // pi nach Machin mit begrenzter Gliederzahl je arctan
+  const one = 10n ** BigInt(prec + 10);
+  function atanInv(x, maxT){
+    const X = BigInt(x), x2 = X*X; let term = one / X, sum = term, n = 1n, sign = -1n, c = 1;
+    while (term !== 0n && c < maxT){ term /= x2; sum += sign * term / (2n*n+1n); sign = -sign; n++; c++; }
+    return sum;
+  }
+  return 4n*(4n*atanInv(5, terms) - atanInv(239, terms)) / 10n**10n;
+}
+function chudTerms(prec, terms){
+  const [, Q, T] = bs(0, terms);
+  const one = 10n ** BigInt(prec + 10);
+  return (Q * 426880n * isqrt(10005n*one*one) / T) / 10n**10n;
+}
+function ramanujanTerms(prec, terms){ // 1914: 1/pi = 2sqrt2/9801 * sum (4k)!(1103+26390k)/((k!)^4 396^(4k))
+  const one = 10n ** BigInt(prec + 10);
+  let sum = 0n, term = one; // term_k without (1103+26390k)
+  for (let k = 0; k < terms; k++){
+    if (k > 0){
+      const K = BigInt(k);
+      term = term * (4n*K-3n)*(4n*K-2n)*(4n*K-1n)*(4n*K) / (K*K*K*K * 396n**4n);
+    }
+    sum += term * (1103n + 26390n*BigInt(k));
+  }
+  const s2 = isqrt(2n*one*one);
+  // pi = 9801 / (2 sqrt2 * sum)
+  return (9801n * one * one * one) / (2n * s2 * sum) / 10n**10n;
+}
+function gaussLegendre(prec, iters){
+  const one = 10n ** BigInt(prec + 10);
+  let a = one, b = isqrt(one*one/2n), t = one/4n, p = 1n;
+  for (let i = 0; i < iters; i++){
+    const an = (a + b) / 2n;
+    b = isqrt(a*b);
+    t = t - p*(a-an)*(a-an)/one;
+    a = an; p *= 2n;
+  }
+  return ((a+b)*(a+b)/(4n*t)) / 10n**10n;
+}
+function correctDigits(approxStr, refStr){
+  let i = 0; while (i < approxStr.length && i < refStr.length && approxStr[i] === refStr[i]) i++;
+  return Math.max(0, i - 1); // ohne die führende 3
+}
+
+// ---------- Wettlauf ----------
+function errDigits(approx, ref, prec){ // beide skaliert mit 10^prec
+  let e = approx - ref; if (e < 0n) e = -e;
+  if (e === 0n) return prec;
+  return Math.max(0, prec - e.toString().length);
+}
+function floatDigits(x){ const e = Math.abs(x - Math.PI); return e === 0 ? 15.5 : Math.min(15.5, Math.max(0, -Math.log10(e))); }
+function floatMethod(name, k){
+  if (name === "leibniz"){ let s = 0; for (let i = 0; i < k; i++) s += (i & 1 ? -1 : 1) / (2*i + 1); return 4*s; }
+  if (name === "wallis"){ let p = 1; for (let i = 1; i <= k; i++){ const f = 4*i*i; p *= f / (f - 1); } return 2*p; }
+  if (name === "nila"){ let s = 3, sg = 1; for (let i = 1; i <= k; i++){ const a = 2*i; s += sg * 4 / (a*(a+1)*(a+2)); sg = -sg; } return s; }
+  if (name === "arch"){ let a = 2*Math.sqrt(3), b = 3; for (let i = 1; i < k; i++){ a = 2*a*b/(a+b); b = Math.sqrt(a*b); } return b; }
+}
+function bigMethod(name, prec, k){
+  if (name === "machin") return machinLike(prec, k);
+  if (name === "ram") return ramanujanTerms(prec, k);
+  if (name === "chud") return chudTerms(prec, k);
+  if (name === "gl") return gaussLegendre(prec, k);
+}
+const FLOATS = ["leibniz", "wallis", "nila", "arch"], BIGS = ["machin", "ram", "chud", "gl"];
+function race(post){
+  const prec = 200, ref = chudnovsky(prec + 5) / 100000n;
+  const ks = [1,2,3,5,7,10,15,20,30,50,70,100,200,500,1000,2000,5000,1e4,2e4,5e4,1e5,2e5,5e5,1e6,2e6,5e6,1e7];
+  const res = {}; let step = 0; const total = FLOATS.length*ks.length + BIGS.length*30;
+  for (const m of FLOATS){
+    res[m] = [];
+    for (const k of ks){
+      const kk = (m === "arch") ? Math.min(k, 40) : k;
+      if (m === "arch" && k > 40) { step++; continue; }
+      res[m].push([kk, floatDigits(floatMethod(m, kk))]); step++;
+    }
+    post(step / total);
+  }
+  for (const m of BIGS){
+    res[m] = [];
+    for (let k = 1; k <= 30; k++){
+      const d = errDigits(bigMethod(m, prec, k), ref, prec);
+      res[m].push([k, d]); step++;
+      if (d >= prec) { step += 30 - k; break; }
+    }
+    post(step / total);
+  }
+  return res;
+}
+function single(name, k){
+  if (FLOATS.includes(name)){
+    const x = floatMethod(name, Math.min(k, name === "arch" ? 40 : 1e8));
+    return { str: x.toPrecision(17), digits: floatDigits(x) };
+  }
+  const prec = 1000, ref = chudnovsky(prec + 5) / 100000n;
+  const kk = Math.min(k, name === "gl" ? 12 : 2000);
+  const a = bigMethod(name, prec, kk);
+  const s = a.toString();
+  return { str: s[0] + "." + s.slice(1), digits: errDigits(a, ref, prec), k: kk };
+}
+function fmtBase(v, base, digits){
+  const s = v.toString(base);
+  return s[0] + "." + s.slice(1, digits + 1);
+}
+onmessage = (ev) => {
+  const { id, cmd, a } = ev.data;
+  const post = (p) => postMessage({ id, progress: p });
+  try {
+    let result;
+    const t0 = performance.now();
+    if (cmd === "pi"){
+      const v = chudnovsky(a.n, a.base);
+      const t1 = performance.now();
+      const s = v.toString(a.base), ip = (3).toString(a.base).length;
+      result = { s: s.slice(ip, ip + a.n), ip: (3).toString(a.base), calc: t1 - t0, conv: performance.now() - t1 };
+    } else if (cmd === "bbp"){
+      result = { hex: bbpHex(a.n, post), ms: performance.now() - t0 };
+    } else if (cmd === "verify"){
+      const v = chudnovsky(a.n + 12, 16).toString(16);
+      const t1 = performance.now();
+      const b = bbpHex(a.n);
+      result = { chud: v.slice(a.n + 1, a.n + 9), bbp: b.slice(0, 8), tChud: t1 - t0, tBbp: performance.now() - t1 };
+    } else if (cmd === "race"){
+      result = race(post);
+    } else if (cmd === "single"){
+      result = single(a.m, a.k);
+      result.ms = performance.now() - t0;
+    }
+    postMessage({ id, result });
+  } catch (e) { postMessage({ id, error: String(e && e.message || e) }); }
+};
+</script>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt = (x, d = 0) => Number(x).toLocaleString("de-DE", { maximumFractionDigits: d, minimumFractionDigits: d });
+const kv = (el, rows) => { el.innerHTML = rows.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join(""); };
+
+// ---------- Tabs ----------
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-" + b.dataset.v));
+  if (b.dataset.v === "mem") ensureDigits(2000).then(trUpdate);
+  if (b.dataset.v === "mc") mcDraw(true);
+});
+
+// ---------- Worker-Verwaltung ----------
+const workerURL = URL.createObjectURL(new Blob([$("coreSrc").textContent], { type: "text/javascript" }));
+const workers = {};
+let jobId = 0;
+function job(lane, cmd, a, onProg){
+  if (!workers[lane]) workers[lane] = { w: new Worker(workerURL), jobs: {} };
+  const L = workers[lane];
+  L.w.onmessage = (ev) => {
+    const j = L.jobs[ev.data.id]; if (!j) return;
+    if ("progress" in ev.data){ j.p && j.p(ev.data.progress); return; }
+    delete L.jobs[ev.data.id];
+    ev.data.error ? j.rej(new Error(ev.data.error)) : j.res(ev.data.result);
+  };
+  return new Promise((res, rej) => { const id = ++jobId; L.jobs[id] = { res, rej, p: onProg }; L.w.postMessage({ id, cmd, a }); });
+}
+function killLane(lane){
+  const L = workers[lane]; if (!L) return;
+  L.w.terminate(); Object.values(L.jobs).forEach(j => j.rej(new Error("abgebrochen"))); delete workers[lane];
+}
+// gemeinsamer Ziffernvorrat (dezimal, ohne "3.")
+let PI_DEC = "";
+let piPromise = null, piPromiseN = 0;
+function ensureDigits(n){
+  if (PI_DEC.length >= n) return Promise.resolve(PI_DEC);
+  if (piPromise && piPromiseN >= n) return piPromise;
+  piPromiseN = n;
+  piPromise = job("pool", "pi", { n, base: 10 }).then(r => { if (r.s.length > PI_DEC.length) PI_DEC = r.s; return PI_DEC; });
+  return piPromise;
+}
+
+// ---------- Canvas-Hilfen ----------
+function canvasRatio(cv){ if (!cv._ratio) cv._ratio = cv.height / cv.width; return cv._ratio; }
+function prep(cv){
+  const ratio = canvasRatio(cv), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(200, Math.round(r.width || 500)), h = Math.round(w * ratio);
+  cv.style.height = h + "px"; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { g, w, h };
+}
+const DIGCOL = ["#4b8bbe","#7bd88f","#ffd43b","#ff6b6b","#c792ea","#f5a35c","#5fd3e6","#e06c9f","#b5c46a","#d8dde8"];
+
+// =================== ARCHIMEDES ===================
+function archBounds(maxK){
+  const rows = []; let a = 2*Math.sqrt(3), b = 3, n = 6;
+  for (let k = 0; k <= maxK; k++){ rows.push({ n, b, a }); a = 2*a*b/(a+b); b = Math.sqrt(a*b); n *= 2; }
+  return rows;
+}
+const ARCH = archBounds(30);
+function archDraw(){
+  const k = +$("archK").value, n = 6 * 2**k;
+  const zoom = Math.pow(10, +$("archZ").value / 25);
+  $("archN").textContent = fmt(n); $("archZv").textContent = fmt(zoom, zoom < 10 ? 1 : 0);
+  const { g, w, h } = prep($("archCv"));
+  const R = w * 0.4;
+  // Zoom um den Punkt (R, 0) – rechte Kante, dort liegt eine Ecke des inneren Vielecks
+  const cx = w/2 - (zoom - 1) * R, cy = h/2;
+  g.save(); g.translate(cx, cy); g.scale(zoom, zoom);
+  const lw = 1.5 / zoom;
+  // Hilfskreuz
+  g.strokeStyle = "#2a2f3b"; g.lineWidth = lw; g.beginPath(); g.moveTo(-R*1.2,0); g.lineTo(R*1.2,0); g.moveTo(0,-R*1.2); g.lineTo(0,R*1.2); g.stroke();
+  // Kreis
+  g.strokeStyle = "#ffd43b"; g.lineWidth = 2*lw; g.beginPath(); g.arc(0, 0, R, 0, 2*Math.PI); g.stroke();
+  const poly = (rad, off, col, fill) => {
+    g.beginPath();
+    for (let i = 0; i <= n; i++){ const t = off + 2*Math.PI*i/n; const x = rad*Math.cos(t), y = -rad*Math.sin(t); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.fillStyle = fill; g.fill(); g.strokeStyle = col; g.lineWidth = lw; g.stroke();
+  };
+  if ($("archOut").checked) poly(R / Math.cos(Math.PI/n), Math.PI/n, "#ff6b6b", "rgba(255,107,107,.06)");
+  if ($("archIn").checked) poly(R, 0, "#7bd88f", "rgba(123,216,143,.08)");
+  g.restore();
+  g.fillStyle = "#8a93a6"; g.font = "12px system-ui";
+  g.fillText(`n = ${fmt(n)}  ·  grün: innen  ·  rot: außen  ·  gelb: Kreis`, 10, h - 10);
+  const r = ARCH[k];
+  kv($("archKV"), [
+    ["Ecken", fmt(n)],
+    ["untere Schranke", r.b.toFixed(12)],
+    ["obere Schranke", r.a.toFixed(12)],
+    ["π (Referenz)", Math.PI.toFixed(12)],
+    ["Breite", r.a - r.b > 0 ? (r.a - r.b).toExponential(3) : "0"],
+    ["sichere Stellen", Math.max(0, Math.floor(-Math.log10(r.a - r.b))).toString()]
+  ]);
+}
+(function archTable(){
+  const tb = $("archTab").querySelector("tbody");
+  tb.innerHTML = ARCH.slice(0, 21).map(r => {
+    const wd = r.a - r.b;
+    return `<tr${r.n === 96 ? ' style="background:#2a2614"' : ""}><td>${fmt(r.n)}</td><td>${r.b.toFixed(9)}</td><td>${r.a.toFixed(9)}</td><td>${wd > 0 ? wd.toExponential(2) : "0"}</td><td>${wd > 0 ? Math.floor(-Math.log10(wd)) : "–"}</td></tr>`;
+  }).join("");
+})();
+["archK", "archZ", "archIn", "archOut"].forEach(id => $(id).addEventListener("input", archDraw));
+let archTimer = null;
+$("archAnim").onclick = () => {
+  if (archTimer){ clearInterval(archTimer); archTimer = null; $("archAnim").textContent = "▶ Verdoppeln"; return; }
+  $("archK").value = 0; archDraw(); $("archAnim").textContent = "■ Stopp";
+  archTimer = setInterval(() => {
+    const k = +$("archK").value;
+    if (k >= 12){ clearInterval(archTimer); archTimer = null; $("archAnim").textContent = "▶ Verdoppeln"; return; }
+    $("archK").value = k + 1; archDraw();
+  }, 900);
+};
+
+// =================== WETTLAUF ===================
+const METHODS = [
+  { id: "leibniz", name: "Leibniz (1682)", col: "#ff6b6b", f: "π/4 = 1 − 1/3 + 1/5 − 1/7 + …" },
+  { id: "wallis", name: "Wallis (1655)", col: "#f5a35c", f: "π/2 = (2·2)/(1·3) · (4·4)/(3·5) · (6·6)/(5·7) · …" },
+  { id: "nila", name: "Nilakantha (15. Jh.)", col: "#e06c9f", f: "π = 3 + 4/(2·3·4) − 4/(4·5·6) + 4/(6·7·8) − …" },
+  { id: "arch", name: "Archimedes (Schritte)", col: "#b5c46a", f: "k-ter Schritt: Vieleck mit 6·2^(k−1) Ecken (untere Schranke)" },
+  { id: "machin", name: "Machin (1706)", col: "#5fd3e6", f: "π/4 = 4·arctan(1/5) − arctan(1/239)   (k Glieder je arctan)" },
+  { id: "ram", name: "Ramanujan (1914)", col: "#c792ea", f: "1/π = (2√2/9801) Σ (4k)!(1103+26390k) / ((k!)⁴ 396^(4k))" },
+  { id: "chud", name: "Chudnovsky (1988)", col: "#ffd43b", f: "1/π = 12 Σ (−1)^k (6k)!(13591409+545140134k) / ((3k)!(k!)³ 640320^(3k+3/2))" },
+  { id: "gl", name: "Gauß-Legendre / AGM", col: "#7bd88f", f: "a←(a+b)/2, b←√(ab), t←t−p(a−a')², p←2p;  π ≈ (a+b)²/(4t)" }
+];
+$("raceM").innerHTML = METHODS.map(m => `<option value="${m.id}">${m.name}</option>`).join("");
+$("raceF").textContent = METHODS.map(m => m.name.padEnd(24) + m.f).join("\n");
+$("raceLeg").innerHTML = METHODS.map(m => `<span><i style="background:${m.col}"></i>${m.name}</span>`).join("");
+let RACE = null;
+function raceDraw(){
+  const { g, w, h } = prep($("raceCv"));
+  const L = 50, B = 34, T = 12, Rr = 14;
+  const X = (k) => L + (w - L - Rr) * Math.log10(k) / 7, Y = (d) => h - B - (h - B - T) * Math.min(d, 200) / 200;
+  g.strokeStyle = "#2e3340"; g.fillStyle = "#8a93a6"; g.font = "11px system-ui"; g.lineWidth = 1;
+  for (let e = 0; e <= 7; e++){ const x = X(10**e); g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke(); g.fillText(e === 0 ? "1" : "10" + "⁰¹²³⁴⁵⁶⁷"[e], x - 8, h - B + 15); }
+  for (let d = 0; d <= 200; d += 25){ const y = Y(d); g.beginPath(); g.moveTo(L, y); g.lineTo(w - Rr, y); g.stroke(); g.fillText(d, 18, y + 4); }
+  g.fillText("Glieder / Iterationen k (logarithmisch)", w/2 - 90, h - 4);
+  g.save(); g.translate(12, h/2 + 40); g.rotate(-Math.PI/2); g.fillText("korrekte Stellen", 0, 0); g.restore();
+  // 15-Stellen-Linie
+  g.strokeStyle = "#555c70"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(L, Y(15.5)); g.lineTo(w - Rr, Y(15.5)); g.stroke(); g.setLineDash([]);
+  g.fillText("Grenze 64-Bit-Gleitkomma", w - 160, Y(15.5) - 4);
+  if (!RACE) { g.fillStyle = "#8a93a6"; g.font = "14px system-ui"; g.fillText("„Wettlauf starten“ drücken", w/2 - 80, h/2); return; }
+  for (const m of METHODS){
+    const pts = RACE[m.id]; if (!pts) continue;
+    g.strokeStyle = m.col; g.fillStyle = m.col; g.lineWidth = 2; g.beginPath();
+    pts.forEach(([k, d], i) => { const x = X(k), y = Y(d); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    pts.forEach(([k, d]) => { g.beginPath(); g.arc(X(k), Y(d), 2.5, 0, 7); g.fill(); });
+  }
+}
+$("raceRun").onclick = async () => {
+  $("raceRun").disabled = true; $("raceInfo").textContent = "rechne …";
+  const t = performance.now();
+  try {
+    RACE = await job("race", "race", {}, p => $("raceProg").style.width = (p*100).toFixed(0) + "%");
+    $("raceInfo").textContent = `fertig in ${fmt((performance.now() - t)/1000, 1)} s`;
+  } catch (e) { $("raceInfo").textContent = e.message; }
+  $("raceRun").disabled = false; raceDraw();
+};
+$("raceOne").onclick = async () => {
+  const m = $("raceM").value, k = Math.max(1, Math.floor(+$("raceK").value || 1));
+  $("raceOut").textContent = "rechne …";
+  try {
+    const r = await job("race", "single", { m, k });
+    const name = METHODS.find(x => x.id === m).name;
+    const note = r.k && r.k !== k ? ` (begrenzt auf k = ${r.k})` : "";
+    $("raceOut").innerHTML = `<b>${name}</b>, k = ${fmt(r.k || k)}${note}: <span class="ok">${fmt(Math.floor(r.digits))} korrekte Stellen</span>, ${fmt(r.ms)} ms\n\n${r.str.slice(0, 1002)}`;
+  } catch (e) { $("raceOut").textContent = e.message; }
+};
+
+// =================== ZIFFERN ===================
+let DIG = null;
+function groupDigits(s, per = 10, line = 50){
+  let out = "";
+  for (let i = 0; i < s.length; i += per){ out += s.slice(i, i + per) + ((i + per) % line === 0 ? "\n" : " "); }
+  return out;
+}
+$("digRun").onclick = async () => {
+  const n = Math.min(5000000, Math.max(10, Math.floor(+$("digN").value || 1000))), base = +$("digBase").value;
+  $("digRun").disabled = true; $("digStop").disabled = false; $("digSave").disabled = true;
+  $("digInfo").textContent = `rechne ${fmt(n)} Stellen (Basis ${base}) …`;
+  const t = performance.now();
+  try {
+    const r = await job("dig", "pi", { n, base });
+    DIG = { s: r.s, base, n, ip: r.ip };
+    if (base === 10 && r.s.length > PI_DEC.length) PI_DEC = r.s;
+    const head = r.s.slice(0, 20000), tail = r.s.length > 20500 ? r.s.slice(-500) : "";
+    $("digOut").textContent = r.ip + ".\n" + groupDigits(head) + (tail ? `\n… (${fmt(r.s.length - 20500)} Stellen ausgelassen) …\n\nletzte 500 Stellen:\n` + groupDigits(tail) : "");
+    const terms = Math.floor(n / (14.1816 * Math.log(10) / Math.log(base))) + 2;
+    kv($("digKV"), [
+      ["Stellen", fmt(r.s.length)], ["Basis", base], ["Chudnovsky-Glieder", fmt(terms)],
+      ["Rechnung", fmt(r.calc) + " ms"], ["Umwandlung in Text", fmt(r.conv) + " ms"], ["gesamt", fmt(performance.now() - t) + " ms"],
+      ["letzte 10 Stellen", r.s.slice(-10)]
+    ]);
+    $("digInfo").textContent = "Fertig.";
+    $("digSave").disabled = false;
+  } catch (e) { $("digInfo").textContent = e.message; }
+  $("digRun").disabled = false; $("digStop").disabled = true;
+};
+$("digStop").onclick = () => { killLane("dig"); };
+$("digSave").onclick = () => {
+  if (!DIG) return;
+  const name = { 10: "dezimal", 16: "hex", 2: "binaer" }[DIG.base];
+  const blob = new Blob([DIG.ip + "." + DIG.s + "\n"], { type: "text/plain" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `pi_${DIG.n}_${name}.txt`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+};
+// Spigot (Gibbons 2006) im Hauptthread, schrittweise
+let spg = null;
+function* gibbons(){
+  let q = 1n, r = 0n, t = 1n, k = 1n, n = 3n, l = 3n;
+  while (true){
+    if (4n*q + r - t < n*t){
+      yield Number(n);
+      const nr = 10n*(r - n*t); n = (10n*(3n*q + r)) / t - 10n*n; q *= 10n; r = nr;
+    } else {
+      const nr = (2n*q + r)*l, nn = (q*(7n*k + 2n) + r*l) / (t*l);
+      q *= k; t *= l; l += 2n; k += 1n; n = nn; r = nr;
+    }
+  }
+}
+$("spgRun").onclick = () => {
+  if (spg) return;
+  const gen = gibbons(); gen.next(); // die 3
+  let count = 0, txt = "3.";
+  const t0 = performance.now();
+  $("spgOut").textContent = txt; $("spgRun").disabled = true; $("spgStop").disabled = false;
+  const tick = () => {
+    const per = +$("spgSpeed").value;
+    for (let i = 0; i < per; i++){ txt += gen.next().value; count++; }
+    $("spgOut").textContent = txt; $("spgOut").scrollTop = 1e9;
+    $("spgInfo").textContent = `${fmt(count)} Stellen · ${fmt(count / ((performance.now() - t0)/1000), 0)} Stellen/s`;
+    if (count >= 10000) { stopSpg(); return; }
+    spg = setTimeout(tick, 30);
+  };
+  spg = setTimeout(tick, 0);
+};
+function stopSpg(){ clearTimeout(spg); spg = null; $("spgRun").disabled = false; $("spgStop").disabled = true; }
+$("spgStop").onclick = stopSpg;
+
+// =================== BBP ===================
+async function bbpRun(n){
+  n = Math.max(0, Math.min(10000000, Math.floor(n)));
+  $("bbpN").value = n; $("bbpRun").disabled = true; $("bbpStop").disabled = false;
+  kv($("bbpKV"), [["Status", "rechne …"]]);
+  try {
+    const r = await job("bbp", "bbp", { n }, p => $("bbpProg").style.width = (Math.min(1, p) * 100).toFixed(0) + "%");
+    $("bbpProg").style.width = "100%";
+    const safe = Math.max(4, Math.min(10, Math.floor(13 - Math.log(Math.max(n, 1)) / Math.log(16))));
+    kv($("bbpKV"), [
+      ["Position", `ab Nachkommastelle ${fmt(n + 1)} (hex)`],
+      ["Hex-Ziffern", `<span class="big">${r.hex.slice(0, safe).toUpperCase()}</span><span class="dim">${r.hex.slice(safe).toUpperCase()}</span>`],
+      ["sicher", `${safe} Ziffern (grau: unsicher)`],
+      ["binär", r.hex.slice(0, 4).split("").map(c => parseInt(c, 16).toString(2).padStart(4, "0")).join(" ")],
+      ["Rechenzeit", fmt(r.ms) + " ms"]
+    ]);
+  } catch (e) { kv($("bbpKV"), [["Status", e.message]]); }
+  $("bbpRun").disabled = false; $("bbpStop").disabled = true;
+}
+$("bbpRun").onclick = () => bbpRun(+$("bbpN").value);
+$("bbpStop").onclick = () => killLane("bbp");
+document.querySelectorAll("[data-bbp]").forEach(b => b.onclick = () => bbpRun(+b.dataset.bbp));
+$("vfyRun").onclick = async () => {
+  const n = Math.max(10, Math.min(2000000, Math.floor(+$("vfyN").value || 1000)));
+  kv($("vfyKV"), [["Status", "rechne …"]]); $("vfyRun").disabled = true;
+  try {
+    const r = await job("vfy", "verify", { n });
+    const same = r.chud.toLowerCase() === r.bbp.toLowerCase();
+    kv($("vfyKV"), [
+      ["Chudnovsky (alle Stellen)", r.chud.toUpperCase() + `  · ${fmt(r.tChud)} ms`],
+      ["BBP (nur diese Stellen)", r.bbp.toUpperCase() + `  · ${fmt(r.tBbp)} ms`],
+      ["Ergebnis", same ? '<span class="ok">✔ übereinstimmend</span>' : '<span class="bad">✘ Abweichung</span>']
+    ]);
+  } catch (e) { kv($("vfyKV"), [["Status", e.message]]); }
+  $("vfyRun").disabled = false;
+};
+
+// =================== STATISTIK ===================
+let STAT = null;
+function chi2Q(x, k){ // obere Wahrscheinlichkeit P(X² > x) über Wilson-Hilferty
+  const z = (Math.pow(x/k, 1/3) - (1 - 2/(9*k))) / Math.sqrt(2/(9*k));
+  return 0.5 * erfc(z / Math.SQRT2);
+}
+function erfc(x){ const t = 1/(1 + 0.5*Math.abs(x)); const y = t*Math.exp(-x*x - 1.26551223 + t*(1.00002368 + t*(0.37409196 + t*(0.09678418 + t*(-0.18628806 + t*(0.27886807 + t*(-1.13520398 + t*(1.48851587 + t*(-0.82215223 + t*0.17087277))))))))); return x >= 0 ? y : 2 - y; }
+async function statRun(){
+  const n = +$("stN").value;
+  $("stInfo").textContent = "berechne Ziffern …"; $("stRun").disabled = true;
+  await ensureDigits(n);
+  const s = PI_DEC.slice(0, n);
+  const cnt = new Array(10).fill(0), pairs = new Array(100).fill(0), runs = [];
+  for (let d = 0; d < 10; d++) runs.push({ len: 0, pos: 0 });
+  let cur = -1, len = 0, start = 0;
+  for (let i = 0; i < s.length; i++){
+    const d = s.charCodeAt(i) - 48; cnt[d]++;
+    if (i > 0) pairs[(s.charCodeAt(i-1) - 48)*10 + d]++;
+    if (d === cur) len++; else { cur = d; len = 1; start = i; }
+    if (len > runs[d].len) runs[d] = { len, pos: start + 1 };
+  }
+  const e = n / 10, chi = cnt.reduce((a, c) => a + (c - e)**2 / e, 0);
+  const ep = (n - 1) / 100, chiP = pairs.reduce((a, c) => a + (c - ep)**2 / ep, 0);
+  STAT = { n, cnt, chi, chiP, runs };
+  const { g, w, h } = prep($("stCv"));
+  const L = 50, B = 26, T = 14, max = Math.max(...cnt.map(c => Math.abs(c - e))) * 1.3 || 1;
+  const Y = (v) => T + (h - B - T)/2 - (h - B - T)/2 * v / max;
+  g.strokeStyle = "#2e3340"; g.fillStyle = "#8a93a6"; g.font = "11px system-ui";
+  g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(w - 8, Y(0)); g.stroke();
+  const sd = Math.sqrt(n * 0.09);
+  g.fillStyle = "rgba(255,255,255,.05)"; g.fillRect(L, Y(sd), w - 8 - L, Y(-sd) - Y(sd));
+  g.fillStyle = "#8a93a6"; g.fillText("±1σ", w - 34, Y(sd) - 3);
+  const bw = (w - L - 8) / 10;
+  cnt.forEach((c, d) => {
+    const dv = c - e, x = L + d*bw + bw*0.15;
+    g.fillStyle = DIGCOL[d]; g.fillRect(x, Math.min(Y(0), Y(dv)), bw*0.7, Math.abs(Y(dv) - Y(0)));
+    g.fillStyle = "#d8dde8"; g.fillText(d, x + bw*0.3, h - 8);
+    g.fillStyle = "#8a93a6"; g.fillText((dv > 0 ? "+" : "") + fmt(dv), x, dv > 0 ? Y(dv) - 4 : Y(dv) + 12);
+  });
+  g.fillText("Abweichung vom Erwartungswert " + fmt(e), L, 11);
+  kv($("stKV"), [
+    ["untersucht", fmt(n) + " Nachkommastellen"],
+    ["erwartet je Ziffer", fmt(e) + " ± " + fmt(sd)],
+    ["χ² (9 Freiheitsgrade)", fmt(chi, 2) + "  (Erwartung 9)"],
+    ["p-Wert", fmt(chi2Q(chi, 9), 3) + (chi2Q(chi, 9) > 0.01 ? '  <span class="ok">unauffällig</span>' : '  <span class="bad">auffällig</span>')]
+  ]);
+  kv($("st2KV"), [
+    ["Ziffernpaare χ² (99 FG)", fmt(chiP, 1) + "  (Erwartung 99), p = " + fmt(chi2Q(chiP, 99), 3)],
+    ["gerade Ziffern", fmt(cnt[0]+cnt[2]+cnt[4]+cnt[6]+cnt[8]) + " von " + fmt(n)],
+    ["Ziffernsumme", fmt(cnt.reduce((a, c, d) => a + c*d, 0)) + "  (erwartet " + fmt(4.5*n) + ")"]
+  ]);
+  $("runTab").querySelector("tbody").innerHTML = STAT.runs.map((r, d) => `<tr><td class="l">${d}</td><td>${r.len}</td><td>${fmt(r.pos)}</td></tr>`).join("");
+  pxDraw(); $("stInfo").textContent = `${fmt(n)} Stellen analysiert.`; $("stRun").disabled = false;
+}
+function pxDraw(){
+  const { g, w, h } = prep($("pxCv"));
+  if (!PI_DEC) return;
+  const cols = 200, rows = 100, cw = w / cols, ch = h / rows, bin = $("pxBin").checked;
+  for (let i = 0; i < cols*rows && i < PI_DEC.length; i++){
+    const d = PI_DEC.charCodeAt(i) - 48;
+    g.fillStyle = bin ? (d & 1 ? "#d8dde8" : "#101217") : DIGCOL[d];
+    g.fillRect((i % cols)*cw, Math.floor(i / cols)*ch, Math.ceil(cw), Math.ceil(ch));
+  }
+}
+$("pxBin").onchange = pxDraw;
+$("stRun").onclick = statRun;
+async function search(q){
+  q = (q || "").replace(/\D/g, ""); $("srQ").value = q;
+  if (!q){ kv($("srKV"), [["Hinweis", "nur Ziffern eingeben"]]); return; }
+  kv($("srKV"), [["Status", "berechne Ziffern …"]]);
+  await ensureDigits(Math.max(+$("stN").value, 1000000));
+  const pos = []; let i = PI_DEC.indexOf(q);
+  while (i >= 0 && pos.length < 20){ pos.push(i + 1); i = PI_DEC.indexOf(q, i + 1); }
+  const exp = Math.pow(10, q.length);
+  kv($("srKV"), [
+    ["gesucht", q + ` (${q.length} Ziffern)`],
+    ["durchsucht", fmt(PI_DEC.length) + " Stellen"],
+    ["erwartete erste Fundstelle", "≈ " + fmt(exp)],
+    ["gefunden ab Stelle", pos.length ? pos.map(p => fmt(p)).join(", ") + (pos.length === 20 ? " …" : "") : '<span class="bad">nicht in diesem Bereich</span>']
+  ]);
+  if (pos.length){
+    const p = pos[0] - 1, a = Math.max(0, p - 40), b = Math.min(PI_DEC.length, p + q.length + 40);
+    $("srCtx").innerHTML = `Stelle ${fmt(a + 1)} … ${fmt(b)}:\n` + PI_DEC.slice(a, p) + `<span class="hl">${q}</span>` + PI_DEC.slice(p + q.length, b);
+  } else $("srCtx").textContent = "";
+}
+$("srRun").onclick = () => search($("srQ").value);
+$("srQ").addEventListener("keydown", e => { if (e.key === "Enter") search($("srQ").value); });
+document.querySelectorAll("[data-sr]").forEach(b => b.onclick = () => search(b.dataset.sr));
+
+// =================== MONTE CARLO ===================
+const mc = { n: 0, inside: 0, hist: [], timer: null, pts: [] };
+function mcDraw(full){
+  const cv = $("mcCv");
+  if (full || !cv._g){
+    const { g, w, h } = prep(cv); cv._g = g; cv._s = Math.min(w, h);
+    g.fillStyle = "#101217"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#ffd43b"; g.lineWidth = 2; g.beginPath(); g.arc(0, cv._s, cv._s, -Math.PI/2, 0); g.stroke();
+    g.strokeStyle = "#2e3340"; g.strokeRect(0.5, 0.5, cv._s - 1, cv._s - 1);
+  }
+  const est = mc.n ? 4 * mc.inside / mc.n : NaN, err = Math.abs(est - Math.PI);
+  kv($("mcKV"), [
+    ["Tropfen N", fmt(mc.n)], ["im Viertelkreis", fmt(mc.inside)],
+    ["Schätzung 4·innen/N", isNaN(est) ? "—" : `<span class="big">${est.toFixed(6)}</span>`],
+    ["Fehler", isNaN(est) ? "—" : err.toExponential(2)],
+    ["erwarteter Fehler", mc.n ? (1.642 / Math.sqrt(mc.n)).toExponential(2) : "—"],
+    ["korrekte Stellen", isNaN(est) ? "—" : Math.max(0, Math.floor(-Math.log10(err || 1e-16)))]
+  ]);
+  const { g, w, h } = prep($("mcErr"));
+  const L = 44, B = 22;
+  g.fillStyle = "#8a93a6"; g.font = "11px system-ui"; g.strokeStyle = "#2e3340";
+  const X = (n) => L + (w - L - 8) * Math.log10(Math.max(1, n)) / 8, Y = (e) => 8 + (h - B - 8) * (-Math.log10(Math.max(e, 1e-6))) / 6;
+  for (let i = 0; i <= 8; i++){ g.beginPath(); g.moveTo(X(10**i), 8); g.lineTo(X(10**i), h - B); g.stroke(); g.fillText("10" + "⁰¹²³⁴⁵⁶⁷⁸"[i], X(10**i) - 6, h - 6); }
+  for (let i = 0; i <= 6; i++){ g.beginPath(); g.moveTo(L, Y(10**-i)); g.lineTo(w - 8, Y(10**-i)); g.stroke(); g.fillText("1e-" + i, 4, Y(10**-i) + 4); }
+  g.strokeStyle = "#8a93a6"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(1), Y(1.642)); g.lineTo(X(1e8), Y(1.642e-4)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = "#ff6b6b"; g.lineWidth = 1.5; g.beginPath();
+  mc.hist.forEach(([n, e], i) => { i ? g.lineTo(X(n), Y(e)) : g.moveTo(X(n), Y(e)); }); g.stroke();
+}
+function mcStep(){
+  const cv = $("mcCv"), g = cv._g, S = cv._s, rate = +$("mcRate").value;
+  const drawN = Math.min(rate, 3000);
+  for (let i = 0; i < rate; i++){
+    const x = Math.random(), y = Math.random(), inn = x*x + y*y <= 1;
+    mc.n++; if (inn) mc.inside++;
+    if (i < drawN){ g.fillStyle = inn ? "rgba(123,216,143,.8)" : "rgba(255,107,107,.8)"; g.fillRect(x*S, S - y*S, 1.6, 1.6); }
+  }
+  const e = Math.abs(4*mc.inside/mc.n - Math.PI);
+  mc.hist.push([mc.n, e || 1e-7]); if (mc.hist.length > 4000) mc.hist = mc.hist.filter((_, i) => i % 2 === 0);
+  mcDraw(false);
+}
+function mcLoop(){ mcStep(); mc.timer = requestAnimationFrame(mcLoop); }
+$("mcRun").onclick = () => { if (mc.timer) return; if (!$("mcCv")._g) mcDraw(true); $("mcRun").disabled = true; $("mcStop").disabled = false; mcLoop(); };
+$("mcStop").onclick = () => { cancelAnimationFrame(mc.timer); mc.timer = null; $("mcRun").disabled = false; $("mcStop").disabled = true; };
+$("mcReset").onclick = () => { $("mcStop").onclick(); mc.n = 0; mc.inside = 0; mc.hist = []; mcDraw(true); };
+
+// =================== GENAUIGKEIT ===================
+const UNITS = [["fm", 1e-15], ["pm", 1e-12], ["nm", 1e-9], ["µm", 1e-6], ["mm", 1e-3], ["m", 1], ["km", 1e3], ["AE", 1.495978707e11], ["Lichtjahr", 9.4607e15]];
+["pDu", "pTu"].forEach(id => $(id).innerHTML = UNITS.map(([u, f]) => `<option value="${f}">${u}</option>`).join(""));
+$("pDu").value = "1000"; $("pTu").value = "0.001";
+function precCalc(){
+  const d = +$("pD").value * +$("pDu").value, t = +$("pT").value * +$("pTu").value;
+  if (!(d > 0 && t > 0)){ $("pRes").textContent = "—"; return; }
+  const n = Math.max(0, Math.ceil(Math.log10(d / t)));
+  $("pRes").textContent = `${n} Nachkommastellen`;
+  const piStr = "3.14159265358979323846264338327950288419716939937510582097494459";
+  kv($("pKV"), [
+    ["benötigtes π", n <= 60 ? piStr.slice(0, n + 2) : "(mehr als 60 Stellen)"],
+    ["maximaler Fehler im Umfang", (d * 10**-n).toExponential(2) + " m"],
+    ["zum Vergleich: Math.PI", n <= 15 ? '<span class="ok">reicht</span>' : '<span class="bad">reicht nicht</span> (nur 15 Stellen)']
+  ]);
+}
+["pD", "pDu", "pT", "pTu"].forEach(id => $(id).addEventListener("input", precCalc));
+const PEX = [
+  ["Fahrradreifen auf 1 µm", 0.7, "1", 1e-6, "0.000001"],
+  ["Erde auf 1 mm", 12742, "1000", 1, "0.001"],
+  ["Erdbahn auf 1 mm", 299.2e6, "1000", 1, "0.001"],
+  ["Sonnensystem (Neptunbahn) auf 1 mm", 60, "149597870700", 1, "0.001"],
+  ["Universum auf Atombreite", 93e9, "9460700000000000", 0.1, "1e-9"],
+  ["Universum auf Protonenbreite", 93e9, "9460700000000000", 1.7, "1e-15"]
+];
+$("pTab").querySelector("tbody").innerHTML = PEX.map((r, i) => {
+  const d = r[1] * +r[2], t = r[3] * +r[4], n = Math.ceil(Math.log10(d / t));
+  return `<tr data-i="${i}" style="cursor:pointer"><td class="l">${r[0]}</td><td>${d.toExponential(2)} m</td><td>${t.toExponential(1)} m</td><td>${n}</td></tr>`;
+}).join("");
+$("pTab").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-i]"); if (!tr) return; const r = PEX[+tr.dataset.i];
+  $("pD").value = r[1]; $("pDu").value = r[2]; $("pT").value = r[3]; $("pTu").value = r[4]; precCalc();
+});
+precCalc();
+
+// =================== GEDÄCHTNIS ===================
+const MAJOR = [["0","s, z, ß","s wie Zero"],["1","t, d","ein Abstrich"],["2","n","zwei Abstriche"],["3","m","drei Abstriche"],["4","r","vie-R"],["5","l","L = römisch 50"],["6","sch, ch, j","sechs – sch"],["7","k, g, ck","zwei 7en bilden ein K"],["8","f, w, v","Schreibschrift-f"],["9","p, b","gespiegelte 9"]];
+const WORDS = "Soße Seide Sahne Saum Zar Saal Sushi Sack Sofa Suppe Tasse Tüte Tanne Dom Tor Tal Tasche Decke Tofu Taube Nase Note Nonne Name Narr Nil Nische Nike Navi Nabe Maus Mut Mann Mama Meer Mehl Masche Mücke Möwe Mappe Rose Rad Rhein Rum Rohr Rolle Rauch Rock Riff Rabe Laus Latte Linie Lamm Leier Lilie Lasche Lok Löwe Laub Schuss Schote Schnee Schaum Schere Schal Schach Scheck Schaf Schippe Kasse Kette Kanne Kamm Karre Keule Küche Kakao Kaffee Kappe Vase Watte Wanne Fimo Feuer Falle Fisch Waage Waffe Wabe Bus Bett Bahn Baum Bär Ball Busch Bock Pfau Papa".split(" ");
+$("majTab").querySelector("tbody").innerHTML = MAJOR.map(r => `<tr><td>${r[0]}</td><td class="l">${r[1]}</td><td class="l">${r[2]}</td></tr>`).join("");
+$("majRun").onclick = async () => {
+  await ensureDigits(2000);
+  const s0 = Math.max(1, Math.floor(+$("majS").value || 1)) - 1, c = Math.min(50, Math.max(1, +$("majC").value || 10));
+  const out = [];
+  for (let i = 0; i < c; i++){ const p = PI_DEC.substr(s0 + 2*i, 2); if (p.length < 2) break; out.push(`${p} → ${WORDS[+p]}`); }
+  $("majOut").textContent = `Stellen ${s0 + 1} bis ${s0 + 2*out.length}:\n\n` + out.join("\n") + "\n\nTipp: Verbinde die Wörter zu einer verrückten Geschichte und lege sie an Orten entlang eines bekannten Weges ab (Loci-Methode).";
+};
+function trUpdate(){
+  const v = $("trIn").value.replace(/\D/g, "");
+  let ok = 0; while (ok < v.length && v[ok] === PI_DEC[ok]) ok++;
+  let html = '<span class="ok">' + groupDigits(v.slice(0, ok)) + "</span>";
+  if (ok < v.length) html += '<span class="bad">' + v.slice(ok) + "</span>";
+  $("trOut").innerHTML = html || '<span class="dim">noch nichts eingegeben</span>';
+  $("trInfo").innerHTML = ok < v.length ? `<span class="bad">Fehler an Stelle ${ok + 1}: richtig wäre ${PI_DEC[ok]}</span>` : `<span class="ok">${ok} Stellen korrekt</span>`;
+  $("trBlocks").textContent = PI_DEC ? groupDigits(PI_DEC.slice(0, 1000)) : "…";
+}
+$("trIn").addEventListener("input", trUpdate);
+$("trHint").onclick = () => { const v = $("trIn").value.replace(/\D/g, ""); let ok = 0; while (ok < v.length && v[ok] === PI_DEC[ok]) ok++; $("trIn").value = v.slice(0, ok) + PI_DEC[ok]; trUpdate(); $("trIn").focus(); };
+$("trClr").onclick = () => { $("trIn").value = ""; trUpdate(); };
+$("plRun").onclick = async () => {
+  await ensureDigits(5000);
+  const words = $("plIn").value.match(/[A-Za-zÄÖÜäöüßÀ-ÿπ]+/g) || [];
+  let ok = 0, out = [];
+  for (let i = 0; i < words.length; i++){
+    const want = +(i === 0 ? "3" : PI_DEC[i - 1]) || 10, len = words[i].length, good = len === want;
+    if (good && ok === i) ok++;
+    out.push(`<span class="${good ? "ok" : "bad"}">${words[i]}</span><span class="dim">(${len}${good ? "" : "≠" + want})</span>`);
+  }
+  $("plOut").innerHTML = out.join(" ");
+  $("plInfo").innerHTML = words.length ? (ok === words.length ? `<span class="ok">Alle ${ok} Wörter passen: 3,${PI_DEC.slice(0, ok - 1)}</span>` : `<span class="bad">${ok} Wörter passen, dann weicht Wort ${ok + 1} ab</span>`) : "";
+};
+
+// ---------- Start ----------
+window.addEventListener("resize", () => { archDraw(); raceDraw(); });
+archDraw(); raceDraw(); ensureDigits(2000).then(trUpdate);
+</script>
+</body>
+</html>
