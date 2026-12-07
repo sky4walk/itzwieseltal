@@ -3632,6 +3632,68 @@ const EXAMPLES = [
     b.w(b.p(s, 'COM'), b.p(f, '1')); b.w(b.p(f, '2'), [320, 270], [380, 270], b.p(r1, '1')); b.w([320, 270], b.p(z, 'K')); b.w([380, 270], b.p(vm, '+'));
     b.w(b.p(r1, '2'), b.p(d, 'A'));
    }},
+  {group:'Basisschaltungen', id:'basis-16-8bit-addierer', title:'16 – 8-Bit-Addierer aus 153 Transistoren (RTL mit 2N3904)', text:[
+    'Acht gleiche Volladdierer aus einzelnen Transistoren, hintereinandergeschaltet (Ripple-Carry) – wie im Video „8-Bit-Addierer aus Transistoren“.',
+    'Jedes Gatter ist RTL: 10k an jeder Basis, 1k Arbeitswiderstand. NAND = zwei Transistoren in Reihe, NOR = zwei parallel, NICHT = einer.',
+    'Volladdierer (16 Transistoren): X = NOR(NOR(A,B), NICHT NAND(A,B)) = A XOR B, genauso S = X XOR C. Übertrag C+1 = NAND(NAND(A,B), NAND(X,C)).',
+    'Dazu je Bit drei LED-Treiber (A, B, S) und einer für C8: 8 × 19 + 1 = 153 Transistoren. Die Gatter sind über Netznamen verbunden (NAB3 = NAND aus A3 und B3 usw.).',
+    'Simulation starten, dann die Kippschalter A7…A0 und B7…B0 anklicken (links das höchste Bit). Voreingestellt ist 81 + 29 = 110.',
+    'Die roten LEDs unten zeigen das Ergebnis mit 9 Bit (C8 S7 … S0), also bis 255 + 255 = 510. C0 ganz rechts ist der Übertrag-Eingang von Bit 0.',
+    'Weitere Proben aus dem Video: 131 + 105 = 236 und 170 + 85 = 255. Ein Klick auf einen Transistor zeigt, ob er sperrt oder gesättigt ist.'],
+   build(b){
+    const Y0 = 180, CW = 460, CH = 320, BY = Y0 + 660, OY = BY + 9*CH + 40;
+    const q = (x, y) => b.add('npn', x, y, {value:'2N3904'});
+    const rh = (x, y, v) => b.add('resistor', x, y, {value:v});
+    const rv = (x, y, v, side) => b.add('resistor', x, y, {rot:90, value:v, ref:[side*32, -2], val:[side*32, 14]});
+    const vcc = p => b.pwr(p, '+5V');
+    const lin = (p, n) => b.add('netlabel', p[0], p[1], {value:n, mirror:true}), lout = (p, n) => b.add('netlabel', p[0], p[1], {value:n});
+    const base = (t, n) => { const p = b.p(t, 'B'); lin(b.p(rh(p[0] - 30, p[1], '10k'), '1'), n); };
+    const pullup = (t, x) => { const c = b.p(t, 'C'), r = rv(x == null ? c[0] : x, c[1] - 30, '1k', 1); vcc(b.p(r, '1')); return b.p(r, '2'); };
+    const out = (p, n) => { b.w(p, [p[0] + 60, p[1]]); lout([p[0] + 60, p[1]], n); };
+    // NAND: zwei Transistoren in Reihe
+    const nand = (ox, oy, a, c, n) => { const x = ox + 160, y = oy + 140, t1 = q(x, y), t2 = q(x, y + 60);
+      base(t1, a); base(t2, c); b.gnd(b.p(t2, 'E')); out(pullup(t1), n); };
+    // NICHT: ein Transistor
+    const inv = (ox, oy, a, n) => { const x = ox + 160, y = oy + 150, t = q(x, y); base(t, a); b.gnd(b.p(t, 'E')); out(pullup(t), n); };
+    // NOR: zwei Transistoren parallel, gemeinsamer Arbeitswiderstand
+    const nor = (ox, oy, a, c, n) => { const x = ox + 160, y = oy + 150, t1 = q(x, y), t2 = q(x + 120, y + 90);
+      base(t1, a); base(t2, c); b.gnd(b.p(t1, 'E')); b.gnd(b.p(t2, 'E'));
+      const k = [x + 70, y - 50]; b.w(b.p(t1, 'C'), [x + 10, y - 50], k); b.w(k, [x + 130, y - 50]);
+      const r = rv(x + 70, y - 80, '1k', 1); vcc(b.p(r, '1'));
+      b.w(b.p(t2, 'C'), [x + 130, y - 50], [x + 190, y - 50]); lout([x + 190, y - 50], n); };
+    // LED-Treiber: Transistor schaltet LED mit 330 Ohm gegen +5 V
+    const led = (t, col) => { const c = b.p(t, 'C'), d = b.add('led', c[0], c[1] - 30, {rot:90, value:col, ref:[46, -4], val:[46, 12]});
+      const r = rv(c[0], c[1] - 90, '330', 1); vcc(b.p(r, '1')); b.gnd(b.p(t, 'E')); return d; };
+    const outLed = (ox, oy, a, col) => { const t = q(ox + 160, oy + 220); base(t, a); led(t, col); };
+    // Eingang: Kippschalter nach +5 V, 10k nach Masse, optional mit Anzeige-LED
+    const input = (ox, oy, n, col, on) => { const y = oy + 200, s = b.add('switch', ox + 60, y, on ? {value:n, sim:{on:true}} : {value:n}); s.id = 'S' + n;
+      vcc(b.p(s, '1')); const rd = b.add('resistor', ox + 120, y + 30, {rot:90, value:'10k', ref:[-32, 6], val:[-32, 22]}); b.gnd(b.p(rd, '2'));
+      if(!col){ b.w(b.p(s, '2'), [ox + 120, y], [ox + 170, y]); lout([ox + 170, y], n); return; }
+      const t = q(ox + 290, y), rb = rh(ox + 230, y, '10k');
+      b.w(b.p(s, '2'), [ox + 120, y], [ox + 170, y], b.p(rb, '1')); b.w([ox + 170, y], [ox + 170, y + 90]); lout([ox + 170, y + 90], n); led(t, col); };
+    const A = 81, B = 29;   // Beispiel aus dem Video: 81 + 29 = 110
+    b.txt(40, Y0 + 210, 'Zahl A', 20); b.txt(40, Y0 + 236, 'A7 … A0', 13); b.txt(40, Y0 + 510, 'Zahl B', 20); b.txt(40, Y0 + 536, 'B7 … B0', 13);
+    for(let c = 0; c < 8; c++) input(CW*(c + 1), Y0, 'A' + (7 - c), 'gelb', (A >> (7 - c)) & 1);
+    for(let c = 0; c < 8; c++) input(CW*(c + 1), Y0 + 300, 'B' + (7 - c), 'grün', (B >> (7 - c)) & 1);
+    input(CW*9, Y0, 'C0'); b.txt(CW*9 + 30, Y0 + 40, 'Übertrag-Eingang', 13);
+    for(let c = 0; c < 8; c++){
+      const i = 7 - c, ox = CW*(c + 1), C = 'C' + i, X = 'X' + i;
+      b.txt(ox + 30, BY - 20, 'Bit ' + i + ' – Volladdierer (16 Transistoren)', 16);
+      const cell = k => BY + k*CH;
+      nand(ox, cell(0), 'A' + i, 'B' + i, 'NAB' + i);
+      nor (ox, cell(1), 'A' + i, 'B' + i, 'NOAB' + i);
+      inv (ox, cell(2), 'NAB' + i, 'AB' + i);
+      nor (ox, cell(3), 'NOAB' + i, 'AB' + i, X);
+      nand(ox, cell(4), X, C, 'NXC' + i);
+      nor (ox, cell(5), X, C, 'NOXC' + i);
+      inv (ox, cell(6), 'NXC' + i, 'XC' + i);
+      nor (ox, cell(7), 'NOXC' + i, 'XC' + i, 'S' + i);
+      nand(ox, cell(8), 'NAB' + i, 'NXC' + i, 'C' + (i + 1));
+      outLed(ox, OY, 'S' + i, 'rot'); b.txt(ox + 200, OY + 300, 'S' + i + ' (' + (1 << i) + ')', 16);
+    }
+    outLed(0, OY, 'C8', 'rot'); b.txt(200, OY + 300, 'C8 (256)', 16);
+    b.txt(40, OY - 4, 'Ergebnis C8 S7 … S0', 20);
+   }},
 ];
 function exampleDoc(ex){
   if(ex.doc) return JSON.parse(JSON.stringify(ex.doc));
@@ -3640,7 +3702,8 @@ function exampleDoc(ex){
     const c = makeComp(type, x, y, o.rot || 0, !!o.mirror, pre + cnt[pre]); if(o.value !== undefined) c.value = o.value; if(o.ref) c.units.main.refOff = o.ref; if(o.val) c.units.main.valOff = o.val; if(o.sim) c.sim = JSON.parse(JSON.stringify(o.sim)); comps.push(c); return c; };
   const b = {add, p:(c, id, u) => unitPins(c, u || 'main').find(q => q.id === id).pos.slice(),
     w:(...pts) => wires.push({id:'e' + (wires.length + 1), points:pts.map(q => q.slice())}),
-    gnd:(p, o) => add('gnd', p[0], p[1], o), pwr:(p, v, o) => add('power', p[0], p[1], Object.assign({value:v}, o || {})), lbl:(p, v) => add('netlabel', p[0], p[1], {value:v})};
+    gnd:(p, o) => add('gnd', p[0], p[1], o), pwr:(p, v, o) => add('power', p[0], p[1], Object.assign({value:v}, o || {})), lbl:(p, v) => add('netlabel', p[0], p[1], {value:v}),
+    txt:(x, y, t, size) => texts.push({id:'x' + (texts.length + 1), x, y, text:t, size:size || 13})};
   ex.build(b);
   ex.text.forEach((t, i) => texts.push({id:'t' + (i + 1), x:40, y:-70 + i*18, text:t, size:13}));
   texts.push({id:'t9', x:40, y:-100, text:ex.title, size:17});
