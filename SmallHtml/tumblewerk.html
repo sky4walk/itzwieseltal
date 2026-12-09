@@ -140,6 +140,16 @@ textarea#pg-text { width: 100%; height: 190px; resize: vertical; font-family: ui
         </select>
         <label class="chk"><input type="checkbox" id="follow" checked> Kugel folgen</label>
       </div>
+      <div class="ctrl-row size-row" style="margin-top:8px">
+        <label for="img-what">Bild</label>
+        <select id="img-what" class="sel" onchange="imgPlanText()"><option value="full">ganzes Brett</option><option value="view">sichtbarer Ausschnitt</option></select>
+        <select id="img-px" class="sel" onchange="imgPlanText()" title="Pixel je Platz (Stiftabstand)">
+          <option value="auto">Größe automatisch</option><option value="3">3 px je Platz (Übersicht)</option><option value="8">8 px je Platz</option>
+          <option value="14">14 px je Platz</option><option value="27">27 px je Platz</option><option value="54">54 px je Platz</option>
+        </select>
+        <button class="ctrl-btn" id="img-btn" onclick="saveImage()">&#128444; Als PNG speichern</button>
+      </div>
+      <div class="hint" id="img-info"></div>
       <div class="hint">Spaltenzahl ist immer ungerade wie beim Original: der blaue Ausgang liegt über Spalte 4, der rote über der viertletzten Spalte. Teile außerhalb des neuen Bretts fallen weg. Große Bretter lassen sich im Bildausschnitt scrollen.</div>
     </div>
     <div class="panel-box" id="cells-box" hidden>
@@ -453,7 +463,7 @@ function fitCanvas() {
   const dpr = window.devicePixelRatio || 1;
   bc.style.width = cw + 'px'; bc.style.height = ch + 'px';
   bc.width = Math.round(cw * dpr); bc.height = Math.round(ch * dpr);
-  drawSoon();
+  drawSoon(); imgPlanText();
 }
 function worldTransform(ctx) {
   const dpr = bc.width / parseFloat(bc.style.width);
@@ -483,7 +493,9 @@ function drawBall(ctx, x, y, color, alpha = 1) {
 function partTransform(ctx, x, y, angle, m) {
   ctx.translate(cellX(x), cellY(y)); ctx.rotate(angle * DEG); if (m < 0) ctx.scale(-1, 1);
 }
+let noShadow = false;     // für großen Bildexport
 function fillShadow(ctx, path, color) {
+  if (noShadow) { ctx.fillStyle = color; ctx.fill(path); return; }
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = 4; ctx.shadowOffsetX = 1.5; ctx.shadowOffsetY = 2;
   ctx.fillStyle = color; ctx.fill(path); ctx.restore();
 }
@@ -611,15 +623,26 @@ function drawBoard() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = COL.board; ctx.fillRect(0, 0, bc.width, bc.height);
   worldTransform(ctx);
+  drawScene(ctx, visibleCells(), true, false);
+}
+// Szene in Weltkoordinaten zeichnen (Bildschirm und Bildexport)
+function drawScene(ctx, V, hover, simple) {
   const g = sim ? sim.grid : grid;
   if (disp.length !== ROWS || (disp[0] && disp[0].length !== COLS)) syncDisp(g);
   drawFrame(ctx);
-  const V = visibleCells();
+  if (simple) {   // Übersicht: je Teil ein Farbfeld, keine Stifte
+    const fc = { R: COL.ramp, L: COL.ramp, '<': COL.bit, '>': COL.bit, '(': COL.gbit, ')': COL.gbit, '*': COL.gear, X: COL.cross, '-': COL.stop };
+    const h = P * 0.5;
+    for (let y = V.ya; y <= V.yb; y++) { const row = g[y], cy = cellY(y);
+      for (let x = V.xa; x <= V.xb; x++) { const c = fc[row[x]]; if (c) { ctx.fillStyle = c; ctx.fillRect(cellX(x) - h, cy - h, P, P); } } }
+    for (const b of balls) { const p = ballWorld(b); drawBall(ctx, p[0], p[1], b.color, b.alpha ?? 1); }
+    return;
+  }
   // Schlitze an den Teileplätzen, Hover
   for (let y = V.ya; y <= V.yb; y++) for (let x = V.xa; x <= V.xb; x++) if ((x + y) % 2 === 1) {
     ctx.save(); ctx.translate(cellX(x), cellY(y)); ctx.fillStyle = COL.slot; ctx.fill(PATHS.slot); ctx.restore();
   }
-  if (hoverCell && !sim) {
+  if (hover && hoverCell && !sim) {
     const [hx, hy] = hoverCell;
     ctx.fillStyle = isValidPos(currentTool, hx, hy) ? 'rgba(55,138,221,0.16)' : 'rgba(216,90,48,0.14)';
     ctx.beginPath(); ctx.arc(cellX(hx), cellY(hy), P * 0.6, 0, 2 * Math.PI); ctx.fill();
@@ -641,6 +664,65 @@ function drawBoard() {
     const s = g[y][x];
     if ((s === '*' || s === '(' || s === ')') && disp[y][x]) drawGearLayer(ctx, s, x, y, disp[y][x].angle);
   }
+}
+
+// =====================================================================
+//  Brett als Bild (PNG)
+// =====================================================================
+const IMG_MAX_SIDE = 16000, IMG_MAX_AREA = 64e6;   // sichere Grenzen für Canvas in allen Browsern
+function imgPlan() {
+  const what = document.getElementById('img-what').value, pv = document.getElementById('img-px').value;
+  const worldW = WX1 - WX0, worldH = WY1 - WY0;
+  if (what === 'view') return { what, w: bc.width, h: bc.height, tiles: 1 };
+  const fits = px => { const s = px / P, W = Math.ceil(worldW * s), H = Math.ceil(worldH * s); return W <= IMG_MAX_SIDE && H <= IMG_MAX_SIDE && W * H <= IMG_MAX_AREA; };
+  let px;
+  if (pv === 'auto') { px = [54, 40, 27, 18, 12, 8, 5, 3, 2, 1].find(fits) || 1; }
+  else px = parseFloat(pv);
+  let s = px / P;
+  if (worldW * s > IMG_MAX_SIDE) { s = IMG_MAX_SIDE / worldW; px = s * P; }
+  const W = Math.ceil(worldW * s), H = Math.ceil(worldH * s);
+  const tileH = Math.max(1, Math.min(IMG_MAX_SIDE, Math.floor(IMG_MAX_AREA / W)));
+  return { what, px, s, w: W, h: H, tileH, tiles: Math.ceil(H / tileH) };
+}
+function imgPlanText() {
+  const el = document.getElementById('img-info'); if (!el) return;
+  const pl = imgPlan();
+  if (pl.what === 'view') { el.textContent = `Ausschnitt: ${pl.w} × ${pl.h} Pixel`; return; }
+  el.textContent = `${pl.w} × ${pl.h} Pixel, ${pl.px < 1 ? pl.px.toFixed(2) : Math.round(pl.px * 10) / 10} Pixel je Platz` +
+    (pl.px < 6 ? ', Übersicht (Farbfelder)' : '') + (pl.tiles > 1 ? `, ${pl.tiles} Teilbilder` : '');
+}
+function canvasToFile(cv, name) {
+  return new Promise(res => cv.toBlob(b => {
+    const url = URL.createObjectURL(b), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 4000); res();
+  }, 'image/png'));
+}
+async function saveImage() {
+  const pl = imgPlan(), base = currentFilename.replace(/\.pzl$/i, '');
+  if (pl.what === 'view') { drawBoard(); await canvasToFile(bc, base + '_ausschnitt.png'); log('Bildausschnitt gespeichert.'); return; }
+  const btn = document.getElementById('img-btn'); btn.disabled = true;
+  const simple = pl.px < 6;
+  noShadow = pl.px < 14 || COLS * ROWS > 200000;
+  try {
+    for (let t = 0; t < pl.tiles; t++) {
+      const y0 = t * pl.tileH, th = Math.min(pl.tileH, pl.h - y0);
+      btn.textContent = pl.tiles > 1 ? `Bild ${t + 1}/${pl.tiles} …` : 'Bild wird erzeugt …';
+      await new Promise(r => setTimeout(r, 30));
+      const cv = document.createElement('canvas'); cv.width = pl.w; cv.height = th;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = COL.board; ctx.fillRect(0, 0, pl.w, th);
+      ctx.setTransform(pl.s, 0, 0, -pl.s, -WX0 * pl.s, WY1 * pl.s - y0);
+      const yTop = WY1 - y0 / pl.s, yBot = WY1 - (y0 + th) / pl.s;
+      const V = { xa: 0, xb: COLS - 1, ya: Math.max(0, Math.floor(-yTop / P) - 1), yb: Math.min(ROWS - 1, Math.ceil(-yBot / P) + 1) };
+      drawScene(ctx, V, false, simple);
+      const nm = pl.tiles > 1 ? `${base}_brett_teil${String(t + 1).padStart(2, '0')}von${String(pl.tiles).padStart(2, '0')}.png` : base + '_brett.png';
+      await canvasToFile(cv, nm);
+      cv.width = cv.height = 0;
+    }
+    log(pl.tiles > 1 ? `Brett als ${pl.tiles} PNG-Teilbilder gespeichert (${pl.w} × ${pl.h} Pixel).` : `Brett als PNG gespeichert (${pl.w} × ${pl.h} Pixel).`);
+  } catch (e) { log('Bildexport fehlgeschlagen: ' + e.message); }
+  finally { noShadow = false; btn.disabled = false; btn.textContent = '\u{1F5BC} Als PNG speichern'; }
 }
 let drawPending = false;
 function drawSoon() { if (!drawPending) { drawPending = true; requestAnimationFrame(() => { drawPending = false; drawBoard(); }); } }
