@@ -444,9 +444,16 @@ class Cia {
       case 0x01: this.prb = val; break;
       case 0x03: this.ddrb = val; break;
       case 0x04: this.timerALatch = (this.timerALatch & 0xFF00) | val; break;
-      case 0x05: this.timerALatch = (this.timerALatch & 0x00FF) | (val << 8); break;
+      case 0x05:
+        this.timerALatch = (this.timerALatch & 0x00FF) | (val << 8);
+        // 6526: Schreiben des High-Bytes bei gestopptem Timer lädt den Zähler
+        if (!this.timerARunning) this.timerA = this.timerALatch;
+        break;
       case 0x06: this.timerBLatch = (this.timerBLatch & 0xFF00) | val; break;
-      case 0x07: this.timerBLatch = (this.timerBLatch & 0x00FF) | (val << 8); break;
+      case 0x07:
+        this.timerBLatch = (this.timerBLatch & 0x00FF) | (val << 8);
+        if (!this.timerBRunning) this.timerB = this.timerBLatch;
+        break;
       case 0x08: case 0x09: case 0x0A: case 0x0B: this._writeTod(off, val); break;
       case 0x0D:
         if (val & 0x80) this.icrMask |= (val & 0x1F);
@@ -454,12 +461,16 @@ class Cia {
         break;
       case 0x0E:
         this.regs[off] = val & ~0x10;      // Bit 4 = Lade-Strobe, liest 0
+        // 6526: nach dem Start zählt der Timer erst zwei Takte später los
+        // (Timer-Kopierschutz wie der EA-Lader von Legacy of the Ancients)
+        if (!this.timerARunning && (val & 0x01)) this._taDelay = 2;
         this.timerARunning = (val & 0x01) !== 0;
         this.timerAOneshot = (val & 0x08) !== 0;
         if (val & 0x10) this.timerA = this.timerALatch;
         break;
       case 0x0F:
         this.regs[off] = val & ~0x10;
+        if (!this.timerBRunning && (val & 0x01)) this._tbDelay = 2;
         this.timerBRunning = (val & 0x01) !== 0;
         this.timerBOneshot = (val & 0x08) !== 0;
         if (val & 0x10) this.timerB = this.timerBLatch;
@@ -530,24 +541,40 @@ class Cia {
       if (this._todAcc >= Cia.TOD_PIN_CYCLES) this._todPinEdge();
     }
     if (this.timerARunning) {
-      this.timerA -= cycles;
-      if (this.timerA <= 0) {
+      let ca = cycles;
+      if (this._taDelay > 0) { const k = Math.min(ca, this._taDelay); this._taDelay -= k; ca -= k; }
+      this.timerA -= ca;
+      if (this.timerA <= 0 && ca > 0) {
         this.icrData |= Cia.F_TA;
         if (this.timerAOneshot) { this.timerARunning = false; this.timerA = this.timerALatch; this.regs[0x0E] &= ~0x01; }
         else {
-          this.timerA += this.timerALatch + 1;
-          if (this.timerA <= 0) this.timerA = this.timerALatch || 0xFFFF;
+          // 6526: beim Unterlauf steht der Latch-Wert zwei Takte lang im Zähler
+          // (… 2, 1, L, L, L-1 …), die Periode bleibt L+1 Takte
+          const over = -this.timerA;
+          if (over === 0) { this.timerA = this.timerALatch; this._taDelay = 1; }
+          else {
+            this.timerA = this.timerALatch - (over - 1);
+            if (this.timerA <= 0) this.timerA = this.timerALatch || 0xFFFF;
+          }
         }
       }
     }
     if (this.timerBRunning) {
-      this.timerB -= cycles;
-      if (this.timerB <= 0) {
+      let cb = cycles;
+      if (this._tbDelay > 0) { const k = Math.min(cb, this._tbDelay); this._tbDelay -= k; cb -= k; }
+      this.timerB -= cb;
+      if (this.timerB <= 0 && cb > 0) {
         this.icrData |= Cia.F_TB;
         if (this.timerBOneshot) { this.timerBRunning = false; this.timerB = this.timerBLatch; this.regs[0x0F] &= ~0x01; }
         else {
-          this.timerB += this.timerBLatch + 1;
-          if (this.timerB <= 0) this.timerB = this.timerBLatch || 0xFFFF;
+          // 6526: beim Unterlauf steht der Latch-Wert zwei Takte lang im Zähler
+          // (… 2, 1, L, L, L-1 …), die Periode bleibt L+1 Takte
+          const over = -this.timerB;
+          if (over === 0) { this.timerB = this.timerBLatch; this._tbDelay = 1; }
+          else {
+            this.timerB = this.timerBLatch - (over - 1);
+            if (this.timerB <= 0) this.timerB = this.timerBLatch || 0xFFFF;
+          }
         }
       }
     }
@@ -780,6 +807,11 @@ class Vic {
       this.rasterCompare = (this.rasterCompare & 0xFF) | ((val & 0x80) << 1);
       this.regs[0x11] = val;
       if (!prevMatch && this.raster === this.rasterCompare) this._fireCompareEdge();
+      // Modus-Split (BMM/ECM) kurz nach dem Zeilenwechsel: der Write liegt noch
+      // im linken Rand und gilt schon für die laufende Zeile (IK+: Bitmap→Text
+      // am Bodenrand flackerte sonst zeilenweise, je nach IRQ-Jitter).
+      if (this.lineCycles < Vic.EARLY_WRITE)
+        this.lineD011[this.raster] = (this.lineD011[this.raster] & ~0x60) | (val & 0x60);
       this._checkVsp(val);
       return;
     }
@@ -4378,6 +4410,12 @@ Object.assign(System.prototype, {
     this._doRts();
   },
   _trapIecAcptr() {
+    // OPEN + CHKIN und danach direkt ACPTR ($FFA5) statt CHRIN: am echten
+    // Laufwerk hat CHKIN schon TALK/TKSA gesendet — hier liefert der
+    // Trap-Loader die geöffnete Datei genauso byteweise (z. B. Turrican II als D81).
+    if (this._iecMode !== "talk" && this.drive === null &&
+        this._currentInputLa !== null && this._openFiles.has(this._currentInputLa))
+      return this._trapChrin();
     if (this._iecMode !== "talk" || this._iecDev !== 8)
       return this._passthroughKernalJmp();
     const cpu = this.cpu, mem = this.mem;
@@ -5937,6 +5975,19 @@ Object.assign(CPU.prototype, {
   },
 });
 
+// BA-Fenster der Sprite-DMA (Bitmaske der Sprites je VIC-Zyklus)
+Vic.SPR_BA_END = (() => {             // Zyklen 55..63: Sprites 0–4
+  const t = new Uint8Array(9);
+  const w = [[55, 59], [57, 61], [59, 63], [61, 63], [63, 63]];
+  for (let i = 0; i < w.length; i++) for (let n = w[i][0]; n <= w[i][1]; n++) t[n - 55] |= (1 << i);
+  return t;
+})();
+Vic.SPR_BA_BEG = (() => {             // Zyklen 1..10: Sprites 3–7
+  const t = new Uint8Array(11);
+  const w = { 3: [1, 2], 4: [1, 4], 5: [2, 6], 6: [4, 8], 7: [6, 10] };
+  for (const i of Object.keys(w)) for (let n = w[i][0]; n <= w[i][1]; n++) t[n] |= (1 << +i);
+  return t;
+})();
 Object.assign(Vic.prototype, {
   clock() {
     // Ein PHI2-Takt: Rasterfortschritt/Recording/Raster-IRQ über tick(),
@@ -5948,6 +5999,26 @@ Object.assign(Vic.prototype, {
                      (this.raster & 7) === (this.regs[0x11] & 7) &&
                      (this.regs[0x11] & 0x10) !== 0);
     this.ba = !(this._badline && cyc >= 12 && cyc <= 54);
+    // Sprite-DMA: je aktivem Sprite zwei Takte am Zeilenende (0–2) bzw.
+    // Zeilenanfang (3–7), BA geht drei Takte vorher low. Ohne diesen Stall
+    // läuft die CPU bei vielen Sprites ~15 Takte je Zeile zu schnell und
+    // Multiplexer (IK+) schreiben Zeiger/Y zu früh — Sprites reißen.
+    if (this.ba && this.mem !== null) {
+      const n = cyc + 1;                       // VIC-Zyklus 1..63
+      if (n >= 55) {
+        const m = this._sprDispMask;           // wird in der NÄCHSTEN Zeile gezeigt
+        if (m && (Vic.SPR_BA_END[n - 55] & m)) this.ba = false;
+      } else if (n <= 10) {
+        if (this._sprBaLine !== this.raster) {
+          this._sprBaLine = this.raster;
+          let c = 0;
+          const o = this.raster * 8;
+          for (let i = 3; i < 8; i++) if (this.lineSprRow[o + i] !== 0xFF) c |= (1 << i);
+          this._sprBaCur = c;
+        }
+        if (this._sprBaCur && (Vic.SPR_BA_BEG[n] & this._sprBaCur)) this.ba = false;
+      }
+    }
   },
 });
 Object.assign(Cia.prototype, { clock() { this.tick(1); } });
