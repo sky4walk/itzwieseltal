@@ -59,12 +59,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--dim);font-weight:600;position:sticky;top:0;background:var(--panel)}
 td.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.capTbl td.num{white-space:normal}
 tr.changed td{background:rgba(255,201,77,.12)}
 .scroll{max-height:62vh;overflow:auto}
 canvas{width:100%;height:340px;display:block;background:var(--panel2);border-radius:8px}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-top:8px}
 .legend span::before{content:"";display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
 .banner{background:#3b2a12;border:1px solid #6b4a1a;color:#ffd9a0;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:14px}
+.banner.bad{background:#3b1414;border-color:#8a2a2a;color:#ffd0d0;font-size:15px}
+.banner.bad b{color:#fff}
 .banner code,.card code{background:var(--panel2);padding:1px 5px;border-radius:4px;color:var(--acc)}
 pre{background:var(--panel2);padding:10px 12px;border-radius:6px;overflow:auto;font-size:13px}
 footer{text-align:center;color:var(--dim);font-size:13px;padding:24px}
@@ -102,18 +105,21 @@ footer a,a{color:var(--acc)}
 <main>
 <div id="noBridge" class="banner hidden">
   Keine Verbindung zur Brücke. Starte auf einem Rechner im Heimnetz
-  <code>python3 luxbridge.py &lt;IP-der-Wärmepumpe&gt;</code> und öffne dann
+  <code>python3 luxbridge.py &lt;IP-der-Wärmepumpe&gt;</code> – oder ohne IP, dann sucht die Brücke selbst – und öffne dann
   <code>http://localhost:8088/</code>. Details unter <a href="#" data-goto="hilfe">Einrichtung</a>.
   <div id="noBridgeDetail" class="hint" style="margin-top:6px"></div>
 </div>
 
 <!-- ÜBERSICHT -->
 <section class="tab act" id="tab-uebersicht">
+  <div id="faultBanner" class="banner bad hidden"></div>
   <div class="grid">
     <div class="card">
       <h2>Status</h2>
       <div class="lcd" id="lcd">—<br>—<br>—</div>
       <div class="row hint" id="fwLine"></div>
+      <div class="hint" id="lastErrLine"></div>
+      <div class="hint" id="clockLine" style="margin-top:4px"></div>
     </div>
     <div class="card">
       <h2>Außen</h2>
@@ -212,6 +218,26 @@ footer a,a{color:var(--acc)}
       <h2>Abschaltungen (letzte 5)</h2>
       <table><thead><tr><th>Zeit</th><th>Grund</th></tr></thead><tbody id="offTbody"></tbody></table>
     </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Fehler eingrenzen</h2>
+    <p><b>So läuft eine Abtauung ab:</b> Zuerst lässt der Regler den Verdichter im Heizbetrieb weiterlaufen und prüft die Spreizung zwischen Vor- und Rücklauf
+      (Anzeige „Durchflussüberwachung“). Erst wenn sie unter 15 K bleibt, schaltet er das Abtauventil und kehrt den Kältekreis um. Liegt sie darüber, fließt zu wenig Wasser;
+      er schaltet dann nicht um und meldet Fehler 724.</p>
+    <p>Die Brücke schneidet rund um jede Abtauung und jede Störung alle 2 Sekunden mit, von 10 Minuten davor bis 5 Minuten danach.
+      Auswertung unter <a href="#" data-goto="analyse">Analyse → 7 · Mitschnitte</a>.</p>
+    <div class="row">
+      <select id="zipDays"><option value="1">letzte 24 h</option><option value="3" selected>letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select>
+      <button class="primary" id="btnZip">Logs für die Fehlersuche herunterladen (ZIP)</button>
+    </div>
+    <p>Live mitlesen auf dem Pi: <code>tail -f /opt/luxwerk/luxdata/ereignisse.log</code> (bzw. dein Datenordner) oder <code>journalctl -u luxwerk -f</code>.
+      Dort steht in Klartext, wann Verdichter, Abtauventil und Heizungspumpe schalten, während der Abtauung alle 10 s Vor- und Rücklauf
+      und am Ende eine Bewertung: ✓ Kältekreis umgekehrt oder ✗ Durchflussprüfung nicht bestanden.</p>
+    <p class="hint">Das ZIP enthält die Daueraufzeichnung, alle Mitschnitte, die Zählerstände und einen Abzug aller Parameter und Messwerte.
+      Das kannst du dem Installateur geben oder zur Auswertung weiterreichen.</p>
+    <p class="hint"><b>Warum hier kein Quittieren?</b> Für die Luxtronik 2.0 ist kein Befehl zum Quittieren über das Netz bekannt.
+      Fehler wie 724 sind außerdem Schutzabschaltungen gegen Einfrieren des Wärmetauschers und sollen bewusst am Gerät bestätigt werden:
+      Dreh-Druck-Knopf etwa 7 Sekunden drücken.</p>
   </div>
   <div class="card" style="margin-top:16px">
     <h2>Fehlertabelle aus der Betriebsanleitung</h2>
@@ -316,6 +342,22 @@ footer a,a{color:var(--acc)}
     <div class="scroll" style="max-height:360px"><table id="anJazTbl"></table></div>
     <p class="hint" id="anJazHint"></p>
   </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>7 · Mitschnitte rund um Abtauung und Störung</h2>
+    <div class="row" style="margin-top:0">
+      <select id="capSel" style="min-width:260px"></select>
+      <button id="btnCapReload">Liste neu laden</button>
+      <button id="btnCapCsv">Diesen Mitschnitt als CSV</button>
+      <span class="hint" id="capInfo"></span>
+    </div>
+    <canvas id="cvCap" style="height:300px"></canvas>
+    <div class="legend"><span style="--c:#ff9a4d">Vorlauf</span><span style="--c:#ffc94d">Rücklauf</span><span style="--c:#c4ccd4">Spreizung Vorlauf − Rücklauf (rechte Skala, gestrichelt)</span><span style="--c:rgba(255,93,93,.8)">Grenze 15 K</span>
+      <span style="--c:#5fb4ff">Außen</span><span style="--c:#6fd38a">WQ Ein</span>
+      <span style="--c:rgba(255,201,77,.6)">Prüfphase (Verdichter heizt, Ventil aus)</span><span style="--c:rgba(95,180,255,.6)">Kreislaufumkehr (Abtauventil an)</span><span style="--c:rgba(255,93,93,.6)">Störung</span><span style="--c:#ff5d8a">Heizungspumpe aus</span></div>
+    <table id="capTbl" class="capTbl" style="margin-top:10px"></table>
+    <p id="capHint"></p>
+  </div>
 </section>
 
 <!-- FACHMANN -->
@@ -399,20 +441,36 @@ footer a,a{color:var(--acc)}
     übersetzt dieses Binärprotokoll nach HTTP und liefert auch diese Seite aus.</p>
     <h2 style="margin-top:20px">Einrichtung</h2>
     <ol>
-      <li>IP-Adresse der Wärmepumpe herausfinden (Router-Oberfläche oder am Regler unter Service → Systemeinstellungen → TCP/IP).</li>
+      <li>IP-Adresse der Wärmepumpe herausfinden (Router-Oberfläche oder am Regler unter Service → Systemeinstellungen → TCP/IP).
+        Unbekannt? Dann sucht die Brücke selbst, siehe unten.</li>
       <li><code>luxbridge.py</code> (Reiter <a href="#" data-goto="python">Brücke (Python)</a>) und <code>luxwerk.html</code> in denselben Ordner legen.</li>
       <li>Starten: <pre>python3 luxbridge.py 192.168.178.95</pre></li>
       <li>Im Browser öffnen: <code>http://localhost:8088/</code></li>
     </ol>
+    <h2 style="margin-top:20px">IP unbekannt? Die Brücke sucht selbst</h2>
+    <pre>python3 luxbridge.py --scan          # nur suchen und Treffer anzeigen
+python3 luxbridge.py                 # suchen und mit dem gefundenen Regler starten
+python3 luxbridge.py auto            # dasselbe, ausdrücklich (gut für den Dienst)
+python3 luxbridge.py --scan --net 192.168.1.0/24   # anderes Netz absuchen</pre>
+    <p class="hint">Zuerst schickt die Brücke einen UDP-Broadcast an Port 4444 und 47808, auf den Luxtronik-Regler antworten.
+      Kommt keine Antwort (manche Firmware antwortet nicht), klopft sie alle Adressen im eigenen /24-Netz auf Port 8889 und 8888 ab
+      und prüft jeden Treffer mit einer echten Messwert-Abfrage – andere Geräte werden so nicht verwechselt. Das dauert bis zu einer halben Minute.
+      Findet sie mehrere Regler, zeigt sie die Liste und du gibst die IP an. Läuft die Brücke mit <code>auto</code> und der Regler antwortet nicht mehr
+      (z. B. neue IP vom Router), sucht sie von selbst neu, höchstens alle 5 Minuten. Besser ist trotzdem eine feste IP im Router.</p>
     <h2 style="margin-top:20px">Optionen</h2>
-    <pre>--port 8888          alter Regler-Port
+    <pre>--scan               nur nach Reglern suchen und beenden
+--net 192.168.1.0/24 Netz für die Suche (Standard: eigenes /24-Netz)
+--port 8888          alter Regler-Port (bei der Suche nur diesen probieren)
 --http 8088          Port der Brücke
 --bind 0.0.0.0       auch von Handy/Tablet im Heimnetz erreichbar
 --rec 30             Daueraufzeichnung für „Analyse“ alle 30 s (Standard, Ordner luxdata)
 --data /pfad         anderer Datenordner, z. B. auf NAS oder USB-Laufwerk
 --mount /mnt/nas     nur schreiben, wenn dieses Laufwerk eingehängt ist
 --no-rec             keine Daueraufzeichnung
---log verlauf.csv    zusätzlich einfache CSV (--interval 60)
+--cap 5              Mitschnitt rund um Abtauung/Störung: Abfrage alle 5 s, währenddessen alle 2 s
+                     (Ordner luxdata/mitschnitt, 0 = aus)
+--log verlauf.csv    zusätzlich einfache CSV (--interval 60, für die Fehlersuche besser 10)
+                     mit Abtauventil, Pumpen, Heizstab, Statuszeilen und letztem Fehler
 --expert             alle Parameter schreibbar (sonst nur Betriebsarten und Sollwerte)</pre>
     <p>Läuft gut dauerhaft auf einem Raspberry Pi oder NAS. Ohne <code>--expert</code> lässt die Brücke nur vier Parameter zu:
     Betriebsart Heizung, Betriebsart Warmwasser, Temperatur ± und Warmwasser-Soll – jeweils mit Bereichsprüfung.</p>
@@ -427,7 +485,9 @@ footer a,a{color:var(--acc)}
     <h2>luxbridge.py</h2>
     <p>Die Brücke zwischen Browser und Regler. Neben <code>luxwerk.html</code> speichern und starten:</p>
     <pre>python3 luxbridge.py 192.168.178.95            # IP deines Reglers
-python3 luxbridge.py 192.168.178.95 --port 8888   # falls 8889 nicht antwortet</pre>
+python3 luxbridge.py 192.168.178.95 --port 8888   # falls 8889 nicht antwortet
+python3 luxbridge.py --scan                       # IP unbekannt: Regler im Heimnetz suchen
+python3 luxbridge.py                              # suchen und gleich starten</pre>
     <div class="row">
       <button class="primary" id="btnPyDl">luxbridge.py herunterladen</button>
       <button id="btnPyCopy">In Zwischenablage kopieren</button>
@@ -454,6 +514,8 @@ sudo chown -R luxwerk: /opt/luxwerk</pre>
     <pre id="svcView"></pre>
     <div class="row"><button id="btnSvcDl">luxwerk.service herunterladen</button>
       <span class="hint">alternativ: herunterladen und mit <code>sudo cp luxwerk.service /etc/systemd/system/</code> einspielen</span></div>
+    <p class="hint">Statt der IP darf in <code>ExecStart</code> auch <code>auto</code> stehen: Dann sucht die Brücke beim Start und erneut,
+      wenn der Regler nicht mehr antwortet. Mit <code>--port 8888</code> probiert die Suche nur diesen Port.</p>
     <p class="hint">Dienst aktivieren und starten:</p>
     <pre>sudo systemctl daemon-reload
 sudo systemctl enable --now luxwerk</pre>
@@ -536,6 +598,8 @@ und liefert gleichzeitig die Seite luxwerk.html aus.
 
 Nur Python-Standardbibliothek. Start:
 
+    python3 luxbridge.py                       # Regler im Heimnetz selbst suchen
+    python3 luxbridge.py --scan                # nur suchen und anzeigen
     python3 luxbridge.py 192.168.178.50
     python3 luxbridge.py 192.168.178.50 --port 8888 --http 8088
     python3 luxbridge.py 192.168.178.50 --log verlauf.csv
@@ -546,11 +610,25 @@ Nur Python-Standardbibliothek. Start:
 Daueraufzeichnung (Standard: alle 30 s) für den Reiter „Analyse“:
     luxdata/JJJJ-MM-TT.csv   ein Datei pro Tag, Rohwerte (Temperaturen ×10)
     luxdata/zaehler.json     eingetragene Stromzählerstände für die JAZ
+    luxdata/ereignisse.log   Klartext: Zustandswechsel, Abtauventil, Verlauf jeder Abtauung
+                             (Durchflussprüfung und Kreislaufumkehr) mit Bewertung,
+                             Störungen (tail -f)
+    luxdata/mitschnitt/      schneller Mitschnitt (alle 2 s) von 10 min vor bis 5 min
+                             nach jeder Abtauung und Störung – für Fehler wie 724
+                             (Abfrage sonst alle --cap 5 s, nur im Speicher)
 
 Mit --data liegt der Ordner woanders, z. B. auf einem NAS oder USB-Laufwerk,
 damit die SD-Karte des Raspberry Pi geschont wird. --mount nennt den
 Einhängepunkt dieses Laufwerks: Ist es nicht eingehängt, wird nichts
 geschrieben (statt unbemerkt auf die SD-Karte in den leeren Mount-Ordner).
+
+Ohne IP (oder mit "auto") sucht die Brücke den Regler selbst:
+    1. UDP-Broadcast "2000;111;1;" an Port 4444 und 47808 (Luxtronik antwortet
+       mit "2500;111;…"), danach Prüfung per TCP-Port.
+    2. Antwortet niemand, wird das eigene /24-Netz (oder --net) auf Port 8889
+       und 8888 abgeklopft und jeder Treffer mit Befehl 3004 geprüft.
+Mit "auto" sucht sie außerdem neu, wenn der Regler nicht mehr antwortet
+(z. B. neue IP per DHCP), höchstens alle 5 Minuten.
 
 Dann im Browser: http://localhost:8088/
 
@@ -564,14 +642,20 @@ https://itzwieseltal.wordpress.com
 """
 
 import argparse
+import collections
 import csv
+import io
+import ipaddress
 import json
 import os
+import re
 import socket
 import struct
 import sys
 import threading
 import time
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # Parameter, die ohne --expert geschrieben werden dürfen (Bereich in Rohwerten)
@@ -591,14 +675,86 @@ REC_COLS = [("ts", None), ("ta", 15), ("vl", 10), ("rl", 11), ("rls", 12), ("bw"
             ("st1", 117), ("st3", 119), ("wmzh", 151), ("wmzb", 152), ("flow", 155),
             ("vdh", 56), ("vds", 57), ("zwh", 60)]
 
+# Schneller Mitschnitt rund um Abtauung/Störung: gleiche Spalten plus neuester Fehler
+CAP_HEAD = [n for n, _ in REC_COLS] + ["err", "errt", "rlext", "vdstand"]
+CAP_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}_(abtau|stoerung)\.csv$")
+CAP_PRE, CAP_POST, CAP_MAX = 600, 300, 2700   # 10 min davor, 5 min danach, höchstens 45 min
+
+
+BZ_NAMES = ["Heizen", "Warmwasser", "Schwimmbad/PV", "EVU-Sperre", "Abtauen", "Keine Anforderung",
+            "Heizen ext. Energiequelle", "Kühlen"]
+ST1_NAMES = ["Wärmepumpe läuft", "Wärmepumpe steht", "Wärmepumpe kommt", "Fehler", "Abtauen",
+             "Warte auf LIN", "Verdichter heizt auf", "Pumpenvorlauf"]
+ERR_NAMES = {701: "Niederdruckstörung", 702: "Niederdrucksperre", 703: "Frostschutz", 704: "Heißgasstörung",
+             715: "Hochdruck-Abschaltung", 716: "Hochdruckstörung", 718: "Max. Außentemperatur",
+             719: "Min. Außentemperatur", 721: "Niederdruckabschaltung", 722: "Tempdiff Heizwasser",
+             723: "Tempdiff Brauchwasser", 724: "Tempdiff Abtauen", 725: "Anlagefehler BW", 729: "Drehfeldfehler"}
+
+
+# Firmware V1.x belegt Statuszeile 1 anders (an einer V1.86.2 beobachtet: 4 = Störung, 5 = Abtauen)
+ST1_NAMES_V1 = ["Wärmepumpe läuft", "Wärmepumpe steht", "Wärmepumpe kommt", "Status 3", "Störung", "Abtauen"]
+# Statuszeile 3. 16 = Durchflussüberwachung: Vor der Kreislaufumkehr läuft der Verdichter im
+# Heizbetrieb und der Regler prüft die Spreizung Vorlauf − Rücklauf. Liegt sie über 15 K,
+# ist der Durchfluss zu klein; es wird NICHT umgeschaltet und Fehler 724 gemeldet.
+ST3_NAMES = {0: "Heizbetrieb", 1: "Keine Anforderung", 2: "Netz-Einschaltverzögerung", 3: "Schaltspielsperre",
+             4: "Sperrzeit", 5: "Warmwasser", 6: "Ausheizprogramm", 7: "Abtauen", 8: "Pumpenvorlauf",
+             9: "Thermische Desinfektion", 10: "Kühlbetrieb", 12: "Schwimmbad/PV", 13: "Heizen ext. Energiequelle",
+             14: "Warmwasser ext. Energiequelle", 16: "Durchflussüberwachung", 17: "Zweiter Wärmeerzeuger aktiv"}
+ST3_FLOWCHECK = 16
+SPREAD_LIMIT = 150     # Fehler 724: Spreizung beim Abtauen > 15 K (Rohwert ×10)
+PARAM_AGE = 30         # Parameter und Sichtbarkeiten höchstens alle 30 s neu lesen
+
+
+def firmware(c):
+    return "".join(chr(x) for x in c[81:91] if 32 <= x < 127) if len(c) > 90 else ""
+
+
+def st1_codes(fw):
+    """(Code für Störung, Code für Abtauen, Namensliste) in Statuszeile 1."""
+    return (4, 5, ST1_NAMES_V1) if fw.startswith("V1.") else (3, 4, ST1_NAMES)
+
+
+def nm(lst, v):
+    return lst[v] if isinstance(v, int) and 0 <= v < len(lst) else "Code %s" % v
+
+
+def t10(v):
+    """Rohwert ×10 als °C-Text mit Komma."""
+    return "–" if v in ("", None) or v <= -400 else ("%.1f" % (v / 10)).replace(".", ",")
+
+
+def newest_error(c):
+    """(Fehlernummer, Zeitstempel) des jüngsten Eintrags im Fehlerspeicher."""
+    try:
+        k = max(range(5), key=lambda j: c[95 + j])
+        return c[100 + k], c[95 + k]
+    except (IndexError, ValueError):
+        return None, None
+
 
 class Luxtronik:
-    def __init__(self, host, port, timeout=8.0):
+    def __init__(self, host, port, timeout=8.0, finder=None):
         self.host, self.port, self.timeout = host, port, timeout
         self.lock = threading.Lock()
+        self.finder = finder          # nur bei "auto": sucht den Regler neu
+        self._last_find = time.time()
 
     def _connect(self):
-        s = socket.create_connection((self.host, self.port), timeout=self.timeout)
+        try:
+            s = socket.create_connection((self.host, self.port), timeout=self.timeout)
+        except OSError:
+            # Regler weg? Bei "auto" neu suchen (höchstens alle 5 min), sonst Fehler weitergeben
+            if not self.finder or time.time() - self._last_find < 300:
+                raise
+            self._last_find = time.time()
+            print("Regler %s:%d antwortet nicht – suche neu …" % (self.host, self.port), file=sys.stderr)
+            hit = self.finder()
+            if not hit:
+                raise
+            if hit != (self.host, self.port):
+                print("Regler jetzt unter %s:%d" % hit, file=sys.stderr)
+            self.host, self.port = hit
+            s = socket.create_connection((self.host, self.port), timeout=self.timeout)
         s.settimeout(self.timeout)
         return s
 
@@ -616,6 +772,8 @@ class Luxtronik:
         return struct.unpack(">i", self._recv(s, 4))[0]
 
     def _ints(self, s, n):
+        if not 0 <= n <= 20000:
+            raise ValueError("Unplausible Länge %d in der Antwort des Reglers" % n)
         return list(struct.unpack(">%di" % n, self._recv(s, 4 * n)))
 
     def _expect(self, s, cmd):
@@ -639,11 +797,26 @@ class Luxtronik:
                 s.sendall(struct.pack(">ii", CMD_VIS, 0))
                 self._expect(s, CMD_VIS)
                 n = self._int(s)
+                if not 0 <= n <= 20000:
+                    raise ValueError("Unplausible Länge %d in der Antwort des Reglers" % n)
                 vis = list(struct.unpack(">%db" % n, self._recv(s, n)))
             finally:
                 s.close()
         return {"params": params, "calcs": calcs, "vis": vis,
                 "status": status, "ts": time.time()}
+
+    def read_calcs(self):
+        """Nur die Messwerte (3004) – für die schnelle Abfrage, schont den Regler."""
+        with self.lock:
+            s = self._connect()
+            try:
+                s.sendall(struct.pack(">ii", CMD_CALCS, 0))
+                self._expect(s, CMD_CALCS)
+                status = self._int(s)
+                calcs = self._ints(s, self._int(s))
+            finally:
+                s.close()
+        return {"calcs": calcs, "status": status, "ts": time.time()}
 
     def write(self, pid, value):
         with self.lock:
@@ -659,10 +832,147 @@ class Luxtronik:
         return True
 
 
+# ---- Regler im Heimnetz suchen ----
+DISCOVERY_PORTS = (4444, 47808)
+DISCOVERY_MAGIC = b"2000;111;1;\x00"
+DISCOVERY_REPLY = "2500;111;"
+LUX_PORTS = (8889, 8888)
+
+
+def local_ipv4():
+    """Eigene IPv4-Adresse im Heimnetz (der UDP-connect verschickt kein Paket)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 53))
+        ip = s.getsockname()[0]
+    except OSError:
+        try:
+            ip = socket.gethostbyname(socket.gethostname())
+        except OSError:
+            ip = None
+    finally:
+        s.close()
+    return None if not ip or ip.startswith("127.") else ip
+
+
+def probe(host, port, timeout=1.0):
+    """Antwortet unter host:port ein Luxtronik-Regler? Liefert die Firmware (oder '?') bzw. None."""
+    try:
+        s = socket.create_connection((host, port), timeout=timeout)
+    except OSError:
+        return None
+    try:
+        s.settimeout(3.0)
+        s.sendall(struct.pack(">ii", CMD_CALCS, 0))
+        rd = lambda n: Luxtronik._recv(s, n)
+        if struct.unpack(">i", rd(4))[0] != CMD_CALCS:
+            return None
+        rd(4)                                   # Status
+        n = struct.unpack(">i", rd(4))[0]
+        if not 0 < n < 5000:
+            return None
+        calcs = struct.unpack(">%di" % n, rd(4 * n))
+        return "".join(chr(c) for c in calcs[81:91] if 32 <= c < 127) or "?"
+    except (OSError, ValueError, struct.error):
+        return None
+    finally:
+        s.close()
+
+
+def discover_udp(bcast=None, wait=1.5):
+    """Luxtronik-Broadcast-Suche. Liefert {IP: Port aus der Antwort oder None}."""
+    found = {}
+    targets = ["255.255.255.255"] + ([bcast] if bcast and bcast != "255.255.255.255" else [])
+    for dport in DISCOVERY_PORTS:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            try:
+                s.bind(("", dport))             # Regler antwortet auf diesen Port
+            except OSError:
+                s.bind(("", 0))
+            s.settimeout(0.3)
+            for t in targets:
+                try:
+                    s.sendto(DISCOVERY_MAGIC, (t, dport))
+                except OSError:
+                    pass
+            end = time.time() + wait
+            while time.time() < end:
+                try:
+                    data, (ip, _) = s.recvfrom(1024)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                txt = data.decode("ascii", "ignore")
+                if not txt.startswith(DISCOVERY_REPLY):
+                    continue                    # z. B. unser eigenes Paket
+                try:
+                    p = int(txt.split(";")[2])
+                    p = p if 0 < p < 65536 else None
+                except (IndexError, ValueError):
+                    p = None
+                found.setdefault(ip, p)
+        except OSError:
+            pass
+        finally:
+            s.close()
+    return found
+
+
+def scan_net(net, ports, workers=64):
+    """Alle Adressen in net auf den Luxtronik-Ports prüfen. Liefert [(IP, Port, Firmware)]."""
+    hosts = [str(h) for h in net.hosts()]
+    if len(hosts) > 4096:
+        raise ValueError("Netz %s ist zu groß für die Suche (höchstens /20)" % net)
+    jobs = [(h, p) for h in hosts for p in ports]
+    out, seen = [], set()
+    with ThreadPoolExecutor(workers) as ex:
+        for (h, p), fw in zip(jobs, ex.map(lambda hp: probe(hp[0], hp[1], timeout=0.7), jobs)):
+            if fw and h not in seen:
+                seen.add(h)
+                out.append((h, p, fw))
+    return out
+
+
+def find_heatpumps(port=None, net=None, log=print):
+    """Sucht Luxtronik-Regler: erst Broadcast, dann Port-Suche im eigenen Netz."""
+    ports = [port] if port else list(LUX_PORTS)
+    me = local_ipv4()
+    if net:
+        net = ipaddress.ip_network(net, strict=False)
+    elif me:
+        net = ipaddress.ip_network(me + "/24", strict=False)
+    log("Suche Luxtronik-Regler per Broadcast%s …" % (" (eigene Adresse %s)" % me if me else ""))
+    hits = {}
+    for ip, p in discover_udp(str(net.broadcast_address) if net else None).items():
+        for pp in ([p] if p else []) + [x for x in ports if x != p]:
+            fw = probe(ip, pp)
+            if fw:
+                hits[ip] = (pp, fw)
+                break
+        else:
+            log("  %s hat geantwortet, aber Port %s ist zu" % (ip, "/".join(map(str, ports))))
+    if not hits:
+        if net:
+            log("Keine Antwort – prüfe %s auf Port %s (dauert bis zu einer halben Minute) …"
+                % (net, "/".join(map(str, ports))))
+            for ip, p, fw in scan_net(net, ports):
+                hits.setdefault(ip, (p, fw))
+        else:
+            log("Eigenes Netz nicht ermittelbar – bitte mit --net angeben, z. B. --net 192.168.178.0/24")
+    return sorted(((ip, p, fw) for ip, (p, fw) in hits.items()), key=lambda x: ipaddress.ip_address(x[0]))
+
+
 class Bridge:
-    def __init__(self, lux, expert, logfile, interval, datadir=None, rec=30, mount=None):
+    def __init__(self, lux, expert, logfile, interval, datadir=None, rec=30, mount=None, cap=5):
         self.lux, self.expert = lux, expert
-        self.cache, self.cache_t = None, 0.0
+        self.cap = cap
+        self.clock = None   # geschätzte Abweichung der Regleruhr
+        self._clk_cache = None
+        self.cache, self.cache_t, self.full_t = None, 0.0, 0.0
         self.cache_lock = threading.Lock()
         self.logfile, self.interval = logfile, interval
         self.datadir, self.rec = datadir, rec
@@ -711,6 +1021,292 @@ class Bridge:
             except Exception as e:
                 print("Aufzeichnung:", e, file=sys.stderr)
             time.sleep(max(1, self.rec - (time.time() - t0)))
+
+    # ---- Schneller Mitschnitt (Abtauung, Störung) ----
+    def _cap_dir(self):
+        return os.path.join(self.datadir, "mitschnitt")
+
+    def _cap_cleanup(self):
+        """Normale Abtau-Mitschnitte nach 14 Tagen löschen, Störungs-Mitschnitte behalten."""
+        d = self._cap_dir()
+        limit = time.time() - 14 * 86400
+        for n in os.listdir(d):
+            fn = os.path.join(d, n)
+            if n.endswith("_abtau.csv") and os.path.getmtime(fn) < limit:
+                try:
+                    os.remove(fn)
+                except OSError:
+                    pass
+
+    def event(self, msg):
+        """Ereignis im Klartext: ins Journal und nach luxdata/ereignisse.log (für tail -f)."""
+        print(msg, file=sys.stderr)
+        if self.datadir and self.storage_ok():
+            try:
+                with self.file_lock, open(os.path.join(self.datadir, "ereignisse.log"), "a") as f:
+                    f.write(time.strftime("%Y-%m-%d %H:%M:%S ", time.localtime(time.time())) + msg + "\n")
+            except OSError:
+                pass
+
+    @staticmethod
+    def _fmt_dur(s):
+        if s < 3600:
+            return "%d min" % round(s / 60)
+        if s < 86400:
+            return "%d h %02d min" % (s // 3600, (s % 3600) // 60)
+        return "%.1f Tage" % (s / 86400)
+
+    def _defrost_verdict(self, d, fault, err):
+        dur = d["t1"] - d["t0"]
+        s = "ABTAUUNG ENDE nach %d:%02d min" % (dur // 60, dur % 60)
+        if d["chk_s"]:
+            s += " · Prüfphase (Verdichter heizt, Ventil aus) %d s, Spreizung VL−RL bis %s K, davon %d s über 15 K" % (
+                d["chk_s"], t10(d["chk_max"]), d["over_s"])
+        if d["rev_s"]:
+            s += " · Kreislaufumkehr (Abtauventil an) %d s, tiefster Vorlauf %s °C" % (d["rev_s"], t10(d["rev_vlmin"]))
+        else:
+            s += " · Abtauventil blieb aus"
+        if not d["rev_s"]:
+            if d["over_s"] > 0:
+                s += ("\n  ✗ DURCHFLUSSPRÜFUNG NICHT BESTANDEN: Vor der Umkehr lag der Vorlauf bis %s K über dem Rücklauf (Grenze 15 K)."
+                      "\n  → Der Regler hat deshalb gar nicht erst umgeschaltet. Dass das Abtauventil aus blieb, ist hier Absicht"
+                      " (Frostschutz für den Wärmetauscher) und kein Defekt."
+                      "\n  → Ursache ist zu wenig Durchfluss durch die Wärmepumpe: Heizkreise/Stellantriebe offen? Schmutzfänger, Luft,"
+                      " Anlagendruck, Heizungspumpe, Überströmventil prüfen. Seltener: Vor-/Rücklauffühler." % t10(d["chk_max"]))
+            else:
+                s += "\n  ? Keine Kreislaufumkehr (Abtauventil blieb aus)%s – Luftabtauung oder vorzeitig beendet." % (
+                    ", Spreizung bis %s K" % t10(d["chk_max"]) if d["chk_max"] is not None else "")
+        elif d["rev_dmin"] < -20 or d["vl0"] - d["rev_vlmin"] > 30:
+            s += "\n  ✓ Kältekreis umgekehrt: Vorlauf fiel bis %s K unter den Rücklauf, die Abtauung arbeitet." % t10(-d["rev_dmin"])
+        elif d["rev_s"] >= 30:
+            s += ("\n  ✗ Abtauventil war %d s an, aber der Vorlauf fiel nicht unter den Rücklauf:"
+                  " Das Ventil schaltet womöglich nicht um – Ventil und Spule prüfen lassen." % d["rev_s"])
+        else:
+            s += "\n  ? Umkehr nur %d s – zu kurz für eine Bewertung." % d["rev_s"]
+        if d["n"] and d["hup_off"]:
+            s += "\n  ! Heizungspumpe war %d %% der Zeit aus." % (100 * d["hup_off"] // d["n"])
+        if fault:
+            s += "\n  Danach Störung%s." % (" %s %s" % (err, ERR_NAMES.get(err, "")) if err else "")
+        return s
+
+    def watcher(self):
+        """Fragt alle --cap Sekunden ab (während eines Mitschnitts alle 2 s) und hält 10 min im Speicher.
+        Beginnt eine Abtauung oder kommt ein neuer Fehler, wird der Puffer samt Verlauf in
+        mitschnitt/JJJJ-MM-TT_HHMMSS_abtau.csv bzw. _stoerung.csv geschrieben."""
+        ring = collections.deque()
+        cap = None
+        prev_def = False
+        prev_fault = None     # None: erster Durchlauf, eine schon anstehende Störung löst nichts aus
+        prev_err_t = None
+        ev = None     # letzter Zustand für die Ereignismeldungen
+        prev_off_t = None
+        dfr = None    # laufende Abtauung
+        while True:
+            t0 = time.time()
+            try:
+                c = self.data(max_age=1)["calcs"]
+                now = int(time.time())
+                err, err_t = newest_error(c)
+                g = lambda i: c[i] if i < len(c) else ""
+                row = [now] + [g(i) for _, i in REC_COLS[1:]] + [err if err is not None else "", err_t if err_t is not None else "", g(13), g(73)]
+                st_fault, st_def, st_names = st1_codes(firmware(c))
+                defrost = g(37) == 1 or g(80) == 4 or g(117) == st_def
+                fault = g(117) == st_fault
+                new_err = prev_err_t is not None and err_t != prev_err_t
+                fault_start = (fault and prev_fault is False) or new_err
+                start = (defrost and not prev_def) or fault_start
+
+                if cap and fault_start and cap["fn"].endswith("_abtau.csv"):
+                    # Abtauung endet in Störung: Datei umbenennen
+                    nfn = cap["fn"][:-len("_abtau.csv")] + "_stoerung.csv"
+                    with self.file_lock:
+                        os.replace(cap["fn"], nfn)
+                    cap["fn"] = nfn
+                    print("Mitschnitt: Störung %s während der Abtauung" % err, file=sys.stderr)
+
+                if start and cap is None and self.storage_ok():
+                    d = self._cap_dir()
+                    os.makedirs(d, exist_ok=True)
+                    kind = "stoerung" if fault_start else "abtau"
+                    fn = os.path.join(d, time.strftime("%Y-%m-%d_%H%M%S", time.localtime(now)) + "_" + kind + ".csv")
+                    with self.file_lock, open(fn, "w", newline="") as f:
+                        w = csv.writer(f, delimiter=";")
+                        w.writerow(CAP_HEAD)
+                        w.writerows(ring)
+                    cap = {"fn": fn, "until": now + CAP_POST, "end": now + CAP_MAX}
+                    print("Mitschnitt gestartet (%s): %s" % (kind, fn), file=sys.stderr)
+                    self._cap_cleanup()
+
+                if cap:
+                    if defrost or fault_start:
+                        cap["until"] = now + CAP_POST
+                    if not self.storage_ok():
+                        cap = None
+                    else:
+                        with self.file_lock, open(cap["fn"], "a", newline="") as f:
+                            csv.writer(f, delimiter=";").writerow(row)
+                        if now >= min(cap["until"], cap["end"]):
+                            print("Mitschnitt beendet: %s" % cap["fn"], file=sys.stderr)
+                            cap = None
+
+                ring.append(row)
+                while ring and ring[0][0] < now - CAP_PRE:
+                    ring.popleft()
+                # ---- Ereignisse im Klartext ----
+                temps = "VL %s RL %s HG %s WQ-aus %s" % (t10(g(10)), t10(g(11)), t10(g(14)), t10(g(20)))
+                st = {"bz": g(80), "st1": g(117), "st3": g(119), "vd": g(44), "av": g(37), "hup": g(39), "bup": g(38)}
+                st3n = lambda v: ST3_NAMES.get(v, "Code %s" % v)
+                if ev is None:
+                    self.event("Beobachtung läuft · %s · %s / %s · Verdichter %s · %s"
+                               % (nm(BZ_NAMES, st["bz"]), nm(st_names, st["st1"]), st3n(st["st3"]),
+                                  "an" if st["vd"] else "aus", temps))
+                else:
+                    if st["bz"] != ev["bz"]:
+                        self.event("Betriebszustand: %s → %s · %s" % (nm(BZ_NAMES, ev["bz"]), nm(BZ_NAMES, st["bz"]), temps))
+                    if st["st1"] != ev["st1"] or st["st3"] != ev["st3"]:
+                        self.event("Status: %s / %s → %s / %s" % (nm(st_names, ev["st1"]), st3n(ev["st3"]),
+                                                               nm(st_names, st["st1"]), st3n(st["st3"])))
+                    if st["vd"] != ev["vd"]:
+                        self.event("Verdichter %s · %s" % ("AN" if st["vd"] else "aus", temps))
+                    if st["av"] != ev["av"]:
+                        self.event("Abtauventil %s · %s" % ("AN" if st["av"] else "aus", temps))
+                    if st["hup"] != ev["hup"]:
+                        self.event("Heizungspumpe %s" % ("an" if st["hup"] else "AUS"))
+                    if st["bup"] != ev["bup"]:
+                        self.event("Warmwasserpumpe %s" % ("an" if st["bup"] else "aus"))
+                if new_err:
+                    self.event("STÖRUNG %s %s (Fehlerspeicher %s) · %s" % (err, ERR_NAMES.get(err, ""),
+                               time.strftime("%d.%m. %H:%M", time.localtime(err_t)), temps))
+                ev = st
+                # ---- Uhr des Reglers aus neuen Fehler-/Abschaltungseinträgen schätzen ----
+                off_t = max(c[111:116]) if len(c) > 115 else None
+                stamp = None
+                if new_err and err_t:
+                    stamp = (err_t, "Fehler %s" % err)
+                if prev_off_t is not None and off_t and off_t != prev_off_t:
+                    stamp = (off_t, "Abschaltung")
+                prev_off_t = off_t
+                if stamp:
+                    d = stamp[0] - now     # positiv: Regler geht vor
+                    self.clock = {"offset": d, "seen": now, "src": stamp[1], "acc": self.cap or 5}
+                    if abs(d) < 60:
+                        txt = "geht richtig (Abweichung %+d s)" % d
+                    else:
+                        txt = "geht etwa %s %s" % (self._fmt_dur(abs(d)), "VOR" if d > 0 else "NACH")
+                    self.event("Uhr des Reglers %s – ermittelt aus neuem Eintrag „%s“ (Regler %s, Pi %s)" % (
+                        txt, stamp[1], time.strftime("%H:%M:%S", time.localtime(stamp[0])),
+                        time.strftime("%H:%M:%S", time.localtime(now))))
+                # ---- Abtauung verfolgen: Prüfphase (Ventil aus, Verdichter heizt) und Kreislaufumkehr (Ventil an) ----
+                vl, rl = g(10), g(11)
+                have = vl != "" and rl != ""
+                if defrost and dfr is None and have:
+                    dfr = {"t0": now, "t1": now, "last": now, "tick": 0, "n": 0, "hup_off": 0, "vl0": vl,
+                           "chk_s": 0, "chk_max": None, "over_s": 0, "warned": False,
+                           "rev_s": 0, "rev_vlmin": None, "rev_dmin": None}
+                    self.event("ABTAUUNG BEGINNT · %s · Abtauventil %s · %s"
+                               % (st3n(st["st3"]), "AN" if st["av"] == 1 else "aus", temps))
+                if dfr:
+                    if defrost and have:
+                        dt = now - dfr["last"]
+                        dfr.update(last=now, t1=now, n=dfr["n"] + 1)
+                        sp = vl - rl
+                        if st["av"] == 1:
+                            phase = "Umkehr (Ventil AN)"
+                            dfr["rev_s"] += dt
+                            dfr["rev_vlmin"] = vl if dfr["rev_vlmin"] is None else min(dfr["rev_vlmin"], vl)
+                            dfr["rev_dmin"] = sp if dfr["rev_dmin"] is None else min(dfr["rev_dmin"], sp)
+                        elif st["vd"] == 1:
+                            phase = "Durchflussüberwachung" if st["st3"] == ST3_FLOWCHECK else "Verdichter heizt, Ventil aus"
+                            dfr["chk_s"] += dt
+                            dfr["chk_max"] = sp if dfr["chk_max"] is None else max(dfr["chk_max"], sp)
+                            if sp > SPREAD_LIMIT:
+                                dfr["over_s"] += dt
+                            if dfr["over_s"] >= 20 and not dfr["warned"]:
+                                dfr["warned"] = True
+                                self.event("  ! Spreizung VL−RL liegt über 15 K – bleibt das so, bricht der Regler mit Fehler 724 ab"
+                                           " (zu wenig Durchfluss), statt abzutauen")
+                        else:
+                            phase = "Verdichter aus"
+                        dfr["hup_off"] += st["hup"] != 1
+                        if now - dfr["tick"] >= 10:
+                            dfr["tick"] = now
+                            e = now - dfr["t0"]
+                            self.event("  %d:%02d %s · VL %s RL %s · Spreizung VL−RL %s K%s · HG %s · WQ-aus %s"
+                                       % (e // 60, e % 60, phase, t10(vl), t10(rl), t10(sp),
+                                          " (Grenze 15)" if st["av"] != 1 and st["vd"] == 1 else "",
+                                          t10(g(14)), t10(g(20))))
+                    elif not defrost:
+                        self.event(self._defrost_verdict(dfr, fault or new_err, err if (fault or new_err) else None))
+                        dfr = None
+
+                prev_def, prev_fault, prev_err_t = defrost, fault, err_t
+            except Exception as e:
+                print("Mitschnitt:", e, file=sys.stderr)
+            time.sleep(max(0.5, (2 if cap else self.cap) - (time.time() - t0)))
+
+    def captures(self):
+        if not self.datadir or not self.cap:
+            return []
+        self._need_storage()
+        d = self._cap_dir()
+        if not os.path.isdir(d):
+            return []
+        names = sorted((n for n in os.listdir(d) if CAP_NAME.match(n)), reverse=True)[:400]
+        return [{"name": n, "kind": n[:-4].rsplit("_", 1)[1], "size": os.path.getsize(os.path.join(d, n))} for n in names]
+
+    def capture_path(self, name):
+        if not self.datadir or not CAP_NAME.match(name or ""):
+            raise ValueError("unbekannter Mitschnitt")
+        self._need_storage()
+        fn = os.path.join(self._cap_dir(), name)
+        if not os.path.exists(fn):
+            raise ValueError("Mitschnitt %s nicht gefunden" % name)
+        return fn
+
+    def capture(self, name):
+        fn = self.capture_path(name)
+        with self.file_lock, open(fn, newline="") as f:
+            r = csv.reader(f, delimiter=";")
+            head = next(r, [])
+            rows = []
+            for line in r:
+                try:
+                    rows.append([int(x) if x not in ("", None) else None for x in line])
+                except ValueError:
+                    pass
+        return {"name": name, "cols": head, "rows": rows}
+
+    def logs_zip(self, days):
+        """Alles für die Fehlersuche: Tagesdateien, Mitschnitte, Zählerstände, aktueller Reglerstand."""
+        if not self.datadir:
+            raise ValueError("Brücke läuft ohne Datenordner (--no-rec)")
+        self._need_storage()
+        since = time.time() - days * 86400
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z, self.file_lock:
+            for d in range(int(days) + 1, -1, -1):
+                n = time.strftime("%Y-%m-%d", time.localtime(time.time() - d * 86400)) + ".csv"
+                fn = os.path.join(self.datadir, n)
+                if os.path.exists(fn):
+                    z.write(fn, n)
+            cd = self._cap_dir()
+            if os.path.isdir(cd):
+                for n in sorted(os.listdir(cd)):
+                    fn = os.path.join(cd, n)
+                    if CAP_NAME.match(n) and os.path.getmtime(fn) >= since:
+                        z.write(fn, "mitschnitt/" + n)
+            if os.path.exists(self._meter_file()):
+                z.write(self._meter_file(), "zaehler.json")
+            evf = os.path.join(self.datadir, "ereignisse.log")
+            if os.path.exists(evf):
+                z.write(evf, "ereignisse.log")
+            try:
+                d = dict(self.data())
+                d["host"] = "%s:%d" % (self.lux.host, self.lux.port)
+                z.writestr("regler-jetzt.json", json.dumps(d))
+            except Exception as e:
+                z.writestr("regler-jetzt.txt", "Regler nicht erreichbar: %s" % e)
+        return buf.getvalue()
 
     def history(self, days):
         if not self.datadir:
@@ -787,10 +1383,20 @@ class Bridge:
             return json.load(f)
 
     def data(self, max_age=2.0):
+        """Messwerte höchstens max_age Sekunden alt. Parameter und Sichtbarkeiten werden nur
+        alle PARAM_AGE Sekunden mitgelesen (und sofort nach jedem Schreiben)."""
         with self.cache_lock:
-            if self.cache is None or time.time() - self.cache_t > max_age:
+            now = time.time()
+            if self.cache is None or now - self.full_t > PARAM_AGE:
                 self.cache = self.lux.read_all()
-                self.cache_t = time.time()
+                self.cache_t = self.full_t = time.time()
+            elif now - self.cache_t > max_age:
+                try:
+                    self.cache = dict(self.cache, **self.lux.read_calcs())
+                    self.cache_t = time.time()
+                except ValueError:      # Regler mag die Einzelabfrage nicht: alles lesen
+                    self.cache = self.lux.read_all()
+                    self.cache_t = self.full_t = time.time()
             return self.cache
 
     def write(self, pid, value):
@@ -806,29 +1412,51 @@ class Bridge:
             self.cache = None
 
     def logger(self):
+        # Temperaturen (Rohwert/10) und Zustände; neue Spalten nur hinten anhängen
         cols = [("zeit", None), ("aussen", 15), ("vorlauf", 10), ("ruecklauf", 11),
                 ("ruecklauf_soll", 12), ("warmwasser", 17), ("warmwasser_soll", 18),
                 ("wq_ein", 19), ("wq_aus", 20), ("heissgas", 14), ("verdichter", 44),
-                ("betriebszustand", 80)]
+                ("betriebszustand", 80),
+                ("abtauventil", 37), ("heizungspumpe", 39), ("warmwasserpumpe", 38),
+                ("zusatzheizung", 48), ("status1", 117), ("status3", 119), ("fehler", None)]
+        states = {"verdichter", "betriebszustand", "abtauventil", "heizungspumpe",
+                  "warmwasserpumpe", "zusatzheizung", "status1", "status3"}
+        head = [n for n, _ in cols]
         on_mount = bool(self.mount) and os.path.commonpath([self.mount, os.path.abspath(self.logfile)]) == self.mount
+        rotated = False
         new = not os.path.exists(self.logfile)
         while True:
             try:
                 if on_mount and not self.storage_ok():
                     time.sleep(self.interval)
                     continue
+                if not rotated and os.path.exists(self.logfile):
+                    # Alte Datei mit anderen Spalten beiseitelegen, statt Spalten zu vermischen
+                    rotated = True
+                    with open(self.logfile, newline="") as f:
+                        old = next(csv.reader(f, delimiter=";"), None)
+                    if old and old != head:
+                        base, ext = os.path.splitext(self.logfile)
+                        alt = "%s-bis-%s%s" % (base, time.strftime("%Y-%m-%d_%H%M"), ext or ".csv")
+                        os.replace(self.logfile, alt)
+                        print("Log: alte Datei mit anderen Spalten umbenannt in %s" % alt, file=sys.stderr)
+                rotated = True
                 new = new or not os.path.exists(self.logfile)
                 c = self.data(max_age=1)["calcs"]
                 row = [time.strftime("%Y-%m-%d %H:%M:%S")]
                 for name, i in cols[1:]:
+                    if name == "fehler":
+                        n, t = newest_error(c)
+                        row.append("%s %s" % (n, time.strftime("%Y-%m-%d %H:%M", time.localtime(t))) if n else "")
+                        continue
                     v = c[i] if i < len(c) else ""
-                    if name not in ("verdichter", "betriebszustand") and v != "":
+                    if name not in states and v != "":
                         v = "%.1f" % (v / 10)
                     row.append(v)
                 with open(self.logfile, "a", newline="") as f:
                     w = csv.writer(f, delimiter=";")
                     if new:
-                        w.writerow([n for n, _ in cols])
+                        w.writerow(head)
                         new = False
                     w.writerow(row)
             except Exception as e:  # Regler kurz weg – weiter versuchen
@@ -882,6 +1510,8 @@ def make_handler(bridge, html_path):
                 try:
                     d = dict(bridge.data())
                     d["expert"] = bridge.expert
+                    d["clock"] = bridge.clock
+                    d["now"] = time.time()
                     d["host"] = "%s:%d" % (bridge.lux.host, bridge.lux.port)
                     self._json(200, d)
                 except Exception as e:
@@ -898,8 +1528,36 @@ def make_handler(bridge, html_path):
                     self._json(200, {"meters": bridge.meters(), "enabled": bool(bridge.datadir)})
                 except Exception as e:
                     self._json(500, {"error": str(e)})
+            elif path in ("/api/captures", "/api/capture", "/api/logs.zip"):
+                q = dict(x.split("=", 1) for x in self.path.split("?", 1)[1].split("&") if "=" in x) if "?" in self.path else {}
+                try:
+                    if path == "/api/captures":
+                        return self._json(200, {"captures": bridge.captures(), "enabled": bool(bridge.datadir and bridge.cap)})
+                    if path == "/api/capture" and q.get("raw") != "1":
+                        return self._json(200, bridge.capture(q.get("name", "")))
+                    if path == "/api/capture":
+                        name = q.get("name", "")
+                        with bridge.file_lock, open(bridge.capture_path(name), "rb") as f:
+                            body = f.read()
+                        ctype = "text/csv; charset=utf-8"
+                    else:
+                        days = min(max(float(q.get("days", "3")), 0.05), 62)
+                        body = bridge.logs_zip(days)
+                        name = "luxwerk-logs-%s.zip" % time.strftime("%Y-%m-%d_%H%M")
+                        ctype = "application/zip"
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
+                    self.send_header("Content-Length", str(len(body)))
+                    self._cors()
+                    self.end_headers()
+                    self.wfile.write(body)
+                except ValueError as e:
+                    self._json(400, {"error": str(e)})
+                except Exception as e:
+                    self._json(500, {"error": str(e)})
             elif path == "/api/info":
-                self._json(200, {"expert": bridge.expert,
+                self._json(200, {"expert": bridge.expert, "auto": bool(bridge.lux.finder),
                                  "host": "%s:%d" % (bridge.lux.host, bridge.lux.port),
                                  "data": bridge.datadir, "mount": bridge.mount,
                                  "mounted": os.path.ismount(bridge.mount) if bridge.mount else None,
@@ -944,8 +1602,11 @@ def make_handler(bridge, html_path):
 
 def main():
     ap = argparse.ArgumentParser(description="Brücke Browser ↔ Luxtronik 2.0")
-    ap.add_argument("host", help="IP-Adresse des Reglers, z. B. 192.168.178.50")
-    ap.add_argument("--port", type=int, default=8889, help="TCP-Port des Reglers (8889, alt 8888)")
+    ap.add_argument("host", nargs="?", default="auto",
+                    help="IP-Adresse des Reglers, z. B. 192.168.178.50; weglassen oder 'auto' = im Heimnetz suchen")
+    ap.add_argument("--port", type=int, default=None, help="TCP-Port des Reglers (Standard 8889, alt 8888; Suche probiert beide)")
+    ap.add_argument("--scan", action="store_true", help="nur nach Reglern suchen, Ergebnis anzeigen und beenden")
+    ap.add_argument("--net", metavar="NETZ", help="Netz für die Suche, z. B. 192.168.178.0/24 (Standard: eigenes /24-Netz)")
     ap.add_argument("--http", type=int, default=8088, help="HTTP-Port der Brücke (Standard 8088)")
     ap.add_argument("--bind", default="127.0.0.1",
                     help="Adresse für den HTTP-Server; 0.0.0.0 = im ganzen LAN erreichbar")
@@ -955,18 +1616,60 @@ def main():
     ap.add_argument("--data", metavar="ORDNER", help="Datenordner der Daueraufzeichnung (Standard: luxdata neben dem Skript)")
     ap.add_argument("--rec", type=int, default=30, help="Aufzeichnungsintervall in Sekunden (Standard 30)")
     ap.add_argument("--no-rec", action="store_true", help="keine Daueraufzeichnung")
+    ap.add_argument("--cap", type=int, default=5,
+                    help="Abfrageintervall für den schnellen Mitschnitt rund um Abtauung/Störung (Standard 5 s, 0 = aus)")
     ap.add_argument("--mount", metavar="EINHÄNGEPUNKT",
                     help="nur schreiben, wenn dieses Laufwerk eingehängt ist, z. B. /mnt/nas")
     a = ap.parse_args()
 
-    lux = Luxtronik(a.host, a.port)
+    def show(hits):
+        for ip, p, fw in hits:
+            print("  %-15s Port %d  Firmware %s" % (ip, p, fw))
+
+    if a.scan:
+        hits = find_heatpumps(a.port, a.net)
+        if hits:
+            print("Gefunden:")
+            show(hits)
+            print("Start z. B. mit:  python3 luxbridge.py %s%s" % (hits[0][0], "" if hits[0][1] == 8889 else " --port %d" % hits[0][1]))
+        else:
+            print("Kein Luxtronik-Regler gefunden.")
+        sys.exit(0 if hits else 1)
+
+    auto = a.host.lower() == "auto"
+    finder = None
+    if auto:
+        hits = find_heatpumps(a.port, a.net)
+        if not hits:
+            print("FEHLER: Kein Luxtronik-Regler gefunden. Ist die Wärmepumpe per Netzwerkkabel im selben Netz?\n"
+                  "IP am Regler nachsehen (Service → Systemeinstellungen → TCP/IP) oder in der Router-Oberfläche,\n"
+                  "dann starten mit:  python3 luxbridge.py <IP>   (andere Netze: --net 192.168.1.0/24)")
+            sys.exit(1)
+        if len(hits) > 1:
+            print("Mehrere Regler gefunden:")
+            show(hits)
+            print("Bitte einen auswählen:  python3 luxbridge.py <IP>")
+            sys.exit(2)
+        host, port, fw = hits[0]
+        print("Regler gefunden: %s:%d (Firmware %s)" % (host, port, fw))
+        print("Tipp: Im Router eine feste IP für die Wärmepumpe vergeben und dann mit der IP starten.")
+
+        def finder():
+            h = find_heatpumps(a.port, a.net, log=lambda m: print(m, file=sys.stderr))
+            return (h[0][0], h[0][1]) if h else None
+    else:
+        host, port = a.host, a.port or 8889
+
+    lux = Luxtronik(host, port, finder=finder)
+    a.host, a.port = host, port
     here = os.path.dirname(os.path.abspath(__file__))
     datadir = None if a.no_rec else os.path.abspath(a.data or os.path.join(here, "luxdata"))
     mount = os.path.abspath(a.mount) if a.mount else None
     if mount and datadir and os.path.commonpath([mount, datadir]) != mount:
         print("FEHLER: Datenordner %s liegt nicht unter --mount %s" % (datadir, mount))
         sys.exit(2)
-    bridge = Bridge(lux, a.expert, a.log, a.interval, datadir, max(5, a.rec), mount)
+    bridge = Bridge(lux, a.expert, a.log, a.interval, datadir, max(5, a.rec), mount,
+                    0 if a.cap <= 0 else max(2, a.cap))
     html = os.path.join(here, "luxwerk.html")
 
     try:
@@ -975,14 +1678,18 @@ def main():
         print("Regler %s:%d erreicht – Firmware %s, %d Parameter, %d Messwerte"
               % (a.host, a.port, fw or "?", len(d["params"]), len(d["calcs"])))
     except Exception as e:
-        print("WARNUNG: Regler %s:%d nicht erreichbar (%s). Brücke startet trotzdem."
-              % (a.host, a.port, e))
+        print("WARNUNG: Regler %s:%d nicht erreichbar (%s). Brücke startet trotzdem.\n"
+              "         IP unsicher? Suchen mit:  python3 luxbridge.py --scan" % (a.host, a.port, e))
 
     if datadir:
         try:
             if bridge.storage_ok():
                 os.makedirs(datadir, exist_ok=True)
             threading.Thread(target=bridge.recorder, daemon=True).start()
+            if bridge.cap:
+                threading.Thread(target=bridge.watcher, daemon=True).start()
+                print("Mitschnitt rund um Abtauung und Störung: Abfrage alle %d s, dabei alle 2 s, nach %s"
+                      % (bridge.cap, os.path.join(datadir, "mitschnitt")))
             print("Daueraufzeichnung alle %d s nach %s%s" % (bridge.rec, datadir,
                   " (nur wenn %s eingehängt ist)" % mount if mount else ""))
         except OSError as e:
@@ -1062,6 +1769,15 @@ const MODES = ["Automatik","Zweiter Wärmeerzeuger","Party","Ferien","Aus"];
 const BZ = ["Heizen","Warmwasser","Schwimmbad / Photovoltaik","EVU-Sperre","Abtauen","Keine Anforderung","Heizen externe Energiequelle","Kühlen"];
 const ST1 = ["Wärmepumpe läuft","Wärmepumpe steht","Wärmepumpe kommt","Fehler","Abtauen","Warte auf LIN-Verbindung","Verdichter heizt auf","Pumpenvorlauf"];
 const ST2 = ["seit","in"];
+// Firmware V1.x: Statuszeilen anders belegt (an V1.86.2 beobachtet)
+const ST1_V1 = ["Wärmepumpe läuft","Wärmepumpe steht","Wärmepumpe kommt","Status 3","Störung","Abtauen"];
+const fwStr = () => D && D.calcs ? D.calcs.slice(81,91).filter(x=>x>=32&&x<127).map(x=>String.fromCharCode(x)).join("") : "";
+const isV1 = () => /^V1\./.test(fwStr());
+const stFault = () => isV1() ? 4 : 3;      // Statuszeile 1: Wärmepumpe wegen Störung gesperrt
+const stDefrost = () => isV1() ? 5 : 4;
+const st1Name = v => (isV1() ? ST1_V1[v] : ST1[v]);
+const st3Name = v => ST3[v];   // 16 = Durchflussüberwachung: Prüfphase vor der Kreislaufumkehr beim Abtauen
+const SPREAD_LIMIT = 15;      // Fehler 724: Spreizung Vorlauf − Rücklauf beim Abtauen > 15 K
 const ST3 = {0:"Heizbetrieb",1:"Keine Anforderung",2:"Netz-Einschaltverzögerung",3:"Schaltspielsperre",4:"Sperrzeit",5:"Warmwasser",
   6:"Ausheizprogramm",7:"Abtauen",8:"Pumpenvorlauf",9:"Thermische Desinfektion",10:"Kühlbetrieb",12:"Schwimmbad / Photovoltaik",
   13:"Heizen ext. Energiequelle",14:"Warmwasser ext. Energiequelle",16:"Durchflussüberwachung",17:"Zweiter Wärmeerzeuger aktiv"};
@@ -1093,7 +1809,7 @@ const ERR = [
  [721,"Niederdruckabschaltung – RESET automatisch","NDAB","Niederdruckpressostat hat angesprochen, automatischer Neuanlauf. Pressostat und Durchfluss WQ-Seite prüfen."],
  [722,"Tempdiff Heizwasser – Bitte Inst. rufen","S-TDHZ","Temperaturspreizung im Heizbetrieb negativ. Funktion und Platzierung von Vor- und Rücklauffühler prüfen."],
  [723,"Tempdiff Brauchw. – Bitte Inst. rufen","TD-BW","Spreizung im Warmwasserbetrieb negativ. Vor- und Rücklauffühler prüfen."],
- [724,"Tempdiff Abtauen – Bitte Inst. rufen","TD-ABT","Spreizung beim Abtauen < 15 K (Frostgefahr). Fühler, Förderleistung HUP, Überströmer und Heizkreise prüfen."],
+ [724,"Tempdiff Abtauen – Bitte Inst. rufen","TD-ABT","Spreizung Vorlauf − Rücklauf im Heizkreis beim Abtauen über 15 K (Frostgefahr): zu wenig Durchfluss. Der Regler prüft das vor der Kreislaufumkehr (Anzeige „Durchflussüberwachung“) und schaltet dann nicht um. Vor-/Rücklauffühler, Förderleistung HUP, Überströmer und Heizkreise prüfen."],
  [725,"Anlagefehler BW – Bitte Inst. rufen","S-BW","Warmwasserbetrieb gestört, Speichertemperatur weit unterschritten. Umwälzpumpe BW, Speicherfüllung, Absperrschieber, 3-Wege-Ventil prüfen; entlüften."],
  [726,"Fühler Mischkreis 1 – Bitte Inst. rufen","STFB1","Bruch oder Kurzschluss des Mischkreisfühlers."],
  [727,"Soledruck – Bitte Inst. rufen","S-SDP","Soledruckpressostat hat angesprochen. Soledruck und Pressostat prüfen."],
@@ -1142,8 +1858,8 @@ function interpCalc(i,v){
   if (IP_CALCS.has(i)) return fmtIp(v);
   if (i>=81 && i<=90) return v>=32&&v<127 ? "„"+String.fromCharCode(v)+"“" : "";
   if (i===80) return BZ[v]||"";
-  if (i===117) return ST1[v]||"";
-  if (i===119) return ST3[v]||"";
+  if (i===117) return st1Name(v)||"";
+  if (i===119) return st3Name(v)||"";
   if (i>=100 && i<=104) return ERRMAP[v] ? ERRMAP[v][1] : "";
   if (i>=106 && i<=110) return OFF[v]||"";
   if (i>=151 && i<=153) return fmtNum(v/10)+" kWh";
@@ -1200,12 +1916,45 @@ function say(el, text, ok){ const m=$(el); m.textContent=text; m.className="msg 
 // ---------- Darstellung ----------
 function renderAll(){ renderOverview(); renderControls(); renderErrors(); renderCounters(); renderRaw(); drawChart(); renderExpertInfo(); renderFach(); if (BK && !restoreArmed && !selected().length) renderDiff(); else updRestoreBtn(); }
 
+// jüngster Eintrag im Fehlerspeicher (Zeit vom Regler)
+function newestErr(){
+  let best=null;
+  for (let k=0;k<5;k++){ const n=c(C.ERRN+k), t=c(C.ERRT+k); if (n && t && (!best || t>best.t)) best={n,t}; }
+  return best;
+}
+function renderFault(){
+  const st1=c(C.ST1), ne=newestErr(), e=ne&&ERRMAP[ne.n], fb=$("faultBanner");
+  const down = st1===stFault();   // Statuszeile 1 = Störung: Wärmepumpe ist gesperrt
+  if (down){
+    fb.innerHTML = `<b>⚠ Wärmepumpe steht – Störung${ne?" "+ne.n:""}${e?" · "+esc(e[1]):""}</b>`+
+      (ne?` <span class="hint" style="color:inherit">(eingetragen ${fmtTs(ne.t)})</span>`:"")+
+      (e?`<div style="margin-top:6px">${esc(e[3])}</div>`:"")+
+      `<div style="margin-top:6px">Quittieren nur am Regler: Dreh-Druck-Knopf etwa 7 Sekunden drücken. Kehrt der Fehler wieder, nicht einfach immer neu quittieren – erst die Ursache suchen
+       (<a href="#" data-goto="analyse">Analyse → Mitschnitte</a>) und den Installateur verständigen.</div>`;
+    fb.querySelectorAll("[data-goto]").forEach(a=>a.onclick=ev=>{ev.preventDefault();showTab(a.dataset.goto);});
+  }
+  fb.classList.toggle("hidden", !down);
+  document.title = (down?"⚠ Störung – ":"")+"Luxwerk – Luxtronik 2.0 im Browser";
+  renderClock();
+  $("lastErrLine").innerHTML = ne ? `Letzter Fehler: <b style="color:${down?"var(--bad)":"var(--text)"}">${ne.n}</b> ${esc(e?e[1]:"")} · ${fmtTs(ne.t)}` : "Fehlerspeicher leer";
+}
+
+function renderClock(){
+  const ck=D.clock, now=D.now||D.ts, hm=t=>new Date(t*1000).toLocaleTimeString("de-DE");
+  if (!ck){ $("clockLine").innerHTML = `Uhr des Reglers: noch nicht ermittelt – die Brücke misst sie beim nächsten neuen Fehler- oder Abschaltungseintrag. <span title="Zum Vergleich: Uhrzeit des Rechners, auf dem die Brücke läuft">Brücke: ${hm(now)}</span>`; return; }
+  const d=ck.offset, a=Math.abs(d);
+  const dtxt = a<60 ? "geht richtig" : "geht ca. "+(a<3600? Math.round(a/60)+" min" : a<86400 ? Math.floor(a/3600)+" h "+String(Math.floor(a%3600/60)).padStart(2,"0")+" min" : fmtNum(a/86400,1)+" Tage")+(d>0?" vor":" nach");
+  $("clockLine").innerHTML = `Uhr des Reglers ≈ <b style="color:${a<120?"var(--text)":"var(--acc)"}">${hm(now+d)}</b> (${dtxt}) · Brücke ${hm(now)}`+
+    `<br><span class="hint">gemessen ${fmtTs(ck.seen)} am Eintrag „${esc(ck.src)}“, Genauigkeit ±${ck.acc} s, Zeitstempel als Ortszeit gedeutet. Weicht die Anzeige am Regler um genau eine Stunde davon ab, rechnet er ohne Zeitzone. Stellen nur am Regler möglich.</span>`;
+}
+
 function setBig(id, v){ $(id).innerHTML = (v==null||v<=-400?"–":fmtNum(v/10))+'<span class="unit">°C</span>'; }
 
 function renderOverview(){
   const s1=c(C.ST1), s2=c(C.ST2), s3=c(C.ST3), sz=c(C.STZ);
-  $("lcd").innerHTML = esc(ST1[s1] ?? ("Status "+s1)) + "<br>" +
-     esc((ST2[s2] ?? "") + " " + (sz!=null?fmtHM(sz):"")) + "<br>" + esc(ST3[s3] ?? ("Status "+s3));
+  $("lcd").innerHTML = esc(st1Name(s1) ?? ("Status "+s1)) + "<br>" +
+     esc((ST2[s2] ?? "") + " " + (sz!=null?fmtHM(sz):"")) + "<br>" +
+     esc(s1===stFault() && newestErr() ? "Fehler "+newestErr().n : (st3Name(s3) ?? ("Status "+s3)));
   const fw = D.calcs.slice(81,91).filter(x=>x>=32&&x<127).map(x=>String.fromCharCode(x)).join("");
   $("fwLine").textContent = "Firmware "+(fw||"?")+" · Betriebszustand: "+(BZ[c(C.WP_BZ)]??"?");
   setBig("tAussen", c(C.TA)); $("tMittel").textContent = "Mittelwert "+fmtT(c(C.TAmittel));
@@ -1221,6 +1970,7 @@ function renderOverview(){
   const L = [[44,"Verdichter 1"],[45,"Verdichter 2"],[39,"Heizungspumpe"],[38,"Warmwasserpumpe"],[46,"Zirkulation"],
              [43,"Sole/Brunnen/Ventilator"],[48,"Zusatzheizung 1"],[37,"Abtauventil"],[31,"EVU frei"],[47,"Zusatzpumpe"]];
   $("lamps").innerHTML = L.map(([i,n])=>`<div class="lamp"><span class="dot ${c(i)?"on":""}"></span>${n}</div>`).join("");
+  renderFault();
 }
 
 function modeButtons(boxId, current, onPick, list){
@@ -1268,15 +2018,17 @@ async function saveStep(which){
 
 function renderErrors(){
   let h="";
-  for (let k=0;k<5;k++){
-    const n=c(C.ERRN+k), t=c(C.ERRT+k); if (!n) continue;
+  const errs=[]; for (let k=0;k<5;k++){ const n=c(C.ERRN+k), t=c(C.ERRT+k); if (n) errs.push([n,t]); }
+  errs.sort((a,b)=>b[1]-a[1]);   // neuester zuerst
+  for (const [n,t] of errs){
     const e=ERRMAP[n];
     h += `<tr><td>${fmtTs(t)}</td><td>${n}</td><td>${e?esc(e[1])+"<br><span class='hint'>"+esc(e[3])+"</span>":"<span class='hint'>nicht in der Tabelle</span>"}</td></tr>`;
   }
   $("errTbody").innerHTML = h || "<tr><td colspan=3 class='hint'>Keine Einträge</td></tr>";
   h="";
-  for (let k=0;k<5;k++){
-    const n=c(C.OFFN+k), t=c(C.OFFT+k); if (!n) continue;
+  const offs=[]; for (let k=0;k<5;k++){ const n=c(C.OFFN+k), t=c(C.OFFT+k); if (n) offs.push([n,t]); }
+  offs.sort((a,b)=>b[1]-a[1]);
+  for (const [n,t] of offs){
     h += `<tr><td>${fmtTs(t)}</td><td>${esc(OFF[n]||("Code "+n))}</td></tr>`;
   }
   $("offTbody").innerHTML = h || "<tr><td colspan=2 class='hint'>Keine Einträge</td></tr>";
@@ -1496,24 +2248,39 @@ async function runAnalyse(){
   const dFull = defr.filter(e=>!e.cut && !e.cutStart);
   const vlMin = e => Math.min(...e.rows.map(r=>g(r,"vl")/10)), dDiff = e => Math.min(...e.rows.map(r=>(g(r,"vl")-g(r,"rl"))/10));
   const gaps=[]; for(let k=1;k<defr.length;k++) if(!defr[k-1].cut && !defr[k].cutStart) gaps.push(defr[k].t0-defr[k-1].t1);
+  const FC = stFault(), downs = episodes(r=>g(r,"st1")===FC), downSec = downs.reduce((s,e)=>s+e.dur,0);
   const longD = dFull.filter(e=>e.dur>900), coldVL = defr.filter(e=>vlMin(e)<18), warmD = defr.filter(e=>e.ta>7);
+  // Prüfphase vor der Umkehr (Verdichter heizt, Abtauventil aus) und Kreislaufumkehr (Abtauventil an)
+  const sprd = r => (g(r,"vl")-g(r,"rl"))/10;
+  defr.forEach(e=>{ const ck=e.rows.filter(r=>g(r,"av")!==1 && g(r,"vd")===1 && g(r,"vl")!=null && g(r,"rl")!=null);
+    e.chkMax = ck.length ? Math.max(...ck.map(sprd)) : null; e.rev = e.rows.some(r=>g(r,"av")===1); });
+  const chkAll = defr.filter(e=>e.chkMax!=null).map(e=>e.chkMax);
+  const over15 = defr.filter(e=>e.chkMax!=null && e.chkMax>SPREAD_LIMIT), noRev = defr.filter(e=>!e.rev);
+  const fSp = v => v==null ? "–" : `<span style="color:${v>SPREAD_LIMIT?"var(--bad)":v>12?"var(--acc)":"inherit"}">${fK(v)}</span>`;
   $("anAbTbl").innerHTML = [
     ["Abtauvorgänge", defr.length+" ("+fmtNum(defr.length/(covered/86400||1),1)+" pro Tag)"],
     ["Dauer (Median)", fmin(median(dFull.map(e=>e.dur)))],
     ["Abstand (Median)", fmin(median(gaps))],
     ["Tiefster Vorlauf beim Abtauen", defr.length? fC(Math.min(...defr.map(vlMin))) : "–"],
-    ["länger als 15 min", longD.length], ["bei über 7 °C außen", warmD.length]
+    ["länger als 15 min", longD.length], ["bei über 7 °C außen", warmD.length],
+    ["Spreizung VL − RL in der Prüfphase (Median / größte)", chkAll.length ? fSp(median(chkAll))+" / "+fSp(Math.max(...chkAll)) : "–"],
+    ["Prüfphase über 15 K (Grenze für Fehler 724)", over15.length ? `<b style="color:var(--bad)">${over15.length}×</b>` : "nie"],
+    ["ohne Kreislaufumkehr beendet (Abtauventil blieb aus)", noRev.length],
+    ["Störungsstillstand (Status „Fehler“)", downs.length ? `${downs.length}×, zusammen ${fmtNum(downSec/3600,1)} h` : "keiner"]
   ].map(([a,b])=>`<tr><td>${a}</td><td class="num">${b}</td></tr>`).join("");
   const byDay={}; defr.forEach(e=>{ const d=new Date(e.t0*1000).toLocaleDateString("de-DE"); (byDay[d]=byDay[d]||[]).push(e); });
-  $("anAbDays").innerHTML = "<thead><tr><th>Tag</th><th style='text-align:right'>Anzahl</th><th style='text-align:right'>Ø Außen</th><th style='text-align:right'>Dauer (Median)</th></tr></thead>"+
-    Object.entries(byDay).reverse().map(([d,l])=>`<tr><td>${d}</td><td class="num">${l.length}</td><td class="num">${fC(avg(l.map(e=>e.ta)))}</td><td class="num">${fmin(median(l.map(e=>e.dur)))}</td></tr>`).join("");
-  $("anAbList").innerHTML = defr.length ? "<thead><tr><th>Beginn</th><th style='text-align:right'>Dauer</th><th style='text-align:right'>Außen</th><th style='text-align:right'>tiefster Vorlauf</th><th style='text-align:right'>Vorlauf − Rücklauf (min.)</th></tr></thead>"+
-    defr.slice(-25).reverse().map(e=>`<tr><td>${tShort(e.t0)}</td><td class="num">${fmin(e.dur)}</td><td class="num">${fC(e.ta)}</td><td class="num">${fC(vlMin(e))}</td><td class="num">${fK(dDiff(e))}</td></tr>`).join("") : "";
-  const av = !defr.length ? ["keine","grau","Im Zeitraum keine Abtauung aufgezeichnet. Bei Sole- oder Wasser-Wärmepumpen ist das normal."] :
+  $("anAbDays").innerHTML = "<thead><tr><th>Tag</th><th style='text-align:right'>Anzahl</th><th style='text-align:right'>Ø Außen</th><th style='text-align:right'>Dauer (Median)</th><th style='text-align:right'>Spreizung Prüfphase (Median)</th><th style='text-align:right'>ohne Umkehr</th></tr></thead>"+
+    Object.entries(byDay).reverse().map(([d,l])=>`<tr><td>${d}</td><td class="num">${l.length}</td><td class="num">${fC(avg(l.map(e=>e.ta)))}</td><td class="num">${fmin(median(l.map(e=>e.dur)))}</td><td class="num">${fSp(median(l.filter(e=>e.chkMax!=null).map(e=>e.chkMax)))}</td><td class="num">${l.filter(e=>!e.rev).length}</td></tr>`).join("");
+  $("anAbList").innerHTML = defr.length ? "<thead><tr><th>Beginn</th><th style='text-align:right'>Dauer</th><th style='text-align:right'>Außen</th><th style='text-align:right'>Spreizung Prüfphase (max.)</th><th>Kreislaufumkehr</th><th style='text-align:right'>tiefster Vorlauf</th></tr></thead>"+
+    defr.slice(-40).reverse().map(e=>`<tr><td>${tShort(e.t0)}</td><td class="num">${fmin(e.dur)}</td><td class="num">${fC(e.ta)}</td><td class="num">${fSp(e.chkMax)}</td><td>${e.rev?"ja":"<span style='color:var(--acc)'>nein</span>"}</td><td class="num">${fC(vlMin(e))}</td></tr>`).join("") : "";
+  const flowTxt = over15.length ? ` ${over15.length}× lag die Spreizung in der Prüfphase vor der Umkehr über 15 K (größter Wert ${fK(Math.max(...chkAll))}). Dann schaltet der Regler nicht um und meldet Fehler 724: Es fließt zu wenig Wasser durch die Wärmepumpe. Die Tabelle nach Tagen zeigt, seit wann die Spreizung so hoch ist.` : "";
+  const av = downs.length ? ["Störung","rot",`${downs.length}× stand die Wärmepumpe wegen Störung, zusammen ${fmtNum(downSec/3600,1)} h (zuletzt ab ${tShort(downs[downs.length-1].t0)}).`+flowTxt+" Die Mitschnitte in Abschnitt 7 zeigen den Ablauf im Detail."] :
+    over15.length ? ["Durchfluss","rot",flowTxt.trim()] :
+    !defr.length ?["keine","grau","Im Zeitraum keine Abtauung aufgezeichnet. Bei Sole- oder Wasser-Wärmepumpen ist das normal."] :
     (coldVL.length || longD.length>2) ? ["prüfen","rot",`${coldVL.length}× fiel der Vorlauf beim Abtauen unter 18 °C, ${longD.length}× dauerte es über 15 min. Genau dann droht Fehler 724 (Tempdiff Abtauen). Wichtig ist genug Wassermenge im Heizkreis: Pufferspeicher, Überströmventil und offene Heizkreise prüfen.`] :
     warmD.length > defr.length/3 ? ["auffällig","gelb","Viele Abtauungen bei über 7 °C. Das deutet auf einen verschmutzten oder vereisten Verdampfer oder falsche Abtau-Parameter hin."] :
     ["normal","gruen",`${fmtNum(defr.length/(covered/86400||1),1)} Abtauungen pro Tag, im Median ${fmin(median(dFull.map(e=>e.dur)))}. Unauffällig.`];
-  $("anAbHint").innerHTML = av[2]+" Bei 0–5 °C und feuchter Luft sind Abtauungen alle 45–90 min normal.";
+  $("anAbHint").innerHTML = av[2]+" Bei 0–5 °C und feuchter Luft sind Abtauungen alle 45–90 min normal. „Prüfphase“: Vor der Kreislaufumkehr heizt der Verdichter weiter und der Regler prüft die Spreizung (Anzeige „Durchflussüberwachung“). Die Aufzeichnung hat hier nur einen Wert alle 30 s.";
   amp.push(["Abtauung", av[0], av[1]]);
 
   // ---- 5 Heizkurve ----
@@ -1612,6 +2379,119 @@ function plotXY(cv, series, fit, xl, yl){
   g.fillText(xl, W-R-g.measureText(xl).width, H-3);
   series.forEach(s=>{ g.fillStyle=s.color; s.pts.forEach(([x,y])=>g.fillRect(X(x)-1.5,Y(y)-1.5,3,3)); });
   if (fit){ g.strokeStyle="#ffc94d"; g.lineWidth=2; g.beginPath(); g.moveTo(X(x0),Y(fit.a+fit.b*x0)); g.lineTo(X(x1),Y(fit.a+fit.b*x1)); g.stroke(); g.lineWidth=1; }
+}
+
+// ---- Mitschnitte rund um Abtauung und Störung ----
+let CAPS=[], CAP=null;
+const capLabel = x => { const m=x.name.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)(\d\d)_/);
+  return m ? `${m[3]}.${m[2]}. ${m[4]}:${m[5]}:${m[6]} · ${x.kind==="stoerung"?"⚠ Störung":"Abtauung"}` : x.name; };
+async function loadCaptures(){
+  try {
+    const j=await api("/api/captures"); CAPS=j.captures||[];
+    if (!j.enabled){ $("capSel").innerHTML=""; $("capInfo").textContent="Mitschnitt ist aus (Brücke mit --cap 0 oder --no-rec gestartet)."; return; }
+    const keep=$("capSel").value;
+    $("capSel").innerHTML = CAPS.length ? CAPS.map(x=>`<option value="${esc(x.name)}">${esc(capLabel(x))}</option>`).join("") : `<option value="">noch keine Mitschnitte</option>`;
+    const nS=CAPS.filter(x=>x.kind==="stoerung").length;
+    $("capInfo").textContent = CAPS.length ? `${CAPS.length} Mitschnitte, davon ${nS} mit Störung` : "Der erste Mitschnitt entsteht bei der nächsten Abtauung.";
+    if (CAPS.length){ const pick = CAPS.some(x=>x.name===keep) ? keep : (CAPS.find(x=>x.kind==="stoerung")||CAPS[0]).name;
+      $("capSel").value=pick; showCapture(pick); }
+  } catch(e){ $("capInfo").textContent="Mitschnitte nicht abrufbar: "+e.message; }
+}
+async function showCapture(name){
+  if (!name) return;
+  try { CAP = await api("/api/capture?name="+encodeURIComponent(name)); }
+  catch(e){ $("capHint").textContent="Fehler: "+e.message; return; }
+  const ix={}; CAP.cols.forEach((k,i)=>ix[k]=i);
+  const g=(r,k)=>ix[k]==null?null:r[ix[k]], T=v=>v==null||v<=-400?null:v/10;
+  const R=CAP.rows.filter(r=>g(r,"ts")!=null).sort((a,b)=>g(a,"ts")-g(b,"ts"));
+  if (R.length<3){ $("capTbl").innerHTML=""; $("capHint").textContent="Mitschnitt zu kurz."; plotCap($("cvCap"),[],g,()=>false,()=>false,()=>false); return; }
+  const FC=stFault(), DC=stDefrost();
+  const isDef=r=>g(r,"av")===1||g(r,"bz")===4||g(r,"st1")===DC, isDown=r=>g(r,"st1")===FC;
+  const ts=r=>g(r,"ts");
+  let a=R.findIndex(isDef), b=a; if (a>=0) while(b+1<R.length && isDef(R[b+1])) b++;
+  const DR = a>=0 ? R.slice(a,b+1) : [];
+  const pre = a>0 ? R[a-1] : null;
+  const after = a>=0 ? R.filter(r=>ts(r)>ts(R[b]) && ts(r)<=ts(R[b])+180) : [];
+  const sp = r => (g(r,"rl")!=null&&g(r,"vl")!=null) ? (g(r,"vl")-g(r,"rl"))/10 : null;   // Spreizung Vorlauf − Rücklauf
+  const vals = (rows,f)=>rows.map(f).filter(v=>v!=null);
+  const isRev = r => g(r,"av")===1;                                  // Kreislaufumkehr: Abtauventil an
+  const isChk = r => isDef(r) && !isRev(r) && g(r,"vd")===1;         // Prüfphase: Verdichter heizt, Ventil aus
+  const secs = pred => { let s=0; for (let k=1;k<R.length;k++) if (pred(R[k]) && pred(R[k-1])) s+=ts(R[k])-ts(R[k-1]); return s; };
+  const CHK = DR.filter(isChk), REV = DR.filter(isRev);
+  const chkMax = CHK.length ? Math.max(...vals(CHK,sp)) : null;
+  const chkS = secs(isChk), overS = secs(r=>isChk(r) && sp(r)>SPREAD_LIMIT), revS = secs(isRev);
+  const revRows = REV.length ? [...REV, ...after] : [];
+  const revVlMin = REV.length ? Math.min(...vals(revRows,r=>T(g(r,"vl")))) : null;
+  const revCool = REV.length ? -Math.min(...vals(revRows,sp)) : null;   // größte Abkühlung: Rücklauf − Vorlauf
+  const wqaMin = DR.length ? Math.min(...vals(DR,r=>T(g(r,"wqa")))) : null;
+  const hupOff = DR.length ? DR.filter(r=>g(r,"hup")!==1).length/DR.length : null;
+  const flowD = vals(DR,r=>g(r,"flow")>0?g(r,"flow"):null);
+  const dDur = DR.length ? ts(R[b])-ts(R[a]) : null;
+  const errChange = R.findIndex((r,k)=>k>0 && g(r,"errt")!=null && g(R[k-1],"errt")!=null && g(r,"errt")!==g(R[k-1],"errt"));
+  const kDown = R.findIndex(isDown);
+  const kF = errChange>=0 ? errChange : kDown;
+  const errN = kF>=0 ? g(R[kF],"err") : null, errE = errN && ERRMAP[errN];
+  const failChk = CHK.length && !REV.length && overS>0;      // Durchflussprüfung nicht bestanden
+  const red = s => `<b style="color:var(--bad)">${s}</b>`;
+  const rows = [
+    ["Zeitraum", `${tShort(ts(R[0]))} – ${new Date(ts(R[R.length-1])*1000).toLocaleTimeString("de-DE")}`],
+    ["Außen / WQ Ein", `${fC(avg(vals(R,r=>T(g(r,"ta")))))} / ${fC(avg(vals(R,r=>T(g(r,"wqe")))))}`],
+    ["Abtauung", DR.length ? `ab ${new Date(ts(R[a])*1000).toLocaleTimeString("de-DE")}, ${fmin(dDur)}` : "keine im Mitschnitt"],
+    pre ? ["Davor Vorlauf / Rücklauf", `${fC(T(g(pre,"vl")))} / ${fC(T(g(pre,"rl")))}`] : null,
+    CHK.length ? ["Prüfphase vor der Umkehr (Verdichter heizt, Ventil aus)", `${fmin(chkS)} · Spreizung VL − RL bis ${chkMax>SPREAD_LIMIT?red(fK(chkMax)):"<b>"+fK(chkMax)+"</b>"} (Grenze 15 K)`+(overS?` · ${red(overS+" s darüber")}`:"")] : null,
+    DR.length ? ["Kreislaufumkehr (Abtauventil an)", REV.length ? `${fmin(revS)} · tiefster Vorlauf ${fC(revVlMin)} · Abkühlung bis ${fK(revCool)}` : (failChk||kF>=0 ? red("fand nicht statt") : "fand nicht statt")] : null,
+    DR.length ? ["Verdampfer (WQ Austritt), tiefster Wert", fC(wqaMin)] : null,
+    DR.length ? ["Heizungspumpe", hupOff===0 ? "lief durchgehend" : `<b>${fmtNum(100*hupOff,0)} % der Zeit aus</b>`] : null,
+    flowD.length ? ["Durchfluss (WMZ, min.)", Math.min(...flowD)+" l/h"] : null,
+    ["Ergebnis", kF>=0 ? `${red("Störung "+(errN||"")+" "+esc(errE?errE[1]:""))} um ${new Date(ts(R[kF])*1000).toLocaleTimeString("de-DE")}`+
+       (DR.length?` (${fmin(ts(R[kF])-ts(R[a]))} nach Abtaubeginn)`:"") : "keine Störung"]
+  ].filter(Boolean);
+  $("capTbl").innerHTML = rows.map(([x,y])=>`<tr><td>${x}</td><td class="num">${y}</td></tr>`).join("");
+  const f=[];
+  const check = "<b>Selbst prüfen:</b> Sind genug Heizkreise offen (Raumthermostate bzw. Stellantriebe am Verteiler, Durchflussanzeiger)? Anlagendruck am Manometer (Sollwert vom Installateur, oft um 1,5 bar), Luft im System, Schmutzfänger vor der Wärmepumpe, Stufe und Funktion der Heizungspumpe, Einstellung des Überströmventils. Seltener sitzt ein Vor- oder Rücklauffühler falsch oder misst falsch.";
+  if (failChk)
+    f.push(`<b>Durchflussprüfung nicht bestanden.</b> Bevor der Regler den Kältekreis zum Abtauen umkehrt, lässt er den Verdichter im Heizbetrieb laufen und prüft die Spreizung zwischen Vor- und Rücklauf (Anzeige „Durchflussüberwachung“). Sie lag hier bis ${fK(chkMax)} hoch und ${overS} s lang über der Grenze von 15 K. Das bedeutet: Es fließt zu wenig Wasser durch die Wärmepumpe. Der Regler hat deshalb gar nicht umgeschaltet`+(kF>=0&&errN===724?" und Fehler 724 gemeldet":"")+`. <b>Dass das Abtauventil aus blieb, ist hier Absicht</b> (Frostschutz für den Wärmetauscher) und kein Defekt. Der Verdampfer bleibt dabei vereist (WQ Austritt bis ${fC(wqaMin)}).`);
+  else if (kF>=0 && errN===724) f.push("Fehler 724 (Tempdiff Abtauen) kam während bzw. kurz nach dieser Abtauung: Die Spreizung zwischen Vor- und Rücklauf lag über 15 K, es fließt zu wenig Wasser durch die Wärmepumpe.");
+  if (CHK.length && !failChk && chkMax>12) f.push(`In der Prüfphase lag die Spreizung bei bis zu ${fK(chkMax)}. Das ist nah an der Grenze von 15 K, ab der der Regler mit Fehler 724 abbricht.`);
+  if (REV.length && revCool!=null && revCool>=10) f.push(`Das Heizwasser kühlte bei der Umkehr um bis zu <b>${fK(revCool)}</b> ab. Je größer dieser Wert, desto weniger Wasser fließt durch die Wärmepumpe oder desto kleiner ist die Wassermenge, aus der sie die Abtauwärme holt.`);
+  if (REV.length && revS>=30 && revCool!=null && revCool<=0) f.push(`<b>Das Abtauventil war ${fmin(revS)} angesteuert, aber der Vorlauf fiel nicht unter den Rücklauf.</b> Der Kältekreis wurde offenbar nicht umgekehrt: Ventil und Spule prüfen lassen.`);
+  if (pre && T(g(pre,"rl"))!=null && T(g(pre,"rl"))<22) f.push(`Der Rücklauf lag vor dem Abtauen nur bei ${fC(T(g(pre,"rl")))}. Kaltes Heizwasser hat wenig Wärmevorrat – typisch bei Nacht-Absenkung, zugedrehten Thermostatventilen oder sehr niedriger Heizkurve.`);
+  if (hupOff>0.1) f.push(`Die Heizungspumpe war während ${fmtNum(100*hupOff,0)} % der Abtauung aus. Beim Abtauen muss Heizwasser fließen – das unbedingt dem Installateur zeigen.`);
+  if (dDur!=null && dDur>600) f.push(`Die Abtauung dauerte ${fmin(dDur)}, das ist lang. Verdampfer auf Vereisung und Verschmutzung ansehen.`);
+  if (!f.length) f.push(DR.length ? "Diese Abtauung sieht unauffällig aus." : "In diesem Mitschnitt ist keine Abtauung zu sehen.");
+  if (failChk || kF>=0 || (chkMax!=null && chkMax>12) || (revCool!=null && revCool>=10)) f.push(check);
+  $("capHint").innerHTML = f.join("<br><br>");
+  plotCap($("cvCap"), R, g, isChk, isRev, isDown);
+}
+function plotCap(cv, R, g, isChk, isRev, isDown){
+  const P=prepCanvas(cv); if(!P) return; const {g:x,W,H}=P, L=40, RR=44, Tp=10, B=24;
+  if (!R.length){ x.fillStyle="#8d99a5"; x.fillText("Kein Mitschnitt",L+10,H/2); return; }
+  const ts=R.map(r=>g(r,"ts")), t0=ts[0], t1=ts[ts.length-1];
+  const ser=[["vl","#ff9a4d"],["rl","#ffc94d"],["ta","#5fb4ff"],["wqe","#6fd38a"]];
+  let lo=Infinity, hi=-Infinity;
+  ser.forEach(([k])=>R.forEach(r=>{ const v=g(r,k); if(v!=null&&v>-400&&v<1500){ lo=Math.min(lo,v/10); hi=Math.max(hi,v/10); } }));
+  if (!isFinite(lo)){ lo=0; hi=50; }
+  lo=Math.floor(lo/5)*5; hi=Math.ceil(hi/5)*5; if (hi-lo<10) hi=lo+10;
+  const diffs=R.map(r=>g(r,"rl")!=null&&g(r,"vl")!=null?(g(r,"vl")-g(r,"rl"))/10:null);   // Spreizung Vorlauf − Rücklauf
+  const dv=diffs.filter(v=>v!=null); let dlo=Math.min(-10,...dv), dhi=Math.max(20,...dv); dlo=Math.floor(dlo/5)*5; dhi=Math.ceil(dhi/5)*5;
+  const X=t=>L+(t-t0)/(t1-t0||1)*(W-L-RR), Y=v=>Tp+(hi-v)/(hi-lo)*(H-Tp-B), Y2=v=>Tp+(dhi-v)/(dhi-dlo)*(H-Tp-B);
+  for (let k=0;k<R.length-1;k++){
+    const xa=X(ts[k]), w=Math.max(1,X(ts[k+1])-xa);
+    if (isDown(R[k])){ x.fillStyle="rgba(255,93,93,.22)"; x.fillRect(xa,Tp,w,H-Tp-B); }
+    else if (isRev(R[k])){ x.fillStyle="rgba(95,180,255,.20)"; x.fillRect(xa,Tp,w,H-Tp-B); }
+    else if (isChk(R[k])){ x.fillStyle="rgba(255,201,77,.13)"; x.fillRect(xa,Tp,w,H-Tp-B); }
+    if (g(R[k],"hup")!==1){ x.fillStyle="#ff5d8a"; x.fillRect(xa,H-B-4,w,4); }
+  }
+  x.strokeStyle="#323b44"; x.fillStyle="#8d99a5"; x.lineWidth=1;
+  for (let v=lo; v<=hi; v+=5){ const y=Y(v); x.beginPath(); x.moveTo(L,y); x.lineTo(W-RR,y); x.stroke(); x.fillText(v+"°",6,y+4); }
+  for (let v=dlo; v<=dhi; v+=5) x.fillText(v+" K", W-RR+4, Y2(v)+4);
+  x.strokeStyle="rgba(255,93,93,.8)"; x.setLineDash([2,3]); x.beginPath(); x.moveTo(L,Y2(SPREAD_LIMIT)); x.lineTo(W-RR,Y2(SPREAD_LIMIT)); x.stroke(); x.setLineDash([]);
+  const nt=6; for (let k=0;k<nt;k++){ const t=t0+(t1-t0)*k/(nt-1);
+    const lab=new Date(t*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); x.fillText(lab, Math.min(X(t)-14, W-RR-x.measureText(lab).width), H-7); }
+  x.setLineDash([5,4]); x.strokeStyle="#c4ccd4"; x.lineWidth=1.5; x.beginPath(); let on=false;
+  diffs.forEach((v,k)=>{ if(v==null){on=false;return;} const px=X(ts[k]), py=Y2(v); on?x.lineTo(px,py):x.moveTo(px,py); on=true; }); x.stroke(); x.setLineDash([]);
+  ser.forEach(([k,col])=>{ x.strokeStyle=col; x.lineWidth=2; x.beginPath(); let on=false;
+    R.forEach((r,i)=>{ const v=g(r,k); if(v==null||v<=-400||v>=1500){on=false;return;} const px=X(ts[i]), py=Y(v/10); on?x.lineTo(px,py):x.moveTo(px,py); on=true; }); x.stroke(); });
 }
 
 // ---- Verlauf-Reiter aus Aufzeichnung füllen ----
@@ -1749,7 +2629,7 @@ function showTab(t){
   document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("act", x.dataset.tab===t));
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("act", x.id==="tab-"+t));
   if (t==="verlauf") drawChart();
-  if (t==="analyse" && !AN) runAnalyse();
+  if (t==="analyse"){ if (!AN) runAnalyse(); loadCaptures(); }
 }
 document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>step(b.dataset.step, +b.dataset.d));
 $("wkSave").onclick=()=>saveStep("wk"); $("bwSave").onclick=()=>saveStep("bw");
@@ -1798,7 +2678,11 @@ $("btnBackup").onclick=backupDownload;
 $("bkFile").onchange=e=>{ if(e.target.files[0]) loadBackup(e.target.files[0]); };
 $("diffVolatile").onchange=renderDiff;
 $("diffNone").onclick=()=>{ document.querySelectorAll(".diffSel").forEach(x=>x.checked=false); updRestoreBtn(); };
-$("btnAnalyse").onclick=runAnalyse; $("btnMeter").onclick=addMeter; $("btnHistBridge").onclick=histFromBridge;
+$("btnAnalyse").onclick=()=>{ runAnalyse(); loadCaptures(); };
+$("capSel").onchange=()=>showCapture($("capSel").value);
+$("btnCapReload").onclick=loadCaptures;
+$("btnCapCsv").onclick=()=>{ const n=$("capSel").value; if(n) window.open(baseUrl()+"/api/capture?raw=1&name="+encodeURIComponent(n)); };
+$("btnZip").onclick=()=>{ window.location.href = baseUrl()+"/api/logs.zip?days="+$("zipDays").value; }; $("btnMeter").onclick=addMeter; $("btnHistBridge").onclick=histFromBridge;
 $("btnRestore").onclick=doRestore; $("btnRestoreNo").onclick=disarmRestore;
 renderErrRef(); renderDiff();
 refresh(); schedule();
