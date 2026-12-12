@@ -200,7 +200,9 @@ footer a,a{color:var(--acc)}
       <tr><td><b>Automatik</b></td><td>Arbeitet nach den programmierten Schaltzeiten.</td></tr>
       <tr><td><b>Party</b></td><td>Dauer-Tagbetrieb: Absenkung ist für 24 Stunden oder bis zur Auswahl einer anderen Betriebsart aufgehoben.</td></tr>
       <tr><td><b>Ferien</b></td><td>Dauerabsenkung bis zum am Regler eingestellten Ferienende. Das Datum stellst du am Gerät ein.</td></tr>
-      <tr><td><b>Zweiter Wärmeerzeuger</b></td><td>Schaltzeiten regeln den Heizbetrieb, ohne die Wärmepumpe einzuschalten.</td></tr>
+      <tr><td><b>Zweiter Wärmeerzeuger</b></td><td>Schaltzeiten regeln den Heizbetrieb, ohne die Wärmepumpe einzuschalten. <b>Achtung:</b> Das klappt nur, wenn der Installateur den Heizstab dafür freigegeben hat.
+        Sonst heizt in dieser Betriebsart gar nichts. Bei einer Störung schaltet der Regler in „Automatik“ den Heizstab meist von selbst als Notheizung zu – dafür also besser auf „Automatik“ lassen.
+        Nach dem Umstellen in der Übersicht prüfen, ob „Zusatzheizung 1“ und die Heizungspumpe angehen.</td></tr>
       <tr><td><b>Aus</b></td><td>Sommerbetrieb. Frostschutz bleibt aktiv (Rücklauf-Soll 15 °C).</td></tr>
     </table>
     <p class="hint">Schaltzeiten, Sperrzeiten, Ferien-Datum, Schnellladung und Kühlung stellst du weiter am Regler ein – die Parameternummern dafür sind je Firmware verschieden und werden hier bewusst nicht geschrieben.</p>
@@ -714,6 +716,9 @@ def st1_codes(fw):
     return (4, 5, ST1_NAMES_V1) if fw.startswith("V1.") else (3, 4, ST1_NAMES)
 
 
+MODE_NAMES = ["Automatik", "Zweiter Wärmeerzeuger", "Party", "Ferien", "Aus"]
+
+
 def nm(lst, v):
     return lst[v] if isinstance(v, int) and 0 <= v < len(lst) else "Code %s" % v
 
@@ -1100,11 +1105,15 @@ class Bridge:
         prev_err_t = None
         ev = None     # letzter Zustand für die Ereignismeldungen
         prev_off_t = None
+        cold_since = None     # seit wann der Rücklauf weit unter Soll liegt, ohne dass geheizt wird
+        cold_warned = False
+        prev_modes = None
         dfr = None    # laufende Abtauung
         while True:
             t0 = time.time()
             try:
-                c = self.data(max_age=1)["calcs"]
+                snap = self.data(max_age=1)
+                c = snap["calcs"]
                 now = int(time.time())
                 err, err_t = newest_error(c)
                 g = lambda i: c[i] if i < len(c) else ""
@@ -1116,45 +1125,50 @@ class Bridge:
                 fault_start = (fault and prev_fault is False) or new_err
                 start = (defrost and not prev_def) or fault_start
 
-                if cap and fault_start and cap["fn"].endswith("_abtau.csv"):
-                    # Abtauung endet in Störung: Datei umbenennen
-                    nfn = cap["fn"][:-len("_abtau.csv")] + "_stoerung.csv"
-                    with self.file_lock:
-                        os.replace(cap["fn"], nfn)
-                    cap["fn"] = nfn
-                    print("Mitschnitt: Störung %s während der Abtauung" % err, file=sys.stderr)
+                try:
+                    if cap and fault_start and cap["fn"].endswith("_abtau.csv"):
+                        # Abtauung endet in Störung: Datei umbenennen
+                        nfn = cap["fn"][:-len("_abtau.csv")] + "_stoerung.csv"
+                        with self.file_lock:
+                            os.replace(cap["fn"], nfn)
+                        cap["fn"] = nfn
+                        print("Mitschnitt: Störung %s während der Abtauung" % err, file=sys.stderr)
 
-                if start and cap is None and self.storage_ok():
-                    d = self._cap_dir()
-                    os.makedirs(d, exist_ok=True)
-                    kind = "stoerung" if fault_start else "abtau"
-                    fn = os.path.join(d, time.strftime("%Y-%m-%d_%H%M%S", time.localtime(now)) + "_" + kind + ".csv")
-                    with self.file_lock, open(fn, "w", newline="") as f:
-                        w = csv.writer(f, delimiter=";")
-                        w.writerow(CAP_HEAD)
-                        w.writerows(ring)
-                    cap = {"fn": fn, "until": now + CAP_POST, "end": now + CAP_MAX}
-                    print("Mitschnitt gestartet (%s): %s" % (kind, fn), file=sys.stderr)
-                    self._cap_cleanup()
+                    if start and cap is None and self.storage_ok():
+                        d = self._cap_dir()
+                        os.makedirs(d, exist_ok=True)
+                        kind = "stoerung" if fault_start else "abtau"
+                        fn = os.path.join(d, time.strftime("%Y-%m-%d_%H%M%S", time.localtime(now)) + "_" + kind + ".csv")
+                        with self.file_lock, open(fn, "w", newline="") as f:
+                            w = csv.writer(f, delimiter=";")
+                            w.writerow(CAP_HEAD)
+                            w.writerows(ring)
+                        cap = {"fn": fn, "until": now + CAP_POST, "end": now + CAP_MAX}
+                        print("Mitschnitt gestartet (%s): %s" % (kind, fn), file=sys.stderr)
+                        self._cap_cleanup()
 
-                if cap:
-                    if defrost or fault_start:
-                        cap["until"] = now + CAP_POST
-                    if not self.storage_ok():
-                        cap = None
-                    else:
-                        with self.file_lock, open(cap["fn"], "a", newline="") as f:
-                            csv.writer(f, delimiter=";").writerow(row)
-                        if now >= min(cap["until"], cap["end"]):
-                            print("Mitschnitt beendet: %s" % cap["fn"], file=sys.stderr)
+                    if cap:
+                        if defrost or fault_start:
+                            cap["until"] = now + CAP_POST
+                        if not self.storage_ok():
                             cap = None
+                        else:
+                            with self.file_lock, open(cap["fn"], "a", newline="") as f:
+                                csv.writer(f, delimiter=";").writerow(row)
+                            if now >= min(cap["until"], cap["end"]):
+                                print("Mitschnitt beendet: %s" % cap["fn"], file=sys.stderr)
+                                cap = None
+                except OSError as e:
+                    print("Mitschnitt nicht schreibbar: %s" % e, file=sys.stderr)
+                    cap = None
 
                 ring.append(row)
                 while ring and ring[0][0] < now - CAP_PRE:
                     ring.popleft()
                 # ---- Ereignisse im Klartext ----
                 temps = "VL %s RL %s HG %s WQ-aus %s" % (t10(g(10)), t10(g(11)), t10(g(14)), t10(g(20)))
-                st = {"bz": g(80), "st1": g(117), "st3": g(119), "vd": g(44), "av": g(37), "hup": g(39), "bup": g(38)}
+                st = {"bz": g(80), "st1": g(117), "st3": g(119), "vd": g(44), "av": g(37), "hup": g(39), "bup": g(38),
+                      "zw1": g(48)}
                 st3n = lambda v: ST3_NAMES.get(v, "Code %s" % v)
                 if ev is None:
                     self.event("Beobachtung läuft · %s · %s / %s · Verdichter %s · %s"
@@ -1174,6 +1188,31 @@ class Bridge:
                         self.event("Heizungspumpe %s" % ("an" if st["hup"] else "AUS"))
                     if st["bup"] != ev["bup"]:
                         self.event("Warmwasserpumpe %s" % ("an" if st["bup"] else "aus"))
+                    if st["zw1"] != ev["zw1"]:
+                        self.event("Heizstab (Zusatzheizung 1) %s · %s" % ("AN" if st["zw1"] else "aus", temps))
+                # ---- Betriebsart (Parameter 3/4) – wird alle 30 s mitgelesen ----
+                pr = snap.get("params")
+                if pr and len(pr) > 4:
+                    modes = (pr[3], pr[4])
+                    if prev_modes is not None and modes != prev_modes:
+                        self.event("Betriebsart geändert: Heizung %s → %s, Warmwasser %s → %s" % (
+                            nm(MODE_NAMES, prev_modes[0]), nm(MODE_NAMES, modes[0]),
+                            nm(MODE_NAMES, prev_modes[1]), nm(MODE_NAMES, modes[1])))
+                    prev_modes = modes
+                # ---- Warnung: Rücklauf lange weit unter Soll, aber nichts heizt ----
+                rls = g(12)
+                heating = st["vd"] == 1 or st["zw1"] == 1 or st["hup"] == 1
+                if g(11) != "" and rls != "" and rls - g(11) >= 50 and not heating and st["bz"] != 3:
+                    cold_since = cold_since or now
+                    if now - cold_since >= 1800 and not cold_warned:
+                        cold_warned = True
+                        self.event("! WARNUNG: Seit %d min liegt der Rücklauf (%s °C) %s K unter dem Soll (%s °C), aber weder"
+                                   " Verdichter noch Heizstab noch Heizungspumpe laufen. Betriebsart prüfen!"
+                                   % ((now - cold_since) // 60, t10(g(11)), t10(rls - g(11)), t10(rls)))
+                else:
+                    if cold_warned:
+                        self.event("Heizung läuft wieder · %s" % temps)
+                    cold_since, cold_warned = None, False
                 if new_err:
                     self.event("STÖRUNG %s %s (Fehlerspeicher %s) · %s" % (err, ERR_NAMES.get(err, ""),
                                time.strftime("%d.%m. %H:%M", time.localtime(err_t)), temps))
@@ -2167,7 +2206,8 @@ async function runAnalyse(){
   const full = runs.filter(e=>!e.cut && !e.cutStart);          // vollständig beobachtete Läufe
   const pauses=[]; for(let k=1;k<runs.length;k++){ const p0=runs[k-1], p1=runs[k]; if(!p0.cut && !p1.cutStart) pauses.push({dur:p1.t0-p0.t1, ta:p1.ta}); }
   const defr = episodes(r=>g(r,"bz")===4 || g(r,"av")===1);
-  const zw = episodes(r=>g(r,"zw1")===1 || g(r,"zw2")===1);
+  // Ausgang „Zusatzheizung 2“ ist zugleich Sammelstörung: während einer Störung zählt er nicht als Heizstab
+  const zw = episodes(r=>g(r,"zw1")===1 || (g(r,"zw2")===1 && g(r,"st1")!==stFault()));
   const amp=[];
 
   // ---- 1 Takt ----
@@ -2203,18 +2243,22 @@ async function runAnalyse(){
 
   // ---- 2 Heizstab ----
   const zwSec = zw.reduce((s,e)=>s+e.dur,0);
-  const reason = e => { const st = majority(e.rows.map(r=>g(r,"st3"))); return st===9?"Thermische Desinfektion": e.bz===1?"Warmwasser": e.bz===4?"Abtauen": e.bz===0?"Heizen": (BZK[e.bz]||"?"); };
-  const warmZw = zw.filter(e=>e.bz===0 && e.ta>-2);
+  const reason = e => { const st = majority(e.rows.map(r=>g(r,"st3"))); return zwFault(e)?"Notheizung bei Störung": st===9?"Thermische Desinfektion": e.bz===1?"Warmwasser": e.bz===4?"Abtauen": e.bz===0?"Heizen": (BZK[e.bz]||"?"); };
+  const zwFault = e => majority(e.rows.map(r=>g(r,"st1")))===stFault();      // Heizstab als Notheizung während einer Störung
+  const emZw = zw.filter(zwFault);
+  const warmZw = zw.filter(e=>e.bz===0 && e.ta>-2 && !zwFault(e));
   const lifeZw = D && c(63) ? c(60)/c(63) : null;
   $("anZwTbl").innerHTML = [
     ["Laufzeit im Zeitraum", fmtNum(zwSec/3600,1)+" h ("+fmtNum(100*zwSec/(covered||1),1)+" % der Zeit)"],
     ["Einschaltungen", zw.length],
     ["davon beim Heizen über −2 °C", warmZw.length],
+    ["davon als Notheizung bei Störung", emZw.length],
     lifeZw!=null ? ["Seit Inbetriebnahme", `${fmtNum(c(60)/3600,0)} h Heizstab bei ${fmtNum(c(63)/3600,0)} h Wärmepumpe (${fmtNum(100*lifeZw,1)} %)`] : null
   ].filter(Boolean).map(([a,b])=>`<tr><td>${a}</td><td class="num">${b}</td></tr>`).join("");
   $("anZwList").innerHTML = zw.length ? "<thead><tr><th>Beginn</th><th style='text-align:right'>Dauer</th><th style='text-align:right'>Außen</th><th>Anlass</th></tr></thead>"+
     zw.slice(-30).reverse().map(e=>`<tr><td>${tShort(e.t0)}</td><td class="num">${fmin(e.dur)}</td><td class="num">${fC(e.ta)}</td><td>${reason(e)}</td></tr>`).join("") : "";
   const zv = zwSec===0 ? ["aus","gruen","Der Heizstab war im Zeitraum nicht in Betrieb."] :
+    emZw.length ? ["Notheizung","rot",`Der Heizstab lief ${emZw.length}× als Notheizung, während die Wärmepumpe wegen einer Störung stand (zusammen ${fmtNum(emZw.reduce((s,e)=>s+e.dur,0)/3600,1)} h). Ursache der Störung siehe Abschnitt 4 und 7.`] :
     warmZw.length ? ["prüfen","rot",`Der Heizstab lief ${warmZw.length}× im Heizbetrieb bei über −2 °C. Das sollte die Wärmepumpe allein schaffen. Bivalenzpunkt bzw. Freigabe der Zusatzheizung vom Installateur prüfen lassen.`] :
     zw.every(e=>reason(e)==="Thermische Desinfektion") ? ["Desinfektion","gelb","Der Heizstab lief nur für die thermische Desinfektion. Das ist gewollt. Häufigkeit und Temperatur kann man aber oft reduzieren."] :
     ["selten","gelb",`Der Heizstab lief ${fmtNum(zwSec/3600,1)} h, nur bei Kälte, für Warmwasser oder Desinfektion.`];
