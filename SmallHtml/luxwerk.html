@@ -140,6 +140,7 @@ footer a,a{color:var(--acc)}
         <div class="temp"><div class="l">Rücklauf</div><div class="v" id="tRL">–</div><div class="s" id="tRLsoll"></div></div>
         <div class="temp"><div class="l">Heißgas</div><div class="v" id="tHG">–</div></div>
         <div class="temp"><div class="l">Rücklauf extern</div><div class="v" id="tRLext">–</div></div>
+        <div class="temp" style="grid-column:1/-1"><div class="l">Durchfluss Heizwasser (Wärmemengenzähler)</div><div class="v" id="tFlow">–</div><div class="s" id="tFlowS"></div></div>
       </div>
     </div>
     <div class="card">
@@ -305,7 +306,7 @@ footer a,a{color:var(--acc)}
   </div>
 
   <div class="card" style="margin-top:16px">
-    <h2>3 · Spreizung Vorlauf – Rücklauf im Heizbetrieb</h2>
+    <h2>3 · Spreizung und Durchfluss im Heizbetrieb</h2>
     <div class="grid">
       <div><table id="anSpTbl"></table></div>
       <div><canvas id="cvSpread" style="height:220px"></canvas><div class="hint">Häufigkeit der Spreizung bei laufendem Verdichter (Heizen, ohne Anlaufphase und Abtauung)</div></div>
@@ -469,6 +470,8 @@ python3 luxbridge.py --scan --net 192.168.1.0/24   # anderes Netz absuchen</pre>
 --data /pfad         anderer Datenordner, z. B. auf NAS oder USB-Laufwerk
 --mount /mnt/nas     nur schreiben, wenn dieses Laufwerk eingehängt ist
 --no-rec             keine Daueraufzeichnung
+--durchfluss 1700    Nenndurchsatz Heizwasser vom Typenschild in l/h (Standard 1700 = LWC 80,
+                     0 = aus); Warnung, wenn der Median der letzten 10 min unter 70 % liegt
 --cap 5              Mitschnitt rund um Abtauung/Störung: Abfrage alle 5 s, währenddessen alle 2 s
                      (Ordner luxdata/mitschnitt, 0 = aus)
 --log verlauf.csv    zusätzlich einfache CSV (--interval 60, für die Fehlersuche besser 10)
@@ -975,6 +978,7 @@ class Bridge:
     def __init__(self, lux, expert, logfile, interval, datadir=None, rec=30, mount=None, cap=5):
         self.lux, self.expert = lux, expert
         self.cap = cap
+        self.flow_nom = 0        # Nenndurchsatz l/h (--durchfluss)
         self.clock = None   # geschätzte Abweichung der Regleruhr
         self._clk_cache = None
         self.cache, self.cache_t, self.full_t = None, 0.0, 0.0
@@ -1108,6 +1112,8 @@ class Bridge:
         cold_since = None     # seit wann der Rücklauf weit unter Soll liegt, ohne dass geheizt wird
         cold_warned = False
         prev_modes = None
+        flow_buf = collections.deque()   # (Zeit, l/h) bei laufender Heizungspumpe, letzte 10 min
+        low_warned = False
         dfr = None    # laufende Abtauung
         while True:
             t0 = time.time()
@@ -1213,6 +1219,24 @@ class Bridge:
                     if cold_warned:
                         self.event("Heizung läuft wieder · %s" % temps)
                     cold_since, cold_warned = None, False
+                # ---- Warnung: Durchfluss bei laufender Heizungspumpe dauerhaft unter 70 % des Nenndurchsatzes ----
+                # Der Sensor schwankt stark: bewertet wird der Median der letzten 10 min mit laufender Pumpe.
+                fl = g(155)
+                if self.flow_nom and st["hup"] == 1 and isinstance(fl, int) and fl > 100:
+                    flow_buf.append((now, fl))
+                while flow_buf and flow_buf[0][0] < now - 600:
+                    flow_buf.popleft()
+                if self.flow_nom and len(flow_buf) >= 5 and flow_buf[-1][0] - flow_buf[0][0] >= 480:
+                    med = sorted(v for _, v in flow_buf)[len(flow_buf) // 2]
+                    if med < self.flow_nom * 0.7 and not low_warned:
+                        low_warned = True
+                        self.event("! WARNUNG: Durchfluss bei laufender Heizungspumpe im Mittel (Median 10 min) nur %d l/h,"
+                                   " tiefster %d l/h = %d %% des Nenndurchsatzes von %d l/h. Zu wenig Durchfluss führt beim"
+                                   " Abtauen zu Fehler 724." % (med, min(v for _, v in flow_buf), 100 * med // self.flow_nom, self.flow_nom))
+                    elif med >= self.flow_nom * 0.8 and low_warned:
+                        low_warned = False
+                        self.event("Durchfluss wieder ausreichend: Median 10 min %d l/h (%d %% des Nenndurchsatzes)"
+                                   % (med, 100 * med // self.flow_nom))
                 if new_err:
                     self.event("STÖRUNG %s %s (Fehlerspeicher %s) · %s" % (err, ERR_NAMES.get(err, ""),
                                time.strftime("%d.%m. %H:%M", time.localtime(err_t)), temps))
@@ -1369,7 +1393,8 @@ class Bridge:
                                      for k in idx])
                     except (ValueError, IndexError):
                         pass
-        return {"cols": [n for n, _ in REC_COLS], "rows": rows, "rec": self.rec, "dir": self.datadir}
+        return {"cols": [n for n, _ in REC_COLS], "rows": rows, "rec": self.rec, "dir": self.datadir,
+                "flow_nom": self.flow_nom}
 
     # ---- Stromzählerstände (für die Jahresarbeitszahl) ----
     def _meter_file(self):
@@ -1550,6 +1575,7 @@ def make_handler(bridge, html_path):
                     d = dict(bridge.data())
                     d["expert"] = bridge.expert
                     d["clock"] = bridge.clock
+                    d["flow_nom"] = bridge.flow_nom
                     d["now"] = time.time()
                     d["host"] = "%s:%d" % (bridge.lux.host, bridge.lux.port)
                     self._json(200, d)
@@ -1655,6 +1681,8 @@ def main():
     ap.add_argument("--data", metavar="ORDNER", help="Datenordner der Daueraufzeichnung (Standard: luxdata neben dem Skript)")
     ap.add_argument("--rec", type=int, default=30, help="Aufzeichnungsintervall in Sekunden (Standard 30)")
     ap.add_argument("--no-rec", action="store_true", help="keine Daueraufzeichnung")
+    ap.add_argument("--durchfluss", type=int, default=1700, metavar="L/H",
+                    help="Nenndurchsatz Heizwasser laut Typenschild in l/h (Standard 1700 = LWC 80, 0 = keine Prüfung)")
     ap.add_argument("--cap", type=int, default=5,
                     help="Abfrageintervall für den schnellen Mitschnitt rund um Abtauung/Störung (Standard 5 s, 0 = aus)")
     ap.add_argument("--mount", metavar="EINHÄNGEPUNKT",
@@ -1709,6 +1737,7 @@ def main():
         sys.exit(2)
     bridge = Bridge(lux, a.expert, a.log, a.interval, datadir, max(5, a.rec), mount,
                     0 if a.cap <= 0 else max(2, a.cap))
+    bridge.flow_nom = max(0, a.durchfluss)
     html = os.path.join(here, "luxwerk.html")
 
     try:
@@ -2002,6 +2031,13 @@ function renderOverview(){
   $("tRLsoll").textContent="Soll "+fmtT(c(C.RLsoll)); $("tHG").textContent=fmtT(c(C.HG));
   $("tRLext").textContent=fmtT(c(C.RLext));
   $("tRLext").title="Nur sinnvoll, wenn ein externer Rücklauffühler (Trennspeicher) angeschlossen ist";
+  { const fl=c(C.WMZ_FLOW), nom=D.flow_nom||0, pump=c(39)===1;
+    if (fl==null){ $("tFlow").textContent="–"; $("tFlowS").textContent="kein Wärmemengenzähler"; }
+    else if (!pump){ $("tFlow").textContent="–"; $("tFlow").style.color=""; $("tFlowS").textContent="Heizungspumpe aus"+(nom?` · Nenndurchsatz ${nom.toLocaleString("de-DE")} l/h`:""); }
+    else { const q=nom?fl/nom:null;
+      $("tFlow").textContent=fl.toLocaleString("de-DE")+" l/h"+(q!=null?` · ${Math.round(100*q)} %`:"");
+      $("tFlow").style.color = q==null?"" : q<0.7?"var(--bad)" : q<0.85?"var(--acc)" : "var(--ok)";
+      $("tFlowS").textContent = nom ? `Nenndurchsatz ${nom.toLocaleString("de-DE")} l/h (Typenschild) · unter 70 % droht beim Abtauen Fehler 724 · Messwert schwankt stark` : "Nenndurchsatz nicht angegeben (--durchfluss)"; } }
   $("tWQE").textContent=fmtT(c(C.WQE)); $("tWQA").textContent=fmtT(c(C.WQA));
   const dq = c(C.WQE)>-400&&c(C.WQA)>-400 ? (c(C.WQE)-c(C.WQA)) : null;
   $("tWQD").textContent = dq==null?"–":fmtNum(dq/10)+" K";
@@ -2273,10 +2309,15 @@ async function runAnalyse(){
       if (g(r,"bz")===0){ spr.push(d); if (g(r,"flow")>0) flowV.push(g(r,"flow")); } else if (g(r,"bz")===1) sprBW.push(d); });
   });
   const sMed=median(spr), flow=median(flowV);
+  const NOM = AN.flow_nom||0;
+  const flowP = R.filter(r=>g(r,"hup")===1 && g(r,"flow")>100).map(r=>g(r,"flow"));   // alle Werte mit laufender Heizungspumpe
+  const fMed = median(flowP), fLo = pct(flowP,.1), fQ = NOM&&fMed ? fMed/NOM : null;
   $("anSpTbl").innerHTML = [
     ["Median Heizen", fK(sMed)], ["Bereich (10 … 90 %)", spr.length? fK(pct(spr,.1))+" … "+fK(pct(spr,.9)) : "–"],
     ["Median Warmwasser", fK(median(sprBW))],
-    flow ? ["Durchfluss (WMZ)", flow+" l/h"] : null,
+    flow ? ["Durchfluss beim Heizen mit Verdichter (Median)", flow+" l/h"] : null,
+    flowP.length ? ["Durchfluss mit Heizungspumpe (Median / untere 10 %)", `<b style="color:${fQ==null?"inherit":fQ<0.7?"var(--bad)":fQ<0.85?"var(--acc)":"var(--ok)"}">${Math.round(fMed)} l/h</b> / ${Math.round(fLo)} l/h`] : null,
+    NOM ? ["Nenndurchsatz (Typenschild)", NOM.toLocaleString("de-DE")+" l/h"+(fQ!=null?` · gemessen ${Math.round(100*fQ)} %`:"")] : null,
     flow && sMed ? ["Heizleistung geschätzt", fmtNum(flow*1.163*sMed/1000,1)+" kW"] : null
   ].filter(Boolean).map(([a,b])=>`<tr><td>${a}</td><td class="num">${b}</td></tr>`).join("");
   const sb=[0,1,2,3,4,5,6,7,8,9,10]; const sh=sb.map(()=>0); spr.forEach(d=>{ sh[Math.max(0,Math.min(10,Math.floor(d)))]++; });
@@ -2287,6 +2328,13 @@ async function runAnalyse(){
     ["normal","gruen",`Median ${fK(sMed)} liegt im üblichen Bereich von 4–7 K.`];
   $("anSpHint").innerHTML = sv[2];
   amp.push(["Spreizung", sv[0], sv[1]]);
+  if (NOM && fQ!=null){
+    const fv = fQ<0.7 ? ["zu wenig","rot",`Der Durchfluss liegt im Median bei ${Math.round(fMed)} l/h, das sind nur ${Math.round(100*fQ)} % des Nenndurchsatzes von ${NOM} l/h. Damit wird die Spreizung bei voller Leistung groß, und in der Prüfphase vor dem Abtauen droht Fehler 724 (über 15 K). Schmutzfänger, Anlagendruck, Entlüftung, Heizungspumpe und offene Heizkreise prüfen lassen.`] :
+               fQ<0.85 ? ["knapp","gelb",`Der Durchfluss liegt im Median bei ${Math.round(fMed)} l/h (${Math.round(100*fQ)} % des Nenndurchsatzes). Noch ausreichend, aber im Auge behalten.`] :
+               ["gut","gruen",`Der Durchfluss liegt im Median bei ${Math.round(fMed)} l/h (${Math.round(100*fQ)} % des Nenndurchsatzes).`];
+    $("anSpHint").innerHTML += "<br><br>"+fv[2]+" Der Durchflusssensor des Wärmemengenzählers misst ungenau – maßgeblich ist der Median über viele Werte, nicht ein einzelner Messwert.";
+    amp.push(["Durchfluss", Math.round(100*fQ)+" %", fv[1]]);
+  }
 
   // ---- 4 Abtauung ----
   const dFull = defr.filter(e=>!e.cut && !e.cutStart);
