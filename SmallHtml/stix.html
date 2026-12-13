@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="de"><head>
+<meta charset="utf-8">
+<title>Stix – reines HTML-Spiel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --panel:#1a1a2e; --panel2:#23233a; --text:#d8d8e8; --accent:#7c8cff; --active:#45d07c; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:12px; background:#101018; color:var(--text);
+    font-family:"Segoe UI",system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  h1 { font-size:18px; margin:0; letter-spacing:1px; }
+  h1 small { color:#8888aa; font-weight:400; font-size:13px; letter-spacing:0; }
+  #hud { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; font-family:Consolas,monospace; font-size:15px;
+    background:var(--panel); border-radius:8px; padding:6px 14px; }
+  #hud b { color:#ffd36b; font-weight:600; }
+  canvas { image-rendering:pixelated; background:#000; border:1px solid #333; outline:none; max-width:100%; height:auto; }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:center;
+    background:var(--panel); border-radius:8px; padding:8px; }
+  button, select, label.chk { background:var(--panel2); color:var(--text); border:1px solid #3a3a55; border-radius:6px;
+    padding:5px 10px; font-size:13px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.on { border-color:var(--active); color:var(--active); }
+  label.chk { display:inline-flex; align-items:center; gap:5px; user-select:none; }
+  .sep { width:1px; height:22px; background:#3a3a55; margin:0 2px; }
+  #touch { display:flex; gap:24px; align-items:center; justify-content:center; user-select:none; touch-action:none; }
+  #dpad { display:grid; grid-template-columns:repeat(3,48px); grid-template-rows:repeat(3,48px); gap:4px; }
+  #touch button { font-size:18px; padding:0; touch-action:none; }
+  #touch .fire { width:84px; height:56px; font-size:14px; }
+  #help { max-width:660px; font-size:13px; line-height:1.5; color:#b0b0c8; background:var(--panel); border-radius:8px; padding:8px 14px; }
+  #help kbd { background:#2c2c48; border:1px solid #44446a; border-radius:4px; padding:0 5px; font-size:12px; }
+  #game { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #game:fullscreen { background:#000; justify-content:center; width:100vw; height:100vh; gap:6px; }
+  #game:fullscreen canvas { width:min(100vw, calc((100vh - 46px) * 656 / 464)); height:auto; max-width:none; border:none; }
+  #game:-webkit-full-screen { background:#000; justify-content:center; width:100vw; height:100vh; gap:6px; }
+  #game:-webkit-full-screen canvas { width:min(100vw, calc((100vh - 46px) * 656 / 464)); height:auto; max-width:none; border:none; }
+  footer { font-size:12px; color:#777; }
+  footer a { color:var(--accent); }
+</style>
+</head><body>
+
+<h1>STIX <small>– Hommage an den C64-Klassiker (1982) bzw. Qix, komplett in HTML/JavaScript, ohne Emulator</small></h1>
+
+<div id="game">
+<div id="hud">
+  <span>Punkte <b id="hScore">0</b></span>
+  <span>Rekord <b id="hHi">0</b></span>
+  <span>Leben <b id="hLives">3</b></span>
+  <span>Level <b id="hLevel">1</b></span>
+  <span>Erobert <b id="hPct">0</b> % / <b id="hTarget">75</b> %</span>
+</div>
+
+<canvas id="cv" width="656" height="464" tabindex="0"></canvas>
+</div>
+
+<div class="bar">
+  <button id="bNew">Neues Spiel</button>
+  <button id="bPause">Pause</button>
+  <button id="bSound" class="on">Ton an</button>
+  <button id="bFull">Vollbild</button>
+  <div class="sep"></div>
+  <label class="chk">Tempo
+    <select id="sSpeed">
+      <option value="0.75">gemütlich</option>
+      <option value="1" selected>normal</option>
+      <option value="1.25">flott</option>
+    </select></label>
+  <label class="chk">Startlevel
+    <select id="sLevel"></select></label>
+  <label class="chk">Ziel
+    <select id="sTarget">
+      <option value="0.65">65 %</option>
+      <option value="0.75" selected>75 %</option>
+      <option value="0.85">85 %</option>
+    </select></label>
+  <div class="sep"></div>
+  <label class="chk" title="Wie beim Automaten Qix: zum Weiterzeichnen muss die Feuertaste gedrückt bleiben"><input type="checkbox" id="cHold"> Feuer halten (streng)</label>
+  <label class="chk"><input type="checkbox" id="cGod"> unverwundbar</label>
+  <button id="bSkip">Level überspringen</button>
+</div>
+
+<div id="touch">
+  <div id="dpad">
+    <span></span><button data-k="U">▲</button><span></span>
+    <button data-k="L">◀</button><span></span><button data-k="R">▶</button>
+    <span></span><button data-k="D">▼</button><span></span>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <button class="fire" data-k="F">schnell<br>zeichnen</button>
+    <button class="fire" data-k="S">langsam<br>(×2)</button>
+  </div>
+</div>
+
+<div id="help">
+  <b>Ziel:</b> Erobere mindestens 75 % des Spielfelds, indem du Linien ziehst und Flächen abschließt.
+  Die abgeschlossene Fläche ohne Stix wird gefüllt.<br>
+  <b>Steuerung:</b> <kbd>Pfeiltasten</kbd>/<kbd>WASD</kbd> bewegen auf dem Rand ·
+  <kbd>Leertaste</kbd> = schnell zeichnen, <kbd>Shift</kbd>/<kbd>X</kbd> = langsam zeichnen (doppelte Punkte) – einmal drücken und dann ins Feld lenken, die Linie läuft weiter, solange du eine Richtung hältst ·
+  <kbd>Enter</kbd> Start · <kbd>P</kbd> Pause · <kbd>F</kbd> oder Doppelklick = Vollbild (<kbd>Esc</kbd> beendet). Gamepad: Steuerkreuz/Stick, A = schnell, B/X = langsam, Start = Start/Pause.<br>
+  <b>Gefahren:</b> Der Stix (das wirbelnde Linienbündel) darf deine offene Linie nicht berühren. Die Funken (Sparx)
+  laufen am Rand entlang. Bleibst du beim Zeichnen stehen, zündet eine Zündschnur, die deine Linie entlangbrennt – auch wenn du weiterfährst. Nur das Schließen der Fläche rettet dich.
+  Mehrere Stix (ab Level 4) voneinander abtrennen gibt einen Bonus.
+</div>
+
+<footer>Mehr Projekte: <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a>
+ · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></footer>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- Spielfeld
+const PAD = 8, W = 160, H = 112, CS = 4, CW = W * CS, CH = H * CS;
+const E = 0, EDGE = 1, FILLF = 2, TRAIL = 3, FILLS = 4, DEAD = 5;   // DEAD = alte Linie im eroberten Gebiet
+const exitDist = new Int16Array(W * H);   // Wegweiser für abgeschnittene Funken
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const off = document.createElement('canvas'); off.width = W; off.height = H;
+const octx = off.getContext('2d');
+const img = octx.createImageData(W, H);
+const pix = new Uint32Array(img.data.buffer);
+const grid = new Uint8Array(W * H);
+const keepBuf = new Uint8Array(W * H);
+const stackBuf = new Int32Array(W * H);
+const INNER = (W - 2) * (H - 2);
+
+const I = (x, y) => y * W + x;
+const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+const at = (x, y) => inb(x, y) ? grid[y * W + x] : 255;
+function walk(x, y) {
+  if (at(x, y) !== EDGE) return false;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++)
+      if ((dx || dy) && at(x + dx, y + dy) === E) return true;
+  return false;
+}
+const rgb = (r, g, b) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+const hex = n => [n >> 16 & 255, n >> 8 & 255, n & 255];
+const lighten = (n, f) => { const c = hex(n); return rgb(...c.map(v => Math.min(255, Math.round(v + (255 - v) * f)))); };
+const css = n => '#' + n.toString(16).padStart(6, '0');
+
+// C64-nahe Farbpaare [schnell, langsam] pro Level
+const PALS = [
+  [0x352879, 0x883932], [0x588d43, 0x9a6759], [0x6c5eb5, 0xb8c76f], [0x67b6bd, 0x8b3f96],
+  [0x9ad284, 0x6f4f25], [0x883932, 0x6c5eb5], [0x8b3f96, 0x588d43], [0x6f4f25, 0x67b6bd],
+];
+const BLACK = rgb(0, 0, 0), EDGEC = rgb(232, 232, 255), DEADC = rgb(150, 150, 190);
+
+// ---------------------------------------------------------------- Zustand
+const G = { state: 'title', score: 0, hi: 0, lives: 3, level: 1, target: 0.75, pct: 0,
+  timer: 0, msg: '', sub: '', float: [], ltime: 0, fastNote: false, splitDone: false, flash: 0 };
+const P = { x: W >> 1, y: H - 1, sx: 0, sy: 0, drawing: false, mode: FILLF, trail: [], acc: 0, still: 0, fuse: -1, ticks: 0, arm: 0, armMode: FILLF };
+let styxes = [], sparx = [];
+const opts = { speed: 1, god: false, sound: true, startLevel: 1, holdFire: false };
+
+// ---------------------------------------------------------------- Ton
+let AC = null;
+function ac() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(f, d, type = 'square', v = 0.06, f2 = 0, delay = 0) {
+  if (!opts.sound) return;
+  const a = ac(); if (!a) return;
+  const t = a.currentTime + delay;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+}
+const sfx = {
+  tick: () => tone(P.mode === FILLS ? 220 : 440, 0.025, 'square', 0.03),
+  fill: () => { tone(180, 0.35, 'sawtooth', 0.06, 1400); tone(360, 0.35, 'triangle', 0.05, 2000, 0.05); },
+  die:  () => { tone(700, 0.9, 'sawtooth', 0.09, 50); tone(90, 0.6, 'square', 0.05, 40, 0.1); },
+  level:() => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'square', 0.06, 0, i * 0.12)),
+  start:() => [392, 523, 659].forEach((f, i) => tone(f, 0.12, 'square', 0.05, 0, i * 0.09)),
+  over: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.07, 0, i * 0.25)),
+  split:() => [880, 1175, 1568].forEach((f, i) => tone(f, 0.12, 'square', 0.05, 0, i * 0.07)),
+};
+
+// ---------------------------------------------------------------- Aufbau
+function clearGrid() {
+  grid.fill(E);
+  for (let x = 0; x < W; x++) { grid[I(x, 0)] = EDGE; grid[I(x, H - 1)] = EDGE; }
+  for (let y = 0; y < H; y++) { grid[I(0, y)] = EDGE; grid[I(W - 1, y)] = EDGE; }
+}
+function styxSpeed() { return Math.min(0.45 + 0.07 * G.level, 1.3); }
+function mkStyx() {
+  const cx = W / 2 + (Math.random() - 0.5) * W * 0.4, cy = H / 2 + (Math.random() - 0.5) * H * 0.3;
+  const end = (x, y) => { const a = Math.random() * Math.PI * 2; return { x, y, vx: Math.cos(a), vy: Math.sin(a) }; };
+  return { a: end(cx, cy), b: end(cx + 8, cy + 4), hist: [], hue: Math.random() * 360, n: 0, L: 10, Lt: 10, Lnext: 0, boost: 1, boostT: 1, boostNext: 120 };
+}
+function newGame() {
+  G.score = 0; G.lives = 3; G.level = opts.startLevel; ac(); sfx.start(); startLevel();
+}
+function startLevel() {
+  clearGrid();
+  G.pct = 0; G.ltime = 0; G.fastNote = false; G.splitDone = false; G.float = [];
+  Object.assign(P, { x: W >> 1, y: H - 1, drawing: false, trail: [], acc: 0, still: 0, fuse: -1, mode: FILLF });
+  const nStyx = G.level >= 8 ? 3 : G.level >= 4 ? 2 : 1;
+  styxes = []; for (let i = 0; i < nStyx; i++) styxes.push(mkStyx());
+  const nSparx = Math.min(2 + ((G.level - 1) >> 1), 6);
+  sparx = [];
+  for (let i = 0; i < nSparx; i++) {
+    const x = W >> 1;
+    // abwechselnd links herum und rechts herum
+    sparx.push({ x, y: 0, px: x + (i % 2 ? -1 : 1), py: 0, hand: i % 2 ? 1 : -1, delay: 1.5 + Math.floor(i / 2) * 3, acc: 0 });
+  }
+  setState('ready', 1.8, 'LEVEL ' + G.level, 'Erobere ' + Math.round(G.target * 100) + ' % des Feldes');
+}
+function setState(s, t = 0, msg = '', sub = '') { G.state = s; G.timer = t; G.msg = msg; G.sub = sub; }
+
+// ---------------------------------------------------------------- Hilfen
+function nearest(x, y, pred) {
+  x = Math.max(0, Math.min(W - 1, x | 0)); y = Math.max(0, Math.min(H - 1, y | 0));
+  if (pred(x, y)) return [x, y];
+  for (let r = 1; r < Math.max(W, H); r++) {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const nx = x + dx, ny = y + dy;
+        if (inb(nx, ny) && pred(nx, ny)) return [nx, ny];
+      }
+  }
+  return null;
+}
+const isE = (x, y) => at(x, y) === E;
+function floodKeep(seed) {
+  if (grid[seed] !== E || keepBuf[seed]) return false;
+  let sp = 0; stackBuf[sp++] = seed; keepBuf[seed] = 1;
+  while (sp) {
+    const j = stackBuf[--sp], x = j % W, y = (j / W) | 0;
+    if (x > 0     && !keepBuf[j - 1] && grid[j - 1] === E) { keepBuf[j - 1] = 1; stackBuf[sp++] = j - 1; }
+    if (x < W - 1 && !keepBuf[j + 1] && grid[j + 1] === E) { keepBuf[j + 1] = 1; stackBuf[sp++] = j + 1; }
+    if (y > 0     && !keepBuf[j - W] && grid[j - W] === E) { keepBuf[j - W] = 1; stackBuf[sp++] = j - W; }
+    if (y < H - 1 && !keepBuf[j + W] && grid[j + W] === E) { keepBuf[j + W] = 1; stackBuf[sp++] = j + W; }
+  }
+  return true;
+}
+function countEmpty() { let n = 0; for (let i = 0; i < grid.length; i++) if (grid[i] === E) n++; return n; }
+
+// ---------------------------------------------------------------- Fläche schließen
+function closeArea() {
+  for (const t of P.trail) grid[t] = EDGE;
+  const before = countEmpty() + P.trail.length;
+  keepBuf.fill(0);
+  // Regionen der Stix markieren
+  const regionOf = [];
+  for (const s of styxes) {
+    let regs = 0;
+    for (const p of [s.a, s.b]) {
+      const q = nearest(p.x, p.y, isE);
+      if (!q) continue;
+      const i = I(q[0], q[1]);
+      if (!keepBuf[i]) { floodKeep(i); regs++; }
+      if (grid[I(p.x | 0, p.y | 0)] !== E) { p.x = q[0] + 0.5; p.y = q[1] + 0.5; }
+    }
+    regionOf.push(regs);
+  }
+  for (let i = 0; i < grid.length; i++) if (grid[i] === E && !keepBuf[i]) grid[i] = P.mode;
+  // Kanten ohne freie Nachbarn werden zu toten Linien: für den Spieler gesperrt,
+  // aber abgeschnittene Funken laufen darauf noch bis zum nächsten freien Rand
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (grid[I(x, y)] === EDGE && !walk(x, y)) grid[I(x, y)] = DEAD;
+
+  const after = countEmpty();
+  const claimed = before - after;
+  const mult = P.mode === FILLS ? 2 : 1;
+  const pts = claimed * mult;
+  G.score += pts;
+  G.pct = 1 - after / INNER;
+  G.float.push({ x: P.x, y: P.y, t: 1.2, txt: '+' + pts });
+  sfx.fill();
+
+  // Bonus: mehrere Stix getrennt?
+  if (styxes.length > 1 && !G.splitDone) {
+    const regions = new Set();
+    for (const s of styxes) { const q = nearest(s.a.x, s.a.y, isE); if (q) regions.add(regionId(q[0], q[1])); }
+    if (regions.size > 1) {
+      G.splitDone = true; G.score += 5000; sfx.split();
+      G.float.push({ x: W / 2, y: H / 2, t: 2, txt: 'GETRENNT! +5000' });
+    }
+  }
+  buildExitDist();   // Funken bleiben, wo sie sind, und suchen sich über die Linien den Weg hinaus
+  if (G.pct >= G.target) levelClear();
+}
+// eindeutige Regionskennung über kleinstes Index-Element der Region (nur für Bonus-Prüfung)
+function regionId(x, y) {
+  const seen = new Uint8Array(W * H); let sp = 0, min = I(x, y);
+  stackBuf[sp++] = min; seen[min] = 1;
+  while (sp) {
+    const j = stackBuf[--sp]; if (j < min) min = j;
+    const jx = j % W;
+    for (const k of [jx > 0 ? j - 1 : -1, jx < W - 1 ? j + 1 : -1, j - W, j + W]) {
+      if (k >= 0 && k < W * H && !seen[k] && grid[k] === E) { seen[k] = 1; stackBuf[sp++] = k; }
+    }
+  }
+  return min;
+}
+// Breitensuche von allen begehbaren Randzellen über Linien (EDGE/DEAD): Abstand zum nächsten Ausgang
+function buildExitDist() {
+  exitDist.fill(-1);
+  let head = 0, tail = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (walk(x, y)) { exitDist[I(x, y)] = 0; stackBuf[tail++] = I(x, y); }
+  while (head < tail) {
+    const j = stackBuf[head++], x = j % W, d = exitDist[j] + 1;
+    for (const k of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, j - W, j + W]) {
+      if (k < 0 || k >= W * H || exitDist[k] >= 0) continue;
+      const c = grid[k];
+      if (c === EDGE || c === DEAD) { exitDist[k] = d; stackBuf[tail++] = k; }
+    }
+  }
+}
+function levelClear() {
+  const over = Math.max(0, Math.floor((G.pct - G.target) * 100));
+  const bonus = over * 1000 + 1000 * G.level;
+  G.score += bonus;
+  sfx.level();
+  setState('clear', 3, 'LEVEL GESCHAFFT!', Math.round(G.pct * 100) + ' % erobert – Bonus +' + bonus);
+}
+
+// ---------------------------------------------------------------- Spieler
+const DIRS = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+function trailNeighbourOk(nx, ny) {
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const x = nx + dx, y = ny + dy;
+    if (x === P.x && y === P.y) continue;
+    if (at(x, y) === TRAIL) return false;
+  }
+  return true;
+}
+function addTrail(nx, ny) {
+  P.x = nx; P.y = ny; grid[I(nx, ny)] = TRAIL; P.trail.push(I(nx, ny));
+  if (++P.ticks % 3 === 0) sfx.tick();
+}
+function stepPlayer() {
+  const d = inp.dir; if (!d) return false;
+  const [dx, dy] = DIRS[d], nx = P.x + dx, ny = P.y + dy;
+  if (!inb(nx, ny)) return false;
+  const c = grid[I(nx, ny)], held = inp.fast || inp.slow || P.arm > 0;
+  if (!P.drawing) {
+    if (c === EDGE && walk(nx, ny)) { P.x = nx; P.y = ny; return true; }
+    if (c === E && held && trailNeighbourOk(nx, ny)) {
+      P.drawing = true; P.sx = P.x; P.sy = P.y; P.trail = []; P.fuse = -1; P.still = 0;
+      P.mode = (inp.fast || (P.arm > 0 && P.armMode === FILLF)) ? FILLF : FILLS; P.arm = 0;
+      addTrail(nx, ny); return true;
+    }
+    return false;
+  }
+  if (opts.holdFire && !(inp.fast || inp.slow)) return false;   // Original-Qix-Regel (optional)
+  if (inp.fast && P.mode === FILLS) P.mode = FILLF;     // wie beim Original: schnell schlägt langsam
+  if (c === E && trailNeighbourOk(nx, ny)) { addTrail(nx, ny); return true; }
+  if (c === EDGE && walk(nx, ny)) {
+    P.x = nx; P.y = ny;
+    closeArea();
+    P.drawing = false; P.trail = []; P.fuse = -1; P.still = 0;
+    return true;
+  }
+  return false;
+}
+function die(reason) {
+  if (opts.god || G.state !== 'play') return;
+  G.lives--; G.flash = 0.6; sfx.die();
+  for (const t of P.trail) grid[t] = E;
+  if (P.drawing) { P.x = P.sx; P.y = P.sy; }
+  P.drawing = false; P.trail = []; P.fuse = -1; P.still = 0; P.acc = 0;
+  respawnSparx();
+  if (G.lives <= 0) {
+    G.hi = Math.max(G.hi, G.score); sfx.over();
+    setState('over', 1.5, 'GAME OVER', reason + ' – ' + G.score + ' Punkte. Enter/Feuer für neues Spiel');
+  } else setState('dead', 1.6, 'ERWISCHT!', reason);
+}
+function respawnSparx() {
+  let best = null, bd = -1;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (grid[I(x, y)] !== EDGE) continue;
+      const d = Math.abs(x - P.x) + Math.abs(y - P.y);
+      if (d > bd && walk(x, y)) { bd = d; best = [x, y]; }
+    }
+  sparx.forEach((s, i) => {
+    if (best) { s.x = best[0]; s.y = best[1]; orientSparx(s); }
+    s.delay = 1 + Math.floor(i / 2) * 1.5; s.acc = 0;
+  });
+}
+
+// ---------------------------------------------------------------- Stix
+function moveEnd(p, sp) {
+  p.vx += (Math.random() - 0.5) * 0.3; p.vy += (Math.random() - 0.5) * 0.3;
+  const l = Math.hypot(p.vx, p.vy) || 1; p.vx /= l; p.vy /= l;
+  const s = sp * (0.7 + Math.random() * 0.6);
+  const pass = (x, y) => { const c = at(x | 0, y | 0); return c === E || c === TRAIL; };
+  const n = Math.max(1, Math.ceil(s / 0.8)), st = s / n;   // Teilschritte: nie über eine 1-Zellen-Kante springen
+  for (let k = 0; k < n; k++) {
+    let nx = p.x + p.vx * st, ny = p.y + p.vy * st;
+    if (!pass(nx, p.y)) { p.vx = -p.vx; nx = p.x; }
+    if (!pass(p.x, ny)) { p.vy = -p.vy; ny = p.y; }
+    if (!pass(nx, ny)) { p.vx = -p.vx; p.vy = -p.vy; nx = p.x; ny = p.y; }
+    p.x = nx; p.y = ny;
+  }
+}
+function lineHits(x0, y0, x1, y1) {
+  x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    if (at(x0, y0) === TRAIL) return true;
+    if (P.drawing && x0 === P.x && y0 === P.y) return true;
+    if (x0 === x1 && y0 === y1) return false;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+// Tempo-Schübe: je höher das Level, desto öfter, stärker und länger rast der Stix kurz los
+function updateBoost(s) {
+  if (--s.boostNext <= 0) {
+    const lv = G.state === 'title' ? 3 : G.level;
+    if (s.boostT > 1) {                                        // Schub vorbei -> ruhige Phase
+      s.boostT = 1;
+      s.boostNext = Math.max(40, 300 - lv * 22) * (0.6 + Math.random() * 0.8);
+    } else if (Math.random() < Math.min(0.25 + lv * 0.08, 0.9)) {
+      s.boostT = 1.4 + Math.random() * Math.min(0.25 * lv, 1.8);  // bis ca. ×3,2
+      s.boostNext = (25 + Math.random() * 40) * (1 + Math.min(lv, 10) * 0.08);
+    } else s.boostNext = 60 + Math.random() * 120;
+  }
+  s.boost += (s.boostT - s.boost) * (s.boostT > s.boost ? 0.12 : 0.04);   // schnell an, langsam aus
+}
+function updateStyx(s, checkHit) {
+  updateBoost(s);
+  const sp = styxSpeed() * s.boost * opts.speed;
+  moveEnd(s.a, sp); moveEnd(s.b, sp);
+  // Stangenlänge „atmet“: alle paar Sekunden neues Ziel zwischen kurz und lang, weich angefahren
+  const maxL = 26 + Math.min(G.level, 8) * 3;
+  if (--s.Lnext <= 0) {
+    s.Lnext = 90 + Math.random() * 180;                    // 1,5 … 4,5 s
+    s.Lt = Math.random() < 0.3 ? 3 + Math.random() * 5     // mal ganz kurz
+                               : 8 + Math.random() * (maxL - 8);
+  }
+  s.L += Math.sign(s.Lt - s.L) * Math.min(Math.abs(s.Lt - s.L), 0.2 * opts.speed);
+  const d = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) || 0.001;
+  const ux = (s.b.x - s.a.x) / d, uy = (s.b.y - s.a.y) / d;
+  if (d > s.L + 1.5)      { s.b.vx = -ux + s.b.vx * 0.3; s.b.vy = -uy + s.b.vy * 0.3; }   // zusammenziehen
+  else if (d < s.L - 1.5) { s.b.vx =  ux + s.b.vx * 0.3; s.b.vy =  uy + s.b.vy * 0.3; }   // ausfahren
+  s.hue = (s.hue + 1.5) % 360;
+  if (++s.n % 3 === 0) { s.hist.unshift([s.a.x, s.a.y, s.b.x, s.b.y]); if (s.hist.length > 9) s.hist.pop(); }
+  if (checkHit && lineHits(s.a.x, s.a.y, s.b.x, s.b.y)) die('Der Stix hat deine Linie erwischt');
+}
+
+// ---------------------------------------------------------------- Funken
+// Funken folgen dem Rand mit fester „Hand“: hand=+1 hält das freie Feld rechts (im Uhrzeigersinn),
+// hand=-1 links (gegen den Uhrzeigersinn). Zwei Funken laufen so immer gegenläufig und kreisen dich ein.
+const sideOf = (dx, dy, h) => h > 0 ? [-dy, dx] : [dy, -dx];
+function orientSparx(s) {      // Blickrichtung so wählen, dass das freie Feld auf der Hand-Seite liegt
+  let best = null, bs = -1;
+  for (const k in DIRS) {
+    const [dx, dy] = DIRS[k], nx = s.x + dx, ny = s.y + dy;
+    if (!walk(nx, ny)) continue;
+    const [sx, sy] = sideOf(dx, dy, s.hand);
+    const sc = (at(nx + sx, ny + sy) === E ? 2 : 0) + (at(s.x + sx, s.y + sy) === E ? 1 : 0) + Math.random() * 0.1;
+    if (sc > bs) { bs = sc; best = [dx, dy]; }
+  }
+  if (best) { s.px = s.x - best[0]; s.py = s.y - best[1]; }
+}
+function stepSparx(s) {
+  if (!walk(s.x, s.y)) {   // abgeschnitten: auf der alten Linie Richtung freier Rand laufen
+    const here = exitDist[I(s.x, s.y)];
+    const c = [];
+    for (const k in DIRS) {
+      const nx = s.x + DIRS[k][0], ny = s.y + DIRS[k][1];
+      if (inb(nx, ny) && exitDist[I(nx, ny)] >= 0 && (here < 0 || exitDist[I(nx, ny)] < here)) c.push([nx, ny]);
+    }
+    if (c.length) { const n = c[(Math.random() * c.length) | 0]; s.px = s.x; s.py = s.y; s.x = n[0]; s.y = n[1]; }
+    else { const q = nearest(s.x, s.y, walk); if (q) { s.x = q[0]; s.y = q[1]; } }
+    if (walk(s.x, s.y)) orientSparx(s);   // draußen: Laufrichtung passend zur eigenen Hand wählen
+    return;
+  }
+  let dx = s.x - s.px, dy = s.y - s.py;
+  if (Math.abs(dx) + Math.abs(dy) !== 1) { orientSparx(s); dx = s.x - s.px; dy = s.y - s.py; }
+  // Wandfolger: unter den begehbaren Nachbarn den wählen, bei dem das freie Feld auf der Hand-Seite liegt
+  // (direkt daneben = 2, schräg daneben = 1); bei Gleichstand: Hand-Seite, geradeaus, andere Seite, zurück
+  const [hx, hy] = sideOf(dx, dy, s.hand);
+  let best = null, bs = -1;
+  for (const [mx, my] of [[hx, hy], [dx, dy], [-hx, -hy], [-dx, -dy]]) {
+    const nx = s.x + mx, ny = s.y + my;
+    if (!walk(nx, ny)) continue;
+    const [sx, sy] = sideOf(mx, my, s.hand);
+    const sc = at(nx + sx, ny + sy) === E ? 2
+             : (at(nx + sx + mx, ny + sy + my) === E || at(nx + sx - mx, ny + sy - my) === E) ? 1 : 0;
+    if (sc > bs) { bs = sc; best = [nx, ny]; }
+  }
+  if (best) { s.px = s.x; s.py = s.y; s.x = best[0]; s.y = best[1]; }
+}
+
+// ---------------------------------------------------------------- Eingabe
+const keyMap = { ArrowUp: 'U', KeyW: 'U', ArrowDown: 'D', KeyS: 'D', ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R',
+  Space: 'F', ShiftLeft: 'S', ShiftRight: 'S', KeyX: 'S' };
+const kDirs = [], tDirs = [];
+const held = { F: false, S: false }, tHeld = { F: false, S: false };
+const inp = { dir: null, fast: false, slow: false };
+let gpStartPrev = false, gpFirePrev = false, gpSlowPrev = false;
+
+addEventListener('keydown', e => {
+  const k = keyMap[e.code];
+  if (k) {
+    e.preventDefault(); ac();
+    if (k === 'F' || k === 'S') { if (!held[k] && !e.repeat) { if (k === 'F') onFire(); armDraw(k); } held[k] = true; }
+    else if (!kDirs.includes(k)) kDirs.push(k);
+  } else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); onStart(); }
+  else if (e.code === 'KeyP') togglePause();
+  else if (e.code === 'KeyF') toggleFull();
+});
+addEventListener('keyup', e => {
+  const k = keyMap[e.code]; if (!k) return;
+  if (k === 'F' || k === 'S') held[k] = false;
+  else { const i = kDirs.indexOf(k); if (i >= 0) kDirs.splice(i, 1); }
+});
+addEventListener('blur', () => { kDirs.length = 0; held.F = held.S = false; });
+
+document.querySelectorAll('#touch button').forEach(b => {
+  const k = b.dataset.k;
+  const down = e => { e.preventDefault(); ac();
+    if (k === 'F' || k === 'S') { tHeld[k] = true; if (k === 'F') onFire(); armDraw(k); }
+    else if (!tDirs.includes(k)) tDirs.push(k); };
+  const up = e => { e.preventDefault();
+    if (k === 'F' || k === 'S') tHeld[k] = false;
+    else { const i = tDirs.indexOf(k); if (i >= 0) tDirs.splice(i, 1); } };
+  b.addEventListener('pointerdown', down);
+  b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+});
+
+// kurzer Druck auf Feuer genügt: 0,6 s lang startet die nächste Bewegung ins Feld eine Linie
+function armDraw(k) { P.arm = 0.6; P.armMode = k === 'F' ? FILLF : FILLS; }
+function onFire() { if (G.state === 'title' || (G.state === 'over' && G.timer <= 0)) newGame(); }
+function onStart() {
+  if (G.state === 'title' || (G.state === 'over' && G.timer <= 0)) newGame();
+  else togglePause();
+}
+function togglePause() {
+  if (G.state === 'play') setState('pause', 0, 'PAUSE', 'P, Enter oder Start zum Weiterspielen');
+  else if (G.state === 'pause') setState('play');
+}
+
+function pollInput() {
+  let gdir = null, gf = false, gs = false, gstart = false;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of pads) {
+    if (!p) continue;
+    const b = i => p.buttons[i] && p.buttons[i].pressed;
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+    if (b(12)) gdir = 'U'; else if (b(13)) gdir = 'D'; else if (b(14)) gdir = 'L'; else if (b(15)) gdir = 'R';
+    else if (Math.max(Math.abs(ax), Math.abs(ay)) > 0.5) gdir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 'R' : 'L') : (ay > 0 ? 'D' : 'U');
+    gf = gf || b(0) || b(5) || b(7); gs = gs || b(1) || b(2) || b(4) || b(6); gstart = gstart || b(9);
+  }
+  if (gstart && !gpStartPrev) onStart();
+  if (gf && !gpFirePrev) { onFire(); armDraw('F'); }
+  if (gs && !gpSlowPrev) armDraw('S');
+  gpSlowPrev = gs;
+  gpStartPrev = gstart; gpFirePrev = gf;
+  inp.dir = gdir || tDirs[tDirs.length - 1] || kDirs[kDirs.length - 1] || null;
+  inp.fast = held.F || tHeld.F || gf;
+  inp.slow = held.S || tHeld.S || gs;
+}
+
+// ---------------------------------------------------------------- Ablauf
+const DT = 1 / 60;
+function update(dt) {
+  for (const f of G.float) f.t -= dt;
+  G.float = G.float.filter(f => f.t > 0);
+  if (G.flash > 0) G.flash -= dt;
+
+  switch (G.state) {
+    case 'title': styxes.forEach(s => updateStyx(s, false)); return;
+    case 'pause': return;
+    case 'ready': G.timer -= dt; if (G.timer <= 0) setState('play'); return;
+    case 'dead':  G.timer -= dt; if (G.timer <= 0) setState('play'); return;
+    case 'over':  G.timer -= dt; return;
+    case 'clear':
+      G.timer -= dt;
+      if (G.timer <= 0) { G.level++; startLevel(); }
+      return;
+  }
+  // --- play
+  G.ltime += dt;
+  if (P.arm > 0) P.arm -= dt;
+  const rate = !P.drawing ? 50 : (P.mode === FILLS ? 20 : 40);
+  P.acc += rate * dt * opts.speed;
+  let moved = false;
+  while (P.acc >= 1) {
+    P.acc -= 1;
+    if (stepPlayer()) moved = true; else { P.acc = 0; break; }
+    if (G.state !== 'play') return;
+  }
+  // Zündschnur
+  // Zündschnur: zündet nach 0,5 s Stillstand und brennt dann weiter, auch wenn man sich wieder bewegt –
+  // erst das Schließen der Fläche (oder ein Lebensverlust) löscht sie
+  if (P.drawing) {
+    if (moved) P.still = 0; else P.still += dt;
+    if (P.fuse < 0 && P.still > 0.5) P.fuse = 0;
+    if (P.fuse >= 0) {
+      P.fuse += 28 * dt * opts.speed;
+      if (P.fuse >= P.trail.length) { die('Die Zündschnur hat dich eingeholt'); return; }
+    }
+  }
+  for (const s of styxes) { updateStyx(s, true); if (G.state !== 'play') return; }
+  // Funken
+  if (G.ltime > 30 && !G.fastNote) { G.fastNote = true; G.float.push({ x: W / 2, y: 8, t: 2.5, txt: 'Die Funken werden schneller!' }); }
+  // pro Level schneller, und ab 30 s im Level stetig weiter bis ×1,8
+  const ramp = 1 + Math.min(0.8, Math.max(0, G.ltime - 30) / 45);
+  const spd = Math.min(18 + (G.level - 1) * 3.5, 60) * ramp * opts.speed;
+  for (const s of sparx) {
+    if (s.delay > 0) { s.delay -= dt; continue; }
+    s.acc += spd * dt;
+    while (s.acc >= 1) {
+      s.acc -= 1; stepSparx(s);
+      if (Math.abs(s.x - P.x) + Math.abs(s.y - P.y) <= 1) { die('Ein Funke hat dich getroffen'); return; }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Zeichnen
+function render() {
+  const pal = PALS[(G.level - 1) % PALS.length];
+  const fC = rgb(...hex(pal[0])), sC = rgb(...hex(pal[1]));
+  const fL = lighten(pal[0], 0.25), sL = lighten(pal[1], 0.25);
+  const tC = P.mode === FILLS ? lighten(pal[1], 0.6) : lighten(pal[0], 0.6);
+  for (let y = 0, i = 0; y < H; y++)
+    for (let x = 0; x < W; x++, i++) {
+      const c = grid[i], st = ((x + y) & 3) === 0;
+      pix[i] = c === E ? BLACK : c === EDGE ? EDGEC : c === DEAD ? DEADC : c === TRAIL ? tC : c === FILLF ? (st ? fL : fC) : (st ? sL : sC);
+    }
+  octx.putImageData(img, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.translate(PAD, PAD);   // Rand, damit Spielfigur und Funken am Feldrand ganz sichtbar sind
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, CW, CH);
+
+  // Stix
+  ctx.lineCap = 'round';
+  for (const s of styxes) {
+    s.hist.forEach((h, k) => {
+      ctx.strokeStyle = `hsla(${(s.hue + k * 25) % 360},100%,60%,${0.85 - k * 0.08})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(h[0] * CS, h[1] * CS); ctx.lineTo(h[2] * CS, h[3] * CS); ctx.stroke();
+    });
+    ctx.strokeStyle = `hsl(${s.hue},100%,75%)`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(s.a.x * CS, s.a.y * CS); ctx.lineTo(s.b.x * CS, s.b.y * CS); ctx.stroke();
+  }
+  // Funken
+  const blink = (performance.now() / 80 | 0) & 1;
+  if (G.state !== 'title') for (const s of sparx) {
+    if (s.delay > 0) continue;
+    const cx = (s.x + 0.5) * CS, cy = (s.y + 0.5) * CS;
+    ctx.strokeStyle = blink ? '#ff5040' : '#ffd36b'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy); ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5);
+    ctx.moveTo(cx - 3.5, cy - 3.5); ctx.lineTo(cx + 3.5, cy + 3.5); ctx.moveTo(cx + 3.5, cy - 3.5); ctx.lineTo(cx - 3.5, cy + 3.5);
+    ctx.stroke();
+  }
+  // Zündschnur
+  if (P.drawing && P.fuse >= 0 && P.trail.length) {
+    const t = P.trail[Math.min(P.fuse | 0, P.trail.length - 1)];
+    const cx = (t % W + 0.5) * CS, cy = ((t / W | 0) + 0.5) * CS;
+    ctx.fillStyle = blink ? '#ff9020' : '#fff27a';
+    ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  // Spieler
+  if (G.state !== 'title') {
+    const cx = (P.x + 0.5) * CS, cy = (P.y + 0.5) * CS, r = 6;
+    const show = !(G.state === 'dead' && blink);
+    if (show) {
+      ctx.fillStyle = P.drawing ? (P.mode === FILLS ? css(pal[1] | 0x404040) : '#ffffff') : '#ffffff';
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      if (opts.god) { ctx.strokeStyle = '#45d07c'; ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.stroke(); }
+    }
+  }
+  // schwebende Punkte
+  ctx.font = 'bold 14px Consolas, monospace'; ctx.textAlign = 'center';
+  for (const f of G.float) {
+    ctx.fillStyle = `rgba(255,211,107,${Math.min(1, f.t)})`;
+    ctx.fillText(f.txt, Math.max(60, Math.min(CW - 60, f.x * CS)), Math.max(16, Math.min(CH - 8, f.y * CS - (1.2 - f.t) * 20)));
+  }
+  if (G.flash > 0) { ctx.fillStyle = `rgba(255,60,40,${G.flash * 0.5})`; ctx.fillRect(0, 0, CW, CH); }
+
+  // Meldungen
+  if (G.state === 'title') {
+    banner('STIX', 'Linien ziehen · Flächen erobern · dem Stix ausweichen',
+      'Enter / Leertaste / Gamepad-A zum Start', 46);
+  } else if (G.msg && G.state !== 'play') banner(G.msg, G.sub, '', 30);
+
+  // HUD
+  hScore.textContent = G.score; hHi.textContent = Math.max(G.hi, G.score); hLives.textContent = G.lives;
+  hLevel.textContent = G.level; hPct.textContent = (G.pct * 100).toFixed(1); hTarget.textContent = Math.round(G.target * 100);
+}
+function banner(big, sub, sub2, size) {
+  const h = sub2 ? 130 : 100;
+  ctx.fillStyle = 'rgba(10,10,24,0.78)'; ctx.fillRect(40, CH / 2 - h / 2, CW - 80, h);
+  ctx.strokeStyle = '#7c8cff'; ctx.lineWidth = 1; ctx.strokeRect(40.5, CH / 2 - h / 2 + 0.5, CW - 81, h - 1);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffd36b';
+  ctx.font = `bold ${size}px Consolas, monospace`; ctx.fillText(big, CW / 2, CH / 2 - h / 2 + size + 12);
+  ctx.fillStyle = '#d8d8e8'; ctx.font = '14px "Segoe UI", sans-serif';
+  if (sub) ctx.fillText(sub, CW / 2, CH / 2 - h / 2 + size + 38);
+  if (sub2) { ctx.fillStyle = '#45d07c'; ctx.fillText(sub2, CW / 2, CH / 2 - h / 2 + size + 62); }
+}
+
+// ---------------------------------------------------------------- Bedienleiste
+const $ = id => document.getElementById(id);
+const hScore = $('hScore'), hHi = $('hHi'), hLives = $('hLives'), hLevel = $('hLevel'), hPct = $('hPct'), hTarget = $('hTarget');
+for (let i = 1; i <= 12; i++) $('sLevel').add(new Option(i, i));
+$('bNew').onclick = () => { newGame(); cv.focus(); };
+$('bPause').onclick = () => { togglePause(); cv.focus(); };
+$('bSound').onclick = e => { opts.sound = !opts.sound; e.target.classList.toggle('on', opts.sound); e.target.textContent = opts.sound ? 'Ton an' : 'Ton aus'; cv.focus(); };
+$('sSpeed').onchange = e => { opts.speed = +e.target.value; cv.focus(); };
+$('sLevel').onchange = e => { opts.startLevel = +e.target.value; cv.focus(); };
+$('sTarget').onchange = e => { G.target = +e.target.value; cv.focus(); };
+function toggleFull() {
+  const el = $('game');
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fs) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else { const r = el.requestFullscreen || el.webkitRequestFullscreen; if (r) { const p = r.call(el); if (p && p.catch) p.catch(() => {}); } }
+  cv.focus();
+}
+$('bFull').onclick = toggleFull;
+cv.addEventListener('dblclick', toggleFull);
+$('cHold').onchange = e => { opts.holdFire = e.target.checked; cv.focus(); };
+$('cGod').onchange = e => { opts.god = e.target.checked; cv.focus(); };
+$('bSkip').onclick = () => { if (G.state === 'play' || G.state === 'ready') levelClear(); cv.focus(); };
+
+// ---------------------------------------------------------------- Start
+clearGrid();
+styxes = [mkStyx(), mkStyx()];
+let last = performance.now(), accT = 0;
+function frame(t) {
+  let dt = (t - last) / 1000; last = t; if (dt > 0.1) dt = 0.1;
+  accT += dt; pollInput();
+  while (accT >= DT) { update(DT); accT -= DT; }
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+cv.focus();
+</script>
+</body></html>
