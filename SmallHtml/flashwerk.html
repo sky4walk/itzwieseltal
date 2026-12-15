@@ -73,17 +73,26 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
   <section class="panel">
     <h2>1 · Port</h2>
     <div class="row">
-      <button id="btnPort" class="prim">Port wählen …</button>
+      <button id="btnPort" class="prim">Port freigeben …</button>
       <button id="btnForget" title="Freigabe dieses Ports im Browser zurücknehmen">Freigabe entfernen</button>
     </div>
+    <div class="row">
+      <label>Port</label><select id="portList" style="flex:1"><option value="">– kein freigegebener Port angeschlossen –</option></select>
+    </div>
+    <div class="row">
+      <label title="Im Auswahlfenster nur USB-Seriell-Chips von Arduino, CH340/CH9102, CP210x, FTDI, PL2303, Espressif u. a. zeigen"><input type="checkbox" id="portFilter" checked> nur Mikrocontroller-Ports anbieten</label>
+      <label title="Wird ein freigegebenes Board angesteckt, wird es sofort ausgewählt"><input type="checkbox" id="portAuto" checked> beim Einstecken übernehmen</label>
+    </div>
     <div class="row"><span id="portInfo" class="pill">kein Port</span><span id="state" class="pill">bereit</span></div>
-    <p class="hint">Ein Port kann nur von einem Programm gleichzeitig geöffnet sein – Arduino-IDE-Monitor oder PuTTY vorher schließen.</p>
+    <p class="hint" id="usbHint"></p>
+    <p class="hint">Einmal freigeben genügt – der Browser merkt sich den Port und die Seite findet ihn beim nächsten Einstecken selbst. Ein Port kann nur von einem Programm gleichzeitig geöffnet sein – Arduino-IDE-Monitor oder PuTTY vorher schließen.</p>
   </section>
 
   <section class="panel">
     <h2>2 · Board</h2>
     <div class="row">
       <select id="board" style="flex:1"></select>
+      <button id="btnDetect" title="Probiert die Bootloader-Protokolle durch und stellt das Board passend ein (löst einen Reset aus)">Board erkennen</button>
     </div>
     <div id="customAvr" class="hidden">
       <div class="row">
@@ -290,6 +299,8 @@ var updateButtons = function () {
   $("btnRead").disabled = !has || busy;
   $("btnEraseEsp").disabled = !has || busy;
   $("btnMon").disabled = !has || busy;
+  $("btnDetect").disabled = !has || busy;
+  $("portList").disabled = busy;
   $("btnMon").textContent = mode === "monitor" ? "Trennen" : "Verbinden";
   $("btnMon").classList.toggle("on", mode === "monitor");
   for (const id of ["btnReset", "btnDtr", "btnRts"]) $(id).disabled = mode !== "monitor";
@@ -345,10 +356,55 @@ function describePort(p) {
   const known = { 0x2341: "Arduino", 0x2A03: "Arduino", 0x1A86: "CH340", 0x0403: "FTDI", 0x10C4: "CP210x", 0x303A: "Espressif USB", 0x1B4F: "SparkFun", 0x239A: "Adafruit", 0x067B: "PL2303" };
   return `${known[vid] || "USB"} ${hex2(vid >> 8)}${hex2(vid & 255)}:${hex2(pid >> 8)}${hex2(pid & 255)}`;
 }
-function setPort(p) {
+/* Bekannte USB-Kennungen: was hängt wahrscheinlich dran? */
+const USB_IDS = [
+  { vid: 0x2341, pids: [0x0043, 0x0001, 0x0243, 0x0069], board: "uno",  name: "Arduino Uno" },
+  { vid: 0x2A03, pids: [0x0043, 0x0001],                 board: "uno",  name: "Arduino Uno (arduino.org)" },
+  { vid: 0x2341, pids: [0x0010, 0x0042, 0x0242],         board: "mega", name: "Arduino Mega 2560" },
+  { vid: 0x2A03, pids: [0x0010, 0x0042],                 board: "mega", name: "Arduino Mega 2560 (arduino.org)" },
+  { vid: 0x2341, pids: [0x8036, 0x0036, 0x8037, 0x0037], board: "leo",  name: "Arduino Leonardo / Micro" },
+  { vid: 0x2A03, pids: [0x8036, 0x0036],                 board: "leo",  name: "Arduino Leonardo (arduino.org)" },
+  { vid: 0x1B4F, pids: [0x9205, 0x9206],                 board: "leo",  name: "SparkFun Pro Micro" },
+  { vid: 0x303A, pids: null,                             board: "esp",  name: "Espressif mit nativem USB (ESP32-S2/S3/C3/C6 …)" },
+  { vid: 0x1A86, pids: [0x55D4, 0x55D3],                 board: null,   name: "CH9102 – meist ein ESP32-Board", likely: "esp" },
+  { vid: 0x1A86, pids: [0x7523],                         board: null,   name: "CH340 – Nano-Nachbau oder ESP-Board" },
+  { vid: 0x10C4, pids: [0xEA60],                         board: null,   name: "CP210x – oft ein ESP-Board", likely: "esp" },
+  { vid: 0x0403, pids: [0x6001, 0x6015, 0x6010],         board: null,   name: "FTDI – Pro Mini, Duemilanove oder ESP" },
+  { vid: 0x067B, pids: null,                             board: null,   name: "PL2303-Adapter" }
+];
+const PORT_FILTERS = [0x2341, 0x2A03, 0x1A86, 0x10C4, 0x0403, 0x303A, 0x1B4F, 0x239A, 0x067B, 0x16C0, 0x0483].map(v => ({ usbVendorId: v }));
+function usbGuess(p) {
+  const i = p && p.getInfo ? p.getInfo() : {};
+  if (i.usbVendorId === undefined) return null;
+  return USB_IDS.find(u => u.vid === i.usbVendorId && (!u.pids || u.pids.includes(i.usbProductId))) || null;
+}
+let knownPorts = [];
+async function refreshPortList() {
+  if (!navigator.serial) return;
+  knownPorts = await navigator.serial.getPorts();
+  const sel = $("portList"); sel.innerHTML = "";
+  if (!knownPorts.length) { const o = document.createElement("option"); o.value = ""; o.textContent = "– kein freigegebener Port angeschlossen –"; sel.appendChild(o); }
+  knownPorts.forEach((p, i) => {
+    const o = document.createElement("option"); o.value = i;
+    const g = usbGuess(p);
+    o.textContent = describePort(p) + (g ? " · " + g.name : "");
+    sel.appendChild(o);
+  });
+  const idx = knownPorts.indexOf(port);
+  if (idx >= 0) sel.value = idx;
+}
+function setPort(p, fromUser) {
   port = p;
   $("portInfo").textContent = p ? describePort(p) : "kein Port";
   $("portInfo").className = "pill " + (p ? "ok" : "");
+  const g = usbGuess(p);
+  $("usbHint").textContent = !p ? "" : g ? (g.board ? `Erkannt an der USB-Kennung: ${g.name}.` : `${g.name} – genaues Board mit „Board erkennen“ ermitteln.`) : "Unbekannte USB-Kennung – „Board erkennen“ probiert die Protokolle durch.";
+  if (fromUser && g && g.board && !busy && $("board").value !== g.board) {
+    if (!(g.board === "uno" && ["uno", "nanoold", "pro", "nano168", "custom"].includes($("board").value))) {
+      $("board").value = g.board; $("board").onchange();
+    }
+  }
+  refreshPortList();
   updateButtons();
 }
 
@@ -853,25 +909,118 @@ $("btnEraseEsp").onclick = () => run(espErase, "Löschen");
    ================================================================ */
 $("btnPort").onclick = async () => {
   try {
-    const p = await navigator.serial.requestPort();
+    const p = await navigator.serial.requestPort($("portFilter").checked ? { filters: PORT_FILTERS } : {});
     if (mode === "monitor") await closePort();
-    setPort(p);
+    setPort(p, true);
   } catch (_) {}
+};
+$("portList").onchange = async () => {
+  const p = knownPorts[+$("portList").value];
+  if (!p || p === port || busy) return;
+  if (mode === "monitor") await closePort();
+  setPort(p, true);
 };
 $("btnForget").onclick = async () => {
   if (mode === "monitor") await closePort();
   try { await port.forget(); } catch (_) {}
   setPort(null);
 };
-navigator.serial && navigator.serial.addEventListener("disconnect", e => {
-  if (e.target === port && !busy) { termSys("Port getrennt (USB abgezogen?)"); keepReading = false; mode = "idle"; updateButtons(); }
-});
-(async () => { // bereits freigegebenen Port übernehmen
-  if (!navigator.serial) return;
-  const ps = await navigator.serial.getPorts();
-  if (ps.length === 1) setPort(ps[0]);
-})();
+if (navigator.serial) {
+  navigator.serial.addEventListener("disconnect", e => {
+    if (busy) return;                       // während Flashen (Leonardo-Wechsel) nicht eingreifen
+    if (e.target === port) {
+      termSys("Port getrennt (USB abgezogen?)"); keepReading = false; mode = "idle";
+      setPort(null);
+    } else refreshPortList();
+  });
+  navigator.serial.addEventListener("connect", e => {
+    if (busy) return;
+    if ($("portAuto").checked && (!port || mode === "idle")) {
+      setPort(e.target, true);
+      flog("Board angesteckt: " + describePort(e.target) + " – automatisch übernommen.", "o");
+    } else refreshPortList();
+  });
+  (async () => { // bereits freigegebenen, angeschlossenen Port übernehmen
+    const ps = await navigator.serial.getPorts();
+    if (ps.length) setPort(ps.find(p => usbGuess(p)) || ps[0], true);
+    else refreshPortList();
+  })();
+}
 
+
+/* ================================================================
+   Board erkennen: Bootloader-Protokolle der Reihe nach antesten
+   ================================================================ */
+async function probeStk1(baud) {
+  await openPort(baud, u8 => rx.push(u8));
+  try {
+    await arduinoReset();
+    for (let t = 0; t < 4; t++) {
+      rx.clear();
+      try {
+        await send([0x30, CRC_EOP]);
+        const r = await rx.read(2, 200);
+        if (r[0] === STK_INSYNC && r[1] === STK_OK) {
+          await sleep(20); rx.clear();
+          const sig = await stk1([0x75], 3);
+          try { await stk1([0x51], 0); } catch (_) {}   // Bootloader verlassen → Sketch läuft
+          return sig.map(hex2).join("");
+        }
+      } catch (_) {}
+    }
+    return null;
+  } finally { await closePort(); }
+}
+async function probeStk2() {
+  await openPort(115200, u8 => rx.push(u8));
+  try {
+    await arduinoReset();
+    for (let t = 0; t < 3; t++) {
+      stk2seq = 0; rx.clear();
+      try {
+        await stk2([0x01], 300);
+        const sig = (await STK2.signature()).map(hex2).join("");
+        try { await stk2([0x11, 0x01, 0x01]); } catch (_) {}
+        return sig;
+      } catch (_) {}
+    }
+    return null;
+  } finally { await closePort(); }
+}
+async function probeEsp() {
+  try {
+    const { loader, transport } = await espOpen();
+    const name = loader.chip.CHIP_NAME;
+    await espClose(transport, loader);
+    return name;
+  } catch (e) { mode = "idle"; return null; }
+}
+function chooseBoard(id, why) {
+  $("board").value = id; $("board").onchange();
+  flog(`→ Board eingestellt: ${BOARDS.find(b => b.id === id).name} (${why})`, "o");
+}
+async function detectBoard() {
+  if (mode === "monitor") await closePort();
+  const g = usbGuess(port);
+  flog("Suche Bootloader auf " + describePort(port) + (g ? " (" + g.name + ")" : "") + " …");
+  if (g && g.board === "leo") { chooseBoard("leo", "USB-Kennung " + g.name); return; }
+  const espFirst = g && (g.board === "esp" || g.likely === "esp");
+  const tries = [
+    ["STK500v1 · 115200 Baud", async () => { const s = await probeStk1(115200); if (s) { chooseBoard(s === "1E9406" ? "nano168" : "uno", `Optiboot antwortet, Signatur ${s}`); return true; } }],
+    ["STK500v1 · 57600 Baud",  async () => { const s = await probeStk1(57600);  if (s) { chooseBoard(s === "1E9406" ? "nano168" : "nanoold", `alter Bootloader antwortet, Signatur ${s}${s === "1E950F" ? " – gilt auch für Pro Mini" : ""}`); return true; } }],
+    ["STK500v2 · 115200 Baud", async () => { const s = await probeStk2(); if (s) { chooseBoard("mega", `Wiring-Bootloader antwortet, Signatur ${s}`); return true; } }],
+    ["STK500v1 · 19200 Baud",  async () => { const s = await probeStk1(19200);  if (s) { chooseBoard("nano168", `ATmega168-Bootloader antwortet, Signatur ${s}`); return true; } }],
+    ["ESP-ROM-Lader",          async () => { const n = await probeEsp(); if (n) { chooseBoard("esp", n + " antwortet"); return true; } }]
+  ];
+  if (espFirst) tries.unshift(tries.pop());
+  for (const [label, fn] of tries) {
+    flog("Teste " + label + " …", "d");
+    progress(tries.findIndex(t => t[0] === label) + 1, tries.length, "Teste " + label);
+    if (await fn()) return;
+  }
+  throw new Error("Kein bekannter Bootloader hat geantwortet. Reset-Taste kurz nach „Board erkennen“ drücken, oder Board von Hand wählen (Leonardo: Doppelklick auf Reset).");
+}
+$("btnDetect").onclick = () => { $("flog").innerHTML = ""; run(detectBoard, "Board erkennen"); };
 /* ================================================================
    Board-Auswahl
    ================================================================ */
