@@ -824,6 +824,20 @@ input[type=color]#scolor{
     </label>
     <p class="hint" id="kdpihint">Scanner liefern oft 300–600 dpi. Bilder mit mehr als der Zielauflösung werden heruntergerechnet.</p>
     <label class="field">
+      <span>Lange Bildkante höchstens</span>
+      <select id="kedge">
+        <option value="0" selected>Aus — nur dpi zählt</option>
+        <option value="3000">3000 px</option>
+        <option value="2400">2400 px</option>
+        <option value="2000">2000 px</option>
+        <option value="1600">1600 px</option>
+        <option value="1400">1400 px</option>
+        <option value="1200">1200 px</option>
+        <option value="1000">1000 px</option>
+      </select>
+    </label>
+    <p class="hint">Greift unabhängig vom Seitenformat. Hilft bei PDFs, deren Seiten mit 72 dpi riesig angelegt sind — dort bewirkt die dpi-Wahl nichts.</p>
+    <label class="field">
       <span>Farbe</span>
       <select id="kcolor">
         <option value="keep" selected>Wie im Original — JPEG</option>
@@ -6016,6 +6030,7 @@ function kcfg(){
   return {
     mode:    $("#kmode").value,
     dpi:     +$("#kdpi").value || 0,
+    edge:    +$("#kedge").value || 0,
     color:   $("#kcolor").value,
     quality: (+$("#kquality").value || 70) / 100,
     auto:    $("#kauto").checked,
@@ -6263,7 +6278,9 @@ async function krecode(c, rows){
     try{ r = await PDF.decodeImage(own, s2, e.res, null, null); }catch(err){ r = { err: err.message || String(err) }; }
     if (!r || r.err || !r.canvas){ row.kind = (r && r.err ? r.err : "nicht lesbar") + " — bleibt"; continue; }
 
-    const f = (c.dpi > 0 && e.dpi > c.dpi * 1.08) ? c.dpi / e.dpi : 1;
+    let f = (c.dpi > 0 && e.dpi > c.dpi * 1.08) ? c.dpi / e.dpi : 1;
+    const long = Math.max(r.canvas.width, r.canvas.height);
+    if (c.edge > 0 && long * f > c.edge) f = c.edge / long;
     const nw = Math.max(1, Math.round(r.canvas.width * f)), nh = Math.max(1, Math.round(r.canvas.height * f));
     const enc = await kencode(r.canvas, nw, nh, c);
     r.canvas.width = 0;
@@ -6293,6 +6310,9 @@ async function kraster(c, rows){
     const vp = pg.getViewport({ scale: 1 });
     let scale = dpi / 72;
     scale = Math.min(scale, Math.sqrt(40e6 / (vp.width * vp.height)));
+    if (c.edge > 0) scale = Math.min(scale, c.edge / Math.max(vp.width, vp.height));
+    /* Riesig angelegte Seiten (Bild = Seite bei 72 dpi) nicht hochrechnen */
+    if (vp.width * vp.height > 1191 * 842 * 1.1) scale = Math.min(scale, 1);
     const cv = await LIBS.render(pg, scale, "#fff");
     const enc = await kencode(cv, cv.width, cv.height, c);
     cv.width = 0;
@@ -6365,6 +6385,8 @@ async function kmake(){
       ksay(`Kein Gewinn: ${kb(kout.length)} statt ${kb(kbytes.length)}. Niedrigere Auflösung, Graustufen oder Schwarzweiß versuchen.`, "err");
     else if (c.mode === "recode" && !changed)
       ksay(`Kein Bild ließ sich verkleinern. „Seiten neu rastern“ oder eine niedrigere Auflösung versuchen.`, "err");
+    else if (c.mode === "recode" && c.dpi > 0 && !c.edge && rows.some(r => r.oldSize > 6000 && r.dpi > 0 && r.dpi <= c.dpi * 1.08))
+      ksay(`Fertig in ${t} s — ${changed} von ${rows.length} Bildern ersetzt, aber nur neu kodiert: Die Seiten sind so groß angelegt, dass die Bilder rechnerisch nur ${Math.round(Math.min(...rows.filter(r => r.dpi > 0).map(r => r.dpi)))} dpi haben. Für mehr Gewinn „Lange Bildkante höchstens“ setzen.`, "ok");
     else ksay(`Fertig in ${t} s — ${c.mode === "recode" ? changed + " von " + rows.length + " Bildern ersetzt" : rows.length + " Seiten gerastert"}.`, "ok");
   }catch(err){
     console.error(err);
@@ -6481,7 +6503,7 @@ $("#kcolor").addEventListener("change", () => {
   if (bw && (d.value === "150" || d.value === "120" || d.value === "96")) d.value = "300";
   else if (!bw && d.value === "300") d.value = "150";
 });
-["kmode", "kdpi", "kcolor", "kquality", "kauto", "kthr"].forEach(id => $("#" + id).addEventListener("change", () => {
+["kmode", "kdpi", "kedge", "kcolor", "kquality", "kauto", "kthr"].forEach(id => $("#" + id).addEventListener("change", () => {
   kui();
   if (kout && !kbusy) ksay("Einstellungen geändert — „Verkleinern“ erneut drücken.");
 }));
