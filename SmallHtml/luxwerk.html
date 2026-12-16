@@ -96,6 +96,7 @@ footer a,a{color:var(--acc)}
   <div class="conn">
     <span class="dot" id="dot"></span>
     <span id="connText" class="hint">nicht verbunden</span>
+    <span id="fwBadge" class="hint" style="display:none;border:1px solid var(--line);border-radius:10px;padding:1px 8px;white-space:nowrap"></span>
     <input id="bridgeUrl" size="24" title="Adresse der Brücke luxbridge.py">
     <button id="btnConnect" class="primary">Verbinden</button>
     <label class="hint"><input type="checkbox" id="autoRefresh" checked> alle
@@ -391,8 +392,8 @@ footer a,a{color:var(--acc)}
     <p>Der Regler zeichnet selbst jede Minute auf und hält die <b>letzten 48 Stunden</b> vor, unabhängig von der Brücke.
       So siehst du auch, was vor dem Start der Aufzeichnung passiert ist, und hast die Werte direkt aus Sicht des Reglers.</p>
     <div class="row">
-      <button class="primary" id="dtaFresh" title="Regler schreibt den Speicher neu (/NewProc), dann Abruf">Vom Regler holen (jetzt)</button>
-      <button id="dtaLast" title="Letzten automatisch geschriebenen Stand abrufen (/proclog), kann 2–3 h alt sein">Letzten Stand holen</button>
+      <button class="primary" id="dtaFresh" title="Regler schreibt den Speicher neu (/NewProc), dann Abruf; neue Firmware liefert die Datei direkt unter /NewProc">Vom Regler holen (jetzt)</button>
+      <button id="dtaLast" title="Letzten automatisch geschriebenen Stand abrufen (/proclog, bei neuer Firmware /NewProc), kann 2–3 h alt sein">Letzten Stand holen</button>
       <select id="dtaSaved"><option value="">– gesicherte Dateien der Brücke –</option></select>
       <label class="hint">oder Datei öffnen <input type="file" id="dtaFile"></label>
     </div>
@@ -430,7 +431,7 @@ footer a,a{color:var(--acc)}
 </section>
 
 <section class="tab" id="tab-fachmann">
-  <div class="banner">Nur Anzeige. Die Zuordnung der Parameternummern stammt aus dem offenen Luxtronik-Protokoll und deiner Firmware V1.86.2.
+  <div class="banner">Nur Anzeige. Die Zuordnung der Parameternummern stammt aus dem offenen Luxtronik-Protokoll und wurde an Firmware V1.86.2 und V1.90.0 abgeglichen<span id="fwBanner"></span>.
   <b>sicher</b> = durch Messwerte bestätigt, <b>prüfen</b> = plausibel, bitte einmal mit dem Display (Fachmann-Ebene) vergleichen.</div>
   <div class="grid" id="fachGrid"></div>
   <div class="card" style="margin-top:16px">
@@ -795,6 +796,18 @@ def firmware(c):
     return "".join(chr(x) for x in c[81:91] if 32 <= x < 127) if len(c) > 90 else ""
 
 
+def fw_tuple(fw):
+    """'V1.90.0' -> (1, 90, 0); unbekannt -> None."""
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", fw or "")
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
+
+
+def dta_direct(fw):
+    """Ab V1.89 gibt es /proclog nicht mehr; die Datei kommt direkt unter /NewProc."""
+    t = fw_tuple(fw)
+    return bool(t) and t >= (1, 89, 0)
+
+
 def st1_codes(fw):
     """(Code für Störung, Code für Abtauen, Namensliste) in Statuszeile 1."""
     return (4, 5, ST1_NAMES_V1) if fw.startswith("V1.") else (3, 4, ST1_NAMES)
@@ -1071,6 +1084,7 @@ class Bridge:
         self.file_lock = threading.Lock()
         self.web_port = 80          # Webserver des Reglers (DTA)
         self.dta_every = 12         # Stunden zwischen automatischen DTA-Sicherungen, 0 = aus
+        self.fw_seen = None         # zuletzt gemeldete Firmware des Reglers
         self.last_dta = 0.0
 
     # ---- interner Datenspeicher des Reglers (DTA) ----
@@ -1082,13 +1096,32 @@ class Bridge:
         if not self.lux.host:
             raise ValueError("Regler-Adresse noch unbekannt")
         base = "http://%s:%d" % (self.lux.host, self.web_port)
-        if fresh:
+        # Bis V1.88 liegt der Speicher unter /proclog, und /NewProc stößt nur das Neuschreiben an.
+        # Ab V1.89 (geprüft an V1.90.0) gibt es /proclog nicht mehr (404); die Datei kommt direkt unter /NewProc.
+        direct = dta_direct(self.fw_seen or (firmware(self.cache["calcs"]) if self.cache else ""))
+        neu, err = None, None
+        if fresh or direct:
             try:
-                http_get(base + "/NewProc", 30)
-            except Exception as e:      # ältere Firmware kennt /NewProc evtl. nicht – dann eben die letzte Sicherung
+                neu = http_get(base + "/NewProc", 40)
+            except Exception as e:
+                err = e
                 sys.stderr.write("DTA: /NewProc nicht möglich (%s)\n" % e)
-            time.sleep(2)
-        body = http_get(base + "/proclog", 40)
+        if direct and neu is not None and len(neu) >= 1000:
+            body = neu
+        else:
+            if fresh and not direct:
+                time.sleep(2)
+            try:
+                body = http_get(base + "/proclog", 40)
+            except Exception as e:
+                if neu is None and err is None:
+                    try:
+                        neu = http_get(base + "/NewProc", 40)
+                    except Exception as e2:
+                        err = e2
+                if neu is None or len(neu) < 1000:
+                    raise ValueError("DTA weder unter /proclog (%s) noch unter /NewProc (%s) abrufbar" % (e, err or "Antwort zu kurz"))
+                body = neu
         if len(body) < 16:
             raise ValueError("DTA-Antwort zu kurz (%d Byte)" % len(body))
         self.save_dta(body)
@@ -1202,6 +1235,30 @@ class Bridge:
                 except OSError:
                     pass
 
+    def note_firmware(self, fw):
+        """Firmware merken (auch über Neustarts der Brücke hinweg) und einen Wechsel ins Ereignisprotokoll schreiben."""
+        if not fw or fw == self.fw_seen:
+            return
+        old = self.fw_seen
+        fn = os.path.join(self.datadir, "firmware.txt") if self.datadir else None
+        if old is None and fn:
+            try:
+                with open(fn) as f:
+                    old = f.read().strip() or None
+            except OSError:
+                old = None
+        self.fw_seen = fw
+        if old and old != fw:
+            self.event("Firmware des Reglers geändert: %s -> %s (DTA-Abruf über %s). Einstellungen bitte mit einer Sicherung vergleichen."
+                       % (old, fw, "/NewProc" if dta_direct(fw) else "/proclog"))
+        if fn and old != fw and self.storage_ok():
+            try:
+                os.makedirs(self.datadir, exist_ok=True)
+                with open(fn, "w") as f:
+                    f.write(fw + "\n")
+            except OSError:
+                pass
+
     def event(self, msg):
         """Ereignis im Klartext: ins Journal und nach luxdata/ereignisse.log (für tail -f)."""
         print(msg, file=sys.stderr)
@@ -1279,6 +1336,7 @@ class Bridge:
                 err, err_t = newest_error(c)
                 g = lambda i: c[i] if i < len(c) else ""
                 row = [now] + [g(i) for _, i in REC_COLS[1:]] + [err if err is not None else "", err_t if err_t is not None else "", g(13), g(73)]
+                self.note_firmware(firmware(c))
                 st_fault, st_def, st_names = st1_codes(firmware(c))
                 defrost = g(37) == 1 or g(80) == 4 or g(117) == st_def
                 fault = g(117) == st_fault
@@ -2050,6 +2108,23 @@ const ST2 = ["seit","in"];
 // Firmware V1.x: Statuszeilen anders belegt (an V1.86.2 beobachtet)
 const ST1_V1 = ["Wärmepumpe läuft","Wärmepumpe steht","Wärmepumpe kommt","Status 3","Störung","Abtauen"];
 const fwStr = () => D && D.calcs ? D.calcs.slice(81,91).filter(x=>x>=32&&x<127).map(x=>String.fromCharCode(x)).join("") : "";
+const fwOf = calcs => calcs ? calcs.slice(81,91).filter(x=>x>=32&&x<127).map(x=>String.fromCharCode(x)).join("") : "";
+const fwNum = s => { const m=/(\d+)\.(\d+)(?:\.(\d+))?/.exec(s||""); return m ? [+m[1],+m[2],+(m[3]||0)] : null; };
+const fwAtLeast = (a,b,s) => { const v=fwNum(s===undefined?fwStr():s); return !!v && (v[0]>a || (v[0]===a && v[1]>=b)); };
+// An diesen Versionen wurde die Seite an einer LWC 80 geprüft. Unterschiede, die die Seite selbst berücksichtigt:
+//  - Statuszeile 1: alle V1.x gleich (4 = Störung, 5 = Abtauen), ab V2/V3 die Standardbelegung
+//  - DTA-Speicher: bis V1.88 unter /proclog, ab V1.89 direkt unter /NewProc (die Brücke wählt selbst)
+//  - Parameterzahl: V1.86.2 hat 1123, V1.90.0 hat 1180; die hier benutzten Nummern liegen an derselben Stelle
+const FW_TESTED = ["V1.86.2","V1.90.0"];
+function fwInfo(s){ s = s===undefined ? fwStr() : s; const v=fwNum(s);
+  if (!v) return {ok:false, dta:"/proclog oder /NewProc", txt:"Firmware unbekannt"};
+  const dta = fwAtLeast(1,89,s) ? "/NewProc" : "/proclog";
+  const ok = FW_TESTED.includes(s), fam = v[0]===1 ? "V1.x" : "V"+v[0]+".x";
+  return {ok, dta, txt:"Firmware "+s+(ok?" · mit dieser Version geprüft":" · mit dieser Version nicht geprüft (geprüft: "+FW_TESTED.join(", ")+")")
+    +"\nStatuszeilen: Belegung "+fam+"\nDTA-Speicher des Reglers: "+dta
+    +(D&&D.params?"\nParameter: "+D.params.length+", Messwerte: "+D.calcs.length:"")
+    +(fwAtLeast(1,89,s)?"\nTelnet (Port 23) ist ab V1.89 abgeschaltet":"")};
+}
 const isV1 = () => /^V1\./.test(fwStr());
 const stFault = () => isV1() ? 4 : 3;      // Statuszeile 1: Wärmepumpe wegen Störung gesperrt
 const stDefrost = () => isV1() ? 5 : 4;
@@ -2252,8 +2327,12 @@ function renderOverview(){
   $("lcd").innerHTML = esc(st1Name(s1) ?? ("Status "+s1)) + "<br>" +
      esc((ST2[s2] ?? "") + " " + (sz!=null?fmtHM(sz):"")) + "<br>" +
      esc(s1===stFault() && newestErr() ? "Fehler "+newestErr().n : (st3Name(s3) ?? ("Status "+s3)));
-  const fw = D.calcs.slice(81,91).filter(x=>x>=32&&x<127).map(x=>String.fromCharCode(x)).join("");
-  $("fwLine").textContent = "Firmware "+(fw||"?")+" · Betriebszustand: "+(BZ[c(C.WP_BZ)]??"?");
+  const fw = fwStr(), fi = fwInfo(fw);
+  $("fwLine").textContent = "Firmware "+(fw||"?")+(fw?(fi.ok?" (geprüft)":" (nicht geprüft)"):"")+" · "+D.params.length+" Parameter · DTA über "+fi.dta+" · Betriebszustand: "+(BZ[c(C.WP_BZ)]??"?");
+  $("fwLine").title = fi.txt;
+  { const b=$("fwBadge"); b.style.display = fw?"":"none"; b.textContent = fw; b.title = fi.txt;
+    b.style.color = fi.ok?"":"var(--acc)"; b.style.borderColor = fi.ok?"":"var(--acc)";
+    const bn=$("fwBanner"); if (bn) bn.textContent = fw ? " – dein Regler meldet "+fw+(fi.ok?"":" (nicht geprüft, bitte Werte mit dem Display vergleichen)") : ""; }
   setBig("tAussen", c(C.TA)); $("tMittel").textContent = "Mittelwert "+fmtT(c(C.TAmittel));
   setBig("tBW", c(C.BW)); $("tBWsoll").textContent = "Soll "+fmtT(c(C.BWsoll));
   $("tVL").textContent=fmtT(c(C.VL)); $("tRL").textContent=fmtT(c(C.RL));
@@ -3164,7 +3243,9 @@ function renderDiff(){
     : `<tr><td colspan=6 class="hint">Keine Unterschiede bei den Einstellungen${vol?` (${vol} Laufzeitwerte ausgeblendet)`:""}.</td></tr>`;
   $("diffCount").textContent = `${rows.filter(r=>!r[3]).length} Einstellungen verschieden`+(vol?`, ${vol} Laufzeitwerte`+(showVol?"":" ausgeblendet"):"");
   document.querySelectorAll(".diffSel").forEach(x=>x.onchange=updRestoreBtn);
-  if (n!==BK.params.length || n!==D.params.length) $("diffCount").textContent += ` · Achtung: unterschiedliche Parameterzahl (${BK.params.length} / ${D.params.length}) – andere Firmware?`;
+  { const fa=fwOf(BK.calcs), fb=fwStr();
+    if (fa && fb && fa!==fb) $("diffCount").textContent += ` · Firmware der Sicherung ${fa}, jetzt ${fb}`;
+    if (n!==BK.params.length || n!==D.params.length) $("diffCount").textContent += ` · unterschiedliche Parameterzahl (${BK.params.length} / ${D.params.length})`+(fa&&fb&&fa!==fb?" – Zurückschreiben über Versionen hinweg nur einzeln und mit Vorsicht":" – andere Firmware?"); }
   updRestoreBtn();
 }
 function selected(){ return [...document.querySelectorAll(".diffSel:checked")].map(x=>+x.dataset.i); }
