@@ -194,6 +194,7 @@ footer a,a{color:var(--acc)}
         <button class="primary" id="wkSave" disabled>Übernehmen</button>
       </div>
       <p class="hint">Verschiebt die Rücklauf-Solltemperatur gegenüber der Heizkurve (±5 °C, Schritt 0,5).</p>
+      <div class="hint" id="wkInfo"></div>
       <div class="msg" id="msgHz"></div>
     </div>
     <div class="card">
@@ -207,6 +208,7 @@ footer a,a{color:var(--acc)}
         <button class="primary" id="bwSave" disabled>Übernehmen</button>
       </div>
       <p class="hint">Bereich 30–65 °C. Was die Wärmepumpe tatsächlich erreicht, hängt von der Anlage ab.</p>
+      <div class="hint" id="bwInfo"></div>
       <div class="msg" id="msgBw"></div>
     </div>
     <div class="card">
@@ -546,8 +548,8 @@ python3 luxbridge.py --scan --net 192.168.1.0/24   # anderes Netz absuchen</pre>
 --log verlauf.csv    zusätzlich einfache CSV (--interval 60, für die Fehlersuche besser 10)
                      mit Abtauventil, Pumpen, Heizstab, Statuszeilen und letztem Fehler
 --expert             alle Parameter schreibbar (sonst nur Betriebsarten und Sollwerte)</pre>
-    <p>Läuft gut dauerhaft auf einem Raspberry Pi oder NAS. Ohne <code>--expert</code> lässt die Brücke nur vier Parameter zu:
-    Betriebsart Heizung, Betriebsart Warmwasser, Temperatur ± und Warmwasser-Soll – jeweils mit Bereichsprüfung.</p>
+    <p>Läuft gut dauerhaft auf einem Raspberry Pi oder NAS. Ohne <code>--expert</code> lässt die Brücke nur Betriebsart Heizung, Betriebsart Warmwasser, Temperatur ± und Warmwasser-Soll zu (Parameter 1–4 und 105),
+    jeweils mit Bereichsprüfung. Nach jedem Schreiben liest die Brücke nach, ob der Regler den Wert wirklich übernommen hat, und schreibt das Ergebnis ins Ereignisprotokoll.</p>
     <h2 style="margin-top:20px">Neuere Firmware</h2>
     <p class="hint">Ab Firmware V3.79 und höher bringt der Regler selbst eine Weboberfläche mit (http://IP-der-Wärmepumpe, Passwort ab Werk 999999).
     Die Firmware-Version steht hier auf der Übersicht. Das Binärprotokoll auf 8889 funktioniert bei beiden.</p>
@@ -741,7 +743,18 @@ SAFE_WRITE = {
     2: (300, 650),   # ID_Einst_BWS_akt  Warmwasser-Sollwert (30–65 °C, ×10)
     3: (0, 4),       # ID_Ba_Hz_akt      Betriebsart Heizung
     4: (0, 4),       # ID_Ba_Bw_akt      Betriebsart Warmwasser
+    105: (300, 650), # ID_Soll_BWS_akt   Warmwasser-Sollwert, den neuere Firmware tatsächlich auswertet (×10)
 }
+# Gleichwertige Parameter: Übernimmt der Regler den ersten nicht, wird der zweite versucht.
+# Ab V1.90 bleibt ein Schreiben auf Parameter 2 wirkungslos, maßgeblich ist dann 105.
+WRITE_ALT = {2: 105, 105: 2}
+# Messwert, mit dem der Regler tatsächlich rechnet (Warmwasser-Soll = Messwert 18). Ist einer angegeben,
+# zählt ein Schreiben erst als übernommen, wenn dieser Messwert den neuen Wert zeigt – dass der Parameter
+# gespeichert wurde, reicht nicht (V1.90 speichert Parameter 105, rechnet aber weiter mit dem alten Soll).
+WRITE_CALC = {2: 18, 105: 18}
+# Parameter, deren Wirkung sich als Verschiebung eines Messwerts zeigt: Temperatur ± (1) verschiebt Rücklauf-Soll (12)
+WRITE_DELTA = {1: 12}
+WRITE_VERIFY_S = 15     # so lange nach dem Schreiben nachlesen, ob der Regler den Wert übernommen hat
 
 CMD_WRITE, CMD_PARAMS, CMD_CALCS, CMD_VIS = 3002, 3003, 3004, 3005
 
@@ -921,12 +934,17 @@ class Luxtronik:
         return {"calcs": calcs, "status": status, "ts": time.time()}
 
     def write(self, pid, value):
+        """Parameter schreiben. True = Regler hat bestätigt, None = keine Bestätigung
+        (manche V1.x-Firmware schließt nach dem Schreiben wortlos die Verbindung)."""
         with self.lock:
             s = self._connect()
             try:
                 s.sendall(struct.pack(">iii", CMD_WRITE, pid, value))
-                self._expect(s, CMD_WRITE)
-                echo = self._int(s)
+                try:
+                    self._expect(s, CMD_WRITE)
+                    echo = self._int(s)
+                except OSError:          # Timeout oder Verbindung zu: ob es geklappt hat, zeigt das Nachlesen
+                    return None
             finally:
                 s.close()
         if echo != pid:
@@ -1076,6 +1094,7 @@ class Bridge:
         self.clock = None   # geschätzte Abweichung der Regleruhr
         self._clk_cache = None
         self.cache, self.cache_t, self.full_t = None, 0.0, 0.0
+        self.fresh_until = 0.0      # nach dem Schreiben eine Weile auch die Parameter oft neu lesen
         self.cache_lock = threading.Lock()
         self.logfile, self.interval = logfile, interval
         self.datadir, self.rec = datadir, rec
@@ -1675,7 +1694,7 @@ class Bridge:
         alle PARAM_AGE Sekunden mitgelesen (und sofort nach jedem Schreiben)."""
         with self.cache_lock:
             now = time.time()
-            if self.cache is None or now - self.full_t > PARAM_AGE:
+            if self.cache is None or now - self.full_t > (5 if now < self.fresh_until else PARAM_AGE):
                 self.cache = self.lux.read_all()
                 self.cache_t = self.full_t = time.time()
             elif now - self.cache_t > max_age:
@@ -1695,9 +1714,60 @@ class Bridge:
             lo, hi = SAFE_WRITE[pid]
             if not lo <= value <= hi:
                 raise ValueError("Wert %d außerhalb %d…%d" % (value, lo, hi))
-        self.lux.write(pid, value)
-        with self.cache_lock:
-            self.cache = None
+        res = self._write_one(pid, value)
+        tried = [res]
+        alt = WRITE_ALT.get(pid)
+        if not res["applied"] and alt is not None and (self.expert or alt in SAFE_WRITE):
+            r2 = self._write_one(alt, value)
+            tried.append(r2)
+            if r2["applied"]:
+                res = r2
+        self.fresh_until = time.time() + 60
+        return {"ok": res["applied"], "id": res["id"], "value": value, "tried": tried}
+
+    def _write_one(self, pid, value):
+        """Schreiben und nachlesen, bis der Wert im Regler steht (höchstens WRITE_VERIFY_S Sekunden)."""
+        try:
+            pre = self.data(max_age=1)
+            p_old = pre["params"][pid] if pid < len(pre["params"]) else None
+            di = WRITE_DELTA.get(pid)
+            c_old = pre["calcs"][di] if di is not None and di < len(pre["calcs"]) else None
+        except Exception:
+            p_old = c_old = di = None
+        ack = self.lux.write(pid, value)
+        t0 = time.time()
+        got = calc = None
+        ok = stored = False
+        time.sleep(0.8)
+        while True:
+            try:
+                d = self.lux.read_all()
+                with self.cache_lock:
+                    self.cache, self.cache_t, self.full_t = d, time.time(), time.time()
+                pr, cc = d["params"], d["calcs"]
+                got = pr[pid] if pid < len(pr) else None
+                ci = WRITE_CALC.get(pid)
+                calc = cc[ci] if ci is not None and ci < len(cc) else None
+                stored = got == value
+                if ci is not None:
+                    ok = calc == value
+                elif di is not None and c_old is not None and p_old is not None and p_old != value:
+                    calc = cc[di] if di < len(cc) else None
+                    ok = stored and calc == c_old + (value - p_old)
+                else:
+                    ok = stored
+            except Exception as e:         # Regler startet nach dem Schreiben evtl. kurz neu
+                sys.stderr.write("Nachlesen nach Schreiben: %s\n" % e)
+            if ok or time.time() - t0 >= WRITE_VERIFY_S:
+                break
+            time.sleep(1.5)
+        sec = round(time.time() - t0, 1)
+        self.event("SCHREIBEN Parameter %d = %d · %s · nachgelesen nach %.1f s: Parameter %s%s → %s" % (
+            pid, value, "bestätigt" if ack else "OHNE Bestätigung", sec, got,
+            ", Messwert %d = %s" % (WRITE_CALC[pid], calc) if pid in WRITE_CALC else
+            (", Messwert %d %s → %s" % (di, c_old, calc) if di is not None and c_old is not None else ""),
+            "übernommen" if ok else ("gespeichert, aber der Regler rechnet weiter mit dem alten Wert" if stored else "NICHT übernommen")))
+        return {"id": pid, "ack": bool(ack), "applied": ok, "stored": stored, "read": got, "calc": calc, "sec": sec}
 
     def logger(self):
         # Temperaturen (Rohwert/10) und Zustände; neue Spalten nur hinten anhängen
@@ -1898,9 +1968,7 @@ def make_handler(bridge, html_path):
                 n = int(self.headers.get("Content-Length", "0"))
                 req = json.loads(self.rfile.read(n) or b"{}")
                 pid, value = int(req["id"]), int(req["value"])
-                bridge.write(pid, value)
-                sys.stderr.write("SCHREIBEN Parameter %d = %d\n" % (pid, value))
-                self._json(200, {"ok": True, "id": pid, "value": value})
+                self._json(200, bridge.write(pid, value))
             except PermissionError as e:
                 self._json(403, {"error": str(e)})
             except (ValueError, KeyError, json.JSONDecodeError) as e:
@@ -2092,14 +2160,14 @@ const CALC_NAMES = {
 for (let i=81;i<=90;i++) CALC_NAMES[i]="Firmware-Zeichen "+(i-80);
 
 const PARAM_NAMES = {1:"Temperatur ± Heizung (Rücklauf-Korrektur)",2:"Warmwasser-Soll",3:"Betriebsart Heizung",4:"Betriebsart Warmwasser",
-  11:"Heizkurve Endpunkt",12:"Heizkurve Parallelverschiebung",13:"Absenkung bis Außentemperatur"};
+  105:"Warmwasser-Soll (ab V1.90 maßgeblich)",11:"Heizkurve Endpunkt",12:"Heizkurve Parallelverschiebung",13:"Absenkung bis Außentemperatur"};
 
 const TEMP_CALCS = new Set([10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,122]);
 const BOOL_CALCS = new Set([...Array(27).keys()].map(i=>i+29));
 const SEC_CALCS  = new Set([56,58,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,120,123]);
 const TS_CALCS   = new Set([95,96,97,98,99,111,112,113,114,115]);
 const IP_CALCS   = new Set([91,92,93,94]);
-const TEMP_PARAMS = new Set([1,2,11,12,13]);
+const TEMP_PARAMS = new Set([1,2,11,12,13,105]);
 
 const MODES = ["Automatik","Zweiter Wärmeerzeuger","Party","Ferien","Aus"];
 const BZ = ["Heizen","Warmwasser","Schwimmbad / Photovoltaik","EVU-Sperre","Abtauen","Keine Anforderung","Heizen externe Energiequelle","Kühlen"];
@@ -2277,11 +2345,31 @@ function schedule(){
   if ($("autoRefresh").checked) timer = setInterval(refresh, +$("refreshSec").value*1000);
 }
 
+let WRITING = false;
 async function writeParam(id, value){
+  if (WRITING) throw new Error("Es läuft noch ein Schreibvorgang – der Regler wird bis zu 15 s nachgelesen. Bitte warten.");
+  WRITING = true; document.body.style.cursor = "progress";
+  try { return await writeParamNow(id, value); } finally { WRITING = false; document.body.style.cursor = ""; }
+}
+async function writeParamNow(id, value){
   const r = await api("/api/set", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id, value})});
   await new Promise(res=>setTimeout(res, 600));
   await refresh();
   return r;
+}
+// Warmwasser-Soll: ältere Firmware wertet Parameter 2 aus, ab V1.90 Parameter 105.
+// Gemerkt wird, welcher zuletzt wirklich übernommen wurde; sonst gilt der, der zum Messwert „Warmwasser Soll“ passt.
+let BW_PID = null;
+function bwPid(){
+  if (BW_PID) return BW_PID;
+  const a=p(2), b=p(105), s=c(C.BWsoll);
+  if (b!=null && b>=300 && b<=650 && a!==s && b===s) return 105;
+  return 2;
+}
+// Text für eine Antwort von /api/set, bei der der Regler den Wert nicht übernommen hat
+function notApplied(r){
+  const t=(r.tried||[]).map(x=>`Parameter ${x.id}: ${x.ack?"bestätigt":"keine Bestätigung"}, nach ${fmtNum(x.sec,1)} s gelesen ${x.read}`+(x.calc!=null?`, Regler rechnet mit ${x.calc}`:"")+(x.stored&&!x.applied?" (gespeichert, aber nicht wirksam)":"")).join(" · ");
+  return "Der Regler hat den Wert NICHT übernommen. "+t+". Am Regler prüfen, ob die Änderung dort ankommt; Einzelheiten im Ereignisprotokoll (ereignisse.log).";
 }
 function say(el, text, ok){ const m=$(el); m.textContent=text; m.className="msg "+(ok?"ok":"bad"); if(ok) setTimeout(()=>{ if(m.textContent===text) m.textContent=""; }, 6000); }
 
@@ -2411,17 +2499,21 @@ function renderControls(){
   modeButtons("modesAll", allSame, pickAll, [[0,"Automatik"],[2,"Party"],[3,"Ferien"],[4,"Aus"],[-1,"Einzeleinstellung"]]);
   const ea = $("modesAll").querySelector('[data-v="-1"]'); if (ea) ea.disabled = true;
   if (pend.wk===null) $("wkVal").textContent = fmtSigned(p(P.WK));
-  if (pend.bw===null) $("bwVal").textContent = fmtT(p(P.BWS));
+  if (pend.bw===null) $("bwVal").textContent = fmtT(p(bwPid()));
+  $("wkInfo").textContent = "Regler rechnet gerade mit Rücklauf-Soll "+fmtT(c(C.RLsoll))+" (Parameter 1 = "+(p(1)??"–")+").";
+  $("bwInfo").textContent = "Regler rechnet gerade mit Warmwasser-Soll "+fmtT(c(C.BWsoll))+" · Parameter 2 = "+fmtT(p(2))+", Parameter 105 = "+fmtT(p(105))+" · geschrieben wird Parameter "+bwPid()+".";
 }
 function fmtSigned(v){ if(v==null) return "–"; return (v>0?"+":v<0?"−":"±")+fmtNum(Math.abs(v)/10)+" °C"; }
 
 async function pickMode(pid, v, msg){
-  try { await writeParam(pid, v); say(msg, (pid===P.BA_HZ?"Heizung":"Warmwasser")+": "+MODES[v]+" gesetzt.", true); }
+  try { const r=await writeParam(pid, v);
+    say(msg, r.ok===false ? notApplied(r) : (pid===P.BA_HZ?"Heizung":"Warmwasser")+": "+MODES[v]+" gesetzt.", r.ok!==false); }
   catch(e){ say(msg, e.message, false); }
 }
 async function pickAll(v){
   if (v<0) return;
-  try { await writeParam(P.BA_HZ, v); await writeParam(P.BA_BW, v); say("msgAll", "Komplette Anlage: "+MODES[v]+" gesetzt.", true); }
+  try { const a=await writeParam(P.BA_HZ, v), b=await writeParam(P.BA_BW, v), bad=[a,b].find(r=>r.ok===false);
+    say("msgAll", bad ? notApplied(bad) : "Komplette Anlage: "+MODES[v]+" gesetzt.", !bad); }
   catch(e){ say("msgAll", e.message, false); }
 }
 
@@ -2429,14 +2521,17 @@ function step(which, d){
   if (!D) return;
   if (which==="wk"){ let v=(pend.wk ?? p(P.WK)) + d; v=Math.max(-50,Math.min(50,v)); pend.wk=v;
     $("wkVal").textContent=fmtSigned(v); $("wkSave").disabled = v===p(P.WK); }
-  else { let v=(pend.bw ?? p(P.BWS)) + d; v=Math.max(300,Math.min(650,v)); pend.bw=v;
-    $("bwVal").textContent=fmtT(v); $("bwSave").disabled = v===p(P.BWS); }
+  else { let v=(pend.bw ?? p(bwPid())) + d; v=Math.max(300,Math.min(650,v)); pend.bw=v;
+    $("bwVal").textContent=fmtT(v); $("bwSave").disabled = v===p(bwPid()); }
 }
 async function saveStep(which){
-  const pid = which==="wk"?P.WK:P.BWS, v = pend[which], msg = which==="wk"?"msgHz":"msgBw";
+  const pid = which==="wk"?P.WK:bwPid(), v = pend[which], msg = which==="wk"?"msgHz":"msgBw";
   if (v==null) return;
-  try { await writeParam(pid, v); pend[which]=null; $(which+"Save").disabled=true; renderControls();
-        say(msg, (which==="wk"?"Temperatur ± "+fmtSigned(v):"Warmwasser-Soll "+fmtT(v))+" übernommen.", true); }
+  try { const r=await writeParam(pid, v);
+        if (r.ok===false){ say(msg, notApplied(r), false); return; }
+        if (which==="bw" && r.id) BW_PID=r.id;
+        pend[which]=null; $(which+"Save").disabled=true; renderControls();
+        say(msg, (which==="wk"?"Temperatur ± "+fmtSigned(v):"Warmwasser-Soll "+fmtT(v))+" übernommen"+(which==="bw"?" (Parameter "+r.id+")":"")+".", true); }
   catch(e){ say(msg, e.message, false); }
 }
 
@@ -2497,7 +2592,7 @@ function renderRaw(){
 function renderExpertInfo(){
   $("expertInfo").innerHTML = D.expert
     ? "Brücke läuft mit <code>--expert</code>: jeder Parameter ist schreibbar. Falsche Werte können die Anlage stören – vorher den aktuellen Wert notieren."
-    : "Brücke läuft im sicheren Modus: nur Parameter 1–4 (mit Bereichsprüfung). Für mehr die Brücke mit <code>--expert</code> starten.";
+    : "Brücke läuft im sicheren Modus: nur Parameter 1–4 und 105 (mit Bereichsprüfung). Für mehr die Brücke mit <code>--expert</code> starten.";
   updExCur();
 }
 function updExCur(){
@@ -3292,7 +3387,9 @@ $("btnCsv").onclick=csvDownload; $("btnClear").onclick=()=>{HIST.length=0; drawC
 ["exId","exVal","exSure"].forEach(id=>$(id).addEventListener("input",updExCur));
 $("exWrite").onclick=async()=>{
   const id=parseInt($("exId").value,10), v=parseInt($("exVal").value,10), old=p(id);
-  try { await writeParam(id, v); say("msgEx", `Parameter ${id}: ${old} → ${v} geschrieben.`, true); $("exSure").checked=false; updExCur(); }
+  try { const r=await writeParam(id, v);
+    if (r.ok===false) say("msgEx", notApplied(r), false);
+    else { say("msgEx", `Parameter ${r.id||id}: ${old} → ${v} geschrieben und vom Regler übernommen.`, true); $("exSure").checked=false; updExCur(); } }
   catch(e){ say("msgEx", e.message, false); }
 };
 window.addEventListener("resize", ()=>D&&drawChart());
