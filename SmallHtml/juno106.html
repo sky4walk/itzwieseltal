@@ -226,12 +226,12 @@ table.pliste td small{color:#888}
         <tr><th>VCF</th><td>Frequenz, Resonanz bis Eigenschwingung, Hüllkurve mit Polaritätsschalter, LFO, Keyboard 0–100 %</td></tr>
         <tr><th>VCA / ENV</th><td>VCA über Hüllkurve oder Gate; eine ADSR-Hüllkurve: Attack 1,5 ms – 3 s, Decay und Release 1,5 ms – 12 s</td></tr>
         <tr><th>Chorus</th><td>Stereo-BBD-Chorus I, II und I+II (beide Tasten gleichzeitig)</td></tr>
-        <tr><th>Spielhilfen</th><td>Bender (DCO- und VCF-Empfindlichkeit, LFO-Trigger), Portamento, Poly 1 / Poly 2, Key Transpose, Hold</td></tr>
+        <tr><th>Spielhilfen</th><td>Bender (DCO- und VCF-Empfindlichkeit, LFO-Trigger), Portamento, Poly 1 / Poly 2 / Unison (am Original: POLY 1 und POLY 2 zusammen drücken), Key Transpose, Hold</td></tr>
         <tr><th>Speicher</th><td>128 Klänge: Gruppe A/B × Bank 1–8 × Patch 1–8; Kassette und MIDI-SysEx</td></tr>
       </table>
       <h2>So ist der Klang nachgebaut</h2>
       <p>Der Klangkern rechnet als AudioWorklet alle sechs Stimmen probengenau. Die DCOs sind wie im Original stabil (keine Drift), bandbegrenzt (PolyBLEP) und zweifach überabgetastet; Sägezahn, Puls und Sub-Oszillator laufen phasenstarr. Das Filter ist ein vierstufiges Kaskadenfilter mit Sättigung, das mit steigender Resonanz Bass verliert wie der IR3109. „Streuung“ gibt jeder Stimme ein leicht anderes Filter, so wie sich echte 80017A-Bausteine unterscheiden. Hüllkurve: linearer Anstieg, exponentielles Abklingen, wie bei der Software-Hüllkurve des Originals. Der Hochpass liegt hinter der Summe der Stimmen, danach der Chorus: eine modulierte Verzögerung mit Tiefpass und leichtem Rauschen je Kanal, links und rechts gegenläufig moduliert. Chorus I läuft langsam (etwa 0,5 Hz), II etwas schneller (etwa 0,86 Hz), I+II schnell und flach (knapp 10 Hz) – das ergibt das typische Vibrato.</p>
-      <p>Poly 1 vergibt die Noten reihum, Ausklänge bleiben stehen. Poly 2 nimmt immer die erste freie Stimme ab Stimme 1, ein Ausklang wird also eher abgeschnitten – eine einfache Nachbildung des unterschiedlichen Verhaltens. Der LFO ist für alle Stimmen gemeinsam; sein Delay startet neu, wenn nach dem Loslassen aller Tasten wieder eine gespielt wird.</p>
+      <p>Poly 1 vergibt die Noten reihum, Ausklänge bleiben stehen – auch wenn dieselbe Taste wiederholt wird. Poly 2 nimmt immer die erste freie Stimme ab Stimme 1 und schlägt bei derselben Taste dieselbe Stimme neu an, ein Ausklang wird also abgeschnitten (gut für Portamento) – eine einfache Nachbildung des unterschiedlichen Verhaltens. Unison legt alle sechs Stimmen einstimmig auf eine Note; wie am Original sind die DCOs dabei nicht gegeneinander verstimmt, nur „Streuung“ lässt die Filter leicht abweichen. Der LFO ist für alle Stimmen gemeinsam; sein Delay startet neu, wenn nach dem Loslassen aller Tasten wieder eine gespielt wird.</p>
       <h2>Programmierteil</h2>
       <table>
         <tr><th>BANK 1–8, dann PATCH 1–8</th><td>Klang abrufen (Anzeige Gruppe · Bank · Patch, z. B. A 1 1)</td></tr>
@@ -398,14 +398,14 @@ class Juno106 extends AudioWorkletProcessor {
     this.V = [];
     for (let i = 0; i < 6; i++) this.V.push({ i, note: -1, cur: 60, tgt: 60, gate: false, sus: false, vel: 1, e: 0, es: 0, g: 0,
       ph: Math.random(), sub: 1, s: [0, 0, 0, 0], y4: 0, neu: true, alt: 0, dC: this.rnd(), dR: this.rnd(), fc: 0, pw: 0.5 });
-    this.next = 0; this.zaehler = 0; this.lfoPh = 0; this.lfo = 0; this.lfoEnv = 1; this.mon = 0;
+    this.next = 0; this.zaehler = 0; this.stapel = []; this.lfoPh = 0; this.lfo = 0; this.lfoEnv = 1; this.mon = 0;
     this.hp = 0; this.hpx = 0; this.ls = 0; this.dc = 0;
     this.N = 4096; this.buf = new Float32Array(this.N); this.w = 0; this.chPh = 0; this.wlL = 0; this.wlR = 0;
     this.port.onmessage = e => {
       const m = e.data;
       if (m.t === 'p') { Object.assign(this.P, m.p); return; }
-      if (m.t === 'g') { Object.assign(this.G, m.g); return; }
-      if (m.t === 'panic') { this.ev = []; for (const v of this.V) { v.gate = false; v.sus = false; v.e = 0; v.es = 0; v.g = 0; v.note = -1; } this.halt = false; return; }
+      if (m.t === 'g') { const alt = this.G.assign | 0; Object.assign(this.G, m.g); if (((alt === 3) !== ((this.G.assign | 0) === 3))) { this.stapel = []; for (const v of this.V) this.loslassen(v); } return; }
+      if (m.t === 'panic') { this.ev = []; this.stapel = []; for (const v of this.V) { v.gate = false; v.sus = false; v.e = 0; v.es = 0; v.g = 0; v.note = -1; } this.halt = false; return; }
       let i = this.ev.length; while (i > 0 && this.ev[i - 1].time > (m.time || 0)) i--;
       this.ev.splice(i, 0, m);
     };
@@ -414,9 +414,22 @@ class Juno106 extends AudioWorkletProcessor {
   loslassen(v) { v.gate = false; v.sus = false; if (v.es) v.es = 3; v.alt = ++this.zaehler; }
   noteAn(n, vel) {
     if (!this.V.some(v => v.gate || v.sus)) this.lfoEnv = 0;   // LFO-Delay startet neu
-    let w = this.V.find(v => v.note === n && (v.es || v.g > 0.001));
+    const a = this.G.assign | 0;
+    if (a === 3) {   // Unison (POLY 1 + POLY 2): alle sechs Stimmen auf einer Note, letzte Taste hat Vorrang
+      const k = this.stapel.indexOf(n); if (k >= 0) this.stapel.splice(k, 1);
+      const legato = this.stapel.length > 0; this.stapel.push(n);
+      const gl = this.G.porta && this.G.portaT > 0.001;
+      for (const v of this.V) {
+        if (!gl || v.neu) v.cur = n;
+        v.neu = false; v.note = n; v.tgt = n; v.sus = false; v.vel = vel; v.alt = ++this.zaehler;
+        if (!legato || !v.gate) { v.gate = true; v.es = 1; }
+      }
+      return;
+    }
+    // Poly 1: dieselbe Taste bekommt eine neue Stimme (der Ausklang bleibt stehen); Poly 2: dieselbe Stimme
+    let w = this.V.find(v => v.note === n && (v.gate || v.sus || (a === 2 && (v.es || v.g > 0.001))));
     if (!w) {
-      if ((this.G.assign | 0) === 2) { for (const v of this.V) if (!v.gate && !v.sus) { w = v; break; } }
+      if (a === 2) { for (const v of this.V) if (!v.gate && !v.sus) { w = v; break; } }
       else for (let j = 0; j < 6 && !w; j++) { const v = this.V[(this.next + j) % 6]; if (!v.gate && !v.sus) w = v; }
       if (!w) { w = this.V[0]; for (const v of this.V) if (v.alt < w.alt) w = v; }
     }
@@ -424,11 +437,19 @@ class Juno106 extends AudioWorkletProcessor {
     w.neu = false; w.note = n; w.tgt = n; w.gate = true; w.sus = false; w.vel = vel; w.es = 1; w.alt = ++this.zaehler;
     this.next = (w.i + 1) % 6;
   }
-  noteAus(n) { for (const v of this.V) if (v.note === n && v.gate) { if (this.halt) v.sus = true; else this.loslassen(v); } }
+  noteAus(n) {
+    if ((this.G.assign | 0) === 3) {
+      const k = this.stapel.indexOf(n); if (k < 0) return; this.stapel.splice(k, 1);
+      if (!this.stapel.length) { for (const v of this.V) { if (this.halt) v.sus = true; else this.loslassen(v); } }
+      else { const z = this.stapel[this.stapel.length - 1], gl = this.G.porta && this.G.portaT > 0.001; for (const v of this.V) { v.note = z; v.tgt = z; if (!gl) v.cur = z; } }
+      return;
+    }
+    for (const v of this.V) if (v.note === n && v.gate) { if (this.halt) v.sus = true; else this.loslassen(v); }
+  }
   doEvent(m) {
     if (m.t === 'on') this.noteAn(m.n, m.v == null ? 1 : m.v);
     else if (m.t === 'off') this.noteAus(m.n);
-    else if (m.t === 'alloff') { for (const v of this.V) this.loslassen(v); }
+    else if (m.t === 'alloff') { this.stapel = []; for (const v of this.V) this.loslassen(v); }
     else if (m.t === 'bend') { if (m.x != null) this.bend = m.x; if (m.y != null) this.hebel = m.y; }
     else if (m.t === 'halt') { this.halt = !!m.an; if (!this.halt) for (const v of this.V) if (v.sus) this.loslassen(v); }
   }
@@ -513,7 +534,7 @@ class Juno106 extends AudioWorkletProcessor {
         v.fc = fc; v.pw = pw;
         summe += (y / OS) * amp * lvl * (G.vel ? 0.35 + 0.65 * v.vel : 1);
       }
-      let a = summe * 0.6;
+      let a = summe * ((G.assign | 0) === 3 ? 0.3 : 0.6);
       // Hochpass / Bassanhebung
       if (hpPos === 0) { this.ls += (a - this.ls) * cLs; a += this.ls * 1.0; }
       else if (hpF) { this.hp += (a - this.hp) * cHp; a -= this.hp; }
@@ -653,7 +674,7 @@ const FRONT=[
   ['ENV',0,[SL('eA','A',{fmt:zeitA}),SL('eD','D',{fmt:zeitDR}),SL('eS','S'),SL('eR','R',{fmt:zeitDR})]],
   ['CHORUS',0,[{typ:'spalte',teile:[BT('chorus','Off',{wert:0,farbe:'rot'}),BT('chorus','I',{wert:1}),BT('chorus','II',{wert:2})]},{typ:'spalte',teile:[BT('chorus','I+II',{wert:3})]}]],
   ['STEUERUNG',1,[SLG('vol','Volume'),SLG('tune','Tune',{min:-0.5,max:0.5,fmt:v=>(v>0?'+':'')+Math.round(v*100)+' ct'}),SLG('portaT','Porta',{fmt:v=>{ const s=0.004*Math.pow(750,v); return s<1?Math.round(s*1000)+' ms':s.toFixed(1)+' s' }}),
-    {typ:'spalte',teile:[BTG('porta','Porta'),BTG('assign','Poly 1',{wert:1}),BTG('assign','Poly 2',{wert:2})]},
+    {typ:'spalte',teile:[BTG('porta','Porta'),BTG('assign','Poly 1',{wert:1}),BTG('assign','Poly 2',{wert:2}),BTG('assign','Unison',{wert:3})]},
     SLG('lfoTrig','LFO Trig'),SLG('bendDco','Bend DCO'),SLG('bendVcf','Bend VCF'),
     {typ:'spalte',teile:[{typ:'sel',k:'transpose',l:'Key Transp.',g:1}]}]]
 ];
