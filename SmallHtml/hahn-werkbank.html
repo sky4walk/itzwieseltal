@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hahn-Werkbank – Hausbierbrauerei 1804</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/unifrakturmaguntia@5/index.css">
+<style>
+:root{
+  --papier:#f3ead7; --papier2:#e9dcc0; --tinte:#2b2118; --tinte2:#5a4a38;
+  --rot:#8b2e16; --kupfer:#b8642c; --linie:#c9b58f; --gruen:#3f6b3a;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--papier);color:var(--tinte);
+  font:15px/1.5 Georgia,"Times New Roman",serif}
+header{padding:18px 20px 8px;border-bottom:2px solid var(--linie);
+  background:linear-gradient(var(--papier2),var(--papier))}
+h1{font-family:"UnifrakturMaguntia",Georgia,serif;font-weight:400;font-size:34px;margin:0;color:var(--rot)}
+header p{margin:4px 0 0;color:var(--tinte2);font-style:italic}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 20px;border-bottom:1px solid var(--linie);position:sticky;top:0;background:var(--papier);z-index:5}
+nav button{font:inherit;background:var(--papier2);border:1px solid var(--linie);color:var(--tinte);
+  padding:6px 12px;border-radius:4px 4px 0 0;cursor:pointer}
+nav button.aktiv{background:var(--tinte);color:var(--papier);border-color:var(--tinte)}
+main{padding:16px 20px 40px;max-width:1250px}
+section{display:none} section.aktiv{display:block}
+h2{font-size:21px;margin:6px 0 10px;color:var(--rot)}
+h3{font-size:16px;margin:16px 0 6px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.karte{background:#fbf6ea;border:1px solid var(--linie);border-radius:6px;padding:12px 14px}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
+label span{flex:1}
+input[type=number],select{font:inherit;width:120px;padding:3px 5px;border:1px solid var(--linie);background:#fff;border-radius:3px;text-align:right}
+select{text-align:left;width:auto;max-width:230px}
+input[type=range]{width:150px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--linie);padding:4px 6px;text-align:left;vertical-align:top}
+th{background:var(--papier2)}
+td.z{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.klein{font-size:13px;color:var(--tinte2)}
+.zitat{font-style:italic;color:var(--tinte2);border-left:3px solid var(--kupfer);padding-left:10px;margin:8px 0}
+.knopf{font:inherit;background:var(--tinte);color:var(--papier);border:0;padding:6px 12px;border-radius:4px;cursor:pointer;margin:3px 4px 3px 0}
+.knopf.hell{background:var(--papier2);color:var(--tinte);border:1px solid var(--linie)}
+.gross{font-size:22px;font-weight:bold;color:var(--rot)}
+#szene{width:100%;height:520px;background:#d9cdb3;border:1px solid var(--linie);border-radius:6px;display:block;touch-action:none}
+canvas.plot{width:100%;height:240px;background:#fffdf7;border:1px solid var(--linie);border-radius:6px;display:block}
+.anzeige{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
+.anzeige div{background:#fbf6ea;border:1px solid var(--linie);border-radius:5px;padding:6px 8px}
+.anzeige b{display:block;font-size:18px;color:var(--rot)}
+footer{border-top:2px solid var(--linie);padding:14px 20px;color:var(--tinte2);font-size:14px}
+a{color:var(--rot)}
+pre{background:#fffdf7;border:1px solid var(--linie);padding:10px;border-radius:5px;white-space:pre-wrap;font:13px/1.45 Consolas,monospace}
+.legende span{display:inline-block;margin-right:12px}
+.legende i{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:4px;border-radius:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Hahn-Werkbank</h1>
+  <p>Rechner, Nachbau und Simulation zu Johann Gottfried Hahn: „Die Hausbierbrauerei oder vollständige praktische Anweisung zur Bereitung des Malzes und Hausbiers“, Erfurt 1804</p>
+</header>
+<nav id="reiter">
+  <button data-s="einheiten" class="aktiv">Alte Maße</button>
+  <button data-s="hausbier">Hausbier skalieren</button>
+  <button data-s="maische">Einteigen &amp; Einbrennen</button>
+  <button data-s="maschine">Braumaschine 3D</button>
+  <button data-s="brautag">Brautag nach Hahn</button>
+  <button data-s="info">Über die Seite</button>
+</nav>
+<main>
+
+<!-- ================= EINHEITEN ================= -->
+<section id="einheiten" class="aktiv">
+  <h2>Hahns Maße umrechnen</h2>
+  <div class="grid">
+    <div class="karte">
+      <h3>Grundannahmen</h3>
+      <label><span>Kubikzoll-Basis</span>
+        <select id="kzBasis">
+          <option value="19.836" selected>Pariser Kubikzoll (19,84 cm³)</option>
+          <option value="17.89">Rheinländischer Kubikzoll (17,89 cm³)</option>
+          <option value="13.67">Gothaer Kubikzoll, 12-teiliger Fuß (13,67 cm³)</option>
+        </select></label>
+      <label><span>Pfund in Gramm</span><input type="number" id="pfund" value="467" step="1"></label>
+      <label><span>Fuß in Millimetern</span><input type="number" id="fuss" value="287" step="1"></label>
+      <p class="klein">Hahn gibt das Malter mit 8834 und die Maß mit 43 Kubikzoll an, sagt aber nicht, welcher Zoll gemeint ist. Der Pariser Kubikzoll passt am besten zu seinen Vergleichen mit dem Dresdner Gemäß. Der Gothaer Fuß maß 287 mm.</p>
+      <table id="tabGrund"></table>
+    </div>
+    <div class="karte">
+      <h3>Hohlmaße</h3>
+      <label><span>Menge</span><input type="number" id="hMenge" value="1" step="any"></label>
+      <label><span>Einheit</span><select id="hEinheit"></select></label>
+      <table id="tabHohl"></table>
+    </div>
+    <div class="karte">
+      <h3>Gewicht</h3>
+      <label><span>Menge</span><input type="number" id="gMenge" value="8" step="any"></label>
+      <label><span>Einheit</span><select id="gEinheit">
+        <option value="loth" selected>Loth</option><option value="pfund">Pfund</option>
+        <option value="quent">Quentchen</option><option value="g">Gramm</option><option value="kg">Kilogramm</option></select></label>
+      <table id="tabGew"></table>
+      <h3>Länge</h3>
+      <label><span>Menge</span><input type="number" id="lMenge" value="5" step="any"></label>
+      <label><span>Einheit</span><select id="lEinheit">
+        <option value="fuss" selected>Fuß</option><option value="zoll">Zoll</option><option value="m">Meter</option><option value="cm">Zentimeter</option></select></label>
+      <table id="tabLaenge"></table>
+    </div>
+    <div class="karte">
+      <h3>Temperatur</h3>
+      <label><span>Grad Réaumur</span><input type="number" id="tR" value="12" step="any"></label>
+      <label><span>Grad Celsius</span><input type="number" id="tC" value="15" step="any"></label>
+      <table>
+        <tr><th>°R</th><th>°C</th><th>bei Hahn</th></tr>
+        <tr><td>0</td><td class="z">0</td><td>Gefrierpunkt, Nullpunkt der Skala</td></tr>
+        <tr><td>5</td><td class="z">6,3</td><td>darunter oft gar keine Gärung</td></tr>
+        <tr><td>10–18</td><td class="z">12,5–22,5</td><td>beste Temperatur der geistigen Gärung</td></tr>
+        <tr><td>12</td><td class="z">15</td><td>Anstellen an heißen Sommertagen (höchstens)</td></tr>
+        <tr><td>14</td><td class="z">17,5</td><td>Anstellen im Frühling und Herbst</td></tr>
+        <tr><td>20</td><td class="z">25</td><td>Anstellen bei strengem Frost (höchstens)</td></tr>
+        <tr><td>25</td><td class="z">31,3</td><td>Hefe wird „verbrannt“</td></tr>
+        <tr><td>80</td><td class="z">100</td><td>Siedepunkt (Hopfendestillation nach Staab)</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HAUSBIER ================= -->
+<section id="hausbier">
+  <h2>Hahns Hausbier auf beliebige Mengen skalieren</h2>
+  <p class="zitat">„Aus dem von einem Gothaischen Malter Gerste bereiteten Malze kann man 500 Gothaische Maaß Hausbier brauen.“ (§86)</p>
+  <div class="grid">
+    <div class="karte">
+      <h3>Sud</h3>
+      <label><span>Ausschlag (Bier) in Litern</span><input type="number" id="sV" value="10" step="any" min="0.5"></label>
+      <label><span>Stärke nach Hahn</span><select id="sStaerke">
+        <option value="500" selected>Hausbier: 500 Maß je Malter</option>
+        <option value="450">stärker: 450 Maß je Malter</option>
+        <option value="400">noch stärker: 400 Maß (nicht bei Hahn)</option></select></label>
+      <label><span>Jahreszeit</span><select id="sZeit">
+        <option value="sommer">Sommer</option><option value="fruehling" selected>Frühling / Herbst</option><option value="winter">Winter</option></select></label>
+      <label><span>Malztyp</span><select id="sMalz">
+        <option value="darr" selected>Darrmalz („braunes Bier“)</option><option value="luft">Luftmalz (hell)</option><option value="mix">beide gemischt</option></select></label>
+      <label><span>Wacholder zugeben (§120)</span><input type="checkbox" id="sWach" checked></label>
+      <label><span>Kovent ziehen (§89)</span><select id="sKovent">
+        <option value="0">nein</option><option value="0.25" selected>¼ der Biermenge</option><option value="0.333">⅓ der Biermenge</option></select></label>
+    </div>
+    <div class="karte">
+      <h3>Technische Annahmen</h3>
+      <label><span>Schüttdichte Gerste (kg/L)</span><input type="number" id="aDichte" value="0.65" step="0.01"></label>
+      <label><span>Gerste : Malz (Hahn 144 : 100)</span><input type="number" id="aSchwand" value="144" step="1"></label>
+      <label><span>Extrakt im Malz (%)</span><input type="number" id="aExtrakt" value="75" step="1"></label>
+      <label><span>Sudhausausbeute (%)</span><input type="number" id="aAusbeute" value="65" step="1"></label>
+      <label><span>Alpha-Säure Hopfen (%)</span><input type="number" id="aAlpha" value="3.5" step="0.1"></label>
+      <label><span>Hopfenausnutzung (%)</span><input type="number" id="aUtil" value="15" step="1"></label>
+      <label><span>Scheinbarer Vergärungsgrad (%)</span><input type="number" id="aEVG" value="65" step="1"></label>
+      <p class="klein">Die kurze Viertelstunde Kochzeit von Hahns Hopfenextrakt (§95) bringt wenig Ausnutzung, typisch 10–20 %. Mit normaler 60-min-Kochung wären es eher 25–30 %.</p>
+    </div>
+    <div class="karte">
+      <h3>Ergebnis</h3>
+      <div class="anzeige">
+        <div>Malz<b id="rMalz">–</b></div>
+        <div>Stammwürze<b id="rPlato">–</b></div>
+        <div>Alkohol<b id="rAlk">–</b></div>
+        <div>Bittere<b id="rIBU">–</b></div>
+      </div>
+      <table id="tabRezept"></table>
+    </div>
+  </div>
+  <h3>In Hahns Einheiten</h3>
+  <table id="tabHahn"></table>
+  <p>
+    <button class="knopf" id="btnRezept">Rezept als Textdatei</button>
+    <button class="knopf hell" id="btnOriginal">Originalgröße 1 Malter</button>
+    <button class="knopf hell" id="btnTopf">10-L-Topf mit Maischekorb</button>
+  </p>
+</section>
+
+<!-- ================= MAISCHE ================= -->
+<section id="maische">
+  <h2>Einteigen und Einbrennen (§87)</h2>
+  <p class="zitat">Lau einteigen, „daß die Hand die Hitze ertragen kann“, eine Viertelstunde ruhen, dann kochendes Wasser „einbrennen“ und zugedeckt stehen lassen, bis die Würze hell und klar ist.</p>
+  <div class="grid">
+    <div class="karte">
+      <h3>Eingaben</h3>
+      <label><span>Malz (kg)</span><input type="number" id="mMalz" value="1.9" step="0.1"></label>
+      <label><span>Malztemperatur (°C)</span><input type="number" id="mTMalz" value="15" step="1"></label>
+      <label><span>Einteigwasser (L/kg)</span><input type="number" id="mR1" value="1.5" step="0.1"></label>
+      <label><span>Einteigtemperatur (°C)</span><input type="number" id="mT1" value="45" step="1"></label>
+      <label><span>Gewünschte Rasttemperatur (°C)</span><input type="number" id="mZiel" value="66" step="0.5"></label>
+      <label><span>Einbrennwasser kommt an mit (°C)</span><input type="number" id="mT2" value="95" step="1"></label>
+      <label><span>Wärmeverlust Bottich (°C)</span><input type="number" id="mVerl" value="1.5" step="0.5"></label>
+    </div>
+    <div class="karte">
+      <h3>Ergebnis</h3>
+      <div class="anzeige">
+        <div>nach Einteigen<b id="mE1">–</b></div>
+        <div>Einbrennwasser<b id="mE2">–</b></div>
+        <div>Hauptguss gesamt<b id="mE3">–</b></div>
+        <div>Verhältnis<b id="mE4">–</b></div>
+      </div>
+      <p id="mText" class="klein"></p>
+      <h3>Zweiter Aufguss (§88)</h3>
+      <p id="mZweit" class="klein"></p>
+    </div>
+  </div>
+  <h3>Was die Enzyme davon halten</h3>
+  <canvas class="plot" id="plotMaische"></canvas>
+  <p class="legende klein"><span><i style="background:#c9e2c2"></i>β-Amylase (vergärbarer Zucker)</span><span><i style="background:#f1d9a6"></i>α-Amylase (Verflüssigung, Dextrine)</span><span><i style="background:#e8b3a5"></i>Enzyme werden zerstört</span></p>
+</section>
+
+<!-- ================= MASCHINE ================= -->
+<section id="maschine">
+  <h2>Die Braumaschine von der Kupfertafel (§126–131)</h2>
+  <div class="grid" style="grid-template-columns:minmax(300px,2fr) minmax(280px,1fr)">
+    <div>
+      <canvas id="szene"></canvas>
+      <p class="klein">Ziehen: drehen · Mausrad oder zwei Finger: zoomen · Rechte Maustaste: verschieben. Maße nach §128 mit dem Gothaer Fuß.</p>
+    </div>
+    <div class="karte">
+      <h3>Ansicht</h3>
+      <label><span>Schnitt (vordere Hälfte weg)</span><input type="checkbox" id="vSchnitt" checked></label>
+      <label><span>Beschriftung</span><input type="checkbox" id="vText" checked></label>
+      <h3>Simulation</h3>
+      <label><span>Malz (kg)</span><input type="number" id="simMalz" value="79" step="1"></label>
+      <label><span>Wasser (L)</span><input type="number" id="simWasser" value="520" step="10"></label>
+      <label><span>Feuerleistung (kW)</span><input type="range" id="simP" min="5" max="60" value="22"><output id="simPo"></output></label>
+      <label><span>Schöpfen ab (°C, „Hand hält’s nicht mehr“)</span><input type="number" id="simStart" value="55" step="1"></label>
+      <label><span>Zeitraffer</span><select id="simTempo">
+        <option value="30">1 s = 30 s</option><option value="60" selected>1 s = 1 min</option><option value="180">1 s = 3 min</option><option value="600">1 s = 10 min</option></select></label>
+      <p>
+        <button class="knopf" id="simStartBtn">Feuer an</button>
+        <button class="knopf hell" id="simPause">Pause</button>
+        <button class="knopf hell" id="simReset">Neu</button>
+      </p>
+      <div class="anzeige">
+        <div>Zeit<b id="oZeit">0:00</b></div>
+        <div>Temperatur<b id="oT">15 °C</b></div>
+        <div>Réaumur<b id="oR">12 °R</b></div>
+        <div>Zustand<b id="oZust" style="font-size:14px">kalt</b></div>
+      </div>
+    </div>
+  </div>
+  <canvas class="plot" id="plotSim"></canvas>
+  <div class="anzeige">
+    <div>β-Minuten<b id="oBeta">0</b></div>
+    <div>α-Minuten<b id="oAlpha">0</b></div>
+    <div>Malz ausgezogen<b id="oAus">0 %</b></div>
+    <div>Stammwürze ca.<b id="oPlato">–</b></div>
+    <div>Vergärungsgrad ca.<b id="oEVG">–</b></div>
+  </div>
+  <p class="klein">Das Modell ist bewusst einfach: Feuerleistung minus Wärmeverlust heizt Wasser, Malz und Bottich. Ab der Starttemperatur wird geschöpft. Die „β-“ und „α-Minuten“ gewichten die Zeit nach dem Temperaturfenster des jeweiligen Enzyms, oberhalb von etwa 72 °C bzw. 80 °C werden die Enzyme zerstört. Daraus werden Ausbeute und Vergärbarkeit grob geschätzt. Die Zahlen zeigen Tendenzen, keine Laborwerte: Je langsamer das Feuer, desto mehr Zeit bekommt die β-Amylase und desto trockener wird das Bier.</p>
+  <h3>Maße nach §128</h3>
+  <table id="tabMasch"></table>
+</section>
+
+<!-- ================= BRAUTAG ================= -->
+<section id="brautag">
+  <h2>Ein Brautag nach Hahn</h2>
+  <label style="max-width:420px"><span>Beginn des Brautags</span><input type="time" id="bStart" value="04:00" style="width:110px"></label>
+  <label style="max-width:420px"><span>Jahreszeit</span><select id="bZeit"><option value="sommer">Sommer</option><option value="fruehling" selected>Frühling / Herbst</option><option value="winter">Winter</option></select></label>
+  <table id="tabBrautag"></table>
+  <p class="klein">Zeiten, die Hahn nicht nennt, sind geschätzt und mit ~ markiert. Im Sommer soll das Kühlen in die Nacht oder in die Morgenstunden fallen (§93, §102).</p>
+</section>
+
+<!-- ================= INFO ================= -->
+<section id="info">
+  <h2>Über die Seite</h2>
+  <div class="karte" style="max-width:820px">
+    <p>Die Hahn-Werkbank begleitet den Artikel über Johann Gottfried Hahns „Hausbierbrauerei“ von 1804 auf <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a>. Sie rechnet Hahns Gothaer Maße um, skaliert sein Hausbier und rechnet seine Maischmethode nach. Außerdem zeigt sie die Braumaschine von der Kupfertafel als begehbares 3D-Modell mit einer einfachen Wärme- und Enzymsimulation.</p>
+    <p>Alle Umrechnungen hängen von den Grundannahmen im Reiter „Alte Maße“ ab, vor allem davon, welcher Kubikzoll gemeint ist. Stammwürze, Bittere und Vergärung sind Modellwerte.</p>
+    <p>Die Seite speichert nichts im Browser. Alles läuft lokal in dieser einen Datei, nur three.js und die Frakturschrift werden von einem CDN geladen.</p>
+    <p>Mehr zum Brauen im Verein: <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></p>
+  </div>
+</section>
+</main>
+<footer>
+  Hahn-Werkbank · nach J. G. Hahn, Erfurt 1804 ·
+  <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> ·
+  <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = (x, d=1) => (isFinite(x) ? x.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}) : '–');
+
+/* ---------- Reiter ---------- */
+document.querySelectorAll('#reiter button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#reiter button').forEach(x => x.classList.toggle('aktiv', x === b));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('aktiv', s.id === b.dataset.s));
+  if (b.dataset.s === 'maschine') { initSzene(); groesse(); zeichneSim(); }
+  if (b.dataset.s === 'maische') rechneMaische();
+});
+
+/* ---------- Grundeinheiten ---------- */
+function basis() {
+  const kz = parseFloat($('kzBasis').value);          // cm³
+  const pf = parseFloat($('pfund').value) || 467;      // g
+  const fu = (parseFloat($('fuss').value) || 287) / 1000; // m
+  return { kz, pf, fu, loth: pf/32, quent: pf/128,
+           malter: 8834*kz/1000, mass: 43*kz/1000 };
+}
+const HOHL = [
+  ['malter','Gothaer Malter', b => b.malter],
+  ['viertel','Gothaer Viertel (= Nordhäuser/Erfurter Scheffel)', b => b.malter/4],
+  ['metze','Gothaer Metze (1/16 Malter)', b => b.malter/16],
+  ['berlinerscheffel','Berliner Scheffel (2621 Kubikzoll)', b => 2621*b.kz/1000],
+  ['eimer','Eimer (80 Maß)', b => 80*b.mass],
+  ['mass','Gothaer Maß', b => b.mass],
+  ['kubikzoll','Kubikzoll', b => b.kz/1000],
+  ['l','Liter', b => 1]
+];
+$('hEinheit').innerHTML = HOHL.map(h => `<option value="${h[0]}">${h[1]}</option>`).join('');
+$('hEinheit').value = 'malter';
+
+function rechneEinheiten() {
+  const b = basis();
+  $('tabGrund').innerHTML =
+    `<tr><th>Größe</th><th>Wert</th></tr>
+     <tr><td>1 Malter (8834 Kubikzoll)</td><td class="z">${fmt(b.malter,1)} L</td></tr>
+     <tr><td>1 Maß (43 Kubikzoll)</td><td class="z">${fmt(b.mass,3)} L</td></tr>
+     <tr><td>1 Maß Wasser wiegt</td><td class="z">${fmt(b.mass*1000/b.pf,2)} Pfund (Hahn: 2)</td></tr>
+     <tr><td>500 Maß Hausbier</td><td class="z">${fmt(500*b.mass,0)} L</td></tr>
+     <tr><td>1 Loth</td><td class="z">${fmt(b.loth,2)} g</td></tr>
+     <tr><td>1 Zoll (1/12 Fuß)</td><td class="z">${fmt(b.fu*1000/12,1)} mm</td></tr>`;
+  const m = parseFloat($('hMenge').value) || 0;
+  const e = HOHL.find(h => h[0] === $('hEinheit').value);
+  const L = m * e[2](b);
+  $('tabHohl').innerHTML = '<tr><th>Einheit</th><th>Wert</th></tr>' +
+    HOHL.map(h => `<tr><td>${h[1]}</td><td class="z">${fmt(L/h[2](b), L/h[2](b) > 100 ? 0 : 3)}</td></tr>`).join('') +
+    `<tr><td>Gerste, ca.</td><td class="z">${fmt(L*0.65,1)} kg</td></tr>`;
+  const gm = parseFloat($('gMenge').value) || 0;
+  const gf = {loth:b.loth, pfund:b.pf, quent:b.quent, g:1, kg:1000}[$('gEinheit').value];
+  const g = gm*gf;
+  $('tabGew').innerHTML = `<tr><th>Einheit</th><th>Wert</th></tr>
+    <tr><td>Pfund</td><td class="z">${fmt(g/b.pf,3)}</td></tr>
+    <tr><td>Loth</td><td class="z">${fmt(g/b.loth,2)}</td></tr>
+    <tr><td>Quentchen</td><td class="z">${fmt(g/b.quent,1)}</td></tr>
+    <tr><td>Gramm</td><td class="z">${fmt(g,1)}</td></tr>`;
+  const lm = parseFloat($('lMenge').value) || 0;
+  const lf = {fuss:b.fu, zoll:b.fu/12, m:1, cm:0.01}[$('lEinheit').value];
+  const lmtr = lm*lf;
+  $('tabLaenge').innerHTML = `<tr><th>Einheit</th><th>Wert</th></tr>
+    <tr><td>Fuß</td><td class="z">${fmt(lmtr/b.fu,2)}</td></tr>
+    <tr><td>Zoll</td><td class="z">${fmt(lmtr/b.fu*12,1)}</td></tr>
+    <tr><td>Meter</td><td class="z">${fmt(lmtr,3)}</td></tr>`;
+}
+['kzBasis','pfund','fuss','hMenge','hEinheit','gMenge','gEinheit','lMenge','lEinheit']
+  .forEach(id => $(id).addEventListener('input', () => { rechneEinheiten(); rechneHausbier(); baueMaschTabelle(); }));
+$('tR').addEventListener('input', () => { $('tC').value = +(parseFloat($('tR').value)*1.25).toFixed(2); });
+$('tC').addEventListener('input', () => { $('tR').value = +(parseFloat($('tC').value)*0.8).toFixed(2); });
+
+/* ---------- Hausbier ---------- */
+const ZEIT = {
+  sommer:   { name:'Sommer', lothHopfen:8, lothHefe:6, R:12, bottich:'kürzer, rasch fassen' },
+  fruehling:{ name:'Frühling/Herbst', lothHopfen:8, lothHefe:7, R:14, bottich:'einige Stunden' },
+  winter:   { name:'Winter', lothHopfen:6, lothHefe:8, R:20, bottich:'länger, Bottich in Tücher und Strohmatten' }
+};
+function platoAus(extraktKg, L) {
+  let p = 10;
+  for (let i = 0; i < 30; i++) { const sg = 1 + p/(258.6-0.88*p); p = 100*extraktKg/(L*sg); }
+  return p;
+}
+let letztesRezept = '';
+function rechneHausbier() {
+  const b = basis();
+  const V = Math.max(0.1, parseFloat($('sV').value) || 10);
+  const massJeMalter = parseFloat($('sStaerke').value);
+  const z = ZEIT[$('sZeit').value];
+  const dichte = parseFloat($('aDichte').value), schw = parseFloat($('aSchwand').value);
+  const ext = parseFloat($('aExtrakt').value)/100, aus = parseFloat($('aAusbeute').value)/100;
+  const alpha = parseFloat($('aAlpha').value)/100, util = parseFloat($('aUtil').value)/100;
+  const evg = parseFloat($('aEVG').value)/100;
+
+  const malter = V / (massJeMalter * b.mass);         // Malter Gerste
+  const gersteL = malter * b.malter, gersteKg = gersteL * dichte;
+  const malzKg = gersteKg * 100 / schw;
+  const extKg = malzKg * ext * aus;
+  const plato = platoAus(extKg, V);
+  const sg = 1 + plato/(258.6-0.88*plato);
+  const restP = plato*(1-evg), fg = 1 + restP/(258.6-0.88*restP);
+  const alk = (sg - fg) * 131.25;
+  const viertel = malter*4;
+  const hopfenG = viertel * z.lothHopfen * b.loth;
+  const ibu = hopfenG / V * alpha * util * 1000;
+  const eimer = V / (80*b.mass);
+  const hefeG = eimer * z.lothHefe * b.loth;
+  const wachG = $('sWach').checked ? eimer * 2.5 * b.loth : 0;
+  const koventL = V * parseFloat($('sKovent').value);
+  const hopfWasser = hopfenG * 0.015;                  // L, grob: übergießen, „daß es darüber zusammengehet“
+  const hopfWuerze = hopfenG / b.pf * 7 * b.mass;       // 6–8 Maß je Pfund
+
+  $('rMalz').textContent = fmt(malzKg, malzKg < 10 ? 2 : 1) + ' kg';
+  $('rPlato').textContent = fmt(plato,1) + ' °P';
+  $('rAlk').textContent = fmt(alk,1) + ' %';
+  $('rIBU').textContent = fmt(ibu,0) + ' IBU';
+  const malzName = {darr:'Darrmalz, hellbraun gedarrt (innen weiß)', luft:'Luftmalz', mix:'je zur Hälfte Darr- und Luftmalz'}[$('sMalz').value];
+  const zeilen = [
+    ['Malz', `${fmt(malzKg,2)} kg ${malzName}`],
+    ['entspricht Gerste', `${fmt(gersteKg,1)} kg (${fmt(gersteL,1)} L)`],
+    ['Schüttung', `${fmt(malzKg/V*1000,0)} g pro Liter Bier`],
+    ['Hopfen', `${fmt(hopfenG,0)} g (${z.lothHopfen} Loth je Viertel, ${z.name})`],
+    ['Hopfenextrakt', `mit ca. ${fmt(hopfWasser, hopfWasser < 2 ? 2 : 1)} L kochendem Wasser übergießen, 1 h ziehen; dann mit ca. ${fmt(hopfWuerze,2)} L Würze ¼ h kochen (§95f.)`],
+    ['Hefe', `${fmt(hefeG,0)} g breiige Oberhefe (${z.lothHefe} Loth je Eimer nach Staab)`],
+    ['Anstellen', `bei höchstens ${z.R} °R = ${fmt(z.R*1.25,1)} °C`],
+    ['Wacholder', wachG ? `${fmt(wachG,1)} g zerstoßen, kurz vor Kochende oder im Säckchen ins Fass` : '–'],
+    ['Kovent', koventL ? `${fmt(koventL,1)} L aus dem dritten, kalten Aufguss` : '–'],
+    ['Gärung', `Bottich ${z.bottich}, höchstens ~6 h; Fass 36–40 h; trinkbar nach einigen Tagen`]
+  ];
+  $('tabRezept').innerHTML = zeilen.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  $('tabHahn').innerHTML = `<tr><th>Größe</th><th>in Hahns Einheiten</th><th>modern</th></tr>
+    <tr><td>Gerste</td><td class="z">${fmt(malter,3)} Malter = ${fmt(viertel,2)} Viertel = ${fmt(malter*16,1)} Metzen</td><td class="z">${fmt(gersteL,1)} L</td></tr>
+    <tr><td>Bier</td><td class="z">${fmt(V/b.mass,1)} Maß = ${fmt(eimer,2)} Eimer</td><td class="z">${fmt(V,1)} L</td></tr>
+    <tr><td>Hopfen</td><td class="z">${fmt(hopfenG/b.loth,1)} Loth</td><td class="z">${fmt(hopfenG,0)} g</td></tr>
+    <tr><td>Hefe</td><td class="z">${fmt(hefeG/b.loth,1)} Loth</td><td class="z">${fmt(hefeG,0)} g</td></tr>
+    <tr><td>Kovent</td><td class="z">${fmt(koventL/b.mass,1)} Maß</td><td class="z">${fmt(koventL,1)} L</td></tr>
+    <tr><td>Anstelltemperatur</td><td class="z">${z.R} °R</td><td class="z">${fmt(z.R*1.25,1)} °C</td></tr>`;
+  letztesRezept =
+`HAUSBIER NACH J. G. HAHN (Erfurt 1804) – skaliert mit der Hahn-Werkbank
+https://itzwieseltal.wordpress.com
+
+Ausschlag: ${fmt(V,1)} L (${fmt(V/b.mass,1)} Gothaer Maß), Stärke ${massJeMalter} Maß je Malter, ${z.name}
+Annahmen: ${$('kzBasis').selectedOptions[0].text}, 1 Pfund = ${b.pf} g, Ausbeute ${Math.round(aus*100)} %
+
+${zeilen.map(r => r[0].padEnd(18) + r[1]).join('\n')}
+
+Modellwerte: Stammwürze ${fmt(plato,1)} °P, Alkohol ca. ${fmt(alk,1)} % vol, Bittere ca. ${fmt(ibu,0)} IBU
+
+ABLAUF (§87–105)
+1. Weiches Wasser kochen, so viel in den Bottich, dass das Malz einen Brei gibt; lau werden lassen ("die Hand erträgt die Hitze").
+2. Schrot schnell einrühren, ~7 min durcharbeiten, zugedeckt ¼ h ruhen.
+3. Kochendes Wasser "einbrennen", rühren, zudecken, ruhen bis die Würze hell und klar ist (~1 h).
+4. Erste Würze ablassen, zweiten Aufguss mit kochendem Wasser machen, ebenso ruhen und ablassen.
+5. Würzen getrennt kochen, geronnenen "Kleber" (Bruch) abschöpfen, durch strohgefütterten Korb seihen.
+6. Hopfenextrakt bereiten, alles schnell kühlen, anstellen.
+7. Nach einigen Stunden auf randvolle Fässer, nachfüllen, 36–40 h Spundgärung, dann verspunden und kühl stellen.
+`;
+}
+['sV','sStaerke','sZeit','sMalz','sWach','sKovent','aDichte','aSchwand','aExtrakt','aAusbeute','aAlpha','aUtil','aEVG']
+  .forEach(id => $(id).addEventListener('input', rechneHausbier));
+$('btnRezept').onclick = () => {
+  const blob = new Blob([letztesRezept], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'Hausbier nach Hahn 1804.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('btnOriginal').onclick = () => { $('sV').value = +(500*basis().mass).toFixed(1); $('sStaerke').value = '500'; $('aAusbeute').value = 65; rechneHausbier(); };
+$('btnTopf').onclick = () => { $('sV').value = 10; $('aAusbeute').value = 70; rechneHausbier(); $('mMalz').value = (parseFloat($('rMalz').textContent.replace(',','.'))||1.9).toFixed(2); };
+
+/* ---------- Maische ---------- */
+function rechneMaische() {
+  const m = parseFloat($('mMalz').value)||0, tm = parseFloat($('mTMalz').value);
+  const r1 = parseFloat($('mR1').value), t1 = parseFloat($('mT1').value);
+  const ziel = parseFloat($('mZiel').value), t2 = parseFloat($('mT2').value), verl = parseFloat($('mVerl').value);
+  const cM = 1.7, cW = 4.19, w1 = r1*m;
+  const tE = (m*cM*tm + w1*cW*t1)/(m*cM + w1*cW) - verl/2;
+  const zielEff = ziel + verl/2;
+  const w2 = (m*cM + w1*cW)*(zielEff - tE)/(cW*(t2 - zielEff));
+  $('mE1').textContent = fmt(tE,1) + ' °C';
+  $('mE2').textContent = w2 > 0 ? fmt(w2, w2 < 20 ? 2 : 0) + ' L' : '–';
+  $('mE3').textContent = fmt(w1 + Math.max(0,w2), w1+w2 < 20 ? 2 : 0) + ' L';
+  $('mE4').textContent = fmt((w1+Math.max(0,w2))/m,1) + ' L/kg';
+  let txt = '';
+  if (t1 > 55) txt += 'Vorsicht: Hahn warnt vor zu heißem Einteigwasser, „kochendes verbrennt das Malz und bringt Klumpen zuwege“. ';
+  if (t1 < 30) txt += 'Bei kaltem Wasser „ist die Extraction gar nicht möglich“ (Hahn). ';
+  if (ziel > 72) txt += 'Über ca. 72 °C wird die β-Amylase schnell zerstört: wenig vergärbarer Zucker, süßes, vollmundiges Bier. ';
+  if (ziel < 62) txt += 'Unter ca. 62 °C verkleistert Gerstenstärke noch unvollständig, die Verzuckerung dauert lange. ';
+  if (!txt) txt = 'Eine klassische Verzuckerungstemperatur. Hahns Kennzeichen „bis die Würze hell und klar ist“ entspricht etwa der Jodnormalität nach rund einer Stunde.';
+  $('mText').textContent = txt;
+  const nach = m*1.0 + 0;   // grobe Annahme
+  $('mZweit').textContent = `Nach dem Ablassen der ersten Würze bleiben grob ${fmt(m*1.0,1)} L Flüssigkeit im Treber. Für den zweiten Aufguss nimmt man wieder kochendes Wasser, typisch etwa ${fmt(m*2,1)}–${fmt(m*2.5,1)} L, rührt tüchtig um und lässt ihn ebenfalls bis zur Klarheit stehen. Die zweite Würze wird getrennt und kürzer gekocht als die erste (§92).`;
+  zeichneMaischPlot(tm, tE, ziel);
+}
+['mMalz','mTMalz','mR1','mT1','mZiel','mT2','mVerl'].forEach(id => $(id).addEventListener('input', rechneMaische));
+
+function plotRahmen(cv, tMax, yMin, yMax) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  const L = 44, R = 12, T = 10, B = 28;
+  const X = t => L + (w-L-R)*t/tMax, Y = v => T + (h-T-B)*(1-(v-yMin)/(yMax-yMin));
+  g.fillStyle = '#fffdf7'; g.fillRect(0,0,w,h);
+  const band = (a,b,c) => { g.fillStyle = c; g.fillRect(L, Y(b), w-L-R, Y(a)-Y(b)); };
+  band(55,66,'rgba(120,180,110,.30)');
+  band(64,75,'rgba(230,180,80,.32)');
+  band(78,yMax,'rgba(200,90,60,.22)');
+  g.strokeStyle = '#c9b58f'; g.fillStyle = '#5a4a38'; g.font = '12px Georgia'; g.lineWidth = 1;
+  for (let v = Math.ceil(yMin/10)*10; v <= yMax; v += 10) {
+    g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w-R, Y(v)); g.stroke(); g.fillText(v+'°', 8, Y(v)+4);
+  }
+  const step = tMax > 200 ? 60 : tMax > 60 ? 30 : 10;
+  for (let t = 0; t <= tMax; t += step) { g.fillText(t+' min', X(t)-12, h-8); }
+  return {g, X, Y, w, h};
+}
+function zeichneMaischPlot(tm, tE, ziel) {
+  const p = plotRahmen($('plotMaische'), 100, 0, 100);
+  const pts = [[0,tm],[1,tm],[2,tE],[9,tE],[24,tE],[26,ziel],[86,ziel-3],[100,ziel-4]];
+  p.g.strokeStyle = '#8b2e16'; p.g.lineWidth = 2.5; p.g.beginPath();
+  pts.forEach((q,i) => i ? p.g.lineTo(p.X(q[0]),p.Y(q[1])) : p.g.moveTo(p.X(q[0]),p.Y(q[1]))); p.g.stroke();
+  p.g.fillStyle = '#2b2118'; p.g.font = '12px Georgia';
+  p.g.fillText('Einteigen', p.X(2), p.Y(tE)-8);
+  p.g.fillText('¼ h Ruhe', p.X(10), p.Y(tE)+16);
+  p.g.fillText('Einbrennen', p.X(24), p.Y(ziel)-10);
+  p.g.fillText('Ruhe „bis die Würze hell und klar ist“', p.X(34), p.Y(ziel)+18);
+}
+
+/* ---------- Maschinen-Tabelle ---------- */
+function baueMaschTabelle() {
+  const f = basis().fu, z = f/12;
+  const rows = [
+    ['Bottich A, Höhe','3 Fuß',3*f],['Bottich A, Breite','5 Fuß',5*f],
+    ['Ausschnitt im Holzboden','3 Fuß',3*f],['Kupferkuppel Q, Durchmesser','2 Fuß 3 Zoll',27*z],
+    ['Kuppel, Wölbung','7 Zoll',7*z],['Kupferrand RR','7 Zoll',7*z],
+    ['Feuerstelle G, Rost bis Boden','18 Zoll',18*z],['Feuerloch c–d','10 Zoll hoch',10*z],
+    ['Aschentür a–b','9 Zoll hoch',9*z],['Rauchkanal k','6 Zoll im Quadrat',6*z],
+    ['Mauer zwischen Feuer und Holz','mind. 6 Zoll',6*z],['Zunge H','7 Zoll breit',7*z],
+    ['Schöpfschacht S','15 × 15 Zoll',15*z]
+  ];
+  const V = Math.PI*Math.pow(2.5*f,2)*3*f;
+  $('tabMasch').innerHTML = '<tr><th>Bauteil</th><th>Hahn</th><th>metrisch</th></tr>' +
+    rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="z">${fmt(r[2]*100,1)} cm</td></tr>`).join('') +
+    `<tr><td>Bottichinhalt gesamt</td><td>–</td><td class="z">${fmt(V*1000,0)} L</td></tr>
+     <tr><td>davon unter dem Senkboden (⅔)</td><td>–</td><td class="z">${fmt(V*1000*2/3,0)} L</td></tr>`;
+}
+
+/* ---------- Simulation ---------- */
+const sim = { t:0, T:15, laeuft:false, beta:0, alpha:0, aus:0, kocht:0, verlauf:[[0,15]], schoepfen:false };
+function fBeta(T) { if (T < 50 || T > 72) return 0; return T <= 62 ? (T-50)/12 : (72-T)/10; }
+function fAlpha(T) { if (T < 60 || T > 80) return 0; return T <= 71 ? (T-60)/11 : (80-T)/9; }
+function simSchritt(dt) { // dt in s Simulationszeit
+  const P = parseFloat($('simP').value), mW = parseFloat($('simWasser').value)||1, mM = parseFloat($('simMalz').value)||0;
+  const C = mW*4.19 + mM*1.7 + 120;               // kJ/K, 120 = Holz, Kupfer, Mauerwerk anteilig
+  const UA = 0.035 + (sim.schoepfen ? 0.03 : 0);  // kW/K, Schöpfen kostet Wärme
+  let q = P - UA*(sim.T - 15);
+  if (sim.T >= 100) { sim.T = 100; sim.kocht += dt; q = 0; }
+  sim.T = Math.min(100, sim.T + q*dt/C);
+  if (!sim.schoepfen && sim.T >= parseFloat($('simStart').value)) sim.schoepfen = true;
+  if (sim.schoepfen) {
+    sim.beta += fBeta(sim.T)*dt/60;
+    sim.alpha += fAlpha(sim.T)*dt/60;
+  }
+  sim.t += dt;
+  if (sim.verlauf.length === 0 || sim.t - sim.verlauf[sim.verlauf.length-1][0] >= 30) sim.verlauf.push([sim.t, sim.T]);
+}
+function simAnzeige() {
+  const min = sim.t/60;
+  $('oZeit').textContent = Math.floor(min/60) + ':' + String(Math.floor(min%60)).padStart(2,'0');
+  $('oT').textContent = fmt(sim.T,1) + ' °C';
+  $('oR').textContent = fmt(sim.T*0.8,1) + ' °R';
+  let zust = 'Wasser wird heiß';
+  if (sim.schoepfen) zust = 'Schöpfen und Aufgießen';
+  if (sim.T >= 100) zust = 'Würze kocht ' + Math.floor(sim.kocht/60) + ' min';
+  if (!sim.laeuft && sim.t === 0) zust = 'kalt';
+  $('oZust').textContent = zust;
+  const aus = 1 - Math.exp(-(sim.alpha + 0.4*sim.beta)/22);
+  sim.aus = aus;
+  const evg = 50 + 32*(1 - Math.exp(-sim.beta/18));
+  const mM = parseFloat($('simMalz').value)||0, mW = parseFloat($('simWasser').value)||1;
+  const ext = mM*0.75*0.85*aus;
+  const volBier = Math.max(1, mW - mM*1.0 - mW*0.06*Math.min(1, sim.kocht/3600));
+  $('oBeta').textContent = fmt(sim.beta,0);
+  $('oAlpha').textContent = fmt(sim.alpha,0);
+  $('oAus').textContent = fmt(aus*100,0) + ' %';
+  $('oPlato').textContent = sim.schoepfen ? fmt(platoAus(ext, volBier),1) + ' °P' : '–';
+  $('oEVG').textContent = sim.beta > 0.5 ? fmt(evg,0) + ' %' : '–';
+}
+function zeichneSim() {
+  const tMax = Math.max(120, Math.ceil(sim.t/60/30)*30 + 30);
+  const p = plotRahmen($('plotSim'), tMax, 0, 105);
+  p.g.strokeStyle = '#8b2e16'; p.g.lineWidth = 2.5; p.g.beginPath();
+  sim.verlauf.forEach((q,i) => { const x = p.X(q[0]/60), y = p.Y(q[1]); i ? p.g.lineTo(x,y) : p.g.moveTo(x,y); });
+  p.g.lineTo(p.X(sim.t/60), p.Y(sim.T)); p.g.stroke();
+  const st = parseFloat($('simStart').value);
+  p.g.setLineDash([4,4]); p.g.strokeStyle = '#3f6b3a'; p.g.lineWidth = 1;
+  p.g.beginPath(); p.g.moveTo(p.X(0), p.Y(st)); p.g.lineTo(p.w-12, p.Y(st)); p.g.stroke(); p.g.setLineDash([]);
+  p.g.fillStyle = '#3f6b3a'; p.g.fillText('Schöpfen ab hier', p.X(2), p.Y(st)-4);
+}
+$('simP').addEventListener('input', () => $('simPo').textContent = $('simP').value + ' kW');
+$('simPo').textContent = $('simP').value + ' kW';
+$('simStartBtn').onclick = () => { sim.laeuft = true; };
+$('simPause').onclick = () => { sim.laeuft = !sim.laeuft; };
+$('simReset').onclick = () => {
+  Object.assign(sim, { t:0, T:15, laeuft:false, beta:0, alpha:0, aus:0, kocht:0, verlauf:[[0,15]], schoepfen:false });
+  simAnzeige(); zeichneSim();
+};
+
+/* ---------- 3D-Szene ---------- */
+let R3 = null;
+function initSzene() {
+  if (R3) return;
+  if (typeof THREE === 'undefined') {
+    const c = $('szene'), g = c.getContext('2d'); c.width = c.clientWidth; c.height = c.clientHeight;
+    g.fillStyle = '#5a4a38'; g.font = '16px Georgia';
+    g.fillText('three.js konnte nicht geladen werden – die Simulation läuft trotzdem.', 20, 40);
+    return;
+  }
+  const cv = $('szene');
+  const renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+  renderer.localClippingEnabled = true;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xd9cdb3);
+  const cam = new THREE.PerspectiveCamera(40, 1, 0.05, 50);
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x6b5a44, 0.75));
+  const sonne = new THREE.DirectionalLight(0xffffff, 0.7); sonne.position.set(3,5,4); scene.add(sonne);
+  const feuerLicht = new THREE.PointLight(0xff7a2a, 0, 1.4); scene.add(feuerLicht);
+
+  const f = basis().fu, z = f/12;
+  const rB = 2.5*f, hB = 3*f;                      // Bottich
+  const hHerd = 9*z + 2*z + 18*z;                  // Asche + Rost + Feuerraum
+  const yB = hHerd;                                // Unterkante Bottich
+  const schnitt = [new THREE.Plane(new THREE.Vector3(0,0,-1), 0)];
+  const mats = [];
+  const M = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({side:THREE.DoubleSide}, o)); mats.push(m); return m; };
+
+  const mZiegel = M({color:0xa4553a, roughness:.95});
+  const mZiegelInnen = M({color:0x4a2a1e, roughness:1});
+  const mHolz = M({color:0x8a6236, roughness:.8});
+  const mHolzHell = M({color:0xb08a58, roughness:.85});
+  const mEisen = M({color:0x3a3a3a, metalness:.6, roughness:.5});
+  const mKupfer = M({color:0xc8743a, metalness:.85, roughness:.3});
+  const mWasser = M({color:0x6a9fc0, transparent:true, opacity:.55, roughness:.1});
+  const mMalz = M({color:0xd9b86c, roughness:1});
+  const mBlech = M({color:0x9a9a9a, metalness:.5, roughness:.4});
+  const mBoden = new THREE.MeshStandardMaterial({color:0x8c7f6a, roughness:1});
+
+  const boden = new THREE.Mesh(new THREE.PlaneGeometry(8,8), mBoden);
+  boden.rotation.x = -Math.PI/2; scene.add(boden);
+
+  // Herd C aus Backstein, mit Hohlraum (aus Wänden zusammengesetzt)
+  const herdB = 2*rB + 0.3, herdT = 2*rB + 0.3, wand = 6*z + 0.02;
+  const herd = new THREE.Group(); scene.add(herd);
+  const box = (w,h,d,x,y,zz,m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); b.position.set(x,y,zz); herd.add(b); return b; };
+  // Bodenplatte + Seitenwände
+  box(herdB, 0.04, herdT, 0, 0.02, 0, mZiegel);
+  box(wand, hHerd, herdT, -herdB/2+wand/2, hHerd/2, 0, mZiegel);
+  box(wand, hHerd, herdT,  herdB/2-wand/2, hHerd/2, 0, mZiegel);
+  box(herdB, hHerd, wand, 0, hHerd/2, -herdT/2+wand/2, mZiegel);
+  // Vorderwand mit Feuerloch und Aschentür
+  const vorn = herdT/2 - wand/2, tuerB = 0.32;
+  box((herdB-tuerB)/2, hHerd, wand, -(herdB+tuerB)/4, hHerd/2, vorn, mZiegel);
+  box((herdB-tuerB)/2, hHerd, wand,  (herdB+tuerB)/4, hHerd/2, vorn, mZiegel);
+  box(tuerB, 0.06, wand, 0, 9*z + 0.03 + 0.02, vorn, mZiegel);          // Steg zwischen Asche- und Feuerloch
+  box(tuerB, hHerd-(9*z+2*z+10*z), wand, 0, hHerd-(hHerd-(9*z+2*z+10*z))/2, vorn, mZiegel);
+  // Deckplatte mit rundem Feuerloch unter der Kuppel (als Ring)
+  const dShape = new THREE.Shape();
+  dShape.moveTo(-herdB/2, -herdT/2); dShape.lineTo(herdB/2, -herdT/2); dShape.lineTo(herdB/2, herdT/2); dShape.lineTo(-herdB/2, herdT/2); dShape.lineTo(-herdB/2, -herdT/2);
+  const dLoch = new THREE.Path(); dLoch.absarc(0, 0, 13.5*z, 0, Math.PI*2, true); dShape.holes.push(dLoch);
+  const deck = new THREE.Mesh(new THREE.ShapeGeometry(dShape, 48), mZiegel);
+  deck.rotation.x = -Math.PI/2; deck.position.y = hHerd; herd.add(deck);
+  // Innenfutter dunkel
+  const innen = new THREE.Mesh(new THREE.CylinderGeometry(13.5*z, 13.5*z, 18*z, 32, 1, true), mZiegelInnen);
+  innen.position.y = hHerd - 9*z; herd.add(innen);
+  // Rost
+  for (let i = -5; i <= 5; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.04, 2*13*z), mEisen);
+    s.position.set(i*0.045, 9*z + z, 0); herd.add(s);
+  }
+  // Zunge H
+  box(7*z, 18*z*0.85, 0.06, 0.12, hHerd - 18*z*0.85/2, -0.05, mZiegel);
+  // Rauchkanal und Schornsteinansatz E
+  box(0.5, 6*z, 6*z, herdB/2 + 0.2, hHerd - 3*z - 0.05, 0, mZiegel);
+  const schlot = box(0.45, hHerd + 0.9, 0.45, herdB/2 + 0.55, (hHerd+0.9)/2, 0, mZiegel);
+  // Türen
+  const tuerA = box(tuerB-0.02, 9*z, 0.015, 0, 9*z/2+0.04, herdT/2+0.008, mEisen);
+
+  // Bottich: Dauben
+  const bot = new THREE.Group(); bot.position.y = yB; scene.add(bot);
+  const nD = 44;
+  for (let i = 0; i < nD; i++) {
+    const a = i/nD*Math.PI*2;
+    const d = new THREE.Mesh(new THREE.BoxGeometry(2*Math.PI*rB/nD*0.96, hB, 0.04), i%2 ? mHolz : mHolzHell);
+    d.position.set(Math.sin(a)*rB, hB/2, Math.cos(a)*rB); d.rotation.y = a; bot.add(d);
+  }
+  // Reifen, unterster aus Eisen
+  [0.08, 0.36, 0.64, 0.92].forEach((h,i) => {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(rB+0.025, 0.014, 6, 64), i === 0 ? mEisen : M({color:0x6b4a26, roughness:.9}));
+    r.rotation.x = Math.PI/2; r.position.y = h*hB; bot.add(r);
+  });
+  // Holzboden mit Ausschnitt (3 Fuß)
+  const holzboden = new THREE.Mesh(new THREE.RingGeometry(1.5*f, rB, 48), mHolz);
+  holzboden.rotation.x = -Math.PI/2; holzboden.position.y = 0.02; bot.add(holzboden);
+  // Kupferrand und Kuppel
+  const rand = new THREE.Mesh(new THREE.RingGeometry(13.5*z, 13.5*z + 7*z, 48), mKupfer);
+  rand.rotation.x = -Math.PI/2; rand.position.y = 0.025; bot.add(rand);
+  const a = 13.5*z, hk = 7*z, Rk = (a*a + hk*hk)/(2*hk);
+  const kuppel = new THREE.Mesh(new THREE.SphereGeometry(Rk, 48, 16, 0, Math.PI*2, 0, Math.asin(a/Rk)), mKupfer);
+  kuppel.position.y = 0.025 + hk - Rk; bot.add(kuppel);
+  // Senkboden bei 2/3, Leisten, Löcher, Schacht S mit Schutz
+  const ySenk = hB*2/3;
+  const senk = new THREE.Mesh(new THREE.CylinderGeometry(rB-0.01, rB-0.01, 0.035, 64), mHolzHell);
+  senk.position.y = ySenk; bot.add(senk);
+  const leiste = new THREE.Mesh(new THREE.TorusGeometry(rB-0.03, 0.025, 4, 48), mHolz);
+  leiste.rotation.x = Math.PI/2; leiste.position.y = ySenk - 0.04; bot.add(leiste);
+  const sB = 15*z, sX = 0, sZ = -(rB - sB/2 - 0.12);
+  const lochGeo = new THREE.CircleGeometry(0.011, 8), lochMat = M({color:0x2a1d10});
+  const loecher = new THREE.InstancedMesh(lochGeo, lochMat, 900); let nL = 0;
+  const dummy = new THREE.Object3D();
+  for (let x = -rB; x <= rB; x += 0.075) for (let zz = -rB; zz <= rB; zz += 0.075) {
+    if (x*x + zz*zz > (rB-0.06)**2) continue;
+    if (Math.abs(x-sX) < sB/2+0.03 && Math.abs(zz-sZ) < sB/2+0.03) continue;
+    if (nL >= 900) break;
+    dummy.position.set(x, ySenk + 0.019, zz); dummy.rotation.x = -Math.PI/2; dummy.updateMatrix();
+    loecher.setMatrixAt(nL++, dummy.matrix);
+  }
+  loecher.count = nL; bot.add(loecher);
+  const schacht = new THREE.Mesh(new THREE.BoxGeometry(sB, 0.04, sB), M({color:0x1a120a}));
+  schacht.position.set(sX, ySenk+0.002, sZ); bot.add(schacht);
+  const hSchutz = hB - ySenk;
+  [[sX-sB/2, sZ, 0.012, sB],[sX+sB/2, sZ, 0.012, sB],[sX, sZ+sB/2, sB, 0.012]].forEach(w => {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(w[2], hSchutz, w[3]), mBlech);
+    s.position.set(w[0], ySenk + hSchutz/2, w[1]); bot.add(s);
+  });
+  // Wasser/Würze und Malzbett
+  const wasser = new THREE.Mesh(new THREE.CylinderGeometry(rB-0.03, rB-0.03, 1, 64), mWasser);
+  bot.add(wasser);
+  const malz = new THREE.Mesh(new THREE.CylinderGeometry(rB-0.03, rB-0.03, 1, 64), mMalz);
+  bot.add(malz);
+  const matte = new THREE.Mesh(new THREE.CylinderGeometry(rB-0.03, rB-0.03, 0.008, 64), M({color:0xe9e0c8}));
+  matte.position.y = ySenk + 0.022; bot.add(matte);
+  // Zapfen B und Gefäß D
+  const zapfen = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 12), mHolz);
+  zapfen.rotation.x = Math.PI/2; zapfen.position.set(0, 0.08, rB+0.05); bot.add(zapfen);
+  const gefD = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.32, 32, 1, true), mHolzHell);
+  gefD.position.set(0, 0.2, herdT/2 + 0.45); scene.add(gefD);
+  // Deckel (halb offen)
+  const deckel = new THREE.Mesh(new THREE.CylinderGeometry(rB+0.03, rB+0.03, 0.035, 64, 1, false, 0, Math.PI), mHolz);
+  deckel.position.set(0, yB + hB + 0.02, 0); deckel.rotation.y = Math.PI/2; scene.add(deckel);
+  // Schöpfgefäß
+  const eimer = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.16, 20, 1, true), mHolz);
+  scene.add(eimer); eimer.visible = false;
+  // Flammen
+  const flammen = new THREE.Group(); flammen.position.y = 11*z + 0.02; scene.add(flammen);
+  const mFl = new THREE.MeshBasicMaterial({color:0xff8a2a, transparent:true, opacity:.85}); mats.push(mFl);
+  const mFl2 = new THREE.MeshBasicMaterial({color:0xffd060, transparent:true, opacity:.9}); mats.push(mFl2);
+  for (let i = 0; i < 9; i++) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.05+Math.random()*0.04, 0.25, 8), i%3 ? mFl : mFl2);
+    c.position.set((Math.random()-0.5)*0.4, 0.12, (Math.random()-0.5)*0.4); c.userData.ph = Math.random()*6; flammen.add(c);
+  }
+  // Holzscheite
+  for (let i = 0; i < 4; i++) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.45, 8), M({color:0x3a2614}));
+    s.rotation.z = Math.PI/2; s.rotation.y = i*0.7; s.position.set(0, 11*z + 0.05, (i-1.5)*0.08); scene.add(s);
+  }
+  // Dampf
+  const dampf = []; const mD = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.25, depthWrite:false});
+  for (let i = 0; i < 26; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mD); s.visible = false; scene.add(s); dampf.push(s); }
+  // Gießstrahl
+  const strahl = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.3, 8), M({color:0x8fb4cc, transparent:true, opacity:.7}));
+  scene.add(strahl); strahl.visible = false;
+
+  // Beschriftungen als Sprites
+  const texte = new THREE.Group(); scene.add(texte);
+  function label(txt, x, y, zz) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    const g = c.getContext('2d'); g.font = 'bold 40px Georgia'; const w = g.measureText(txt).width + 30;
+    g.fillStyle = 'rgba(251,246,234,.92)'; g.strokeStyle = '#8b2e16'; g.lineWidth = 3;
+    g.fillRect(2,2,w,88); g.strokeRect(2,2,w,88); g.fillStyle = '#2b2118'; g.fillText(txt, 16, 60);
+    const t = new THREE.CanvasTexture(c);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false}));
+    s.scale.set(0.75, 0.14, 1); s.center.set(0, 0.5); s.position.set(x, y, zz); s.renderOrder = 10; texte.add(s);
+  }
+  label('A Bottich', -rB-0.2, yB+hB*0.85, 0.1);
+  label('M Malz', 0.25, yB+ySenk+0.12, -0.2);
+  label('L Wasser / Würze', 0.25, yB+0.32, -0.2);
+  label('Q Kupferkuppel', -0.75, yB+0.12, -0.1);
+  label('S Schöpfschacht', sX+0.25, yB+hB+0.08, sZ);
+  label('G Feuerstelle', -0.9, hHerd*0.62, 0);
+  label('F Aschenherd', -0.9, 0.12, 0.05);
+  label('H Zunge', 0.22, hHerd-0.05, -0.1);
+  label('E Rauchkanal', herdB/2+0.1, hHerd+0.95, 0);
+  label('B Zapfen → D', 0.1, yB+0.1, rB+0.15);
+
+  // Kamera-Steuerung
+  const ziel = new THREE.Vector3(0, yB*0.85, 0);
+  const kam = { r:4.2, th:0.55, ph:0.32 };
+  function setzeKamera() {
+    cam.position.set(ziel.x + kam.r*Math.sin(kam.th)*Math.cos(kam.ph), ziel.y + kam.r*Math.sin(kam.ph), ziel.z + kam.r*Math.cos(kam.th)*Math.cos(kam.ph));
+    cam.lookAt(ziel);
+  }
+  let zieh = null; const zeiger = new Map();
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); zeiger.set(e.pointerId, {x:e.clientX, y:e.clientY}); zieh = {b:e.button, x:e.clientX, y:e.clientY}; });
+  cv.addEventListener('pointerup', e => { zeiger.delete(e.pointerId); zieh = null; pinchD = 0; });
+  let pinchD = 0;
+  cv.addEventListener('pointermove', e => {
+    if (!zeiger.has(e.pointerId)) return;
+    zeiger.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (zeiger.size === 2) {
+      const [p1,p2] = [...zeiger.values()]; const d = Math.hypot(p1.x-p2.x, p1.y-p2.y);
+      if (pinchD) kam.r = Math.min(9, Math.max(1.2, kam.r*pinchD/d)); pinchD = d; setzeKamera(); return;
+    }
+    if (!zieh) return;
+    const dx = e.clientX - zieh.x, dy = e.clientY - zieh.y; zieh.x = e.clientX; zieh.y = e.clientY;
+    if (zieh.b === 2 || e.shiftKey) {
+      const rechts = new THREE.Vector3().subVectors(cam.position, ziel).cross(cam.up).normalize();
+      ziel.addScaledVector(rechts, dx*0.004*kam.r/4); ziel.y += dy*0.004*kam.r/4;
+    } else { kam.th -= dx*0.008; kam.ph = Math.min(1.45, Math.max(-0.2, kam.ph + dy*0.008)); }
+    setzeKamera();
+  });
+  cv.addEventListener('wheel', e => { e.preventDefault(); kam.r = Math.min(9, Math.max(1.2, kam.r*(1 + Math.sign(e.deltaY)*0.08))); setzeKamera(); }, {passive:false});
+  setzeKamera();
+
+  function schnittSetzen() {
+    const an = $('vSchnitt').checked;
+    mats.forEach(m => { m.clippingPlanes = an ? schnitt : []; m.needsUpdate = true; });
+  }
+  $('vSchnitt').addEventListener('change', schnittSetzen); schnittSetzen();
+  $('vText').addEventListener('change', () => texte.visible = $('vText').checked);
+
+  R3 = { renderer, scene, cam, cv, wasser, malz, flammen, feuerLicht, eimer, dampf, strahl, rB, hB, yB, ySenk, sX, sZ, mWasser, mMalz, tuerA };
+  let alt = performance.now(), eimerPh = 0;
+  function frame(jetzt) {
+    const dtR = Math.min(0.1, (jetzt - alt)/1000); alt = jetzt;
+    // Pegel
+    const flaeche = Math.PI*(rB-0.03)**2;
+    const mW = parseFloat($('simWasser').value)||0, mM = parseFloat($('simMalz').value)||0;
+    const imMalz = sim.schoepfen ? Math.min(mM*1.0, 0.04*flaeche*1000) : 0;
+    const hW = Math.max(0.01, Math.min(R3.ySenk - 0.05, (mW - imMalz)/1000/flaeche));
+    wasser.scale.y = hW; wasser.position.y = 0.03 + hW/2;
+    const hM = Math.max(0.01, (mM/0.5)/1000/flaeche);
+    malz.scale.y = hM; malz.position.y = R3.ySenk + 0.026 + hM/2;
+    const fa = sim.aus;
+    mWasser.color.setRGB(0.42 + 0.35*fa, 0.62 - 0.12*fa, 0.75 - 0.6*fa);
+    mWasser.opacity = 0.5 + 0.35*fa;
+    mMalz.color.setRGB(0.85 - 0.25*fa, 0.72 - 0.25*fa, 0.42 - 0.2*fa);
+    // Feuer
+    const feuer = sim.laeuft || (sim.t > 0 && sim.T > 20);
+    flammen.visible = feuer && sim.laeuft;
+    const P = parseFloat($('simP').value);
+    flammen.children.forEach(c => { const s = (0.6 + P/60) * (0.8 + 0.3*Math.sin(jetzt/90 + c.userData.ph)); c.scale.set(1, s, 1); });
+    feuerLicht.position.set(0, 0.35, 0.1); feuerLicht.intensity = flammen.visible ? 0.7 + 0.25*Math.sin(jetzt/70) : 0;
+    // Schöpfen
+    eimer.visible = sim.schoepfen && sim.laeuft;
+    strahl.visible = false;
+    if (eimer.visible) {
+      eimerPh = (eimerPh + dtR*0.35) % 1;
+      const yTief = yB + 0.03 + hW*0.6, yHoch = yB + hB + 0.35;
+      let x = R3.sX, y, zz = R3.sZ;
+      if (eimerPh < 0.25) y = yHoch + (yTief - yHoch)*(eimerPh/0.25);
+      else if (eimerPh < 0.5) y = yTief + (yHoch - yTief)*((eimerPh-0.25)/0.25);
+      else { const u = (eimerPh-0.5)/0.5; const w = u*Math.PI*2; x = Math.sin(w)*rB*0.5; zz = R3.sZ + (Math.cos(w)*-1 + 1)*rB*0.55; y = yHoch;
+        strahl.visible = true; strahl.position.set(x+0.06, yHoch - 0.25, zz); }
+      eimer.position.set(x, y, zz);
+      eimer.rotation.z = eimerPh >= 0.5 ? -0.9 : 0;
+    }
+    // Dampf
+    dampf.forEach((d,i) => {
+      const an = sim.T > 80 && sim.laeuft;
+      d.visible = an;
+      if (an) {
+        const ph = ((jetzt/1000*0.4 + i/dampf.length) % 1);
+        const w = i*2.399;
+        d.position.set(Math.cos(w)*rB*0.6*(0.3+ph*0.5), yB + hB + ph*1.0, Math.sin(w)*rB*0.6*(0.3+ph*0.5));
+        d.scale.setScalar(0.6 + ph*1.8); d.material.opacity = 0.22*(1-ph)*Math.min(1,(sim.T-80)/15);
+      }
+    });
+    renderer.render(scene, cam);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+let simAlt = performance.now();
+function simTakt(jetzt) {
+  const dt = Math.min(0.1, (jetzt - simAlt)/1000); simAlt = jetzt;
+  if (sim.laeuft) {
+    const tempo = parseFloat($('simTempo').value);
+    const n = 20; for (let i = 0; i < n; i++) simSchritt(dt*tempo/n);
+    simAnzeige();
+    if ($('maschine').classList.contains('aktiv')) zeichneSim();
+  }
+  requestAnimationFrame(simTakt);
+}
+requestAnimationFrame(simTakt);
+function groesse() {
+  if (!R3) return;
+  const w = R3.cv.clientWidth, h = R3.cv.clientHeight;
+  R3.renderer.setSize(w, h, false); R3.cam.aspect = w/h; R3.cam.updateProjectionMatrix();
+}
+window.addEventListener('resize', () => { groesse(); zeichneSim(); rechneMaische(); });
+
+/* ---------- Brautag ---------- */
+function rechneBrautag() {
+  const [hh, mm] = $('bStart').value.split(':').map(Number);
+  let t = hh*60 + mm;
+  const jz = $('bZeit').value;
+  const kuehl = jz === 'sommer' ? 360 : jz === 'winter' ? 180 : 300;
+  const z = ZEIT[jz];
+  const schritte = [
+    ['Wasser im Kessel kochen, abschäumen (§26f.)', 90, '~', '§24–27'],
+    ['Teil davon in den Stellbottich, lau werden lassen', 30, '~', '§87'],
+    ['Schrot einteigen, eine halbe Viertelstunde durcharbeiten', 8, '', '§87'],
+    ['Zugedeckt ruhen; zweiten Kessel Wasser kochen', 15, '', '§87'],
+    ['Kochendes Wasser einbrennen, durcharbeiten, zudecken', 10, '~', '§87'],
+    ['Ruhen, bis die Würze hell und klar ist', 60, '', '§87'],
+    ['Erste Würze ablassen und abdecken; Wasser für den zweiten Aufguss kochen', 40, '~', '§87f.'],
+    ['Erste Würze kochen, Bruch abschöpfen · zugleich zweiter Aufguss ruht', 90, '~', '§88, §90'],
+    ['Erste Würze durch Strohkorb ins Kühlgefäß; zweite Würze kochen (kürzer)', 60, '~', '§91f.'],
+    ['Hopfen mit kochendem Wasser übergießen, 1 h ziehen, dann ¼ h mit Würze kochen', 75, '', '§95f.'],
+    ['Kovent: kaltes Wasser auf die Treber, später kochen und wieder darübergießen', 0, '~', '§89'],
+    ['Würzen kühlen, im Sommer mit Luftzug, oft umrühren', kuehl, '', '§93'],
+    [`Alles in den Gärbottich, Hefe ½ h vorher mit Würze anrühren; anstellen bei ≤ ${z.R} °R`, 30, '', '§101–104'],
+    ['Bottichgärung, bis die Hefe einige Hände hoch steht', jz === 'winter' ? 360 : 240, '~', '§105'],
+    ['Auf randvolle Fässer im Keller, oft nachfüllen', 2280, '', '§106f.'],
+    ['Spund säubern, mit kaltem Wasser auffüllen, verspunden, Keller kühlen', 0, '', '§110']
+  ];
+  const uhr = x => { const d = Math.floor(x/1440), r = ((x%1440)+1440)%1440;
+    return (d ? `+${d} T. ` : '') + String(Math.floor(r/60)).padStart(2,'0') + ':' + String(r%60).padStart(2,'0'); };
+  let html = '<tr><th>Uhrzeit</th><th>Arbeit</th><th>Dauer</th><th>bei Hahn</th></tr>';
+  schritte.forEach(s => {
+    const dauer = s[1] >= 120 ? fmt(s[1]/60, s[1]%60 ? 1 : 0) + ' h' : (s[1] ? s[1] + ' min' : 'parallel');
+    html += `<tr><td class="z">${uhr(t)}</td><td>${s[0]}</td><td class="z">${s[2]}${dauer}</td><td>${s[3]}</td></tr>`;
+    t += s[1];
+  });
+  html += `<tr><td class="z">${uhr(t + 3*1440)}</td><td><b>Bier ist trinkbar</b> („nach Verlaufe einiger Tage“)</td><td class="z">~3 Tage</td><td>§110</td></tr>`;
+  $('tabBrautag').innerHTML = html;
+}
+['bStart','bZeit'].forEach(id => $(id).addEventListener('input', rechneBrautag));
+
+/* ---------- Start ---------- */
+rechneEinheiten(); rechneHausbier(); rechneMaische(); baueMaschTabelle(); rechneBrautag(); simAnzeige();
+</script>
+</body>
+</html>
