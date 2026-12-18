@@ -132,6 +132,7 @@ table.pliste td small{color:#888}
     <label title="Anschlagdynamik (beim Original nicht vorhanden)"><input type="checkbox" id="vel"> Anschlag</label>
     <label title="Streuung der Stimmenchips 80017A: jede Stimme hat ein etwas anderes Filter (0 = sechs identische Stimmen)">Streuung <select id="streu"><option value="0">aus</option><option value="0.3" selected>wenig</option><option value="0.7">viel</option></select></label>
     <label title="Pitch-Bereich des Benders bei voller DCO-Empfindlichkeit">Bend <select id="bendRange"><option value="2">± 2</option><option value="5">± 5</option><option value="7">± 7</option><option value="12" selected>± 12</option></select></label>
+    <label title="Wie die Hardware: alle Steuerspannungen im 4,2-ms-Raster über den 12-Bit-D/A, DCO-Tonhöhe aus ganzzahligen 8253-Teilern, Schieberegler mit 7 Bit. Aus = feines Raster ohne Stufen."><input type="checkbox" id="hwRaster" checked> HW-Raster</label>
     <button id="btnHalte" title="Haltepedal (Leertaste, MIDI CC 64)">Hold</button>
     <button id="btnPanik">⏹ Panik</button>
     <span id="meldung" class="hinweis"></span>
@@ -200,10 +201,10 @@ table.pliste td small{color:#888}
 
   <div class="seite" id="t-mess">
     <div class="karte">
-      <table class="stimmen"><thead><tr><th>Stimme</th><th>Note</th><th>Taste</th><th>Hüllkurve</th><th>VCF</th><th>Pulsbreite</th></tr></thead><tbody id="stimmTab"></tbody></table>
+      <table class="stimmen"><thead><tr><th>Stimme</th><th>Note</th><th>8253-Teiler</th><th>Taste</th><th>Hüllkurve</th><th>VCF</th><th>Pulsbreite</th></tr></thead><tbody id="stimmTab"></tbody></table>
       <div class="mess">
         <div><b>LFO</b><span id="mLfo">—</span></div><div><b>Bender</b><span id="mRad">—</span></div>
-        <div><b>Chorus</b><span id="mCho">—</span></div><div><b>Audio</b><span id="mAudio">—</span></div>
+        <div><b>Chorus</b><span id="mCho">—</span></div><div><b>Audio / D/A</b><span id="mAudio">—</span></div>
       </div>
       <canvas id="oszi" width="1100" height="220"></canvas>
       <div style="height:8px"></div>
@@ -221,17 +222,27 @@ table.pliste td small{color:#888}
       <table>
         <tr><th>Stimmen</th><td>6, je DCO, Sub-Oszillator, Rauschen, Tiefpass 24 dB/Okt. (IR3109 im 80017A), VCA</td></tr>
         <tr><th>LFO</th><td>Dreieck, 0,1–30 Hz, Delay 0–3 s</td></tr>
-        <tr><th>DCO</th><td>Range 16′/8′/4′, Puls (PWM von LFO oder von Hand), Sägezahn, Sub-Oszillator (Rechteck eine Oktave tiefer), Rauschen, LFO-Modulation</td></tr>
+        <tr><th>DCO</th><td>8-MHz-Quarz, Teiler IC35 (÷ 2/4/8 für 4′/8′/16′), zwei 8253-Zählerbausteine, Wellenformer MC5534A: Sägezahn, Puls 50–95 % (PWM von LFO oder von Hand), Sub-Rechteck eine Oktave tiefer, Rauschen; Tune ±50 Cent, LFO ±400 Cent, Bender ±1200 Cent</td></tr>
         <tr><th>HPF</th><td>vier Stellungen: 0 = Bassanhebung, 1 = linear, 2 und 3 = Hochpass</td></tr>
-        <tr><th>VCF</th><td>Frequenz, Resonanz bis Eigenschwingung, Hüllkurve mit Polaritätsschalter, LFO, Keyboard 0–100 %</td></tr>
+        <tr><th>VCF</th><td>5 Hz – 50 kHz, Resonanz bis Eigenschwingung, Hüllkurve ±14 Okt. mit Polaritätsschalter, LFO ±3,5 Okt., Bender ±3,5 Okt., Keyboard +3/−2 Okt.</td></tr>
         <tr><th>VCA / ENV</th><td>VCA über Hüllkurve oder Gate; eine ADSR-Hüllkurve: Attack 1,5 ms – 3 s, Decay und Release 1,5 ms – 12 s</td></tr>
         <tr><th>Chorus</th><td>Stereo-BBD-Chorus I, II und I+II (beide Tasten gleichzeitig)</td></tr>
         <tr><th>Spielhilfen</th><td>Bender (DCO- und VCF-Empfindlichkeit, LFO-Trigger), Portamento, Poly 1 / Poly 2 / Unison (am Original: POLY 1 und POLY 2 zusammen drücken), Key Transpose, Hold</td></tr>
         <tr><th>Speicher</th><td>128 Klänge: Gruppe A/B × Bank 1–8 × Patch 1–8; Kassette und MIDI-SysEx</td></tr>
       </table>
       <h2>So ist der Klang nachgebaut</h2>
-      <p>Der Klangkern rechnet als AudioWorklet alle sechs Stimmen probengenau. Die DCOs sind wie im Original stabil (keine Drift), bandbegrenzt (PolyBLEP) und zweifach überabgetastet; Sägezahn, Puls und Sub-Oszillator laufen phasenstarr. Das Filter ist ein vierstufiges Kaskadenfilter mit Sättigung, das mit steigender Resonanz Bass verliert wie der IR3109. „Streuung“ gibt jeder Stimme ein leicht anderes Filter, so wie sich echte 80017A-Bausteine unterscheiden. Hüllkurve: linearer Anstieg, exponentielles Abklingen, wie bei der Software-Hüllkurve des Originals. Der Hochpass liegt hinter der Summe der Stimmen, danach der Chorus: eine modulierte Verzögerung mit Tiefpass und leichtem Rauschen je Kanal, links und rechts gegenläufig moduliert. Chorus I läuft langsam (etwa 0,5 Hz), II etwas schneller (etwa 0,86 Hz), I+II schnell und flach (knapp 10 Hz) – das ergibt das typische Vibrato.</p>
+      <p>Der Klangkern rechnet als AudioWorklet alle sechs Stimmen probengenau, der Steuerteil im 4,2-ms-Raster der Slave-CPU (siehe „Nach den Service Notes“). Die DCOs sind wie im Original stabil (keine Drift), bandbegrenzt (PolyBLEP) und zweifach überabgetastet; Sägezahn, Puls und Sub-Oszillator laufen phasenstarr. Das Filter ist ein vierstufiges Kaskadenfilter mit Sättigung, das mit steigender Resonanz Bass verliert wie der IR3109. „Streuung“ gibt jeder Stimme ein leicht anderes Filter, so wie sich echte 80017A-Bausteine unterscheiden. Hüllkurve: linearer Anstieg, exponentielles Abklingen, wie bei der Software-Hüllkurve des Originals. Der Hochpass liegt hinter der Summe der Stimmen, danach der gemeinsame VCA und der Chorus: eine modulierte Verzögerung mit Sallen-Key-Tiefpässen und leichtem Rauschen je Kanal, links und rechts gegenläufig moduliert. Chorus I läuft langsam (etwa 0,5 Hz), II etwas schneller (etwa 0,86 Hz), I+II schnell und flach (knapp 10 Hz) – das ergibt das typische Vibrato.</p>
       <p>Poly 1 vergibt die Noten reihum, Ausklänge bleiben stehen – auch wenn dieselbe Taste wiederholt wird. Poly 2 nimmt immer die erste freie Stimme ab Stimme 1 und schlägt bei derselben Taste dieselbe Stimme neu an, ein Ausklang wird also abgeschnitten (gut für Portamento) – eine einfache Nachbildung des unterschiedlichen Verhaltens. Unison legt alle sechs Stimmen einstimmig auf eine Note; wie am Original sind die DCOs dabei nicht gegeneinander verstimmt, nur „Streuung“ lässt die Filter leicht abweichen. Der LFO ist für alle Stimmen gemeinsam; sein Delay startet neu, wenn nach dem Loslassen aller Tasten wieder eine gespielt wird.</p>
+      <h2>Nach den Service Notes</h2>
+      <p>Die Roland Service Notes (First Edition, 31. Juli 1984) beschreiben, wie das Gerät seine Steuerspannungen erzeugt – und genau das bildet die Werkbank mit dem Häkchen <b>HW-Raster</b> nach:</p>
+      <table>
+        <tr><th>D/A-Zyklus</th><td>Die Slave-CPU µPD7811 (IC29) berechnet LFO, Hüllkurven, Portamento und Bender in Software und gibt alles über <i>einen</i> 12-Bit-D/A-Wandler aus. Drei Demultiplexer 4051 (IC23, 24, 26) verteilen den Wert auf Sample-&amp;-Hold-Glieder: DCO CV 1–6, Sub Level, PWM CV, VCF CV und VCA CV je Stimme, VCA Level, Resonanz, Rauschpegel. Ein Umlauf dauert 4,2 ms – Hüllkurven und LFO laufen also in Stufen von rund 238 Hz. Die Werkbank rechnet ebenso alle 4,2 ms, quantisiert auf 12 Bit und glättet die Stufen wie die Haltekondensatoren.</td></tr>
+        <tr><th>DCO-Teiler</th><td>Jeder DCO ist ein Zähler eines 8253, der den Takt (8 MHz ÷ 4 in 8′) durch eine ganze Zahl teilt. Die Teilerdaten sind die Summe aus Tastennummer, LFO, Bender, Portamento und Tune. Hohe Töne liegen deshalb um Bruchteile eines Cents neben der gleichstufigen Stimmung, und Vibrato läuft in kleinen Treppen. Die Tabelle „Stimmen &amp; Messwerte“ zeigt den Teiler je Stimme.</td></tr>
+        <tr><th>Wellenformer</th><td>MC5534A: Die Flanke des Zählers entlädt einen Kondensator (Sägezahn) und kippt ein Flipflop (Sub-Oszillator). Ein Komparator vergleicht die Säge mit der PWM CV: 50 % bei +6 V, 95 % bei +0,6 V; mit −0,8 V bleibt der Puls aus.</td></tr>
+        <tr><th>HPF</th><td>Analogschalter 4052 und Summierverstärker M5218: Stellung 3 = 47 k mit 4,7 nF (720 Hz), 2 = 47 k mit 15 nF (226 Hz), 1 = linear, 0 = Bassanhebung über IC4b (rund +6,6 dB bei 60–80 Hz).</td></tr>
+        <tr><th>VCA, Chorus</th><td>VCA LEVEL steuert einen gemeinsamen VCA µPC1252 hinter dem HPF. Vor und hinter den Eimerketten MN3009 sitzen zwei Sallen-Key-Tiefpässe (22 k mit 820/680 pF und 1,8 nF/270 pF, also etwa 9,7 und 10,4 kHz).</td></tr>
+        <tr><th>Schieberegler</th><td>Die Regler werden vom A/D-Wandler der CPU gelesen und mit 7 Bit gespeichert (0–127, wie in der SysEx).</td></tr>
+      </table>
       <h2>Programmierteil</h2>
       <table>
         <tr><th>BANK 1–8, dann PATCH 1–8</th><td>Klang abrufen (Anzeige Gruppe · Bank · Patch, z. B. A 1 1)</td></tr>
@@ -382,35 +393,45 @@ const NOTENNAMEN=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','H'
 const notenName=n=>n==null?'—':NOTENNAMEN[((n%12)+12)%12]+(Math.floor(n/12)-1);
 function gamepadLesen(){ const ps=navigator.getGamepads?navigator.getGamepads():[]; for(const p of ps) if(p&&p.connected) return p; return null }
 
-const ENGINE_SRC=`/* ===== Juno-106-Klangkern als AudioWorklet =====
-   Sechs Stimmen: DCO (Sägezahn, Puls mit PWM von LFO oder Hand, Sub-Rechteck eine Oktave tiefer, Rauschen),
-   Tiefpass (vierstufige Kaskade mit Sättigung, IR3109-artig ohne Basskompensation), VCA über Hüllkurve oder Gate,
-   eine ADSR je Stimme (linearer Anstieg, exponentielles Abklingen). Gemeinsam: Dreieck-LFO mit Delay,
-   Hochpass mit vier Stellungen hinter der Stimmensumme, Stereo-BBD-Chorus I / II / I+II. Ereignisse sample-genau. */
+const ENGINE_SRC=`/* ===== Juno-106-Klangkern als AudioWorklet (nach Roland Service Notes, 31.7.1984) =====
+   Steuerteil wie die Slave-CPU µPD7811: alle Steuerspannungen (DCO-Teiler, VCF CV, VCA CV, PWM CV) werden
+   in einem Raster von 4,2 ms neu berechnet und über einen 12-Bit-D/A mit Sample-&-Hold ausgegeben.
+   DCO: 8253-Zähler an 8 MHz ÷ 2/4/8 (ganzzahlige Teiler), Wellenformer MC5534A: Säge, Puls per Komparator
+   (50 … 95 %), Sub-Rechteck per Flipflop. VCF/VCA: 80017A (IR3109-Kaskade). Jack-Board: HPF über 4052 und M5218
+   (Bassanhebung / linear / 226 Hz / 720 Hz), globaler VCA µPC1252, BBD-Chorus MN3009 mit Sallen-Key-Filtern. */
 class Juno106 extends AudioWorkletProcessor {
   constructor() {
     super();
     this.P = { lfoRate: 0.5, lfoDelay: 0, dcoLfo: 0, dcoPwm: 0, pwmMode: 1, pulse: 0, saw: 1, range: 1, sub: 0, noise: 0,
       hpf: 1, cutoff: 0.7, reso: 0, envPol: 0, vcfEnv: 0, vcfLfo: 0, vcfKbd: 0.5, vcaMode: 0, vcaLevel: 0.5,
       eA: 0, eD: 0.4, eS: 1, eR: 0.3, chorus: 0 };
-    this.G = { tune: 0, vol: 0.7, porta: 0, portaT: 0.3, bendDco: 0.5, bendVcf: 0, lfoTrig: 0.5, assign: 1, transpose: 0, vel: 0, streu: 0.3, bendRange: 12 };
+    this.G = { tune: 0, vol: 0.7, porta: 0, portaT: 0.3, bendDco: 0.5, bendVcf: 0, lfoTrig: 0.5, assign: 1, transpose: 0, vel: 0, streu: 0.3, bendRange: 12, hw: 1 };
     this.ev = []; this.bend = 0; this.hebel = 0; this.halt = false; this.seed = 13579;
     this.V = [];
     for (let i = 0; i < 6; i++) this.V.push({ i, note: -1, cur: 60, tgt: 60, gate: false, sus: false, vel: 1, e: 0, es: 0, g: 0,
-      ph: Math.random(), sub: 1, s: [0, 0, 0, 0], y4: 0, neu: true, alt: 0, dC: this.rnd(), dR: this.rnd(), fc: 0, pw: 0.5 });
-    this.next = 0; this.zaehler = 0; this.stapel = []; this.lfoPh = 0; this.lfo = 0; this.lfoEnv = 1; this.mon = 0;
-    this.hp = 0; this.hpx = 0; this.ls = 0; this.dc = 0;
-    this.N = 4096; this.buf = new Float32Array(this.N); this.w = 0; this.chPh = 0; this.wlL = 0; this.wlR = 0;
+      ph: Math.random(), sub: 1, s: [0, 0, 0, 0], y4: 0, neu: true, alt: 0, dC: this.rnd(), dR: this.rnd(),
+      fc: 0, pw: 0.5, f: 261.6, N: 7645, fo: 10, foT: 10, amp: 0, ampT: 0 });
+    this.next = 0; this.zaehler = 0; this.stapel = []; this.lfoPh = 0; this.lfo = 0; this.lfoV = 0; this.lfoEnv = 1; this.mon = 0;
+    this.ctlZ = 0; this.pwT = 0.5; this.pwS = 0.5; this.ticks = 0;
+    this.hp = 0; this.b1 = 0; this.b2 = 0; this.b3 = 0; this.dc = 0;
+    this.N = 4096; this.buf = new Float32Array(this.N); this.w = 0; this.chPh = 0;
+    // Sallen-Key-Filter vor und hinter den Eimerketten (Jack-Board Tr13/Tr14: 22 k, 820 p/680 p und 1,8 n/270 p)
+    const bq = (f, Q) => { const w = 2 * Math.PI * f / sampleRate, c = Math.cos(w), al = Math.sin(w) / (2 * Q), a0 = 1 + al;
+      return { b0: (1 - c) / 2 / a0, b1: (1 - c) / a0, b2: (1 - c) / 2 / a0, a1: -2 * c / a0, a2: (1 - al) / a0 }; };
+    const f1 = Math.min(1 / (2 * Math.PI * 22e3 * Math.sqrt(820e-12 * 680e-12)), sampleRate * 0.45), f2 = Math.min(1 / (2 * Math.PI * 22e3 * Math.sqrt(1.8e-9 * 270e-12)), sampleRate * 0.45);
+    this.sk = [bq(f1, Math.sqrt(820 / 680) / 2), bq(f2, Math.sqrt(1800 / 270) / 2)];
+    this.skPre = [[0, 0], [0, 0]]; this.skL = [[0, 0], [0, 0]]; this.skR = [[0, 0], [0, 0]];
     this.port.onmessage = e => {
       const m = e.data;
       if (m.t === 'p') { Object.assign(this.P, m.p); return; }
       if (m.t === 'g') { const alt = this.G.assign | 0; Object.assign(this.G, m.g); if (((alt === 3) !== ((this.G.assign | 0) === 3))) { this.stapel = []; for (const v of this.V) this.loslassen(v); } return; }
-      if (m.t === 'panic') { this.ev = []; this.stapel = []; for (const v of this.V) { v.gate = false; v.sus = false; v.e = 0; v.es = 0; v.g = 0; v.note = -1; } this.halt = false; return; }
+      if (m.t === 'panic') { this.ev = []; this.stapel = []; for (const v of this.V) { v.gate = false; v.sus = false; v.e = 0; v.es = 0; v.g = 0; v.note = -1; v.amp = 0; v.ampT = 0; } this.halt = false; return; }
       let i = this.ev.length; while (i > 0 && this.ev[i - 1].time > (m.time || 0)) i--;
       this.ev.splice(i, 0, m);
     };
   }
   rnd() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x3fffffff - 1; }
+  sk2(st, x) { for (let j = 0; j < 2; j++) { const c = this.sk[j], s = st[j], y = c.b0 * x + s[0]; s[0] = c.b1 * x - c.a1 * y + s[1]; s[1] = c.b2 * x - c.a2 * y; x = y; } return x; }
   loslassen(v) { v.gate = false; v.sus = false; if (v.es) v.es = 3; v.alt = ++this.zaehler; }
   noteAn(n, vel) {
     if (!this.V.some(v => v.gate || v.sus)) this.lfoEnv = 0;   // LFO-Delay startet neu
@@ -458,97 +479,131 @@ class Juno106 extends AudioWorkletProcessor {
     if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; }
     return 0;
   }
+  /* Ein Durchlauf der Slave-CPU: LFO, Hüllkurven, Portamento, Teilerdaten und alle D/A-Werte */
+  steuer(K) {
+    const P = this.P, G = this.G, dtc = K.dtc, hw = K.hw;
+    this.lfoPh += K.lfoHz * dtc; if (this.lfoPh >= 1) this.lfoPh -= Math.floor(this.lfoPh);
+    const lfo = 1 - 4 * Math.abs(this.lfoPh - 0.5); this.lfo = lfo;
+    if (this.lfoEnv < 1) this.lfoEnv = Math.min(1, this.lfoEnv + K.lfoInk);
+    const lfoV = lfo * this.lfoEnv; this.lfoV = lfoV;
+    // DCO-Modulation in Halbtönen: LFO ±400 Cent, Bender nach oben = LFO-Trigger ohne Delay
+    const vib = lfoV * K.dcoLfoS + lfo * this.hebel * G.lfoTrig * 4;
+    // PWM CV: 50 % bei +6 V, 95 % bei +0,6 V (Komparator IC-B im MC5534A)
+    let pw = 0.5 - K.pwm * 0.45 * (P.pwmMode ? 1 : (lfoV + 1) * 0.5);
+    if (hw) pw = Math.round(pw * 4095) / 4095;
+    this.pwT = pw;
+    const halbG = G.transpose + G.tune + this.bend * G.bendDco * G.bendRange + vib;
+    for (const v of this.V) {
+      if (v.es === 1) { v.e += K.iA; if (v.e >= 1) { v.e = 1; v.es = 2; } }
+      else if (v.es === 2) v.e += (K.eS - v.e) * K.cD;
+      else if (v.es === 3) { v.e -= v.e * K.cR; if (v.e < 1e-5) { v.e = 0; v.es = 0; } }
+      v.g += ((v.gate || v.sus ? 1 : 0) - v.g) * K.cG; if (v.g < 1e-6) v.g = 0;
+      v.cur += (v.tgt - v.cur) * K.cP;
+      // VCA CV (Hüllkurve oder Gate), 12 Bit
+      let a = P.vcaMode ? v.g : v.e;
+      if (hw) a = Math.round(a * 4095) / 4095;
+      v.ampT = a;
+      // VCF CV: Freq + Env (±14 Okt.) + LFO (±3,5 Okt.) + Keyboard (C4 = Mitte) + Bender (±3,5 Okt.), begrenzt auf den D/A-Bereich
+      let fo = K.fGrund + K.pol * K.envO * v.e * (G.vel ? 0.4 + 0.6 * v.vel : 1) + K.lfoO * lfoV + K.kbd * (v.cur - 60) / 12
+        + this.bend * G.bendVcf * 3.5 + v.dC * G.streu * 0.25;
+      if (fo < K.foMin) fo = K.foMin; if (fo > K.foMax) fo = K.foMax;
+      if (hw) fo = K.foMin + Math.round((fo - K.foMin) / K.foStep) * K.foStep;
+      v.foT = fo;
+      // Teilerdaten für den 8253: Takt 8 MHz ÷ 4 in Lage 8′ (÷ 8 bei 16′, ÷ 2 bei 4′) – der Teiler ist in allen Lagen gleich
+      let f8 = 261.6256 * Math.pow(2, (v.cur - 60 + halbG) / 12);
+      if (hw) { let n = Math.round(2e6 / f8); if (n < 2) n = 2; if (n > 65535) n = 65535; v.N = n; f8 = 2e6 / n; }
+      else v.N = 2e6 / f8;
+      v.f = f8 * K.rFak;
+    }
+    this.ticks++;
+  }
   process(inputs, outputs) {
     const oL = outputs[0][0], oR = outputs[0][1] || outputs[0][0]; if (!oL) return true;
     const P = this.P, G = this.G, sr = sampleRate, N = oL.length, ev = this.ev;
-    const ko = tt => 1 - Math.exp(-1 / (Math.max(0.0002, tt) * sr));
+    const hw = !!G.hw;
+    const q7 = hw ? (x => Math.round(x * 127) / 127) : (x => x);   // Schieberegler: 7 Bit wie in der Juno-SysEx
     const OS = 2, srOS = sr * OS;
-    const lfoHz = 0.1 * Math.pow(300, P.lfoRate);
-    const lfoDel = P.lfoDelay * 3, lfoInk = lfoDel > 0.01 ? 1 / (lfoDel * sr) : 1;
-    const tA = 0.0015 * Math.pow(2000, P.eA), tD = 0.0015 * Math.pow(8000, P.eD), tR = 0.0015 * Math.pow(8000, P.eR);
-    const iA = 1 / Math.max(1, tA * sr), cD = ko(tD / 4), cR = ko(tR / 4), cG = ko(0.002);
-    const cP = G.porta && G.portaT > 0.001 ? ko(0.004 * Math.pow(750, G.portaT) / 3) : 1;
-    const k = P.reso * 4.1;
-    const rOkt = [-12, 0, 12][P.range | 0];
-    const fGrund = Math.log2(10) + P.cutoff * 11.2;
-    const pol = P.envPol ? -1 : 1;
-    const vcfEnvO = P.vcfEnv * 9, vcfLfoO = P.vcfLfo * P.vcfLfo * 4, dcoLfoS = P.dcoLfo * P.dcoLfo * 7;
-    const lvl = P.vcaLevel * 2;
-    const st = G.streu;
-    // Hochpass hinter der Summe: 0 Bassanhebung, 1 linear, 2 = 236 Hz, 3 = 754 Hz
-    const hpPos = P.hpf | 0, hpF = hpPos === 2 ? 236 : hpPos === 3 ? 754 : 0, cHp = hpF ? 1 - Math.exp(-2 * Math.PI * hpF / sr) : 0;
-    const cLs = 1 - Math.exp(-2 * Math.PI * 90 / sr);
+    // Steuerraster: 4,2 ms wie der D/A-Zyklus der Slave-CPU, sonst fein (8 Abtastwerte)
+    const ctlN = hw ? Math.max(1, Math.round(0.0042 * sr)) : 8, dtc = ctlN / sr;
+    const koD = tt => 1 - Math.exp(-dtc / Math.max(1e-5, tt));
+    const tA = 0.0015 * Math.pow(2000, q7(P.eA)), tD = 0.0015 * Math.pow(8000, q7(P.eD)), tR = 0.0015 * Math.pow(8000, q7(P.eR));
+    const lfoDel = q7(P.lfoDelay) * 3;
+    const K = { dtc, hw,
+      lfoHz: 0.1 * Math.pow(300, q7(P.lfoRate)), lfoInk: lfoDel > 0.01 ? dtc / lfoDel : 1,
+      iA: dtc / tA, cD: koD(tD / 4), cR: koD(tR / 4), cG: koD(0.002), eS: q7(P.eS),
+      cP: G.porta && G.portaT > 0.001 ? koD(0.004 * Math.pow(750, G.portaT) / 3) : 1,
+      dcoLfoS: q7(P.dcoLfo) * q7(P.dcoLfo) * 4, pwm: q7(P.dcoPwm),
+      fGrund: Math.log2(5) + q7(P.cutoff) * Math.log2(10000),   // 5 Hz … 50 kHz
+      pol: P.envPol ? -1 : 1, envO: q7(P.vcfEnv) * 14, lfoO: q7(P.vcfLfo) * q7(P.vcfLfo) * 3.5, kbd: q7(P.vcfKbd),
+      foMin: Math.log2(2), foMax: Math.log2(60000), foStep: (Math.log2(60000) - 1) / 4095,
+      rFak: Math.pow(2, [-1, 0, 1][P.range | 0]) };
+    const k = q7(P.reso) * 4.1;
+    const lvl = q7(P.vcaLevel) * 2, sub = q7(P.sub), nzL = q7(P.noise) * 1.6;
+    const cS = 1 - Math.exp(-1 / ((hw ? 0.0007 : 0.0003) * sr));   // Sample-&-Hold mit RC-Glättung
+    // HPF (Jack-Board IC3/IC4): 0 Bassanhebung, 1 linear, 2 = 226 Hz, 3 = 720 Hz (1. Ordnung, 47 k mit 15 n / 4,7 n)
+    const hpPos = P.hpf | 0, hpF = hpPos === 2 ? 1 / (2 * Math.PI * 47e3 * 15e-9) : hpPos === 3 ? 1 / (2 * Math.PI * 47e3 * 4.7e-9) : 0;
+    const cHp = hpF ? 1 - Math.exp(-2 * Math.PI * hpF / sr) : 0;
+    const op = fc => 1 - Math.exp(-2 * Math.PI * fc / sr);
+    const cB1 = op(1 / (2 * Math.PI * 47e3 * 47e-9)), cB2 = op(1 / (2 * Math.PI * 47e3 * 10e-9)), cB3 = op(1 / (2 * Math.PI * 100e3 * 22e-9));
     // Chorus: I 0,513 Hz, II 0,863 Hz, I+II 9,75 Hz
     const cho = P.chorus | 0;
     const chHz = cho === 1 ? 0.513 : cho === 2 ? 0.863 : 9.75;
-    const chMit = cho === 3 ? 3.5 : 3.5, chTiefe = cho === 3 ? 0.2 : 1.85;
-    const cLp = 1 - Math.exp(-2 * Math.PI * 9000 / sr), dk = ko(0.5);
+    const chMit = 3.5, chTiefe = cho === 3 ? 0.2 : 1.85;
+    const dk = op(0.32);
     let t = currentTime;
     for (let i = 0; i < N; i++, t += 1 / sr) {
       while (ev.length && ev[0].time <= t) this.doEvent(ev.shift());
-      this.lfoPh += lfoHz / sr; if (this.lfoPh >= 1) this.lfoPh -= 1;
-      const lfo = 1 - 4 * Math.abs(this.lfoPh - 0.5); this.lfo = lfo;
-      if (this.lfoEnv < 1) this.lfoEnv = Math.min(1, this.lfoEnv + lfoInk);
-      const lfoV = lfo * this.lfoEnv;
-      const vib = lfoV * dcoLfoS + lfo * this.hebel * G.lfoTrig * 3;   // Bender nach oben: LFO-Trigger ohne Delay
-      const pwLfo = (lfoV + 1) * 0.5;
-      const pw = Math.max(0.03, 0.5 - P.dcoPwm * 0.47 * (P.pwmMode ? 1 : pwLfo));
-      const pitchG = rOkt + G.transpose + G.tune + this.bend * G.bendDco * G.bendRange + vib;
-      const nz0 = this.rnd();
+      if (--this.ctlZ <= 0) { this.ctlZ = ctlN; this.steuer(K); }
+      this.pwS += (this.pwT - this.pwS) * cS;
+      const pw = this.pwS;
+      const nz0 = this.rnd() * nzL;
       let summe = 0;
       for (let vi = 0; vi < 6; vi++) {
         const v = this.V[vi];
-        // Hüllkurve (läuft auch im Gate-Betrieb für das Filter)
-        if (v.es === 1) { v.e += iA; if (v.e >= 1) { v.e = 1; v.es = 2; } }
-        else if (v.es === 2) v.e += (P.eS - v.e) * cD;
-        else if (v.es === 3) { v.e -= v.e * cR; if (v.e < 1e-5) { v.e = 0; v.es = 0; } }
-        v.g += ((v.gate || v.sus ? 1 : 0) - v.g) * cG;
-        const amp = P.vcaMode ? v.g : v.e;
-        if (!v.es && v.g < 1e-4) continue;
-        v.cur += (v.tgt - v.cur) * cP;
-        const f = 261.6256 * Math.pow(2, (v.cur - 60 + pitchG) / 12);
-        const dt = Math.min(0.45, f / srOS);
-        const fOkt = fGrund + pol * vcfEnvO * v.e * (G.vel ? 0.4 + 0.6 * v.vel : 1) + vcfLfoO * lfoV + P.vcfKbd * (v.cur - 60) / 12
-          + this.bend * G.bendVcf * 3 + v.dC * st * 0.25;
-        let fc = Math.pow(2, fOkt); if (fc > 24000) fc = 24000; if (fc < 10) fc = 10; if (fc > srOS * 0.45) fc = srOS * 0.45;
+        v.amp += (v.ampT - v.amp) * cS;
+        v.fo += (v.foT - v.fo) * cS;
+        if (!v.es && v.g === 0 && v.amp < 1e-5) { v.amp = 0; continue; }
+        const dt = Math.min(0.45, v.f / srOS);
+        let fc = Math.pow(2, v.fo); if (fc > srOS * 0.45) fc = srOS * 0.45;
         const g = Math.tan(Math.PI * fc / srOS), Gg = g / (1 + g);
-        const kk = k * (1 + v.dR * st * 0.04);
+        const kk = k * (1 + v.dR * G.streu * 0.04);
         const s = v.s; let y = 0;
         for (let o = 0; o < OS; o++) {
           v.ph += dt;
-          if (v.ph >= 1) { v.ph -= 1; v.sub = -v.sub; }
+          if (v.ph >= 1) { v.ph -= 1; v.sub = -v.sub; }   // Flankenimpuls: Säge zurücksetzen, Sub-Flipflop kippen
           const p = v.ph;
           let x = 0;
           if (P.saw) x += 2 * p - 1 - this.bl(p, dt);
           if (P.pulse) { let q = p < pw ? 1 : -1; q += this.bl(p, dt); q -= this.bl((p - pw + 1) % 1, dt); x += q; }
-          if (P.sub > 0) {   // Sub-Rechteck: wechselt bei jedem Umlauf des DCO
-            const q = v.sub + (p < dt ? v.sub : -v.sub) * this.bl(p, dt);
-            x += q * P.sub;
-          }
-          x += nz0 * P.noise * 1.6;
+          if (sub > 0) { const q = v.sub + (p < dt ? v.sub : -v.sub) * this.bl(p, dt); x += q * sub; }
+          x += nz0;
           const xi = Math.tanh(x * 0.45);
           let u = Math.tanh(1.5 * (xi - kk * v.y4)) / 1.2;
           for (let k2 = 0; k2 < 4; k2++) { const w = (Math.tanh(u) - s[k2]) * Gg; const ys = w + s[k2]; s[k2] = ys + w; u = ys; }
           v.y4 = u; y += u;
         }
         v.fc = fc; v.pw = pw;
-        summe += (y / OS) * amp * lvl * (G.vel ? 0.35 + 0.65 * v.vel : 1);
+        summe += (y / OS) * v.amp * (G.vel ? 0.35 + 0.65 * v.vel : 1);
       }
       let a = summe * ((G.assign | 0) === 3 ? 0.3 : 0.6);
-      // Hochpass / Bassanhebung
-      if (hpPos === 0) { this.ls += (a - this.ls) * cLs; a += this.ls * 1.0; }
-      else if (hpF) { this.hp += (a - this.hp) * cHp; a -= this.hp; }
+      // HPF / Bassanhebung (IC4b: HP 72 Hz, TP 339 Hz, Verstärkung 1 + 10/(1 + s·2,2 ms), über 220 k auf den Summierer)
+      if (hpPos === 0) {
+        this.b1 += (a - this.b1) * cB1; const y1 = a - this.b1;
+        this.b2 += (y1 - this.b2) * cB2;
+        this.b3 += (this.b2 - this.b3) * cB3;
+        a += (47 / 220) * (this.b2 + 10 * this.b3);
+      } else if (hpF) { this.hp += (a - this.hp) * cHp; a -= this.hp; }
+      a *= lvl;   // globaler VCA µPC1252 (VCA LEVEL) hinter dem HPF
       this.dc += (a - this.dc) * dk; a -= this.dc;
-      // Chorus
+      // Chorus: zwei MN3009 mit gegenläufiger Modulation, davor und dahinter Sallen-Key-Tiefpässe ≈ 10 kHz
       let L = a, R = a;
       if (cho) {
-        this.buf[this.w] = a + this.rnd() * 0.0006;
+        this.buf[this.w] = this.sk2(this.skPre, a) + this.rnd() * 0.0006;
         this.chPh += chHz / sr; if (this.chPh >= 1) this.chPh -= 1;
         const tri = 1 - 4 * Math.abs(this.chPh - 0.5);
         const lies = ms => { const d = ms * 0.001 * sr; let r = this.w - d; while (r < 0) r += this.N; const i0 = r | 0, fr = r - i0; return this.buf[i0] * (1 - fr) + this.buf[(i0 + 1) % this.N] * fr; };
-        this.wlL += (lies(chMit + chTiefe * tri) - this.wlL) * cLp;
-        this.wlR += (lies(chMit - chTiefe * tri) - this.wlR) * cLp;
-        L = (a + this.wlL) * 0.75; R = (a + this.wlR) * 0.75;
+        const wl = this.sk2(this.skL, lies(chMit + chTiefe * tri)), wr = this.sk2(this.skR, lies(chMit - chTiefe * tri));
+        L = (a + wl) * 0.75; R = (a + wr) * 0.75;
         this.w = (this.w + 1) % this.N;
       }
       oL[i] = Math.tanh(L * G.vol * 1.6) * 0.9;
@@ -556,8 +611,8 @@ class Juno106 extends AudioWorkletProcessor {
     }
     if (++this.mon >= 12) {
       this.mon = 0;
-      this.port.postMessage({ mon: 1, lfo: this.lfo, lfoEnv: this.lfoEnv, bend: this.bend, hebel: this.hebel, halt: this.halt,
-        st: this.V.map(v => ({ note: v.note, cur: v.cur, gate: v.gate, sus: v.sus, e: v.e, es: v.es, g: v.g, fc: v.fc, pw: v.pw })) });
+      this.port.postMessage({ mon: 1, lfo: this.lfo, lfoEnv: this.lfoEnv, bend: this.bend, hebel: this.hebel, halt: this.halt, hw, ctlMs: dtc * 1000,
+        st: this.V.map(v => ({ note: v.note, cur: v.cur, gate: v.gate, sus: v.sus, e: v.e, es: v.es, g: v.g, fc: v.fc, pw: v.pw, f: v.f, N: v.N })) });
     }
     return true;
   }
@@ -568,7 +623,7 @@ registerProcessor('juno106', Juno106);
 /* ===== Klänge ===== */
 const INIT={lfoRate:0.5,lfoDelay:0,dcoLfo:0,dcoPwm:0,pwmMode:1,pulse:0,saw:1,range:1,sub:0,noise:0,
   hpf:1,cutoff:0.7,reso:0,envPol:0,vcfEnv:0,vcfLfo:0,vcfKbd:0.5,vcaMode:0,vcaLevel:0.5,eA:0,eD:0.4,eS:1,eR:0.3,chorus:0};
-const GLOBAL_GRUND={tune:0,vol:0.7,porta:0,portaT:0.3,bendDco:0.5,bendVcf:0,lfoTrig:0.5,assign:1,transpose:0,vel:0,streu:0.3,bendRange:12};
+const GLOBAL_GRUND={tune:0,vol:0.7,porta:0,portaT:0.3,bendDco:0.5,bendVcf:0,lfoTrig:0.5,assign:1,transpose:0,vel:0,streu:0.3,bendRange:12,hw:1};
 /* Eigene Werksklänge (keine Kopien der Roland-Werksklänge) */
 const WERK=[
   ['Juno-Streicher',{saw:1,cutoff:.55,reso:.1,vcfEnv:.1,vcfKbd:.4,eA:.35,eD:.5,eS:.85,eR:.45,chorus:2,dcoLfo:.12,lfoRate:.55,lfoDelay:.5}],
@@ -668,8 +723,8 @@ const FRONT=[
   ['DCO',0,[SL('dcoLfo','LFO'),SL('dcoPwm','PWM'),KP('pwmMode','PWM','LFO','MAN'),
     {typ:'spalte',teile:[BT('range',"16′",{wert:0}),BT('range',"8′",{wert:1}),BT('range',"4′",{wert:2})]},
     {typ:'spalte',teile:[BT('pulse','⊓ Puls'),BT('saw','⟋ Säge')]},SL('sub','Sub'),SL('noise','Noise')]],
-  ['HPF',0,[SL('hpf','Freq',{min:0,max:3,step:1,fmt:v=>['0 Bass+','1 linear','2 · 236 Hz','3 · 754 Hz'][v]})]],
-  ['VCF',0,[SL('cutoff','Freq',{fmt:v=>{ const f=Math.pow(2,Math.log2(10)+v*11.2); return f<1000?Math.round(f)+' Hz':(f/1000).toFixed(1)+' kHz' }}),SL('reso','Res'),KP('envPol','Env','+','−',{aLang:'normal',bLang:'invers'}),SL('vcfEnv','Env'),SL('vcfLfo','LFO'),SL('vcfKbd','Kybd')]],
+  ['HPF',0,[SL('hpf','Freq',{min:0,max:3,step:1,fmt:v=>['0 Bass+','1 linear','2 · 226 Hz','3 · 720 Hz'][v]})]],
+  ['VCF',0,[SL('cutoff','Freq',{fmt:v=>{ const f=5*Math.pow(10000,Math.round(v*127)/127); return f<1000?Math.round(f)+' Hz':(f/1000).toFixed(1)+' kHz' }}),SL('reso','Res'),KP('envPol','Env','+','−',{aLang:'normal',bLang:'invers'}),SL('vcfEnv','Env'),SL('vcfLfo','LFO'),SL('vcfKbd','Kybd')]],
   ['VCA',0,[KP('vcaMode','Modus','ENV','GATE'),SL('vcaLevel','Level')]],
   ['ENV',0,[SL('eA','A',{fmt:zeitA}),SL('eD','D',{fmt:zeitDR}),SL('eS','S'),SL('eR','R',{fmt:zeitDR})]],
   ['CHORUS',0,[{typ:'spalte',teile:[BT('chorus','Off',{wert:0,farbe:'rot'}),BT('chorus','I',{wert:1}),BT('chorus','II',{wert:2})]},{typ:'spalte',teile:[BT('chorus','I+II',{wert:3})]}]],
@@ -842,6 +897,7 @@ function hebelZug(e){ const r=hebel.getBoundingClientRect(); bendX=Math.max(-1,M
 document.getElementById('vel').onchange=e=>{ G.vel=e.target.checked?1:0; sendeG() };
 document.getElementById('streu').onchange=e=>{ G.streu=+e.target.value; sendeG() };
 document.getElementById('bendRange').onchange=e=>{ G.bendRange=+e.target.value; sendeG() };
+document.getElementById('hwRaster').onchange=e=>{ G.hw=e.target.checked?1:0; sendeG() };
 document.getElementById('btnHalte').addEventListener('pointerdown',async()=>{ await wecke(); eHalt(!halt) });
 
 /* ===== Klaviatur ===== */
@@ -938,7 +994,7 @@ function setzeZustand(z){
   for(const k in MAN) delete MAN[k]; Object.assign(MAN,INIT,z.manual||{});
   akt=Object.assign({g:0,b:0,p:0},z.akt||{}); bankWahl=akt.b; preset=z.preset!==false; geaendert=!!z.geaendert; P=preset?EDIT:MAN;
   setzeLage(z.lage|0);
-  document.getElementById('vel').checked=!!G.vel; document.getElementById('streu').value=String(G.streu); document.getElementById('bendRange').value=G.bendRange;
+  document.getElementById('vel').checked=!!G.vel; document.getElementById('streu').value=String(G.streu); document.getElementById('bendRange').value=G.bendRange; document.getElementById('hwRaster').checked=!!G.hw;
   sendeAlle(); sendeG(); eBend(); zeigeAlle(); zeigeAnzeige(); zeigeListe();
 }
 document.getElementById('btnSichern').onclick=()=>ladeHerunter('juno106-zustand.json',JSON.stringify(zustand(),null,1),'application/json');
@@ -1028,11 +1084,11 @@ function schleife(){
   if(mon.st){
     const bal=(x,p)=>`<span class="balken" style="width:${Math.round(Math.min(1,x)*80)}px"></span> ${PHASE[p]||''} ${x.toFixed(2)}`;
     document.getElementById('stimmTab').innerHTML=mon.st.map((s,i)=>{ const an=s.es||s.g>0.001;
-      return `<tr><td>${i+1}</td><td>${an?notenName(Math.round(s.cur))+' · '+(261.6256*Math.pow(2,(s.cur-60+[-12,0,12][P.range|0]+G.transpose)/12)).toFixed(1)+' Hz':'—'}</td><td>${s.gate?'gedrückt':s.sus?'gehalten (Hold)':an?'losgelassen':'frei'}</td><td>${bal(s.e,s.es)}</td><td>${an?Math.round(s.fc)+' Hz':'—'}</td><td>${an?Math.round(s.pw*100)+' %':'—'}</td></tr>` }).join('');
+      return `<tr><td>${i+1}</td><td>${an?notenName(Math.round(s.cur))+' · '+s.f.toFixed(2)+' Hz':'—'}</td><td>${an?(mon.hw?s.N:s.N.toFixed(1))+' · '+['1 MHz','2 MHz','4 MHz'][P.range|0]:'—'}</td><td>${s.gate?'gedrückt':s.sus?'gehalten (Hold)':an?'losgelassen':'frei'}</td><td>${bal(s.e,s.es)}</td><td>${an?Math.round(s.fc)+' Hz':'—'}</td><td>${an?Math.round(s.pw*100)+' %':'—'}</td></tr>` }).join('');
     set('mLfo',mon.lfo.toFixed(2)+' · Delay '+Math.round(mon.lfoEnv*100)+' %'); set('mRad','↔ '+mon.bend.toFixed(2)+' · ↑ '+mon.hebel.toFixed(2)+(mon.halt?' · Hold':''));
   }
   set('mCho',CHORUS_NAME[P.chorus|0]+' · HPF '+(P.hpf|0));
-  set('mAudio',AC.state+' · '+AC.sampleRate+' Hz');
+  set('mAudio',AC.state+' · '+AC.sampleRate+' Hz'+(mon.ctlMs?' · CV-Takt '+mon.ctlMs.toFixed(2)+' ms':''));
 }
 const PAD_NOTEN={0:60,1:64,2:67,3:72};
 function gamepad(){
