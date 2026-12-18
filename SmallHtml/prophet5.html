@@ -97,6 +97,11 @@ table.pliste td{cursor:pointer;background:#202124}
 table.pliste td:hover{background:#2d2e31}
 table.pliste td.akt{background:#5a1a10;color:#fff}
 table.pliste td small{color:#888}
+table.trimmer{border-collapse:collapse;margin:8px 0}
+table.trimmer td,table.trimmer th{border:1px solid #333;padding:2px 6px;font-size:11px;text-align:left;white-space:nowrap}
+table.trimmer th{background:#26272a}
+table.trimmer input{width:104px;vertical-align:middle;accent-color:#d8b46a}
+table.trimmer output{display:inline-block;width:48px;text-align:right;font-family:'Courier New',monospace;color:#f0c070}
 .fuss{margin-top:12px;font-size:11px;color:#888;text-align:center}
 .logo{font-family:Georgia,serif;font-size:21px;color:var(--schrift);letter-spacing:.14em;text-align:right;padding:6px 8px 0;font-weight:700}
 .logo small{font-family:Helvetica,Arial,sans-serif;font-size:9px;letter-spacing:.3em;margin-left:10px;color:var(--gold);font-weight:400}
@@ -118,6 +123,7 @@ table.pliste td small{color:#888}
     <button id="btnAufnahme" title="Ausgang mitschneiden und als WAV speichern">⏺ Aufnahme</button>
     <div class="trenn"></div>
     <label title="Anschlagdynamik (beim Original nicht vorhanden): Lautstärke und Filterhüllkurve folgen der Anschlagstärke"><input type="checkbox" id="vel"> Anschlag</label>
+    <label title="Rev 2: alle Regler-CVs über den 7-Bit-DAC (1/12 V je Stufe) und die Sample-and-Holds, Tasten und Gates in der 8-ms-Programmschleife – wie im Original. Aus: stufenlos und ohne Verzögerung."><input type="checkbox" id="raster" checked> CV-Raster</label>
     <label title="Notenvorrang im Unisono-Betrieb">Unisono <select id="prio"><option value="0">tiefste (Original)</option><option value="1">höchste</option><option value="2">letzte</option></select></label>
     <label title="Pitch-Rad-Bereich">Bend <select id="bendRange"><option value="2">± 2</option><option value="5">± 5</option><option value="7">± 7</option><option value="12">± 12</option></select></label>
     <button id="btnHalte" title="Haltepedal (Leertaste, MIDI CC 64)">Haltepedal</button>
@@ -128,6 +134,7 @@ table.pliste td small{color:#888}
     <button class="akt" data-tab="t-panel">Bedienfeld</button>
     <button data-tab="t-prog">Programme</button>
     <button data-tab="t-mess">Stimmen &amp; Messwerte</button>
+    <button data-tab="t-trim">Trimmer</button>
     <button data-tab="t-info">Info &amp; Tasten</button>
   </div>
 
@@ -164,6 +171,7 @@ table.pliste td small{color:#888}
         <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sequencer.html" target="sequencer" rel="noopener" style="color:#f0c070">Sequencer öffnen</a>
         <button id="btnMidi">MIDI-Eingang</button>
         <label title="Kanal für das MIDI-Keyboard">MIDI-Kanal <select id="midiCh"></select></label>
+        <label title="SEQ CV IN / GATE IN auf der Rückwand: Noten dieses Kanals (Sequencer oder MIDI) steuern als äußere Steuerspannung allein Stimme 5, einstimmig und ohne Umweg über den Rechner. Die Tastatur spielt dann die Stimmen 1–4. Offset-Abgleich: Trimmer R303.">SEQ CV IN → Stimme 5 <select id="seqCvCh"></select></label>
       </div>
     </div>
   </div>
@@ -185,7 +193,7 @@ table.pliste td small{color:#888}
 
   <div class="seite" id="t-mess">
     <div class="karte">
-      <table class="stimmen"><thead><tr><th>Stimme</th><th>Note</th><th>Taste</th><th>Filter-Hüllkurve</th><th>Lautstärke-Hüllkurve</th><th>Filter-Eckfrequenz</th></tr></thead><tbody id="stimmTab"></tbody></table>
+      <table class="stimmen"><thead><tr><th>Stimme</th><th>Note</th><th>Taste</th><th>Filter-Hüllkurve</th><th>Lautstärke-Hüllkurve</th><th>Filter-Eckfrequenz</th><th>Stimmung A / B nach TUNE</th></tr></thead><tbody id="stimmTab"></tbody></table>
       <div class="mess">
         <div><b>LFO</b><span id="mLfo">—</span></div><div><b>Räder</b><span id="mRad">—</span></div>
         <div><b>Haltepedal</b><span id="mHalt">—</span></div><div><b>Audio</b><span id="mAudio">—</span></div>
@@ -193,7 +201,40 @@ table.pliste td small{color:#888}
       <canvas id="oszi" width="1100" height="220"></canvas>
       <div style="height:8px"></div>
       <canvas id="spektrum" width="1100" height="180"></canvas>
-      <p class="hinweis" style="margin-top:8px">Oszillogramm (auf den Nulldurchgang getriggert) und Spektrum 20 Hz – 20 kHz am Ausgang. Die Tabelle zeigt, welche der fünf Stimmen gerade welche Note spielt – so lässt sich die Stimmenzuteilung des Prophet beobachten.</p>
+      <p class="hinweis" style="margin-top:8px">Oszillogramm (auf den Nulldurchgang getriggert) und Spektrum 20 Hz – 20 kHz am Ausgang. Die Tabelle zeigt, welche der fünf Stimmen gerade welche Note spielt – so lässt sich die Stimmenzuteilung des Prophet beobachten. Die letzte Spalte zeigt die Reststimmung jedes Oszillators gegen Osz. 1A nach TUNE und Drift; mit der Maus darüber erscheinen die vier BIAS-Werte.</p>
+    </div>
+  </div>
+
+  <div class="seite" id="t-trim">
+    <div class="karte">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <button id="btnTrimTune">TUNE</button>
+        <label title="Stellt die Stimmpegel R416: die gewählte Stimme auf, alle anderen zu – so isoliert das Handbuch eine Stimme">Stimme isolieren (R416) <select id="trimIso"><option value="0">alle</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+        <div style="width:12px"></div>
+        <button id="btnTrimWerk">↺ Werksabgleich</button>
+        <button id="btnTrimWirr" title="Alle Trimmer zufällig verstellen – wie ein Gerät vor dem Abgleich">🎲 Alles verstellen</button>
+      </div>
+      <table class="stimmen"><thead><tr><th>Stimme</th><th>Osz. A</th><th>A roh</th><th>BIAS A<br>300 / 600 / 1200 / 2400</th><th>Osz. B</th><th>B roh</th><th>BIAS B</th><th>Filter</th><th>Filter-Fehler</th><th>Attack Amp</th><th>Attack Filter</th></tr></thead><tbody id="trimMess"></tbody></table>
+      <div id="trimBox"></div>
+      <div class="info">
+      <h2>Abgleich wie im Handbuch (Kapitel 4)</h2>
+      <p>Die Stimmplatine trägt 80 Trimmer, 16 je Stimme. In der Mitte stehen sie auf dem Werksabgleich, der kleine Reste übrig lässt. Die Messtabelle ersetzt Voltmeter und Oszilloskop; Doppelklick stellt einen Trimmer zurück, die Pfeiltasten verstellen fein.</p>
+      <table>
+        <tr><th>R401 / R402</th><td>Attack auf DAC-Stufe 75 stellen (der Regler zeigt 900 ms), Tasten anschlagen und trimmen, bis „Attack Amp“ bzw. „Attack Filter“ bei allen Stimmen 0,90 s zeigt.</td></tr>
+        <tr><th>R406 / R407</th><td>Filter stimmen: Osz.-A-Sägezahn aus, Resonanz 10, Kbd Full, Cutoff so, dass der Regler 220 Hz zeigt (DAC-Stufe 37). Taste C5 (im Handbuch „C3“): mit R407 auf 440 Hz. Oberste Taste C7 (im Handbuch „C5“): mit R406 auf 1760 Hz. Beide beeinflussen sich, also wiederholen.</td></tr>
+        <tr><th>R411 / R409</th><td>Grundstimmung: mit Programmtaste 1 + 7 die BIAS festsetzen, Stimme anschlagen und „roh“ bei etwa 300 Hz auf 0 Cent bringen. Die BIAS gleicht danach nur etwa −24 bis +75 Cent aus – was darüber hinausgeht, bleibt verstimmt (✗).</td></tr>
+        <tr><th>R410 / R408</th><td>V/Okt.: unterste und oberste Taste abwechselnd, „roh“ soll gleich bleiben.</td></tr>
+        <tr><th>R414 / R412</th><td>HI V/OCT: wirkt nur oberhalb 3 kHz (Frequenzregler hochdrehen).</td></tr>
+        <tr><th>R413</th><td>Dreieck-Symmetrie von Osz. B: nur Dreieck im Mischer, auf wenigste Obertöne trimmen (Spektrum unter „Stimmen &amp; Messwerte“).</td></tr>
+        <tr><th>R403 – R405</th><td>VCA-Balance: Env Amt bzw. Poly-Mod-Regler auf 10 – eine verstellte Balance verschiebt Filter oder Tonhöhe, sobald man den Regler aufdreht.</td></tr>
+        <tr><th>R415 / R416</th><td>Final-VCA-Balance: Mischer zu, laut stellen, Taste wiederholt anschlagen und auf kleinste Klicks trimmen. R416 gleicht die Stimmpegel an.</td></tr>
+        <tr><th>PCB 3</th><td>R301 DAC Gain (V/Okt. aller Oszillatoren und Filter gemeinsam), R304/R305 Wheel-Mod-Balance (Tonhöhe darf sich mit dem Rad nicht verschieben), R306 LFO-Dreieck-Symmetrie, R307 Master-Summer-Offset.</td></tr>
+        <tr><th>R302</th><td>ADC Gain: legt fest, wie weit die Regler reichen. Nach Gehör wie im Handbuch: Rev 2, Manual-Betrieb, Osz.-A-Frequenz auf 0 und oberste Taste anschlagen, dann Regler auf 10 und unterste Taste – beide müssen gleich klingen (genau fünf Oktaven). Gespeicherte Programme ändert der Trimmer nicht, nur das, was man an den Reglern einstellt.</td></tr>
+        <tr><th>R303</th><td>Sequencer-CV-Offset: unten am Bedienfeld bei „SEQ CV IN → Stimme 5“ einen Kanal wählen und Stimme 5 von dort spielen. Die CV-Quelle bringt einen kleinen Offset mit; R303 so stellen, dass Stimme 5 in der Tabelle unter „Stimmen &amp; Messwerte“ so stimmt wie die anderen.</td></tr>
+        <tr><th>R603</th><td>Netzteil: gleicht +15 V an −15 V an (angezeigt ist die Differenz der Beträge). Jede Abweichung verschiebt alle Oszillator- und Filter-CVs und bringt alle VCA-Balancen aus dem Abgleich: Tastenklicks, Tonhöhe wandert mit Poly-Mod und Modulationsrad. TUNE fängt nur die Oszillatoren wieder ein. Das Handbuch rät, R603 nur nach Tausch eines Reglers anzufassen.</td></tr>
+      </table>
+      <p>Zum Schluss TUNE drücken.</p>
+      </div>
     </div>
   </div>
 
@@ -205,7 +246,7 @@ table.pliste td small{color:#888}
       <h2>Technische Daten (Original)</h2>
       <table>
         <tr><th>Stimmen</th><td>5, jede mit 2 VCOs, Rauschgenerator, Mischer, 24-dB-Tiefpass, VCA und zwei ADSR-Hüllkurven</td></tr>
-        <tr><th>Oszillator A</th><td>Sägezahn und Puls (gleichzeitig wählbar), Pulsbreite, Frequenz in Halbtönen über 4 Oktaven, Sync auf Oszillator B</td></tr>
+        <tr><th>Oszillator A</th><td>Sägezahn und Puls (gleichzeitig wählbar), Pulsbreite, Frequenz in Halbtönen über 4 Oktaven (Rev 2: 5 Oktaven), Sync auf Oszillator B</td></tr>
         <tr><th>Oszillator B</th><td>Sägezahn, Dreieck, Puls (gleichzeitig wählbar), Feinstimmung, Lo-Freq (als LFO je Stimme), Keyboard aus</td></tr>
         <tr><th>Poly-Mod</th><td>Quellen Filterhüllkurve und Oszillator B, je Stimme; Ziele Frequenz A, Pulsbreite A, Filter</td></tr>
         <tr><th>Wheel-Mod</th><td>Quelle LFO (Sägezahn, Dreieck, Rechteck) oder Rauschen, gemischt, Menge über das Modulationsrad; Ziele Frequenz A/B, Pulsbreite A/B, Filter</td></tr>
@@ -214,8 +255,24 @@ table.pliste td small{color:#888}
         <tr><th>Spielhilfen</th><td>Pitch- und Modulationsrad, Glide, Unisono (alle fünf Stimmen auf einer Note), Release-Schalter, A-440, 61 Tasten C–C</td></tr>
       </table>
       <h2>So ist der Klang nachgebaut</h2>
-      <p>Der Klangkern läuft als AudioWorklet und rechnet jede Probe aller fünf Stimmen. Oszillatoren und Filter laufen zweifach überabgetastet, die Wellenformen sind bandbegrenzt (PolyBLEP). Poly-Mod wirkt je Stimme mit Audiorate, Oszillator B kann also die Frequenz von A und das Filter hörbar modulieren (metallische Glocken, Sync-Sweeps). Das Filter ist ein vierstufiges Kaskadenfilter mit Sättigung. Das Modell wählt die Chip-Generation: Rev 2 (SSM) behält bei hoher Resonanz mehr Bass, sättigt härter und hat linear ansteigende Attack-Phasen, Rev 3 (CEM) verliert mit der Resonanz Bass und klingt runder. Der Regler „Vintage“ gibt jeder Stimme eigene kleine Abweichungen bei Stimmung, Filter und Hüllkurvenzeiten sowie eine langsame Drift – genau das macht einen echten Prophet breit.</p>
-      <p>Die Stimmen werden wie beim Original reihum vergeben; eine Note, die gerade ausklingt, wird auf derselben Stimme neu angeschlagen. Mit Glide gleitet jede Stimme von ihrer letzten Note zur neuen. Im Unisono-Betrieb spielen alle fünf Stimmen dieselbe Note, leicht gegeneinander verstimmt.</p>
+      <p>Grundlage ist das <i>Prophet-5 Technical Manual</i> von Sequential Circuits (Rev 2, Stanley Jungleib), Kapitel 2 „Theory of Operation“ und Kapitel 4 „Trimming and Tuning“. Der Klangkern läuft als AudioWorklet und rechnet jede Probe aller fünf Stimmen, Oszillatoren und Filter zweifach überabgetastet mit bandbegrenzten Wellenformen (PolyBLEP).</p>
+      <table>
+        <tr><th>Mikrorechner</th><td>Ein einziger 7-Bit-DAC (1/12 V je Stufe) verteilt über einen Demultiplexer 41 Steuerspannungen auf Sample-and-Holds, etwa alle 8 ms neu. Deshalb laufen alle programmierbaren Regler in 128 Stufen; der Cutoff springt in Halbtönen, Oszillatorfrequenzen in Halbtönen. Tasten, Gates und Haltepedal fragt der Z80 in derselben Schleife ab. Mit „CV-Raster“ (nur Rev 2) ist das alles nachgebildet, ohne Häkchen laufen die Werte stufenlos.</td></tr>
+        <tr><th>Regler</th><td>Die 24 schwarzen Potis gehen über einen 7-Bit-ADC (Zähl-Wandler). Die Software-Hysterese des Originals ist übernommen: nach einem Richtungswechsel zählt eine Änderung erst ab zwei Stufen. Volume, Master Tune und die Räder sind analog und stufenlos.</td></tr>
+        <tr><th>Autotune</th><td>Jeder der zehn Oszillatoren hat eigene Fehler: Grundstimmung, V/Okt.-Steigung, Abweichung oberhalb 3 kHz (HI V/OCT) und eine langsame Temperaturdrift. TUNE läuft wie im Original ab: Der Rechner misst mit einem 2,5-MHz-Zähler die Periode von Oszillator 1A bei etwa 300 Hz mit 2 V BIAS (rund 8300 Takte) und merkt sich diese Zahl. Dann beginnt jeder Oszillator bei 0 V BIAS und wird in Schritten von 83 mV – am Oszillator 100:1 abgeschwächt, also 1 Cent – erhöht und neu gemessen, bis die Zählung passt; das Ganze noch einmal bei 600, 1200 und 2400 Hz über 2, 4 und 8 Perioden. Nach 100 vergeblichen Schritten gibt der Rechner auf und setzt 2 V. Das dauert wie am Gerät einige Sekunden, die Anzeige zeigt den Fortschritt. Beim Spielen wählt der Rechner die BIAS nach der Tonhöhe (Wechsel bei 450, 900 und 1800 Hz). Nur der Start der Seite und ein Wechsel von Modell oder „Vintage“ stimmen ohne Wartezeit.</td></tr>
+        <tr><th>Frequenzregler</th><td>Rev 2: 61 Halbtonstufen über fünf Oktaven, so wie der ADC-Abgleich es prüft (Regler auf 0 und oberste Taste klingt wie Regler auf 10 und unterste Taste). Rev 3: vier Oktaven.</td></tr>
+        <tr><th>Trimmer</th><td>Alle 80 Trimmer der Stimmplatine und fünf der gemeinsamen Analogschaltung sind unter „Trimmer“ einstellbar, dazu der Netzteil-Abgleich R603, mit Messtabelle und Anleitung nach Kapitel 4.</td></tr>
+        <tr><th>SEQ CV IN</th><td>Wie am Original kann eine äußere Steuerspannung mit Gate die Stimme 5 spielen. Hier übernimmt das ein wählbarer Notenkanal (Sequencer oder MIDI): analog, also ohne 8-ms-Raster und ohne Autotune-Nachführung des Offsets. Die Tastatur behält die Stimmen 1 bis 4.</td></tr>
+        <tr><th>Oszillatoren</th><td>SSM 2030: Sägezahn 0–10 V, Puls 0–7,5 V (also leiser als der Sägezahn), Pulsbreite 10 %/V bis ganz 0 % bzw. 100 % – dort verstummt der Puls. Das Dreieck gibt es nur an Oszillator B; es wird aus dem Sägezahn abgeleitet und hat einen leichten Symmetriefehler (Abgleich R413). Harte Synchronisation entlädt den Kondensator von A bei jeder Flanke von B.</td></tr>
+        <tr><th>Rauschen, LFO</th><td>Ein einziger Rauschgenerator für alle Stimmen: weißes Rauschen in die Mischer, gefiltertes rosa Rauschen für die Wheel-Mod. SRC MIX blendet gegenläufig zwischen LFO und Rauschen. Der LFO ist ebenfalls ein 2030 mit festen 50 %; die gewählten Wellenformen werden addiert. Die A-440-Referenz wird in den Rauschweg eingespeist (Rev 2) und ist daher nur zu hören, solange eine Taste gedrückt ist.</td></tr>
+        <tr><th>Hüllkurven</th><td>SSM 2050: Attack lädt gegen +13 V und endet am Komparator bei +10 V, Decay läuft gegen Sustain, Release gegen 0 V – alle drei über dieselbe exponentielle Zeitkonstante. Kalibriert nach dem Abgleich: 0,9 s Attack bei DAC-Stufe 75. Die Stimmen stimmen unter 1 s gut überein, bei langen Zeiten weichen sie stärker ab.</td></tr>
+        <tr><th>Filter</th><td>SSM 2040, vier Stufen, Resonanz über einen 2020-VCA zurückgeführt, mit Sättigung. Kennlinie 1 V/Okt.: DAC-Stufe 37 plus die Taste, die das Manual C3 nennt (die vierte C-Taste von unten, hier mit C5 beschriftet), ergeben bei voller Tastaturverfolgung 440 Hz – so wird das Original abgeglichen. Das Filter ist nicht temperaturkompensiert; die Stimmen weichen beim Original um einige Schwebungen je Sekunde voneinander ab und driften – auch das ist nachgebildet.</td></tr>
+        <tr><th>Glide</th><td>Rev 2: Glide sitzt in der gemeinsamen Analogschaltung auf der Unisono-CV und wirkt <b>nur im Unisono</b>; ein Transkonduktanzverstärker begrenzt den Strom, große Sprünge gleiten daher mit konstanter Geschwindigkeit, kleine laufen exponentiell aus. Rev 3: Glide je Stimme.</td></tr>
+        <tr><th>VCAs, Ausgang</th><td>Sieben 2020-VCAs je Stimme. Ein kleiner Rest-Durchgriff der Hüllkurve am FIN-VCA (Abgleich R415 „minimum key clicks“) und leicht unterschiedliche Stimmpegel (R416) bleiben übrig.</td></tr>
+        <tr><th>Unisono</th><td>Alle fünf Stimmen bekommen dieselbe UNI-CV; die Schwebung entsteht allein aus den Reststimmfehlern der zehn Oszillatoren (Rev 2). Dazu kommen kleine Toleranzen im UNI-CV-Weg, die mit dem Abstand vom mittleren C wachsen. Bei Rev 3 kommt eine kleine feste Verstimmung dazu.</td></tr>
+        <tr><th>Rev 2 / Rev 3</th><td>Rev 2 (SSM) sättigt härter, behält bei Resonanz mehr Bass, driftet stärker und hat die größeren Toleranzen. Rev 3 (CEM) ist stabiler; für Rev 3 lag kein Servicehandbuch vor, dort sind die Unterschiede geschätzt. Der Regler „Vintage“ skaliert alle Toleranzen; nach einer Änderung wird neu gestimmt.</td></tr>
+      </table>
+      <p>Programme der ersten Fassung dieser Seite (andere Hüllkurven- und Filterkennlinien) werden beim Laden automatisch umgerechnet, sie klingen gleich.</p>
       <h2>Programmierteil</h2>
       <table>
         <tr><th>1 – 8</th><td>Programm abrufen (im Manual-Betrieb: zurück zu Preset)</td></tr>
@@ -223,6 +280,11 @@ table.pliste td small{color:#888}
         <tr><th>GROUP, dann 1 – 3</th><td>Gruppe wählen (nur Rev 3)</td></tr>
         <tr><th>RECORD, dann 1 – 8</th><td>aktuellen Klang auf diesen Platz der gewählten Bank speichern</td></tr>
         <tr><th>PRESET</th><td>Lampe an: Programme; aus: Manual – der Klang folgt nur den Reglern</td></tr>
+        <tr><th>TUNE</th><td>Autotune der zehn Oszillatoren (einige Sekunden, solange blinkt die Lampe und der Ausgang ist stumm); setzt den Stimmenzähler zurück und beendet die Service-Funktionen</td></tr>
+        <tr><th>1 halten + 2</th><td>A-440-Referenz an/aus (mit der Maus: Umschalt + Klick auf 2)</td></tr>
+        <tr><th>1 halten + 6</th><td>„Spezielles Unisono“: die UNI-CV läuft über die fünf KEY-CV-Sample-and-Holds; die Widerstandstoleranzen des normalen Unisono-Wegs entfallen, Glide wirkt nicht</td></tr>
+        <tr><th>1 halten + 7</th><td>alle BIAS auf 2 V: die Autotune-Korrektur ist aus, man hört die rohen Oszillatoren</td></tr>
+        <tr><th>UNISON an, Taste, UNISON aus</th><td>setzt den Stimmenzähler zurück: die nächsten fünf Tasten gehen der Reihe nach an Stimme 1 bis 5</td></tr>
         <tr><th>Anzeige</th><td>Gruppe · Bank · Programm; ein Punkt hinter dem Namen heißt „verändert, noch nicht gespeichert“</td></tr>
       </table>
       <h2>Tasten</h2>
@@ -259,9 +321,10 @@ table.pliste td small{color:#888}
         <tr><th>CC 76 / 77 / 78</th><td>LFO-Frequenz / Poly-Mod Filt Env / Poly-Mod Osc B</td></tr>
         <tr><th>CC 79 / 80</th><td>Pulsbreite A / Feinstimmung B</td></tr>
         <tr><th>CC 120, 123</th><td>alle Noten aus</td></tr>
+        <tr><th>SEQ CV IN → Stimme 5</th><td>Noten dieses Kanals steuern nur Stimme 5 (einstimmig, wie über die CV/Gate-Buchsen der Rückwand)</td></tr>
       </table>
       <h2>Zustand und Speicher</h2>
-      <p>„Zustand sichern“ schreibt den aktuellen Klang, alle 120 Programme und die Einstellungen als JSON (Format <code>prophet5-werkbank</code>). „Alles in einer HTML-Datei“ bettet das alles in eine Kopie dieser Seite ein. „Programmspeicher als Datei“ sichert nur die Programme. „Aufnahme“ schneidet den Ausgang als WAV-Datei mit.</p>
+      <p>„Zustand sichern“ schreibt den aktuellen Klang, alle 120 Programme, die Trimmer und die Einstellungen als JSON (Format <code>prophet5-werkbank</code>). „Alles in einer HTML-Datei“ bettet das alles in eine Kopie dieser Seite ein. „Programmspeicher als Datei“ sichert nur die Programme. „Aufnahme“ schneidet den Ausgang als WAV-Datei mit.</p>
     </div>
   </div>
   <div class="fuss">Prophet-5-Werkbank · Nachbildung ohne Original-Bauteile, Klänge selbst programmiert · verwandt mit <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/minimoog.html">Minimoog</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sh101.html">SH-101</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/cz101.html">CZ-101</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sequencer.html">Sequencer</a> ·
@@ -370,12 +433,30 @@ const notenName=n=>n==null?'—':NOTENNAMEN[((n%12)+12)%12]+(Math.floor(n/12)-1)
 function gamepadLesen(){ const ps=navigator.getGamepads?navigator.getGamepads():[]; for(const p of ps) if(p&&p.connected) return p; return null }
 
 const ENGINE_SRC=`/* ===== Prophet-5-Klangkern als AudioWorklet =====
-   Fünf Stimmen: Oszillator A (Sägezahn/Puls, Sync auf B), Oszillator B (Sägezahn/Dreieck/Puls, Lo-Freq,
-   Keyboard aus), Rauschen, Mischer, vierstufiges Kaskadenfilter mit Sättigung, VCA, zwei ADSR je Stimme.
-   Poly-Mod je Stimme mit Audiorate (Filterhüllkurve und Osz. B auf Frequenz A, Pulsbreite A, Filter),
-   ein gemeinsamer LFO, Wheel-Mod (LFO/Rauschen) auf Frequenz A/B, Pulsbreite A/B, Filter.
-   Oszillatoren und Filter zweifach überabgetastet. Modell 2 = SSM-Chips (Rev 2), 3 = CEM-Chips (Rev 3).
-   Alle Ereignisse sample-genau. */
+   Nach dem Technical Manual (Rev 2, Sequential Circuits 1980), Kapitel 2 und 4:
+   - Mikrorechner-Schleife: ein 7-Bit-DAC (1/12 V je Stufe) verteilt 41 Steuerspannungen über
+     Sample-and-Holds, etwa alle 8 ms neu. Tasten, Gates und Haltepedal werden ebenfalls in dieser
+     Schleife abgefragt (Rev 2; Schalter „CV-Raster“).
+   - Autotune: jeder der 10 VCOs hat eigene Fehler (Grundstimmung, V/Okt, HI-V/Okt über 3 kHz,
+     Temperaturdrift). TUNE misst Perioden mit dem 2,5-MHz-Zähler: Referenz ist Osz. 1A bei etwa
+     300 Hz mit 2 V BIAS; dann wird für jeden Oszillator bei 300/600/1200/2400 Hz (1/2/4/8 Perioden)
+     die BIAS von 0 an in Schritten von 83 mV (am Oszillator 1 Cent) erhöht, bis die Zählung passt.
+     Nach 100 Schritten ohne Erfolg: zurück auf 2 V, nächster Oszillator.
+   - 80 Trimmer auf der Stimmplatine (R401–R416 je Stimme) und die gemeinsamen auf PCB 3.
+   - SEQ CV IN / GATE IN: eine äußere Steuerspannung spielt Stimme 5 (Offset-Abgleich R303);
+     R603 gleicht +15 V gegen −15 V ab – eine Abweichung verstimmt alle CVs und alle VCA-Balancen.
+   - SSM 2030: Sägezahn 0–10 V, Puls 0–7,5 V, Pulsbreite 10 %/V (bis 0 % und 100 %), Dreieck nur an
+     Osz. B, aus dem Sägezahn abgeleitet (TRI-SYM-Abgleich), harte Synchronisation über Entladung.
+   - SSM 2050: Attack lädt gegen +13 V und endet am Komparator bei +10 V, Decay gegen SUS, Release
+     gegen 0 V, eine gemeinsame Zeitkonstante; Abgleich: 0,9 s Attack bei 6,25 V (Stufe 75).
+   - SSM 2040: Filter nicht temperaturkompensiert (Stimmen weichen voneinander ab und driften).
+   - Ein Rauschgenerator für alle Stimmen (weiß ins Audio, rosa für die Wheel-Mod), A-440 wird in
+     den Rauschweg eingespeist. Glide nur im Unisono (OTA-Begrenzung, ±0,6 V).
+   Modell 2 = SSM-Chips (Rev 2), 3 = CEM-Chips (Rev 3). */
+const T0 = 0.0015, KT = Math.pow(0.9 / 1.466 / T0, 127 / 75);
+const tau = x => T0 * Math.pow(KT, x);
+const L440 = Math.log2(440);
+const kl = (x, a, b) => x < a ? a : x > b ? b : x;
 class Prophet5 extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -384,75 +465,146 @@ class Prophet5 extends AudioWorkletProcessor {
       aFreq: 24, aSaw: 1, aPulse: 0, aPw: 0.5, aSync: 0, bFreq: 24, bFine: 0, bSaw: 1, bTri: 0, bPulse: 0, bPw: 0.5, bLo: 0, bKbd: 1,
       mixA: 0.8, mixB: 0, mixN: 0, cutoff: 0.6, reso: 0, envAmt: 0.3, kbd: 1,
       fA: 0, fD: 0.4, fS: 0.5, fR: 0.3, vA: 0, vD: 0.4, vS: 1, vR: 0.3, glide: 0, unison: 0 };
-    this.G = { tune: 0, vol: 0.7, drift: 0.3, bendRange: 2, model: 3, release: 1, vel: 0, a440: 0, prio: 0 };
-    this.ev = []; this.bend = 0; this.wheel = 0; this.halt = false;
+    this.C = Object.assign({}, this.P);          // Stand der Sample-and-Holds
+    this.G = { tune: 0, vol: 0.7, drift: 0.3, bendRange: 2, model: 3, release: 1, vel: 0, a440: 0, prio: 0, loop: 1, biasAus: 0, spezUni: 0, seqCh: -2 };
+    this.TG = { r301: 0, r302: 0, r303: 0, r304: 0, r305: 0, r306: 0, r307: 0, r603: 0 };   // Trimmer auf PCB 3
+    this.ev = []; this.evL = []; this.bend = 0; this.wheel = 0; this.halt = false;
     this.seed = 24680;
+    const g = () => this.rnd();
+    const osz = () => ({ off: g() * 25, sc: g() * 5, hi: g() * 20, um: g() * 2, th: 0, b: [24, 24, 24, 24], ok: [1, 1, 1, 1],
+      e: 0, f: 0, r: 0, t: { init: 0, voct: 0, hi: 0 } });
     this.V = [];
     const uni = [0, -1, 1, -0.5, 0.5];
     for (let i = 0; i < 5; i++) this.V.push({
       i, note: -1, cur: 60, tgt: 60, gate: false, sus: false, vel: 1, fe: 0, fs: 0, ve: 0, vs: 0,
-      pa: Math.random(), pb: Math.random(), s: [0, 0, 0, 0], y4: 0, xp: 0, bo: 0, alt: 0, neu: true,
-      dA: this.rnd(), dB: this.rnd(), dC: this.rnd(), dE: this.rnd(), zA: 0, zB: 0, zAz: 0, zBz: 0, uni: uni[i], fc: 0
+      pa: Math.random(), pb: Math.random(), s: [0, 0, 0, 0], y4: 0, bo: 0, alt: 0, neu: true,
+      oA: osz(), oB: osz(), fOff: g() * 25, fSc: g() * 12, thF: 0, dE: g(), dL: g(), bal: g(), sym: g(), b3: g(), b4: g(), b5: g(),
+      tr: { r401: 0, r402: 0, r403: 0, r404: 0, r405: 0, r406: 0, r407: 0, r413: 0, r415: 0, r416: 1 },
+      zAz: 0, zBz: 0, uni: uni[i], fc: 0, fz: 0, offA: 0, offB: 0, cA: 0, cF: 0, tA: 0, tF: 0
     });
+    this.seqRest = g() * 20;                      // Offset der äußeren CV-Quelle in Cent (gleicht R303 aus)
     this.next = 0; this.zaehler = 0; this.lfoPh = 0; this.lfo = 0; this.dcy = 0; this.mon = 0; this.a440ph = 0;
-    this.stapel = [];   // Unisono: gehaltene Noten
+    this.pk = [0, 0, 0, 0, 0, 0, 0];             // Rosa-Rausch-Filter
+    this.stapel = []; this.uniTgt = 60; this.uniCur = 60; this.uniGesp = false;
+    this.schleife = 0; this.tn = null; this.tRest = 0; this.refCnt = 0; this.refErr = 0;
+    this.stimmeSofort();                          // wie nach dem Einschalten: gestimmt
     this.port.onmessage = e => {
       const m = e.data;
-      if (m.t === 'p') { const u = m.p.unison != null && m.p.unison !== this.P.unison; Object.assign(this.P, m.p); if (u) this.alleAus(true); return; }
-      if (m.t === 'g') { Object.assign(this.G, m.g); return; }
-      if (m.t === 'panic') { this.ev = []; this.alleAus(true); this.halt = false; return; }
+      if (m.t === 'p') {
+        const u = m.p.unison != null && m.p.unison !== this.P.unison; Object.assign(this.P, m.p);
+        if (u) {   // Unisono an, Taste, Unisono aus: Stimmenzähler beginnt wieder bei Stimme 1
+          this.alleAus(true); if (!m.p.unison && this.uniGesp) this.next = 0; this.uniGesp = false;
+        }
+        if (!this.raster()) Object.assign(this.C, this.P); return;
+      }
+      if (m.t === 'g') { const neu = (m.g.drift != null && m.g.drift !== this.G.drift) || (m.g.model != null && m.g.model !== this.G.model); const sAlt = this.G.seqCh > -2; Object.assign(this.G, m.g); if ((this.G.seqCh > -2) !== sAlt) this.alleAus(true); if (neu) this.stimmeSofort(); return; }
+      if (m.t === 'trim') {
+        Object.assign(this.TG, m.g || {});
+        (m.v || []).forEach((t, i) => { const v = this.V[i]; if (!v || !t) return; Object.assign(v.tr, t);
+          v.oA.t = { init: +t.r411 || 0, voct: +t.r410 || 0, hi: +t.r414 || 0 }; v.oB.t = { init: +t.r409 || 0, voct: +t.r408 || 0, hi: +t.r412 || 0 }; });
+        if (m.stimme) this.stimmeSofort(); return;
+      }
+      if (m.t === 'panic') { this.ev = []; this.evL = []; this.alleAus(true); this.halt = false; return; }
+      if (m.t === 'tune') { this.ev = []; this.evL = []; this.alleAus(true); this.next = 0; this.tuneStart(); this.tRest = 0.01; return; }
       let i = this.ev.length; while (i > 0 && this.ev[i - 1].time > (m.time || 0)) i--;
       this.ev.splice(i, 0, m);
     };
   }
+  seqAn() { return this.G.seqCh > -2; }
+  pool() { return this.seqAn() ? this.V.slice(0, 4) : this.V; }   // mit Sequencer-CV gehört Stimme 5 nicht mehr der Tastatur
+  raster() { return this.G.model === 2 && !!this.G.loop; }
   rnd() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x3fffffff - 1; }
+  // Fehler eines Oszillators in Cent bei Frequenz f (ohne BIAS): Bauteil-Rest + Trimmer + Temperatur
+  fehler(o, f) {
+    const d = this.G.drift, s = this.G.model === 2 ? 1 : 0.5;
+    const lo = Math.log2(Math.max(f, 1) / 300), hi = Math.max(0, Math.log2(Math.max(f, 1) / 3000));
+    return d * s * (o.off + o.sc * lo + o.hi * hi * hi) + o.t.init + (o.t.voct + this.TG.r301) * lo + o.t.hi * hi * hi + this.TG.r307 + this.TG.r603 * (40 + 10 * o.um) + o.th;
+  }
+  bereich(f) { return f <= 450 ? 0 : f <= 900 ? 1 : f <= 1800 ? 2 : 3; }
+  /* TUNE-Routine als Ablauf einzelner Periodenmessungen; tuneNext() führt eine Messung aus und
+     liefert ihre Dauer (S/H einschwingen, auf die Flanke warten, 1/2/4/8 Perioden zählen). */
+  tuneStart() { this.tn = { ref: true, k: 0, oi: 0, bias: 0, n: 0 }; }
+  tuneNext() {
+    const tn = this.tn;
+    const messe = (o, k, bias) => {
+      const fn = 300 * (1 << k), f = fn * Math.pow(2, (this.fehler(o, fn) + bias - 24) / 1200);
+      return { cnt: Math.round(2.5e6 * (1 << k) / f), d: 0.002 + (1 + (1 << k)) / f };
+    };
+    if (tn.ref) { const m = messe(this.V[0].oA, 0, 24); this.refCnt = m.cnt; tn.ref = false; return m.d; }
+    const v = this.V[tn.oi >> 1], o = tn.oi & 1 ? v.oB : v.oA, m = messe(o, tn.k, tn.bias);
+    tn.n++;
+    let fertig = false;
+    if (m.cnt <= this.refCnt) { o.b[tn.k] = tn.bias; o.ok[tn.k] = tn.bias === 0 && m.cnt < this.refCnt - 3 ? 0 : 1; fertig = true; }
+    else if (++tn.bias >= 100) { o.b[tn.k] = 24; o.ok[tn.k] = 0; fertig = true; }
+    if (fertig) { tn.bias = 0; if (++tn.oi >= 10) { tn.oi = 0; if (++tn.k >= 4) this.tn = null; } }
+    return m.d;
+  }
+  nachTune() { this.refErr = this.fehler(this.V[0].oA, 300); }
+  stimmeSofort() { this.tuneStart(); while (this.tn) this.tuneNext(); this.nachTune(); }
+  q(x) { return Math.round(x * 127) / 127; }
+  latch() {   // Programmschleife: alle CVs über den 7-Bit-DAC neu in die S/Hs
+    const P = this.P, C = this.C;
+    for (const k in P) {
+      const x = P[k];
+      if (k === 'bFine') C[k] = Math.round((x + 1) * 63.5) / 63.5 - 1;
+      else if (k === 'aFreq' || k === 'bFreq' || k === 'kbd' || x === 0 || x === 1) C[k] = x;
+      else C[k] = this.q(x);
+    }
+  }
   loslassen(v) { v.gate = false; v.sus = false; if (v.vs) { v.fs = 3; v.vs = 3; } v.alt = ++this.zaehler; }
   alleAus(hart) {
     this.stapel = [];
     for (const v of this.V) { this.loslassen(v); if (hart) { v.ve = 0; v.vs = 0; v.fe = 0; v.fs = 0; v.note = -1; } }
   }
   anschlag(v, n, vel) {
-    const gl = this.P.glide > 0.001;
+    const gl = this.G.model !== 2 && this.C.glide > 0.001;
     if (!gl || v.neu) v.cur = n;
     v.neu = false; v.note = n; v.tgt = n; v.gate = true; v.sus = false; v.vel = vel; v.fs = 1; v.vs = 1; v.alt = ++this.zaehler;
+    v.cA = 0; v.cF = 0;
   }
   wahl() { const s = this.stapel, p = this.G.prio | 0; return p === 0 ? Math.min(...s) : p === 1 ? Math.max(...s) : s[s.length - 1]; }
   noteAn(n, vel) {
-    if (this.P.unison) {
+    if (this.C.unison) {
+      this.uniGesp = true;
       const war = this.stapel.length > 0 || this.V[0].sus;
       const k = this.stapel.indexOf(n); if (k >= 0) this.stapel.splice(k, 1);
       this.stapel.push(n);
-      const z = this.wahl();
-      for (const v of this.V) {
+      const z = this.wahl(); this.uniTgt = z;
+      for (const v of this.pool()) {
         if (!war || !v.gate) this.anschlag(v, z, vel);
-        else { v.note = z; v.tgt = z; v.sus = false; if (!(this.P.glide > 0.001)) v.cur = z; }
+        else { v.note = z; v.tgt = z; v.sus = false; if (!(this.C.glide > 0.001)) v.cur = z; }
       }
       return;
     }
-    // gleiche Note klingt noch: dieselbe Stimme neu anschlagen
-    let w = this.V.find(v => v.note === n && v.vs);
+    const pl = this.pool(), nV = pl.length;
+    let w = pl.find(v => v.note === n && v.vs);
     if (!w) {
-      // reihum die nächste freie Stimme (nicht gehalten), sonst die am längsten gehaltene stehlen
-      for (let j = 0; j < 5 && !w; j++) { const v = this.V[(this.next + j) % 5]; if (!v.gate && !v.sus) w = v; }
-      if (!w) { w = this.V[0]; for (const v of this.V) if (v.alt < w.alt) w = v; }
+      for (let j = 0; j < nV && !w; j++) { const v = pl[(this.next + j) % nV]; if (!v.gate && !v.sus) w = v; }
+      if (!w) { w = pl[0]; for (const v of pl) if (v.alt < w.alt) w = v; }
     }
     this.anschlag(w, n, vel);
-    this.next = (w.i + 1) % 5;
+    this.next = (w.i + 1) % nV;
   }
   noteAus(n) {
-    if (this.P.unison) {
+    if (this.C.unison) {
       const k = this.stapel.indexOf(n); if (k < 0) return;
       this.stapel.splice(k, 1);
-      if (!this.stapel.length) { for (const v of this.V) { if (this.halt) v.sus = true; else this.loslassen(v); } }
-      else { const z = this.wahl(); for (const v of this.V) { v.note = z; v.tgt = z; if (!(this.P.glide > 0.001)) v.cur = z; } }
+      if (!this.stapel.length) { for (const v of this.pool()) { if (this.halt) v.sus = true; else this.loslassen(v); } }
+      else { const z = this.wahl(); this.uniTgt = z; for (const v of this.pool()) { v.note = z; v.tgt = z; if (!(this.C.glide > 0.001)) v.cur = z; } }
       return;
     }
-    for (const v of this.V) if (v.note === n && v.gate) { if (this.halt) v.sus = true; else this.loslassen(v); }
+    for (const v of this.pool()) if (v.note === n && v.gate) { if (this.halt) v.sus = true; else this.loslassen(v); }
   }
   doEvent(m) {
     if (m.t === 'on') this.noteAn(m.n, m.v == null ? 1 : m.v);
     else if (m.t === 'off') this.noteAus(m.n);
     else if (m.t === 'alloff') this.alleAus(false);
+    else if (m.t === 'seq') {   // SEQ CV IN / GATE IN: Stimme 5, analog, ohne Glide
+      if (!this.seqAn()) return;
+      const v = this.V[4];
+      if (m.an) { v.neu = true; this.anschlag(v, m.n, 1); }
+      else if (v.note === m.n && v.gate) this.loslassen(v);
+    }
     else if (m.t === 'bend') { if (m.x != null) this.bend = m.x; if (m.y != null) this.wheel = m.y; }
     else if (m.t === 'halt') {
       this.halt = !!m.an;
@@ -464,128 +616,191 @@ class Prophet5 extends AudioWorkletProcessor {
     if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; }
     return 0;
   }
-  puls(p, w, dt) { let v = p < w ? 1 : -1; v += this.bl(p, dt); v -= this.bl((p - w + 1) % 1, dt); return v; }
+  // Puls 0/7,5 V, wechselspannungsgekoppelt (Mittelwert entfernt); 0 % und 100 % = Stille
+  puls(p, w, dt) {
+    if (w <= 0.002 || w >= 0.998) return 0;
+    let v = p < w ? 1 : -1; v += this.bl(p, dt); v -= this.bl((p - w + 1) % 1, dt);
+    return 0.75 * (v - (2 * w - 1));
+  }
+  sendeMon() {
+    if (++this.mon < 12) return;
+    this.mon = 0;
+    const tn = this.tn;
+    this.port.postMessage({ mon: 1, lfo: this.lfo, wheel: this.wheel, bend: this.bend, halt: this.halt,
+      tuning: tn ? { oi: tn.oi, k: tn.k, bias: tn.bias, ref: tn.ref } : null, refCnt: this.refCnt,
+      st: this.V.map(v => ({ note: v.note, cur: v.cur, gate: v.gate, sus: v.sus, fe: v.fe, ve: v.ve, fs: v.fs, vs: v.vs, fc: v.fc, fz: v.fz,
+        tA: v.tA, tF: v.tF, ea: v.oA.e, eb: v.oB.e, fa: v.oA.f, fb: v.oB.f, ra: v.oA.r, rb: v.oB.r,
+        ba: v.oA.b.slice(), bb: v.oB.b.slice(), oka: v.oA.ok.slice(), okb: v.oB.ok.slice() })) });
+  }
   process(inputs, outputs) {
     const out = outputs[0][0]; if (!out) return true;
-    const P = this.P, G = this.G, sr = sampleRate, N = out.length, ev = this.ev;
-    const rev2 = G.model === 2;
-    const ta = x => 0.001 * Math.pow(10000, x), td = x => 0.003 * Math.pow(20 / 0.003, x);
+    const G = this.G, sr = sampleRate, N = out.length, ev = this.ev;
+    // TUNE läuft: Ausgang stumm, Tasten werden nicht angenommen
+    if (this.tn) {
+      this.tRest -= N / sr;
+      while (this.tn && this.tRest <= 0) this.tRest += this.tuneNext();
+      if (!this.tn) { this.nachTune(); this.alleAus(true); this.next = 0; }
+      for (const m of ev) if (m.t === 'bend' || m.t === 'halt') this.doEvent(m);
+      ev.length = 0; this.evL.length = 0;
+      for (const c of outputs[0]) c.fill(0);
+      this.sendeMon();
+      return true;
+    }
+    const rev2 = G.model === 2, ras = this.raster(), TG = this.TG;
+    // Programmschleife (Rev 2): etwa alle 8 ms CVs, Gates und Tasten übernehmen
+    if (ras) {
+      this.schleife += N / sr;
+      if (this.schleife >= 0.008) { this.schleife %= 0.008; this.latch(); const l = this.evL; this.evL = []; for (const m of l) this.doEvent(m); }
+    } else {
+      if (this.evL.length) { const l = this.evL; this.evL = []; for (const m of l) this.doEvent(m); }
+      Object.assign(this.C, this.P);
+    }
+    const P = this.C;
     const ko = tt => 1 - Math.exp(-1 / (Math.max(0.0002, tt) * sr));
     const OS = 2, srOS = sr * OS;
     const lfoHz = 0.04 * Math.pow(500, P.lfoFreq);
-    const lfoN = (P.lfoSaw ? 1 : 0) + (P.lfoTri ? 1 : 0) + (P.lfoSq ? 1 : 0);
-    const tg = P.glide > 0.001 ? 0.003 * Math.pow(4 / 0.003, P.glide) / 3 : 0, cg = tg ? ko(tg) : 1;
+    const tg = P.glide > 0.001 ? 0.001 * Math.pow(4000, P.glide) : 0, cg = tg ? ko(tg / 3) : 1;
+    const uniRate = 7.2 / Math.max(0.001, tg);             // OTA-Strombegrenzung: Halbtöne je Sekunde
     const k = P.reso * (rev2 ? 4.25 : 4.05);
     const kbdF = P.kbd === 2 ? 1 : P.kbd === 1 ? 0.5 : 0;
     const dr = G.drift, dk = ko(0.7);
     const drv = rev2 ? 2.1 : 1.6, komp = rev2 ? 0.5 : 0.0;
-    const fGrund = Math.log2(16) + P.cutoff * 10.3;
-    // Hüllkurvenkoeffizienten (je Stimme leicht verschieden: Bauteiltoleranzen)
+    const fGrund = L440 + (P.cutoff * 127 - 73) / 12;       // Stufe 37 + Taste C3 (Stufe 36) = 440 Hz
+    const blk = N / sr, fs2 = rev2 ? 1 : 0.4;
+    const uniFehl = P.unison && rev2 && !G.spezUni, seqAn = this.seqAn();
+    const pv = TG.r603 * 0.6;                               // ±15 V ungleich: alle VCA-Balancen verschieben sich         // Widerstandstoleranzen im UNI-CV-Weg
+    // Temperaturdrift (langsam, je Oszillator und Filter)
+    const ou = (x, std) => x - x * blk / 120 + std * Math.sqrt(blk / 60) * this.rnd() * 1.732;
+    // Hüllkurven-Koeffizienten (2050: gemeinsame Zeitkonstante, Toleranz wächst bei langen Zeiten; Trimmer R401/R402)
     const KF = [], KV = [];
+    const zk = (x, v, tr) => { const t = tau(x); return t * Math.exp(2 * tr) * (1 + v.dE * dr * (0.02 + 0.04 * Math.max(0, Math.log10(t / 0.6)))); };
     for (const v of this.V) {
-      const s = 1 + v.dE * dr * 0.12;
-      KF.push([ko(ta(P.fA) * s / 1.466), 1 / Math.max(1, ta(P.fA) * s * sr), ko(td(P.fD) * s / 4), G.release ? ko(td(P.fR) * s / 4) : ko(0.004)]);
-      KV.push([ko(ta(P.vA) * s / 1.466), 1 / Math.max(1, ta(P.vA) * s * sr), ko(td(P.vD) * s / 4), G.release ? ko(td(P.vR) * s / 4) : ko(0.004)]);
+      const rel = (x, tr) => G.release ? ko(zk(x, v, tr)) : ko(0.004);
+      KF.push([ko(zk(P.fA, v, v.tr.r402)), ko(zk(P.fD, v, v.tr.r402)), rel(P.fR, v.tr.r402)]);
+      KV.push([ko(zk(P.vA, v, v.tr.r401)), ko(zk(P.vD, v, v.tr.r401)), rel(P.vR, v.tr.r401)]);
+      v.oA.th = ou(v.oA.th, 3 * dr * fs2); v.oB.th = ou(v.oB.th, 3 * dr * fs2);
+      v.thF = ou(v.thF, (rev2 ? 15 : 5) * dr);
+      // BIAS-Korrektur je Block: der Rechner wählt die BIAS nach der Soll-Tonhöhe
+      const bas = v.cur + G.tune + this.bend * G.bendRange - 60;
+      const fA = 261.6256 * Math.pow(2, (bas + P.aFreq - 24) / 12);
+      const fB = 261.6256 * Math.pow(2, ((P.bKbd ? bas : G.tune) + P.bFreq - 24 + P.bFine) / 12);
+      const rA = this.fehler(v.oA, fA), rB = this.fehler(v.oB, fB);
+      const bA = G.biasAus ? 24 : v.oA.b[this.bereich(fA)], bB = G.biasAus ? 24 : v.oB.b[this.bereich(fB)];
+      const um = uniFehl ? dr * (v.cur - 60) / 12 : 0;
+      const seqV = seqAn && v.i === 4, ext = seqV ? this.seqRest * dr + TG.r303 : 0;   // Offset der Sequencer-CV
+      v.offA = (rA + bA - 24 + (seqV ? 0 : v.oA.um * um) + ext) / 100;
+      v.offB = P.bLo ? 0 : (rB + bB - 24 + (seqV ? 0 : v.oB.um * um) + ext) / 100;
+      v.oA.r = rA; v.oA.e = v.offA * 100 - this.refErr; v.oA.f = fA * Math.pow(2, v.offA / 12);
+      v.oB.r = P.bLo ? 0 : rB; v.oB.e = P.bLo ? 0 : v.offB * 100 - this.refErr; v.oB.f = P.bLo ? 0 : fB * Math.pow(2, v.offB / 12);
     }
+    const lfoK = kl(0.5 + 0.03 * this.V[0].sym * dr + TG.r306 * 0.2, 0.05, 0.95);   // LFO-TRI-SYM (R306)
     let t = currentTime;
     for (let i = 0; i < N; i++, t += 1 / sr) {
-      while (ev.length && ev[0].time <= t) this.doEvent(ev.shift());
-      // LFO (gemeinsam) und Rauschen
+      while (ev.length && ev[0].time <= t) {
+        const m = ev.shift();
+        if (ras && m.t !== 'bend' && m.t !== 'seq') this.evL.push(m); else this.doEvent(m);
+      }
+      // LFO (2030, PW fest 50 %): gewählte Wellen werden addiert
       this.lfoPh += lfoHz / sr; if (this.lfoPh >= 1) this.lfoPh -= 1;
       const lp = this.lfoPh;
       let lfo = 0;
       if (P.lfoSaw) lfo += 2 * lp - 1;
-      if (P.lfoTri) lfo += 1 - 4 * Math.abs(lp - 0.5);
-      if (P.lfoSq) lfo += lp < 0.5 ? 1 : -1;
-      lfo = lfoN ? lfo / lfoN : 0; this.lfo = lfo;
-      const wm = this.wheel * (lfo * (1 - P.wmMix) + this.rnd() * 0.8 * P.wmMix);
+      if (P.lfoTri) lfo += lp < lfoK ? 2 * lp / lfoK - 1 : 1 - 2 * (lp - lfoK) / (1 - lfoK);
+      if (P.lfoSq) lfo += lp < 0.5 ? 0.75 : -0.75;
+      this.lfo = lfo;
+      // ein Rauschgenerator: weiß für die Stimmen, rosa für die Wheel-Mod
+      const w = this.rnd(), b = this.pk;
+      b[0] = 0.99886 * b[0] + w * 0.0555179; b[1] = 0.99332 * b[1] + w * 0.0750759; b[2] = 0.969 * b[2] + w * 0.153852;
+      b[3] = 0.8665 * b[3] + w * 0.3104856; b[4] = 0.55 * b[4] + w * 0.5329522; b[5] = -0.7616 * b[5] - w * 0.016898;
+      const pink = (b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + w * 0.5362) * 0.18; b[6] = w * 0.115926;
+      // Wheel-Mod: zwei VCAs (LFO, Rauschen); unsaubere Balance (R305/R304) verschiebt die Tonhöhe mit dem Rad
+      const wm = this.wheel * ((lfo + (TG.r305 + pv) * 0.3) * (1 - P.wmMix) + (pink + (TG.r304 + pv) * 0.3) * P.wmMix);
+      let nz = w * (P.mixN * 1.4 + 1e-4);                  // etwas Grundrauschen, damit das Filter anschwingt
+      if (rev2 && G.a440) { this.a440ph += 440 / sr; if (this.a440ph >= 1) this.a440ph -= 1; nz += this.a440ph < 0.5 ? 0.6 : -0.6; }
+      // Unisono-CV mit Glide (Rev 2: nur hier gibt es Glide; im „speziellen Unisono“ nicht)
+      if (rev2) { const d = this.uniTgt - this.uniCur; this.uniCur += tg && !G.spezUni ? uniRate * Math.tanh(d / 7.2) / sr : d; }
       let summe = 0;
       for (let vi = 0; vi < 5; vi++) {
         const v = this.V[vi];
         if (!v.vs) continue;
-        const kf = KF[vi], kv = KV[vi];
-        // Filterhüllkurve
-        if (v.fs === 1) { if (rev2) v.fe += kf[1]; else v.fe += (1.3 - v.fe) * kf[0]; if (v.fe >= 1) { v.fe = 1; v.fs = 2; } }
-        else if (v.fs === 2) v.fe += (P.fS - v.fe) * kf[2];
-        else if (v.fs === 3) { v.fe -= v.fe * kf[3]; if (v.fe < 1e-6) { v.fe = 0; v.fs = 0; } }
-        // Lautstärkehüllkurve
-        if (v.vs === 1) { if (rev2) v.ve += kv[1]; else v.ve += (1.3 - v.ve) * kv[0]; if (v.ve >= 1) { v.ve = 1; v.vs = 2; } }
-        else if (v.vs === 2) v.ve += (P.vS - v.ve) * kv[2];
-        else if (v.vs === 3) { v.ve -= v.ve * kv[3]; if (v.ve < 1e-5) { v.ve = 0; v.vs = 0; v.fs = 0; v.fe = 0; continue; } }
-        v.cur += (v.tgt - v.cur) * cg;
-        // langsame Drift
+        const kf = KF[vi], kv = KV[vi], tr = v.tr;
+        // 2050: Attack gegen +13 V bis zum Komparator bei +10 V
+        if (v.fs === 1) { v.cF++; v.fe += (1.3 - v.fe) * kf[0]; if (v.fe >= 1) { v.fe = 1; v.fs = 2; v.tF = v.cF / sr; } }
+        else if (v.fs === 2) v.fe += (P.fS - v.fe) * kf[1];
+        else if (v.fs === 3) { v.fe -= v.fe * kf[2]; if (v.fe < 1e-6) { v.fe = 0; v.fs = 0; } }
+        if (v.vs === 1) { v.cA++; v.ve += (1.3 - v.ve) * kv[0]; if (v.ve >= 1) { v.ve = 1; v.vs = 2; v.tA = v.cA / sr; } }
+        else if (v.vs === 2) v.ve += (P.vS - v.ve) * kv[1];
+        else if (v.vs === 3) { v.ve -= v.ve * kv[2]; if (v.ve < 1e-5) { v.ve = 0; v.vs = 0; v.fs = 0; v.fe = 0; continue; } }
+        if (rev2) v.cur = P.unison && !(seqAn && vi === 4) ? this.uniCur : v.tgt;
+        else v.cur += (v.tgt - v.cur) * cg;
         v.zAz += (this.rnd() - v.zAz) * 0.00003; v.zBz += (this.rnd() - v.zBz) * 0.00003;
-        const velF = G.vel ? v.vel : 1;
-        const uniV = P.unison ? v.uni * (0.06 + dr * 0.12) : 0;
+        const uniV = P.unison && !rev2 ? v.uni * (0.06 + dr * 0.12) : 0;
         const basis = v.cur + G.tune + this.bend * G.bendRange + uniV;
-        const dA = dr * (v.dA * 0.06 + v.zAz * (rev2 ? 0.9 : 0.5)), dB = dr * (v.dB * 0.06 + v.zBz * (rev2 ? 0.9 : 0.5));
-        // Oszillator B: Grundfrequenz (Lo-Freq: 0,1 … 30 Hz)
+        const dA = v.offA + v.zAz * dr * 0.2, dB = v.offB + v.zBz * dr * 0.2;
         let fB;
         const nB = (P.bKbd ? basis : 60 + G.tune) - 60 + (P.bFreq - 24) + P.bFine + dB + (P.wmFreqB ? wm * 4 : 0);
         if (P.bLo) fB = 0.1 * Math.pow(2, (P.bFreq + P.bFine) / 48 * 8.2 + (P.bKbd ? (basis - 60) / 12 : 0) + (P.wmFreqB ? wm * 0.33 : 0));
         else fB = 261.6256 * Math.pow(2, nB / 12);
         const dtB = Math.min(0.45, fB / srOS);
         const nA0 = basis - 60 + (P.aFreq - 24) + dA + (P.wmFreqA ? wm * 4 : 0);
-        const pwB = Math.min(0.99, Math.max(0.01, P.bPw + (P.wmPwB ? wm * 0.45 : 0)));
+        const pwB = Math.min(1, Math.max(0, P.bPw + (P.wmPwB ? wm * 0.45 : 0)));
         const pwA0 = P.aPw + (P.wmPwA ? wm * 0.45 : 0);
-        const fOkt = fGrund + P.envAmt * v.fe * 8 * (G.vel ? 0.4 + 0.6 * v.vel : 1) + kbdF * (v.cur - 60) / 12 + (P.wmFilt ? wm * 3 : 0) + v.dC * dr * 0.15;
+        const kfE = G.vel ? 0.4 + 0.6 * v.vel : 1;
+        // Filter-CV: Summe aus Cutoff, Hüllkurve (VCA mit Balance R403), Tastatur, Wheel-Mod; dann
+        // Grundfrequenz (R407), V/Okt (R406), Bauteil-Rest und Temperatur
+        const fNom = fGrund + P.envAmt * (v.fe * 8 * kfE + (tr.r403 + pv) * 0.5 + v.b3 * dr * 0.025) + kbdF * (v.cur - 36) / 12 + (P.wmFilt ? wm * 3 : 0);
+        const fzC = v.fOff * dr * fs2 + tr.r407 + v.thF + TG.r603 * 120 + (v.fSc * dr * fs2 + tr.r406 + TG.r301) * (fNom - L440);
+        const fOkt = fNom + fzC / 1200;
+        v.fz = fzC;
+        const pb4 = (tr.r404 + pv) * 0.03 + v.b4 * dr * 0.0015, pb5 = (tr.r405 + pv) * 0.03 + v.b5 * dr * 0.0015;   // Balance der Poly-Mod-VCAs
+        const triK = kl(0.5 + 0.04 * v.sym * dr + tr.r413 * 0.2, 0.05, 0.95);                    // OSC-B-TRI-SYM (R413)
         const s = v.s;
         let y = 0;
-        // Rauschen je Stimme (eigener Generator wie im Original gemeinsam – hier dieselbe Quelle)
-        const nz = this.rnd();
         for (let o = 0; o < OS; o++) {
-          // Osz. B
           v.pb += dtB; let wrap = false; if (v.pb >= 1) { v.pb -= 1; wrap = true; }
           let bo = 0;
           if (P.bSaw) bo += 2 * v.pb - 1 - this.bl(v.pb, dtB);
-          if (P.bTri) bo += 1 - 4 * Math.abs(v.pb - 0.5);
+          if (P.bTri) bo += v.pb < triK ? 2 * v.pb / triK - 1 : 1 - 2 * (v.pb - triK) / (1 - triK);
           if (P.bPulse) bo += this.puls(v.pb, pwB, dtB);
           v.bo = bo;
-          // Poly-Mod-Quelle
-          const pm = P.pmEnv * v.fe + P.pmOscB * bo;
+          const pm = P.pmEnv * (v.fe + pb4) + P.pmOscB * (bo + pb5);
           const fA = 261.6256 * Math.pow(2, (nA0 + (P.pmFreqA ? pm * 48 : 0)) / 12);
           const dtA = Math.min(0.45, Math.abs(fA) / srOS);
           const altA = v.pa;
           v.pa += dtA; if (v.pa >= 1) v.pa -= 1;
           let ao = 0;
-          const pwA = Math.min(0.99, Math.max(0.01, pwA0 + (P.pmPwA ? pm * 0.5 : 0)));
+          const pwA = Math.min(1, Math.max(0, pwA0 + (P.pmPwA ? pm * 0.5 : 0)));
           if (P.aSync && wrap) {
-            // harte Synchronisation: A beginnt neu, wenn B umläuft (Rest der Probe schon weitergelaufen)
             const sprung = altA + dtA;
             v.pa = Math.min(0.999, (v.pb / dtB) * dtA);
-            if (P.aSaw) ao += 2 * v.pa - 1 - Math.min(1, sprung) * this.bl(v.pa, dtA);   // Sprung skaliert: Sägezahn fiel nur von seiner Höhe
-            if (P.aPulse) ao += v.pa < pwA ? 1 : -1;
+            if (P.aSaw) ao += 2 * v.pa - 1 - Math.min(1, sprung) * this.bl(v.pa, dtA);
+            if (P.aPulse && pwA > 0.002 && pwA < 0.998) ao += 0.75 * ((v.pa < pwA ? 1 : -1) - (2 * pwA - 1));
           } else {
             if (P.aSaw) ao += 2 * v.pa - 1 - this.bl(v.pa, dtA);
             if (P.aPulse) ao += this.puls(v.pa, pwA, dtA);
           }
-          // Mischer
-          const mx = ao * P.mixA + bo * P.mixB + nz * P.mixN * 1.4;
+          const mx = ao * P.mixA + bo * P.mixB + nz;
           const xi = Math.tanh(mx * 0.5) * 1.1;
-          // Filter
           let okt = fOkt + (P.pmFilt ? pm * 6 : 0);
           let fc = Math.pow(2, okt); if (fc > 22000) fc = 22000; if (fc < 8) fc = 8;
           if (fc > srOS * 0.45) fc = srOS * 0.45;
           const g = Math.tan(Math.PI * fc / srOS), Gg = g / (1 + g);
           let u = Math.tanh(drv * (xi - k * (v.y4 - komp * xi))) / (rev2 ? 1.6 : 1.3);
-          for (let st = 0; st < 4; st++) { const w = (Math.tanh(u) - s[st]) * Gg; const ys = w + s[st]; s[st] = ys + w; u = ys; }
+          for (let st = 0; st < 4; st++) { const ww = (Math.tanh(u) - s[st]) * Gg; const ys = ww + s[st]; s[st] = ys + ww; u = ys; }
           v.y4 = u; y += u; v.fc = fc;
         }
         y /= OS;
-        summe += y * v.ve * (G.vel ? 0.35 + 0.65 * v.vel : 1);
+        // FIN-VCA (2020): Rest-Durchgriff der CV (Balance R415), danach Stimmpegel (R416)
+        summe += (y * v.ve * (G.vel ? 0.35 + 0.65 * v.vel : 1) * (1 + v.dL * dr * 0.06) + v.ve * (v.bal * dr * 0.015 + (tr.r415 + pv) * 0.05)) * tr.r416;
       }
       let a = summe * 0.55;
       this.dcy += (a - this.dcy) * dk; a -= this.dcy;
       let o = Math.tanh(a * G.vol * 1.5) * 0.9;
-      if (G.a440) { this.a440ph += 440 / sr; if (this.a440ph >= 1) this.a440ph -= 1; o = Math.sin(2 * Math.PI * this.a440ph) * 0.25 * G.vol; }
+      if (!rev2 && G.a440) { this.a440ph += 440 / sr; if (this.a440ph >= 1) this.a440ph -= 1; o = Math.sin(2 * Math.PI * this.a440ph) * 0.25 * G.vol; }
       out[i] = o;
     }
     for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out);
-    if (++this.mon >= 12) {
-      this.mon = 0;
-      this.port.postMessage({ mon: 1, lfo: this.lfo, wheel: this.wheel, bend: this.bend, halt: this.halt,
-        st: this.V.map(v => ({ note: v.note, cur: v.cur, gate: v.gate, sus: v.sus, fe: v.fe, ve: v.ve, fs: v.fs, vs: v.vs, fc: v.fc })) });
-    }
+    this.sendeMon();
     return true;
   }
 }
@@ -598,7 +813,24 @@ const INIT={pmEnv:0,pmOscB:0,pmFreqA:0,pmPwA:0,pmFilt:0,lfoFreq:0.5,lfoSaw:0,lfo
   aFreq:24,aSaw:1,aPulse:0,aPw:0.5,aSync:0,bFreq:24,bFine:0,bSaw:1,bTri:0,bPulse:0,bPw:0.5,bLo:0,bKbd:1,
   mixA:0.8,mixB:0,mixN:0,cutoff:0.6,reso:0,envAmt:0.3,kbd:1,
   fA:0,fD:0.4,fS:0.5,fR:0.3,vA:0,vD:0.4,vS:1,vR:0.3,glide:0,unison:0};
-const GLOBAL_GRUND={tune:0,vol:0.7,drift:0.3,bendRange:2,model:3,release:1,vel:0,a440:0,prio:0};
+const GLOBAL_GRUND={tune:0,vol:0.7,drift:0.3,bendRange:2,model:3,release:1,vel:0,a440:0,prio:0,loop:1,biasAus:0,spezUni:0,seqCh:-2};
+let ADC_GAIN=1;   // R302: Verstärkung des Poti-ADC
+/* Kennlinien wie im Original (Technical Manual Rev 2):
+   Hüllkurven: SSM 2050, eine exponentielle Zeitkonstante für A/D/R, Abgleich 0,9 s Attack bei Stufe 75 von 127.
+   Filter: 1/12 V je DAC-Stufe bei 1 V/Okt.; Stufe 37 plus Taste C3 ergibt 440 Hz. */
+const T0=0.0015, KT=Math.pow(0.9/1.466/T0,127/75);
+const tauV=x=>T0*Math.pow(KT,x);
+const xVonTau=t=>Math.max(0,Math.min(1,Math.log(t/T0)/Math.log(KT)));
+const filterHz=(v,kbd,note)=>440*Math.pow(2,(v*127-73+(kbd===2?1:kbd===1?.5:0)*(note-36))/12);
+/* Programme der ersten Fassung (andere Kennlinien) so umrechnen, dass sie gleich klingen */
+function altZuNeu(p){
+  const q=Object.assign({},p);
+  for(const k of ['fA','vA']) if(p[k]!=null) q[k]=xVonTau(0.001*Math.pow(10000,p[k])/1.466);
+  for(const k of ['fD','fR','vD','vR']) if(p[k]!=null) q[k]=xVonTau(0.003*Math.pow(20/0.003,p[k])/4);
+  const kf=p.kbd===2?1:p.kbd===1?.5:0;
+  if(p.cutoff!=null) q.cutoff=Math.max(0,Math.min(1,(1.3+10.3*p.cutoff-2*kf)/10.58));
+  return q;
+}
 /* Eigene Werksklänge (keine Kopien der Original-Werksprogramme); _rad = Stellung des Modulationsrads */
 const WERK=[
   ['Bläser',{aSaw:1,bSaw:1,bFine:.12,mixA:.8,mixB:.8,cutoff:.3,reso:.12,envAmt:.5,kbd:1,fA:.5,fD:.6,fS:.45,fR:.55,vA:.35,vD:.5,vS:.9,vR:.55}],
@@ -640,7 +872,7 @@ function werkProgramme(){
     const w=i<WERK.length?WERK[i]:null;
     const p=Object.assign({},INIT); let rad=null;
     if(w) for(const k in w[1]){ if(k==='_rad') rad=w[1][k]; else p[k]=w[1][k] }
-    s.push({name:w?w[0]:'Init',p,rad});
+    s.push({name:w?w[0]:'Init',p:w?altZuNeu(p):p,rad,v:2});
   }
   return s;
 }
@@ -661,7 +893,7 @@ function initAudio(){
     node=new AudioWorkletNode(AC,'prophet5',{numberOfInputs:0,outputChannelCount:[1]});
     node.port.onmessage=e=>{ if(e.data.mon) mon=e.data };
     ana=AC.createAnalyser(); ana.fftSize=4096; node.connect(ana); ana.connect(AC.destination);
-    sendeAlle(); sendeG(); eRad(); tonKnopf();
+    sendeAlle(); sendeG(); sendeTrim(true); eRad(); tonKnopf();
   })().catch(e=>{ meldung('Audio-Fehler: '+e.message); bereit=null; throw e });
   return bereit;
 }
@@ -679,8 +911,9 @@ async function wecke(){ await initAudio(); if(AC.state!=='running') await AC.res
 function meldung(t){ const m=document.getElementById('meldung'); m.textContent=t; clearTimeout(meldung.t); meldung.t=setTimeout(()=>m.textContent='',5000) }
 
 /* ===== Frontplatte ===== */
-const zeitA=v=>{ const s=0.001*Math.pow(10000,v); return s<1?Math.round(s*1000)+' ms':s.toFixed(1)+' s' };
-const zeitD=v=>{ const s=0.003*Math.pow(20/0.003,v); return s<1?Math.round(s*1000)+' ms':s.toFixed(1)+' s' };
+const zt=s=>s<1?Math.round(s*1000)+' ms':s.toFixed(1)+' s';
+const zeitA=v=>zt(1.466*tauV(v));            // Attack-Periode bis +10 V
+const zeitD=v=>zt(4*tauV(v));                // Decay/Release: etwa 4 Zeitkonstanten
 const halbton=v=>{ const d=Math.round(v-24); return d===0?'±0':(d>0?'+':'')+d+' HT' };
 const K=(k,l,o)=>Object.assign({typ:'k',k,l},o||{}), S=(k,l,o)=>Object.assign({typ:'s',k,l},o||{});
 const KG=(k,l,o)=>K(k,l,Object.assign({g:1},o)), SG=(k,l,o)=>S(k,l,Object.assign({g:1},o));   // globale Regler (nicht im Programm)
@@ -689,10 +922,10 @@ const FRONT=[
   ['POLY-MOD',[[K('pmEnv','Filt Env'),K('pmOscB','Osc B')],[S('pmFreqA','Freq A'),S('pmPwA','PW A'),S('pmFilt','Filter')]]],
   ['LFO',[[K('lfoFreq','Frequency',{fmt:v=>{ const h=0.04*Math.pow(500,v); return h<1?h.toFixed(2)+' Hz':h.toFixed(1)+' Hz' }})],[S('lfoSaw','Saw'),S('lfoTri','Tri'),S('lfoSq','Square')]]],
   ['WHEEL-MOD',[[K('wmMix','Source Mix',{fmt:v=>v<0.05?'LFO':v>0.95?'Noise':Math.round(v*100)+' % N'})],[S('wmFreqA','Freq A'),S('wmFreqB','Freq B'),S('wmPwA','PW A')],[S('wmPwB','PW B'),S('wmFilt','Filter')]]],
-  ['OSCILLATOR A',[[K('aFreq','Frequency',{min:0,max:48,step:1,fmt:halbton}),K('aPw','Pulse Width',{fmt:v=>Math.round(v*100)+' %'})],[S('aSaw','Saw'),S('aPulse','Pulse'),S('aSync','Sync')]]],
-  ['OSCILLATOR B',[[K('bFreq','Frequency',{min:0,max:48,step:1,fmt:halbton}),K('bFine','Fine',{min:-1,max:1,fmt:v=>(v>0?'+':'')+(v*100).toFixed(0)+' ct'}),K('bPw','Pulse Width',{fmt:v=>Math.round(v*100)+' %'})],[S('bSaw','Saw'),S('bTri','Tri'),S('bPulse','Pulse')],[S('bLo','Lo Freq'),S('bKbd','Kbd')]]],
+  ['OSCILLATOR A',[[K('aFreq','Frequency',{min:0,max:48,maxF:()=>G.model===2?60:48,step:1,fmt:halbton}),K('aPw','Pulse Width',{fmt:v=>Math.round(v*100)+' %'})],[S('aSaw','Saw'),S('aPulse','Pulse'),S('aSync','Sync')]]],
+  ['OSCILLATOR B',[[K('bFreq','Frequency',{min:0,max:48,maxF:()=>G.model===2?60:48,step:1,fmt:halbton}),K('bFine','Fine',{min:-1,max:1,fmt:v=>(v>0?'+':'')+(v*100).toFixed(0)+' ct'}),K('bPw','Pulse Width',{fmt:v=>Math.round(v*100)+' %'})],[S('bSaw','Saw'),S('bTri','Tri'),S('bPulse','Pulse')],[S('bLo','Lo Freq'),S('bKbd','Kbd')]]],
   ['MIXER',[[K('mixA','Osc A')],[K('mixB','Osc B')],[K('mixN','Noise')]]],
-  ['FILTER',[[K('cutoff','Cutoff',{fmt:v=>{ const f=Math.pow(2,4+v*10.3); return f<1000?Math.round(f)+' Hz':(f/1000).toFixed(1)+' kHz' }}),K('reso','Resonance'),K('envAmt','Env Amt')],[S('kbd','Kbd ½',{wert:1}),S('kbd','Kbd Full',{wert:2})],'FILTER ENVELOPE',[K('fA','Attack',{fmt:zeitA}),K('fD','Decay',{fmt:zeitD}),K('fS','Sustain'),K('fR','Release',{fmt:zeitD})]]],
+  ['FILTER',[[K('cutoff','Cutoff',{fmt:v=>{ const f=filterHz(v,P.kbd,60); return f<1000?Math.round(f)+' Hz':(f/1000).toFixed(1)+' kHz' }}),K('reso','Resonance'),K('envAmt','Env Amt')],[S('kbd','Kbd ½',{wert:1}),S('kbd','Kbd Full',{wert:2})],'FILTER ENVELOPE',[K('fA','Attack',{fmt:zeitA}),K('fD','Decay',{fmt:zeitD}),K('fS','Sustain'),K('fR','Release',{fmt:zeitD})]]],
   ['AMPLIFIER',[[K('vA','Attack',{fmt:zeitA}),K('vD','Decay',{fmt:zeitD})],[K('vS','Sustain'),K('vR','Release',{fmt:zeitD})]]]
 ];
 const reg={};
@@ -708,26 +941,36 @@ function baueKnopf(c,box){
     d.className='lt'; d.innerHTML=`<label>${c.l}</label><i></i><button></button>`;
     d.querySelector('button').onclick=()=>{ const o=ziel(c);
       if(c.wert!=null) o[c.k]=o[c.k]===c.wert?0:c.wert; else o[c.k]=o[c.k]?0:1;
-      wertGeaendert(c); zeige(c.k) };
+      wertGeaendert(c); zeige(c.k); if(c.k==='kbd') zeige('cutoff') };
     box.appendChild(d); (reg[c.k]=reg[c.k]||[]).push({c,d}); return;
   }
   const min=c.min??0,max=c.max??1;
   d.className='knopf'; d.innerHTML=`<label>${c.l}</label><div class="dreh" tabindex="0"></div><output></output>`;
   const dr=d.querySelector('.dreh');
-  const setze=v=>{ v=Math.max(min,Math.min(max,v)); if(c.step) v=Math.round(v/c.step)*c.step; const o=ziel(c); if(o[c.k]===v) return; o[c.k]=v; wertGeaendert(c); zeige(c.k) };
+  // programmierbare Regler laufen über den 7-Bit-ADC (0–127); Software-Hysterese wie im Original:
+  // nach einem Richtungswechsel zählt eine Änderung erst ab zwei Stufen
+  const adc=!c.g&&!c.step; let richt=0;
+  // R302 (ADC Gain): Vollausschlag des Potis ergibt max·Gain; mehr als der Wandler hergibt, geht nicht
+  const oben=()=>{ const m=c.maxF?c.maxF():max; return c.g?m:Math.min(c.step?m+3:m,min+(m-min)*ADC_GAIN) };
+  const setze=(v,direkt)=>{ v=Math.max(min,Math.min(oben(),v)); if(c.step) v=Math.round(v/c.step)*c.step;
+    const o=ziel(c);
+    if(adc){ const st=x=>Math.round((x-min)/(max-min)*127), neu=st(v), d=neu-st(o[c.k]);
+      if(!direkt){ if(!d) return; const r=Math.sign(d); if(r!==richt&&Math.abs(d)<2) return; richt=r }
+      v=min+neu/127*(max-min) }
+    if(o[c.k]===v) return; o[c.k]=v; wertGeaendert(c); zeige(c.k) };
   let y0=0,v0=0;
   dr.addEventListener('pointerdown',e=>{ dr.setPointerCapture(e.pointerId); y0=e.clientY; v0=ziel(c)[c.k] });
   dr.addEventListener('pointermove',e=>{ if(!dr.hasPointerCapture(e.pointerId)) return; setze(v0+(y0-e.clientY)/(c.step?6:160)*(c.step?c.step:(max-min))) });
-  dr.addEventListener('wheel',e=>{ e.preventDefault(); setze(ziel(c)[c.k]-Math.sign(e.deltaY)*(c.step||(max-min)/50)) },{passive:false});
-  dr.addEventListener('dblclick',()=>setze(c.g?GLOBAL_GRUND[c.k]:INIT[c.k]));
-  dr.addEventListener('keydown',e=>{ const d0=c.step||(max-min)/50; if(e.key==='ArrowUp'||e.key==='ArrowRight'){ e.preventDefault(); e.stopPropagation(); setze(ziel(c)[c.k]+d0) } if(e.key==='ArrowDown'||e.key==='ArrowLeft'){ e.preventDefault(); e.stopPropagation(); setze(ziel(c)[c.k]-d0) } });
+  dr.addEventListener('wheel',e=>{ e.preventDefault(); setze(ziel(c)[c.k]-Math.sign(e.deltaY)*(c.step||(max-min)*2/127)) },{passive:false});
+  dr.addEventListener('dblclick',()=>setze(c.g?GLOBAL_GRUND[c.k]:INIT[c.k],true));
+  dr.addEventListener('keydown',e=>{ const d0=c.step||(max-min)*2/127; if(e.key==='ArrowUp'||e.key==='ArrowRight'){ e.preventDefault(); e.stopPropagation(); setze(ziel(c)[c.k]+d0) } if(e.key==='ArrowDown'||e.key==='ArrowLeft'){ e.preventDefault(); e.stopPropagation(); setze(ziel(c)[c.k]-d0) } });
   box.appendChild(d); (reg[c.k]=reg[c.k]||[]).push({c,d,min,max});
 }
 function zeige(k){
   (reg[k]||[]).forEach(({c,d,min,max})=>{
     const v=ziel(c)[k];
     if(c.typ==='s'){ d.classList.toggle('an',c.wert!=null?v===c.wert:!!v); return }
-    const f=(v-min)/(max-min); d.querySelector('.dreh').style.setProperty('--w',(-150+300*f)+'deg');
+    const f=Math.max(0,Math.min(1,(v-min)/(((c.maxF?c.maxF():max)-min)*(c.g?1:ADC_GAIN)))); d.querySelector('.dreh').style.setProperty('--w',(-150+300*f)+'deg');
     d.querySelector('output').textContent=c.fmt?c.fmt(v):(v*10).toFixed(1);
   });
 }
@@ -751,10 +994,32 @@ const PT={};
   taste('gruppe','Group',()=>{ armiert=armiert==='gruppe'?null:'gruppe'; zeigeAnzeige() });
   taste('bank','Bank',()=>{ armiert=armiert==='bank'?null:'bank'; zeigeAnzeige() });
   luecke();
-  for(let i=0;i<8;i++) taste('p'+i,String(i+1),()=>zifferTaste(i));
+  for(let i=0;i<8;i++) taste('p'+i,String(i+1),e=>{
+    if(i===0&&ps1Kombi){ ps1Kombi=false; return }
+    if(i>0&&(ps1Halt||e.shiftKey)&&service(i)){ ps1Kombi=ps1Halt; return }
+    zifferTaste(i) });
+  // Service-Funktionen des Originals: Programmtaste 1 halten und 2, 6 oder 7 drücken (mit der Maus: Umschalt+Klick)
+  const b1=PT.p0.querySelector('button');
+  b1.addEventListener('pointerdown',()=>{ ps1Halt=true; ps1Kombi=false });
+  for(const ev of ['pointerup','pointercancel']) b1.addEventListener(ev,()=>{ ps1Halt=false });
+  PT.p1.title='1 halten + 2 (oder Umschalt+Klick): A-440 an/aus';
+  PT.p5.title='1 halten + 6 (oder Umschalt+Klick): spezielles Unisono';
+  PT.p6.title='1 halten + 7 (oder Umschalt+Klick): BIAS fest auf 2 V – Autotune-Korrektur aus';
   luecke();
   taste('preset','Preset',()=>{ setzePreset(!preset) });
+  luecke();
+  taste('tune','Tune',tuneTaste);
 })();
+let ps1Halt=false, ps1Kombi=false;
+function service(i){
+  if(i===1){ G.a440=G.a440?0:1; sendeG(); zeige('a440'); meldung('A-440-Referenz '+(G.a440?'an':'aus')+(G.a440&&G.model===2?' – läuft über den Rauschweg, also Taste halten':'')) }
+  else if(i===5){ G.spezUni=1; sendeG(); meldung('Spezielles Unisono: UNI-CV über die fünf KEY-CV-S/Hs, kein Glide – bleibt bis TUNE') }
+  else if(i===6){ G.biasAus=1; sendeG(); meldung('Alle BIAS auf 2 V: Autotune-Korrektur aus, die Oszillatoren klingen roh – bleibt bis TUNE') }
+  else return false;
+  zeigeAnzeige(); return true;
+}
+/* TUNE (S113): Autotune aller zehn Oszillatoren gegen Osz. 1A, setzt den Stimmenzähler zurück */
+async function tuneTaste(){ await wecke(); G.biasAus=0; G.spezUni=0; sendeG(); node.port.postMessage({t:'tune'}); gedrueckt.clear(); zeigeAnzeige(); meldung('TUNE: Periodenmessung aller zehn Oszillatoren bei 300, 600, 1200 und 2400 Hz – einige Sekunden stumm') }
 function zifferTaste(i){
   const a=armiert; armiert=null;
   if(a==='bank'){ if(i<5){ akt.b=i; rufeAb(akt) } else zeigeAnzeige(); return }
@@ -774,7 +1039,7 @@ function rufeAb(a,keinRad){
 function speichereAuf(a){
   if(G.model!==3) a.g=0;
   const nr=nrVon(a), alt=SPEICHER[nr];
-  SPEICHER[nr]={name:preset?SPEICHER[nrVon(akt)].name:(alt.name==='Init'?'Manuell':alt.name),p:Object.assign({},P),rad:null};
+  SPEICHER[nr]={name:preset?SPEICHER[nrVon(akt)].name:(alt.name==='Init'?'Manuell':alt.name),p:Object.assign({},P),rad:null,v:2};
   if(!preset){ Object.assign(EDIT,P) }
   akt=a; preset=true; P=EDIT; geaendert=false;
   zeigeAlle(); zeigeAnzeige(); zeigeListe(); speicherSichern();
@@ -795,6 +1060,7 @@ function zeigeAnzeige(){
   document.getElementById('dName').textContent=preset?pr.name+(geaendert?' •':''):'Manual';
   document.getElementById('dInfo').textContent=armiert==='record'?'RECORD: Programmtaste 1–8 wählen':armiert==='bank'?'BANK: Taste 1–5 wählen':armiert==='gruppe'?'GROUP: Taste 1–3 wählen':
     preset?(geaendert?'verändert – mit RECORD sichern':'Preset'):'Manual: Klang folgt den Reglern';
+  if(G.biasAus||G.spezUni) document.getElementById('dInfo').textContent+=(G.biasAus?' · BIAS fest':'')+(G.spezUni?' · Spezial-Unisono':'');
   PT.rec.classList.toggle('an',armiert==='record'); PT.rec.classList.toggle('blink',armiert==='record');
   PT.bank.classList.toggle('an',armiert==='bank'); PT.gruppe.classList.toggle('an',armiert==='gruppe');
   PT.preset.classList.toggle('an',preset);
@@ -828,9 +1094,9 @@ function confirmFrage(t){ return window.confirm(t) }
 function speicherSichern(){ IDB.schreibe('speicher',JSON.parse(JSON.stringify(SPEICHER))) }
 function pruefeSpeicher(s){
   if(!Array.isArray(s)||s.length!==120) throw new Error('Der Programmspeicher muss 120 Programme enthalten.');
-  return s.map(x=>({name:String(x&&x.name||'Init').slice(0,24),p:Object.assign({},INIT,x&&x.p||{}),rad:x&&x.rad!=null?+x.rad:null}));
+  return s.map(x=>{ const p=Object.assign({},INIT,x&&x.p||{}); return {name:String(x&&x.name||'Init').slice(0,24),p:x&&x.v===2?p:altZuNeu(p),rad:x&&x.rad!=null?+x.rad:null,v:2} });
 }
-document.getElementById('btnBankSichern').onclick=()=>ladeHerunter('prophet5-programme.json',JSON.stringify({format:'prophet5-programme',version:1,programme:SPEICHER},null,1),'application/json');
+document.getElementById('btnBankSichern').onclick=()=>ladeHerunter('prophet5-programme.json',JSON.stringify({format:'prophet5-programme',version:2,programme:SPEICHER},null,1),'application/json');
 document.getElementById('btnBankLaden').onclick=async()=>{ const f=await waehleDatei('.json,.gz'); if(!f) return;
   try{ const z=JSON.parse(await leseText(f)); if(z.format==='prophet5-werkbank') return ladeZustand(z,f.name);
     if(z.format!=='prophet5-programme') throw new Error('Das ist kein Programmspeicher der Prophet-5-Werkbank.');
@@ -845,7 +1111,8 @@ mr.oninput=()=>{ rad=+mr.value; eRad() };
 document.getElementById('prio').onchange=e=>{ G.prio=+e.target.value; sendeG() };
 document.getElementById('bendRange').onchange=e=>{ G.bendRange=+e.target.value; sendeG() };
 document.getElementById('vel').onchange=e=>{ G.vel=e.target.checked?1:0; sendeG() };
-document.getElementById('modell').onchange=e=>{ G.model=+e.target.value; sendeG(); if(G.model!==3&&akt.g){ akt.g=0; rufeAb(akt) } zeigeAnzeige(); zeigeListe(); meldung(G.model===3?'Rev 3: Curtis-Chips, 120 Programme':'Rev 2: SSM-Chips, 40 Programme') };
+document.getElementById('raster').onchange=e=>{ G.loop=e.target.checked?1:0; sendeG() };
+document.getElementById('modell').onchange=e=>{ G.model=+e.target.value; sendeG(); if(G.model!==3&&akt.g){ akt.g=0; rufeAb(akt) } zeigeAnzeige(); zeigeListe(); zeige('aFreq'); zeige('bFreq'); meldung(G.model===3?'Rev 3: Curtis-Chips, 120 Programme':'Rev 2: SSM-Chips, 40 Programme, Frequenzregler über 5 Oktaven, Glide nur im Unisono, CV-Raster') };
 const halteKnopf=document.getElementById('btnHalte');
 halteKnopf.addEventListener('pointerdown',async()=>{ await wecke(); eHalt(!halt) });
 
@@ -891,6 +1158,7 @@ document.getElementById('btnPanik').onclick=panik;
 document.addEventListener('keydown',async e=>{
   if(imTextfeld(e)||e.ctrlKey||e.metaKey||e.altKey) return;
   if(e.target&&e.target.classList&&e.target.classList.contains('dreh')&&/Arrow/.test(e.key)) return;
+  if(e.target&&e.target.closest&&e.target.closest('#trimBox')&&/Arrow/.test(e.key)) return;
   if(e.code==='Escape'){ panik(); return }
   if(e.code==='Space'){ e.preventDefault(); if(!e.repeat){ await wecke(); eHalt(true) } return }
   if(e.code==='ArrowLeft'||e.code==='ArrowRight'){ e.preventDefault(); pitch=e.code==='ArrowLeft'?-1:1; pr.value=pitch; eRad(); return }
@@ -933,18 +1201,20 @@ function wav16(d,sr){
 }
 
 /* ===== Zustand ===== */
-function zustand(){ return {format:'prophet5-werkbank',version:1,global:Object.assign({},G),akt,preset,geaendert,edit:Object.assign({},EDIT),manual:Object.assign({},MAN),programme:SPEICHER,rad,lage} }
+function zustand(){ return {format:'prophet5-werkbank',version:2,global:Object.assign({},G),akt,preset,geaendert,edit:Object.assign({},EDIT),manual:Object.assign({},MAN),programme:SPEICHER,rad,lage,trim:TRIM} }
 function setzeZustand(z){
   if(!z||z.format!=='prophet5-werkbank') throw new Error('Das ist kein Zustand der Prophet-5-Werkbank'+(z&&z.format?' (sondern „'+z.format+'“)':'')+'.');
-  if(z.version>1) throw new Error('Der Zustand stammt aus einer neueren Fassung.');
+  if(z.version>2) throw new Error('Der Zustand stammt aus einer neueren Fassung.');
   if(z.programme) SPEICHER=pruefeSpeicher(z.programme);
   Object.assign(G,GLOBAL_GRUND,z.global||{});
-  for(const k in EDIT) delete EDIT[k]; Object.assign(EDIT,INIT,z.edit||{});
-  for(const k in MAN) delete MAN[k]; Object.assign(MAN,INIT,z.manual||{});
+  const alt=!(z.version>=2), konv=o=>{ const p=Object.assign({},INIT,o||{}); return alt?altZuNeu(p):p };
+  for(const k in EDIT) delete EDIT[k]; Object.assign(EDIT,konv(z.edit));
+  for(const k in MAN) delete MAN[k]; Object.assign(MAN,konv(z.manual));
   akt=Object.assign({g:0,b:0,p:0},z.akt||{}); preset=z.preset!==false; geaendert=!!z.geaendert; P=preset?EDIT:MAN;
   rad=+z.rad||0; mr.value=rad; setzeLage(z.lage|0);
-  document.getElementById('modell').value=G.model; document.getElementById('prio').value=G.prio; document.getElementById('bendRange').value=G.bendRange; document.getElementById('vel').checked=!!G.vel;
-  sendeAlle(); sendeG(); eRad(); zeigeAlle(); zeigeAnzeige(); zeigeListe();
+  document.getElementById('modell').value=G.model; document.getElementById('prio').value=G.prio; document.getElementById('bendRange').value=G.bendRange; document.getElementById('vel').checked=!!G.vel; document.getElementById('raster').checked=!!G.loop; document.getElementById('seqCvCh').value=G.seqCh;
+  TRIM=pruefeTrim(z.trim); document.getElementById('trimIso').value='0'; zeigeTrimmer();
+  sendeAlle(); sendeG(); sendeTrim(true); eRad(); zeigeAlle(); zeigeAnzeige(); zeigeListe();
 }
 function ladeZustand(z,name){ setzeZustand(z); speicherSichern(); meldung('Zustand geladen: '+name) }
 document.getElementById('btnSichern').onclick=()=>ladeHerunter('prophet5-zustand.json',JSON.stringify(zustand(),null,1),'application/json');
@@ -976,19 +1246,34 @@ function midiNachricht(d,t){
 }
 document.getElementById('seqCh').innerHTML=SEQ_KANAELE(10,true);
 document.getElementById('midiCh').innerHTML=SEQ_KANAELE(-1,true);
+document.getElementById('seqCvCh').innerHTML=SEQ_KANAELE(-9,false);
+document.getElementById('seqCvCh').onchange=e=>{ G.seqCh=+e.target.value; sendeG(); meldung(G.seqCh>-2?'SEQ CV IN belegt: Stimme 5 gehört dem Sequencer, die Tastatur spielt vier Stimmen':'SEQ CV IN frei: fünf Stimmen für die Tastatur') };
+// Noten des SEQ-CV-Kanals gehen als Steuerspannung und Gate an Stimme 5
+function seqCv(d,t){
+  if(G.seqCh<=-2||d[0]>=0xF0||!(G.seqCh===-1||G.seqCh===(d[0]&15))) return false;
+  const st=d[0]&0xF0; if(st!==0x90&&st!==0x80) return false;
+  if(node) node.port.postMessage({t:'seq',n:d[1],an:st===0x90&&d[2]>0,time:t});
+  return true;
+}
 seqKopplung('prophet5',{
   ctx:()=>AC, ok:()=>!!node, wecke(){ initAudio() },
-  midi(d,t){ if(d[0]>=0xF0||!kanalPasst('seqCh',d[0]&15)) return; midiNachricht(d,t) },
+  midi(d,t){ if(seqCv(d,t)) return; if(d[0]>=0xF0||!kanalPasst('seqCh',d[0]&15)) return; midiNachricht(d,t) },
   flush(){ if(node) node.port.postMessage({t:'alloff',time:0}) }
 });
-midiEingang('btnMidi',{ wecke, ctx:()=>AC, midi(d,t){ if(d[0]>=0xF0||!kanalPasst('midiCh',d[0]&15)) return; midiNachricht(d,t) } });
+midiEingang('btnMidi',{ wecke, ctx:()=>AC, midi(d,t){ if(seqCv(d,t)) return; if(d[0]>=0xF0||!kanalPasst('midiCh',d[0]&15)) return; midiNachricht(d,t) } });
 
 /* ===== Anzeige-Schleife, Gamepad ===== */
-let tBuf=null,fBuf=null,padAlt=[],padPitch=false,padHalt=false;
+let warTune=false,tBuf=null,fBuf=null,padAlt=[],padPitch=false,padHalt=false;
 const PHASE=['ruht','Attack','Decay/Sustain','Release'];
+const cent=x=>(x>=0?'+':'')+x.toFixed(1)+' ct';
 function schleife(){
   requestAnimationFrame(schleife);
   gamepad(); zeichneTasten();
+  if(PT.tune){ const tu=mon.tuning; PT.tune.classList.toggle('an',!!tu); PT.tune.classList.toggle('blink',!!tu);
+    if(tu) document.getElementById('dInfo').textContent=tu.ref?'TUNE: Referenz Osz. 1A':'TUNE: Osz. '+(1+(tu.oi>>1))+(tu.oi&1?'B':'A')+' · '+(300<<tu.k)+' Hz · BIAS '+tu.bias;
+    else if(warTune) zeigeAnzeige();
+    warTune=!!tu }
+  if(document.getElementById('t-trim').classList.contains('akt')) zeigeTrimMess();
   if(!ana||!document.getElementById('t-mess').classList.contains('akt')) return;
   if(!tBuf){ tBuf=new Float32Array(ana.fftSize); fBuf=new Float32Array(ana.frequencyBinCount) }
   ana.getFloatTimeDomainData(tBuf);
@@ -1004,7 +1289,7 @@ function schleife(){
   const set=(id,t)=>document.getElementById(id).textContent=t;
   if(mon.st){
     const bal=(x,p)=>`<span class="balken" style="width:${Math.round(Math.min(1,x)*80)}px"></span> ${PHASE[p]||''} ${x.toFixed(2)}`;
-    document.getElementById('stimmTab').innerHTML=mon.st.map((s,i)=>`<tr><td>${i+1}</td><td>${s.vs?notenName(Math.round(s.cur))+' · '+(261.6256*Math.pow(2,(s.cur-60)/12)).toFixed(1)+' Hz':'—'}</td><td>${s.gate?'gedrückt':s.sus?'gehalten (Pedal)':s.vs?'losgelassen':'frei'}</td><td>${bal(s.fe,s.fs)}</td><td>${bal(s.ve,s.vs)}</td><td>${s.vs?Math.round(s.fc)+' Hz':'—'}</td></tr>`).join('');
+    document.getElementById('stimmTab').innerHTML=mon.st.map((s,i)=>`<tr><td>${i+1}</td><td>${s.vs?notenName(Math.round(s.cur))+' · '+(261.6256*Math.pow(2,(s.cur-60)/12)).toFixed(1)+' Hz':'—'}</td><td>${s.gate?'gedrückt':s.sus?'gehalten (Pedal)':s.vs?'losgelassen':'frei'}</td><td>${bal(s.fe,s.fs)}</td><td>${bal(s.ve,s.vs)}</td><td>${s.vs?Math.round(s.fc)+' Hz':'—'}</td><td title="BIAS je Bereich (300/600/1200/2400 Hz) in Cent: A ${s.ba.join(' ')} · B ${s.bb.join(' ')}">${cent(s.ea)} / ${cent(s.eb)}</td></tr>`).join('');
     set('mLfo',mon.lfo.toFixed(2)); set('mRad','Pitch '+mon.bend.toFixed(2)+' · Mod '+mon.wheel.toFixed(2)); set('mHalt',mon.halt?'gedrückt':'—');
   }
   set('mAudio',AC.state+' · '+AC.sampleRate+' Hz');
@@ -1022,6 +1307,56 @@ function gamepad(){
   if(x!==0||padPitch){ padPitch=x!==0; pitch=x; pr.value=x; eRad() }
   const ry=p.axes[3]||0; if(ry<-0.4){ rad=Math.min(1,-ry); mr.value=rad; eRad() }
   padAlt=b;
+}
+
+/* ===== Trimmer: PCB 4 (R401–R416 je Stimme) und PCB 3 ===== */
+const TRIMMER=[['r401','Amp-Hüllkurve Zeitkonstante',-1,1,0],['r402','Filter-Hüllkurve Zeitkonstante',-1,1,0],
+  ['r403','Filt-Env-Amt-VCA Balance',-1,1,0],['r404','Poly-Mod Filt-Env-VCA Balance',-1,1,0],['r405','Poly-Mod Osz.-B-VCA Balance',-1,1,0],
+  ['r406','Filter V/Okt. (ct/Okt.)',-100,100,0],['r407','Filter Init Freq (ct)',-600,600,0],
+  ['r408','Osz. B V/Okt. (ct/Okt.)',-30,30,0],['r409','Osz. B Init Freq (ct)',-150,150,0],
+  ['r410','Osz. A V/Okt. (ct/Okt.)',-30,30,0],['r411','Osz. A Init Freq (ct)',-150,150,0],
+  ['r412','Osz. B HI V/Okt.',-40,40,0],['r413','Osz. B Dreieck-Symmetrie',-1,1,0],['r414','Osz. A HI V/Okt.',-40,40,0],
+  ['r415','Final-VCA Balance',-1,1,0],['r416','Stimmpegel',0,1,1]];
+const TRIMMER3=[['r301','DAC Gain (ct/Okt.)',-20,20,0],['r302','ADC Gain (%)',-10,10,0],['r303','Sequencer-CV Offset (ct)',-100,100,0],['r304','Wheel-Mod Noise-VCA Balance',-1,1,0],['r305','Wheel-Mod LFO-VCA Balance',-1,1,0],
+  ['r306','LFO Dreieck-Symmetrie',-1,1,0],['r307','Master-Summer Offset (ct)',-100,100,0],['r603','PCB 6: +15 V gegen −15 V (V)',-0.5,0.5,0]];
+const trimGrund=()=>({v:Array.from({length:5},()=>Object.fromEntries(TRIMMER.map(d=>[d[0],d[4]]))),g:Object.fromEntries(TRIMMER3.map(d=>[d[0],d[4]]))});
+let TRIM=trimGrund();
+function pruefeTrim(z){
+  const t=trimGrund(), nimm=(o,ziel,liste)=>{ if(o&&typeof o==='object') for(const d of liste){ const x=+o[d[0]]; if(o[d[0]]!=null&&isFinite(x)) ziel[d[0]]=Math.max(d[2],Math.min(d[3],x)) } };
+  if(z&&Array.isArray(z.v)) z.v.slice(0,5).forEach((o,i)=>nimm(o,t.v[i],TRIMMER));
+  if(z) nimm(z.g,t.g,TRIMMER3);
+  return t;
+}
+function sendeTrim(stimme){ if(node) node.port.postMessage({t:'trim',v:TRIM.v,g:TRIM.g,stimme:!!stimme}) }
+const trimFmt=(d,x)=>(x>0&&d[2]<0?'+':'')+x.toFixed(d[3]-d[2]>10?1:2);
+function zeigeTrimmer(){
+  const zelle=(d,x,wo)=>`<td><input type="range" min="${d[2]}" max="${d[3]}" step="${(d[3]-d[2])/400}" value="${x}" data-k="${d[0]}" data-v="${wo}"><output>${trimFmt(d,x)}</output></td>`;
+  let h='<table class="trimmer"><tr><th>PCB 4 – Stimmplatine</th>'+[1,2,3,4,5].map(i=>'<th>Stimme '+i+'</th>').join('')+'</tr>';
+  for(const d of TRIMMER) h+='<tr><th>'+d[0].toUpperCase()+' '+d[1]+'</th>'+TRIM.v.map((o,i)=>zelle(d,o[d[0]],i)).join('')+'</tr>';
+  h+='</table><table class="trimmer"><tr><th>PCB 3 – gemeinsame Analogschaltung, PCB 6 – Netzteil</th><th></th></tr>';
+  for(const d of TRIMMER3) h+='<tr><th>'+d[0].toUpperCase()+' '+d[1]+'</th>'+zelle(d,TRIM.g[d[0]],'g')+'</tr>';
+  document.getElementById('trimBox').innerHTML=h+'</table>';
+  ADC_GAIN=1+TRIM.g.r302/100; zeigeAlle();
+}
+(function(){
+  const box=document.getElementById('trimBox');
+  const stelle=(el,x)=>{ const k=el.dataset.k, g=el.dataset.v==='g', d=(g?TRIMMER3:TRIMMER).find(t=>t[0]===k);
+    if(x==null) x=+el.value; else el.value=x;
+    (g?TRIM.g:TRIM.v[+el.dataset.v])[k]=x; el.nextElementSibling.textContent=trimFmt(d,x); if(k==='r302'){ ADC_GAIN=1+x/100; zeigeAlle() } sendeTrim() };
+  box.addEventListener('input',e=>{ if(e.target.dataset.k) stelle(e.target) });
+  box.addEventListener('dblclick',e=>{ const el=e.target; if(!el.dataset.k) return; const g=el.dataset.v==='g'; stelle(el,(g?TRIMMER3:TRIMMER).find(t=>t[0]===el.dataset.k)[4]) });
+  document.getElementById('btnTrimWerk').onclick=()=>{ TRIM=trimGrund(); document.getElementById('trimIso').value='0'; zeigeTrimmer(); sendeTrim(); meldung('Trimmer auf Werksabgleich – TUNE drücken') };
+  document.getElementById('btnTrimWirr').onclick=()=>{
+    const wirr=(o,liste)=>{ for(const d of liste) o[d[0]]=d[0]==='r416'?0.6+0.4*Math.random():d[4]+(Math.random()*2-1)*0.4*(d[3]-d[2])/2 };
+    TRIM.v.forEach(o=>wirr(o,TRIMMER)); wirr(TRIM.g,TRIMMER3); document.getElementById('trimIso').value='0'; zeigeTrimmer(); sendeTrim(); meldung('Alle Trimmer verstellt – jetzt abgleichen, zum Schluss TUNE') };
+  document.getElementById('trimIso').onchange=e=>{ const s=+e.target.value; TRIM.v.forEach((o,i)=>o.r416=!s||s===i+1?1:0); zeigeTrimmer(); sendeTrim() };
+  document.getElementById('btnTrimTune').onclick=()=>tuneTaste();
+  zeigeTrimmer();
+})();
+function zeigeTrimMess(){
+  if(!mon.st) return;
+  const hz=f=>f?(f<1000?f.toFixed(1):f.toFixed(0))+' Hz':'—', bias=(b,ok)=>b.map((x,i)=>ok[i]?x:'<b style="color:#f66" title="nicht stimmbar: Init Freq nachstellen">'+x+'✗</b>').join(' / ');
+  document.getElementById('trimMess').innerHTML=mon.st.map((s,i)=>`<tr><td>${i+1}${s.vs?' · '+notenName(Math.round(s.cur)):''}</td><td>${hz(s.fa)}</td><td>${cent(s.ra)}</td><td>${bias(s.ba,s.oka)}</td><td>${hz(s.fb)}</td><td>${cent(s.rb)}</td><td>${bias(s.bb,s.okb)}</td><td>${s.vs?hz(s.fc):'—'}</td><td>${cent(s.fz)}</td><td>${s.tA?s.tA.toFixed(3)+' s':'—'}</td><td>${s.tF?s.tF.toFixed(3)+' s':'—'}</td></tr>`).join('');
 }
 
 /* ===== Start ===== */
