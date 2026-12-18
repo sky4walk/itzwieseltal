@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DX7-Werkbank</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d0d0d;color:#e0e0e0;font-family:'Courier New',monospace;display:flex;justify-content:center;padding:16px}
+#app{width:100%;max-width:1180px}
+.header{display:flex;align-items:center;gap:12px;border-bottom:0.5px solid #2a2a2a;padding-bottom:10px;margin-bottom:10px;flex-wrap:wrap}
+.logo{font-size:16px;font-weight:700;letter-spacing:4px;color:#e8a030}
+.sub2{font-size:9px;color:#777;letter-spacing:2px}
+.bar{background:#161616;border:0.5px solid #2a2a2a;border-radius:6px;padding:8px 10px;margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{background:#1e1e1e;border:0.5px solid #333;color:#aaa;font-size:10px;padding:5px 10px;border-radius:4px;font-family:inherit;cursor:pointer;letter-spacing:1px;text-decoration:none}
+.btn:hover{border-color:#e8a030;color:#e8a030}
+.btn.on{background:#e8a030;border-color:#e8a030;color:#111}
+.lbl{font-size:9px;letter-spacing:2px;color:#777}
+#status{color:#3ab0e8;font-size:10px;letter-spacing:1px}
+.tabs{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.tab{display:none}.tab.on{display:block}
+.panel{background:#1a1a1a;border:0.5px solid #2a2a2a;border-radius:6px;padding:10px;margin-bottom:8px}
+.ptitle{font-size:8px;letter-spacing:3px;color:#777;margin-bottom:7px;border-bottom:0.5px solid #252525;padding-bottom:5px}
+#front{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+#led7{background:#150606;border:1px solid #331010;border-radius:4px;padding:6px 8px;display:flex;gap:6px}
+#lcdbox{position:relative}
+#lcd{background:#9fb23c;color:#1c2408;border:3px solid #222;border-radius:4px;padding:8px 12px;font-size:22px;line-height:1.25;white-space:pre;letter-spacing:3px;font-weight:700;min-width:330px}
+#power{position:absolute;inset:0;background:rgba(10,10,10,.88);color:#e8a030;border:1px solid #e8a030;border-radius:4px;font-family:inherit;font-size:13px;letter-spacing:2px;cursor:pointer}
+.grp{display:flex;flex-direction:column;gap:4px}
+.row{display:flex;gap:4px;flex-wrap:wrap}
+.pb{width:62px;height:38px;border-radius:3px;border:1px solid #111;font-family:inherit;font-size:7px;letter-spacing:0;cursor:pointer;color:#111;line-height:1.1;user-select:none;touch-action:none;overflow:hidden}
+.pb b{display:block;font-size:11px}
+.pb.g{background:#3aa58c}.pb.p{background:#b9a0c9}.pb.o{background:#d9944a}.pb.y{background:#d8c66a}.pb.l{background:#8fb7c9}
+.pb.dn{filter:brightness(1.5)}
+.vs{writing-mode:vertical-lr;direction:rtl;height:84px;accent-color:#e8a030}
+#kb{position:relative;height:90px;display:flex;gap:1px;margin-top:8px;user-select:none;touch-action:none}
+.wkey{background:#d8d8d8;border:0.5px solid #999;border-radius:0 0 4px 4px;position:relative;cursor:pointer;flex:1}
+.wkey.dn{background:#e8a030}
+.bkey{position:absolute;top:0;height:56%;background:#222;border:0.5px solid #555;border-radius:0 0 3px 3px;z-index:10;cursor:pointer}
+.bkey.dn{background:#c07818}
+pre.mono{font-size:11px;line-height:1.35;color:#bbb;white-space:pre;overflow:auto}
+#disv div{cursor:pointer;white-space:pre}#disv div:hover{background:#222}#disv .pc{background:#3a2a10;color:#e8a030}#disv .bp::before{content:'● ';color:#ff3b30}#disv div:not(.bp)::before{content:'  '}
+.hint{font-size:9px;color:#777;letter-spacing:.5px;margin-top:6px;line-height:1.6}
+.hint a,.txt a{color:#3ab0e8}
+.txt{font-size:11px;color:#bbb;line-height:1.6}
+.txt h3{font-size:10px;letter-spacing:2px;color:#e8a030;margin:10px 0 4px}
+input[type=text]{background:#141414;border:0.5px solid #333;color:#e8a030;font-family:inherit;font-size:11px;padding:3px 6px;border-radius:4px;width:64px}
+table{border-collapse:collapse;font-size:10px;margin-top:6px}td,th{border:0.5px solid #2a2a2a;padding:3px 8px;text-align:left;color:#bbb}th{color:#777}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <div class="logo">DX7-WERKBANK</div>
+    <div class="sub2" id="subtitle">HD6303 MIT ORIGINAL-FIRMWARE &middot; EGS + OPS + DAC &middot; 49&nbsp;096&nbsp;HZ</div>
+    <span id="status"></span>
+  </div>
+  <div class="bar">
+    <button class="btn" id="run">&#9208; Pause</button>
+    <button class="btn" id="reset" title="Warmstart: batteriegepuffertes RAM bleibt erhalten (wie Aus- und Einschalten)">&#8634; Reset</button>
+    <button class="btn" id="cold" title="Kaltstart: RAM auf Grundzustand, interner Speicher neu gef&uuml;llt">&#9211; Kaltstart</button>
+    <span class="lbl">ZUSTAND</span>
+    <button class="btn" id="stsave">sichern</button><button class="btn" id="stload">laden</button>
+    <button class="btn" id="slsave" title="Schnellspeicher (IndexedDB) &ndash; Taste Bild&darr;">&#8615; Platz</button>
+    <select id="slot" class="btn"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+    <button class="btn" id="slload" title="Schnellspeicher laden &ndash; Taste Ende">&#8613; Platz</button>
+    <button class="btn" id="bundle" title="Kopie dieser Seite mit ROM, Speicherinhalt und Cartridge in einer HTML-Datei">&#128230; Alles in einer HTML-Datei</button>
+    <label class="lbl"><input type="checkbox" id="bundlest" checked> mit laufendem Zustand</label>
+    <input type="file" id="stfile" accept=".json" hidden>
+  </div>
+  <div class="tabs">
+    <button class="btn on" data-tab="t-panel">Bedienfeld</button>
+    <button class="btn" data-tab="t-media">Speicher &amp; MIDI</button>
+    <button class="btn" data-tab="t-chips">Chips</button>
+    <button class="btn" data-tab="t-dbg">Debugger</button>
+    <button class="btn" data-tab="t-info">Info &amp; Tasten</button>
+  </div>
+
+  <div class="tab on" id="t-panel">
+    <div class="panel">
+      <div class="ptitle">FRONTPLATTE</div>
+      <div id="front">
+        <div class="grp"><span class="lbl">VOLUME</span><input type="range" class="vs" id="vol" min="0" max="100" value="70"></div>
+        <div class="grp"><span class="lbl">DATA ENTRY</span><div class="row"><input type="range" class="vs" id="slider" min="0" max="127" value="0"><div class="grp" id="yesno"></div></div></div>
+        <div class="grp"><span class="lbl">ANZEIGE</span><div class="row"><div id="led7"></div><div id="lcdbox"><div id="lcd"></div><button id="power">&#9211; EINSCHALTEN</button></div></div><div class="row" id="ctl"></div></div>
+        <div class="grp"><span class="lbl">R&Auml;DER / PEDALE</span><div class="row"><input type="range" class="vs" id="bend" min="0" max="127" value="64" title="Pitch Bend (federt zur&uuml;ck)"><input type="range" class="vs" id="modw" min="0" max="127" value="0" title="Modulationsrad"></div>
+          <div class="row"><button class="btn" id="sus" title="Haltepedal">SUSTAIN</button><button class="btn" id="por" title="Portamento-Pedal">PORTA</button></div></div>
+      </div>
+      <div class="grp" style="margin-top:10px" id="num"></div>
+      <div id="kb"></div>
+      <div class="hint" id="romhint"></div>
+    </div>
+  </div>
+
+  <div class="tab" id="t-media">
+    <div class="two">
+    <div class="panel"><div class="ptitle">FIRMWARE-ROM</div>
+      <div class="row"><button class="btn" id="romload">ROM laden&hellip;</button><button class="btn" id="symload" title="Symboldatei von dasm (Option -s) f&uuml;r den Disassembler">Symbole laden (.sym)&hellip;</button></div>
+      <div class="hint" id="rominfo"></div></div>
+    <div class="panel"><div class="ptitle">INTERNER SPEICHER (32 STIMMEN, $1000&ndash;$1FFF)</div>
+      <div class="row"><button class="btn" id="syxload">Bank (.syx) laden&hellip;</button><button class="btn" id="syxsave">als .syx speichern</button></div>
+      <div class="hint">Nach dem Laden mit MEMORY INT und 1&ndash;32 w&auml;hlen. Archive (.zip, .gz) werden ausgepackt; Drag &amp; Drop geht auch.</div></div>
+    <div class="panel"><div class="ptitle">CARTRIDGE (RAM, 32 STIMMEN, $4000&ndash;$4FFF)</div>
+      <div class="row"><button class="btn" id="crtload">Cartridge (.syx) einlegen&hellip;</button><button class="btn" id="crtnew">leere RAM-Cartridge</button><button class="btn" id="crteject">&#9167; Auswerfen</button>
+        <button class="btn" id="crtsave">als .syx speichern</button><button class="btn" id="crtprot" title="Schreibschutzschalter der Cartridge">SCHREIBSCHUTZ</button></div>
+      <div class="hint" id="crtinfo"></div></div>
+    <div class="panel"><div class="ptitle">MIDI</div>
+      <div class="row"><button class="btn" id="midiconn" title="MIDI IN an die serielle Schnittstelle des HD6303, MIDI OUT der Firmware an alle Ausg&auml;nge">&#128268; MIDI verbinden</button>
+        <a class="btn" href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sequencer.html" target="sequencer" rel="noopener">SEQUENCER</a>
+        <button class="btn" id="syxdump" title="Letzten von der Firmware gesendeten SysEx-Block speichern">SysEx-Dump speichern</button></div>
+      <div class="hint" id="midiinfo">MIDI OUT: noch nichts gesendet.</div>
+      <div class="hint">Die Firmware wertet MIDI selbst aus (Empfangskanal: FUNCTION, Taste 8). SysEx senden: FUNCTION, zweimal Taste 8 (&bdquo;SYS INFO UNAVAIL&ldquo;), YES, noch einmal Taste 8 (&bdquo;MIDI TRANSMIT ?&ldquo;), YES &ndash; der Dump der 32 Stimmen erscheint dann hier zum Speichern. Der Sequencer im Browser erreicht diese Seite &uuml;ber die Spurausgabe &bdquo;&rarr; Browser&ldquo;.</div></div>
+    </div>
+    <input type="file" id="romfile" hidden><input type="file" id="symfile" hidden><input type="file" id="syxfile" hidden><input type="file" id="crtfile" hidden>
+  </div>
+
+  <div class="tab" id="t-chips">
+    <div class="panel"><div class="ptitle">OPS UND EGS: REGISTER, WIE DIE FIRMWARE SIE BESCHREIBT</div><pre class="mono" id="chips"></pre></div>
+    <div class="panel"><div class="ptitle">16 KAN&Auml;LE: TASTE, TONH&Ouml;HE, H&Uuml;LLKURVENPEGEL OP1&ndash;OP6 (0&ndash;99&nbsp;%), STUFE</div><pre class="mono" id="voices"></pre></div>
+  </div>
+
+  <div class="tab" id="t-dbg">
+    <div class="panel"><div class="ptitle">HD6303</div>
+      <div class="bar" style="margin-bottom:6px">
+        <button class="btn" id="step">Einzelschritt</button><button class="btn" id="over">Schritt &uuml;ber</button><button class="btn" id="outb">Bis R&uuml;cksprung</button><button class="btn" id="run2">Weiter</button>
+        <span class="lbl">PC</span><input type="text" id="r-pc"><span class="lbl">A</span><input type="text" id="r-a" style="width:36px"><span class="lbl">B</span><input type="text" id="r-b" style="width:36px">
+        <span class="lbl">X</span><input type="text" id="r-x"><span class="lbl">SP</span><input type="text" id="r-sp"><span class="lbl">CC</span><input type="text" id="r-cc" style="width:36px"></div>
+      <pre class="mono" id="regs"></pre></div>
+    <div class="two">
+    <div class="panel"><div class="ptitle">DISASSEMBLER &middot; ZEILE ANKLICKEN = HALTEPUNKT</div>
+      <div class="bar" style="margin-bottom:6px"><label class="lbl"><input type="checkbox" id="follow" checked> PC FOLGEN</label><span class="lbl">AB $</span><input type="text" id="disaddr" placeholder="C5E5 / Name">
+        <button class="btn" id="trdl">Trace speichern</button></div>
+      <pre class="mono" id="disv"></pre>
+      <div class="hint" id="bplist"></div></div>
+    <div class="panel"><div class="ptitle">SPEICHER</div>
+      <div class="bar" style="margin-bottom:6px"><span class="lbl">AB $</span><input type="text" id="memaddr" value="2000"><span class="lbl">SCHREIBEN $</span><input type="text" id="pokea" placeholder="Adr"><span class="lbl">=</span><input type="text" id="pokev" placeholder="Wert" style="width:40px"><button class="btn" id="poke">OK</button></div>
+      <pre class="mono" id="mem"></pre>
+      <div class="bar" style="margin-top:6px"><span class="lbl">W&Auml;CHTER (SCHREIBEN) $</span><input type="text" id="wpaddr" placeholder="Adr"><button class="btn" id="wpadd">+</button><span class="hint" id="wplist" style="margin:0"></span></div></div>
+    </div>
+  </div>
+
+  <div class="tab" id="t-info">
+    <div class="panel txt">
+      <h3>DER YAMAHA DX7</h3>
+      Der DX7 kam 1983 heraus: sechs Operatoren, 32 Algorithmen, 16 Stimmen, 61 anschlagdynamische Tasten. Die Kl&auml;nge entstehen in zwei Spezialchips: Der EGS (YM21290) erzeugt H&uuml;llkurven und Frequenzwerte, der OPS (YM21280) rechnet daraus mit einer Sinustabelle die Wellenform. Ein Hitachi HD63B03RP steuert beide, ein zweiter kleiner Prozessor (6805) fragt Tastatur, Taster und Regler ab.
+      <h3>WAS HIER NACHGEBILDET IST</h3>
+      Der Hauptprozessor f&uuml;hrt die Original-Firmware v1.8 aus. Jeder Schreibzugriff auf $3000&ndash;$30FF und $2804/05/0A landet in einem Modell der beiden Chips, das mit 49&nbsp;096&nbsp;Hz in Ganzzahlen rechnet (23-Bit-Phase, Log-Sinus- und Exponential-ROM, Tr&auml;gerkompensation, R&uuml;ckkopplung &uuml;ber zwei Werte, 12-Bit-DAC mit Skalierung, 16-kHz-Filter). LFO, Pitch-EG, Portamento, Stimmenzuteilung, MIDI und die gesamte Bedienung kommen also aus dem Original-Code. Der Sub-Prozessor ist als Ereignisquelle nachgebildet, sein Protokoll l&auml;uft wie im Service Manual beschrieben.
+      <h3>GRENZEN</h3>
+      Das Zeitverhalten der H&uuml;llkurven im EGS folgt den am Ger&auml;t vermessenen Formeln aus MSFA/Dexed, denn der Chip selbst ist nicht &ouml;ffentlich analysiert. Gesch&auml;tzt sind au&szlig;erdem: Prozessortakt 1,178&nbsp;MHz, Steilheit des Ausgangsfilters, Stufen der DAC-Lautst&auml;rke (3&nbsp;dB), Wirkung von Detune und AM-Empfindlichkeit im EGS.
+      <h3>BEDIENUNG</h3>
+      <table><tr><th>Eingabe</th><th>Wirkung</th></tr>
+      <tr><td>y s x d c v g b h n j m &nbsp;/&nbsp; q 2 w 3 e r 5 t 6 z 7 u i</td><td>Klaviatur C3&ndash;C5</td></tr>
+      <tr><td>Maus/Touch auf Tasten</td><td>Anschlagst&auml;rke = vertikale Klickposition</td></tr>
+      <tr><td>Bild&darr; / Ende</td><td>Schnellspeicher sichern / laden (gew&auml;hlter Platz)</td></tr>
+      <tr><td>Gamepad: Steuerkreuz links/rechts</td><td>NO / YES</td></tr>
+      <tr><td>Gamepad: Tasten 0&ndash;3</td><td>C4, E4, G4, C5</td></tr>
+      <tr><td>MEMORY INT / CART, dann 1&ndash;32</td><td>Stimme w&auml;hlen</td></tr>
+      <tr><td>EDIT, dann 1&ndash;32</td><td>Klangparameter (Beschriftung auf den Tastern), Wert mit DATA ENTRY oder YES/NO</td></tr>
+      <tr><td>FUNCTION, dann 1&ndash;32</td><td>Stimmung, Poly/Mono, Pitch Bend, Portamento, MIDI, Cartridge, Controller</td></tr>
+      <tr><td>STORE halten + 1&ndash;32</td><td>Stimme speichern (vorher MEMORY PROTECT INT + NO)</td></tr></table>
+      <h3>QUELLEN</h3>
+      Yamaha DX7/9 Service Manual &middot; Ken Shirriff, Chip-Analysen des YM21280 (righto.com) &middot; ajxs, yamaha_dx7_rom_disassembly (Firmware, Registerbelegung) &middot; J. D. Haughton, picoX7 (EGS-Registermodell, MIT-Lizenz) &middot; MSFA/Dexed (H&uuml;llkurvenmessungen).
+    </div>
+  </div>
+  <div class="hint"><a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> &middot; Schwesterseite: <a href="https://sky4walk.github.io/SmallCircuits/SmallHtml/fm_dx_worklet.html">FM&middot;DX</a></div>
+</div>
+
+<script id="romdata">
+const ROM_B64 = 'D38ACH8gpcwAAP0lf38w8n8w838w8H8goH8A/38lgYYHtyWCl5eOJ/+NAw4gI4b/l+DMAQD9IxF/IKmGwLcAg8YQziFAhkCnAAhvAAhaJvU5vcVpvcGkvcIOjQSNZCD6fQCYJgE59iCgwSgmBb3BbCBJwSkmBb3BLSBA9iV/wQcmFNaYwQEmBb3EOiAuwRAmKr3BHCAlwQImBb3C4yAcwQMmBb3DVSATwQQmD/YgoMEnJgV/AP8gvr3D1n8AmH8goDm2JX+BASYEvcUYObElgSYCIBO3JYGBBSYEvcSMOYEGJgS9xLA5gQImML3IebYlgIEoJhb2AIPFAScfTLclgM7DRTy9w504fv6wgSkmDPYAg8UCJwXOwzQg6DnMQADd+8wQAN35fyF4vdf5Ob3BTLYlf4EHJx2NSHwlf7Ylf4EDJgdMtyB4veQHjQuGRZeBvdczOX7F5X8lgH8gpX8A/4YGtyWCvcGkvcAuOX0lfycPjQ56JX+N330lfyYDvcIOOdb/JwvBPycHOM7BlH7BA38A/zlOT1QgQ09NUExFVEVEICEAvf65ziYf3/vOwty9/ov2JX/BAiYGfyCdvc3K9iV/WM7BzDruAH7+q8HcwdzB5MHpwe/B9cH9wgUxIExFVkVMADMgU1cANCBLQkQANSBBL0QANiBDUlQgUgA3IENSVCBXADggQ1JUIFJXAL3dYszCXL3aQr3kB4ZFl4G91vG91zO91vHOwi1+wQNBREogVlIzIE0xLjAtMS44ACBWMS44IDI0LU9jdC04NSAgVGVzdCBFbnRyeSA/AGNjY2NjY2MAAAAAADgAAAIAY2NjY2NjYwAAAAAAOAAAAgBjY2NjY2NjAAAAAAA4AAACAGNjY2NjY2MAAAAAADgAAAIAY2NjY2NjYwAAAAAAOAAAAgBjY2NjY2NjAAAAAAA4AGMCAGNjY2MyMjIyAAgjAAAAMRhJTklUIFZPSUNFIFRFU1QgAJaYgSgjATm2JYCBKCYBObcgnb3NyrYlgLAgoCcLhjy3JYDOwyZ+wQN8JYC2JYC3IJ2BKCcJvc3KvcOdfv5SzsM4IOJFUlJPUiBTRUUgTEVEACBPSwBwdXNoIHN1c3RhaW4AcHVzaCBwb3J0YW1hbnRvAJaYgSwnATm2JYCBPSYBOZaBgCSwJYAnCc7Du73BA37Dq5aCgVAjBc7DzCDvfCWAtiWAgT0nDLcgnb3Nyr3DnX7Dq87DxX7BA8YQziYvhiCnAAhaJvo5ziY53/v2JYDLGL30zn7+UktCRCBFUlJPUgBLQkQgT0sAVE9VQ0ggRVJSANaF8SWCJyXBBicsN73DnTP3JYJYzsQOOu4Avf6w9iWCzsQaOqYAmv+EP5f/loTGYz23IJ29zco5xCDEK8Qy+8v70vvZAQIECBAgREFUQSBFTlRSWQBQIEJFTkQATSBXSEVFTAC9xMS9xNPOxOW9wQO9xHnOQABtAG0AbQBtACcDfsTfjQ8IjFAAJuu9xHnOxPB+wQOGVb3YXCUYhqq92FwlETnOQABPvdhcJQcIjFAAJvU5OCBTjTbOQADMAADd+xvmABEnA37E39z7wwABCIxQACbqzsUHfsEDjRKNH85AAI2xzkgAjazOxQ9+wQO2KAKFICYBOTjO/bx+wQOFQCYBOTjO/D9+wQPOxPt+wQNKVVNUIENIRUNLAEVFUFJPTSBPSyAAICEgRVJST1IgISAAUkVBRCBPSwBXUklURSBPSwB9IKUmLcb/9yCdhiC3JYC3IKX3KA/3KA7GIM4mH6cACFom+s4mH73+UsYhvdjnWib6OfYgnScWWPcgnbYlgIEgJgeG/7clgCDJhiAg98b/IOfOEADf+c4nwN/7jQyNPI0V3vmMJ8Al8zne+f8hg977/yGFjRM53vv/IYPe+f8hhY0G3vk63/k5X/4hgzqmAP4hhTqnAFzBICbvOV/e+TqGVY0KhqqNBlzBICbwOacAoQAmATnOxdi9wQM4ODh+wFpFUlJPUiBSQU0gSUMAhv8GlwV/AACGEZcBfwADjif/hgG3JXX8IxEETwX9IxGGDbEjKCIDfyMosSMpIgN/IymGELElcyIDfyVzfyV0hmSxJX0iA38lfbYgo4QfgQUiAoYGtyCjhj+3IJuGBbEgnyIDtyCfhgKxIKEiA7cgoYYGsSCkIgO3IKSGJ7EgoiIDtyCihh+xIJ0iA7cgnbEgqCIDtyCozgCAxoBvAAhaJvqGwJeIhve3IKy90KyGB7coCk+3Ize3Izu3Iz23Izm910y94gi93xO9/rm9/e+96OuGAZcDT7coD7coDgbGZL3Y51om+oYIlwh9IKEmH7YgpYEBJxi2IJ23IKJ9IKQnCL3K6n0gpCcOvcx0IAm98FO95Ae9zcq919G2KAKEA7cgp5eDjRG964C9yHm9yMG9yM29yNYg7ZaYJ2J/AJiBKyJbJwN/AIn2IKTBBiYEgSElan8AjX0AmSZjfQCMJmL2IKF9AJMnCMEBJgSBBiJNWM7HqTruAPYgoH0goSYFwB8qAV83WDruAK0AM7YgoScGgQEnCiAetiClgQEmFzkmFMEFIxjBHycUwSAnEMEkJwzBJyIIhgy9/sd/IK45vdKWOb3TLjnHr8fJyCHMdMtezDLMMsuzymXK28rqywzOCM4Iy5nOGcsvyy/LL8svyy/LL8siyyLLIssiyyLLIssiyyLLIssizA/LIssiyyLMXsxeyyLMUcxRyyLLIssizF7MXstXyz/LXswyzDLMQMplytvK6ssMzgjOCMuZzhnLBMsEywTLBMsEywTLBMveywTLBMwAy7PLs8sEy0nLScsEywTLBMsEywTLBMsEywTLBMsEywTLBMsEywTLBMsEy7PMMswyy7PKZcrbyurLDM4IzgjLs84ZtigChAM2hAG4IKeFAScXMjaFAScHcgGDxn8gB3H+g73Y+1+96vUyNrggp4UCJxQyNoUCJwdyAoPGfyAEcf2DX73q5zK3IKc5fSVyJwa96sV/JXI5fQDgJwE5ft8TluiBASYFzvyRIAeBAiYOzvyivcEDfwDohve3IKw51gM3vcpXgZ4jH5eSgHuXgb3KV5eCJwsOhiyXmL3TaH7KUw691Sl+ylOBmCY/vcpXDoBQvcktfspTtyCgTJeYSjaWl4ECJh0ygSkmCn8AmMYB1wN+wAB/AJe2IKi3IKBMl5ggATK2IKC3IKI5gZkmQL3KVw6AUL3JcH7KU4EgJw2BJCcZgScnGYEPJxk5fQCZJgp/AJOGKrcgoJeYOX8AmTl/AIw5lpeBAScBOX8AlzmBjyMihAeXhb3KVw5Il4TWhcQHvddrTwEVAh4DLAQyBTgGPgcCAIYtl5h+ylO3Iyq96zS94swg7rcjN73q13MAhiYDveIIIN63Izm96t8g7rcjO73q2yDmtyM9vet1IN63JXwgwb3q473KEn7KU4YBl4n2IKEmAsYCWM7KRzruAOYAN/YgoSYCxgJYzspNOu4AMzqmAEzWhD2Xh4Yrl5i3IKA5AAAgoyCoAADPas+IM9cDO3sCAyb7lgJ/AAP3KAw5hgG3IKF9IK4nBYYBl5k5lgM2lgg2fwADfwAIhgy9/se2IKSBAiYztiClJy6BASY8vdtHhgK3IKW2IJ19IK8nFPYoAsQgJgW9zYAgC879rL3+pCARvdo8veQHhgK3IKS98FO9zcoylwgylwM5vdjshgG3IKUg4X8goX8gpH8grr3wU37NyrYoAoQgJwl/IKTO/ax+/qR/IKGGAbcgpCDdtiCityCoIAeGApeMfwCXhgK3IKGGBbcgpH8AiyDChgK3IKS2IKK3IKMgtX0AkyewhgG3IKW9zcp+26yGA7cgpLcgriDktiCiXwTXi4YEtyCkINaGAZeNfssihv+Xk30goSdQtiClgQImATm9/rnOJh/f+8782L3+i4YFsCCfizHe+6cACN/7zsuRfv6rIHRvIE9QPwC2IKGBAicTgQEmCrYgo7cgor3wUzm2IJ0g9H8Akzl9IKQnCL3R7L3R+CADvdIDvcOdzsvQfsEDIE1FTU9SWSBTVE9SRQC2IKKxIKgmD3wgrbYgrX0A+CcJgQMmC38grSAGgQImAiD1hgW3IKS2IKK3IKi98FM5tiCisSCjJgl8AJaWloECJgN/AJaGArcgpLYgorcgo73wUzm2IKKXioYMvf7HhgYgDHognyoFhgW3IJ+GArcgpCDdtiCisSCjJspzAJQgxbYgorEgoyYJfACVlpWBBCa0fwCVIK+96069x5jWAzfWCDd/AAN/AAi2IKQmT5aTJkl9IKUnFbYgnbcgnrYgpbcgprYgm7cgnL3bR38gr7Ygorcgnb3aPH0A+CcDvem8veQHvfBTfyClfwCTvc3Khj+3IJsz1wgz1wM5IEy2KAKEICcJM9cIM9cDfsrxlpMmQ73NlycJM9cIM9cDfs2zfSClJxW2IJ23IJ62IKW3IKa2IJu3IJy920eGAbcgr7Ygorcgnb3NgCCPtiCityCdvdlCII+9zZcnCTPXCDPXA37Ns84mH9/7zvnYvf6LvdJczCKRvdlItiCityCdxoA9w0AA3fvOIpHf+b3YPyUDfszAztiQvcEDfszRfwCTzvw/fsEDxoA9w0AA3fvOIpHf+b3Yn8wikb3aQjnOT+BPbQBtAG0AbQDmAMSADFlZGwiMUAAm6k05zs25fsEDRk9STUFUIENPTkZMSUNUIQD2IJ1cT73Xi/YhfScjzs3+OqYAtygP9iF8zs3+OqYA9iClwQEmBoR/tygOOYqAIPiG/yDfwPmksJmSgviAmL3rB38AibYgooAoJgKG/5eHtiCkgQQmA37SDoEGJgN+0me2IKEmAiAJgQEnCIECJwE5fs/YfSCuJge2IKWBAiYBOfYgo8EbIkjABljO9VE67ADOIADBhSINwQgnBMEMIzA3vdvdMzq9zv22IKO3IKKWAzaWCDZ/AAh/AAO9z0i98FOGAbcgpb3NyjKXCDKXAznWlbYgo4EUJgM3IMWBFSYFywQ3ILyBHCYEy34gBoEdJgfLgs4gACCt1pSBFyYPXCcGxgs3fs5qxgw3fs5qgRgmD1wnBsYJN37OasYKN37OaoEQJwE51pYmBsYRN37OasaIfs5ulofWiSYzPJaHKzWmAPYgoSYCxgJYzs9eOu4A5gA3zs9k9iChJgLGAlg67gAzOqEAJwabh6EAIgQ4pwA5pgAg+KYAJ/SbhyrwTyDt9iCjwAZYzs+oOu4ArQA5vd+eveGuOQAAIKMgqAAAz2rPiAAAAAAAAB8HBWNjY2MBBwMBH2MOY2NjA2MHYwdjYwABDAwBAWMPAAAAEA8AAABjAQEBYwEBAWMBAQFjAQEB4a7hruHK4crhyuHK4crPVuHK34bPV9+e357bhd7H3nPb6Nvo2+jfhtvo22XhEeER9iCo9yCiwQ8iW8EHJgi901EmUX7Q0SUVwQsnSMEMJ0TBDSYBOX7RGb3TUSY3WM739zruAPYgqCYNfQCJJwfWhE8F/SMROb3O/acAvd8TvfBT9iCowQEmDJYDNn8AA73QqTKXAzn2IKjAEFjO+CM67gBUxAMmNZaHfQCJJg9NKx6mAIFjJxObh4FjIg6nAL3iCH0goScDvfBTOYZjIO6mACf3m4crAiDkTyDhlokmFMEDJgFclocrBeoAFyDPU+QAFyDJlocmBob/l4cg4oYBIPi93WLGIM4gsG8ACFom+oYwl4bMLqjtAAgIegCGJvd/AI5/AI9/AJA5tiCtJgm90KnOJXN+0B6BASYefQCJJhF9AIcrB4YBtwD4ICJ/APggHZaHgQci7iDzfQCJJwE5fQCHKgE5vf65vf5SveoVfvBTfSChJgE5fQCJJwE5fQCHKgN+yxN9AIsmCXwAi878Ln7BA/YgqMAIJiO92Oy2IJ63IJ22IKa3IKW2IJy3IJuWAzaWCDZ/AAN/AAggHsEBJi6WAzaWCDZ/AAN/AAjMwly92kJ/IKWGP7cgm73pvL3kB4YBtyChtiCjtyCifsq/wQInATm90eC90ey90fi90lzOQADf+8Yg9yF6zsJc3/m92D8lDnoheibxztHPfwCLfsEDztiQIPUgRk9STUFUVElORyBFTkQgALYoAoQgJwS9yvQ4ObYoAoRAJwS9zXc4OZaIhIAnBL3Ndzg5loiEQCcEvc13ODl9AIkmSH0AhytAlouFASYGfACLftE1vdHgvc2XJwN+zbN9AIsrCr3R7L3R+I0gIAO90gPMQADd+8wQAN35fQCLKxKGgLcheH7X+X7LEznO/IB+0Th/IXgg7paI1okmGtaHKxfWisEhJgSKQCACioCXiJaKtyCivfBTOdaKwSEmBISAIOuEQCDn9iCiwSciL7YgpYECJ0LO0wY6pgC9/uemAN77pwDe+acAjUeMIJonIwjf+d77CN/7hgG3IKU5wSgmF975jCCRJw8J3/ne+wnf+40fhhC9/sc5wSkm+975jCCaJ/QI3/ne+wjf+40EhhQg4zy96pw4OTEyMzQ1Njc4OTBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWiAtLiD2IKLBDycFwR8nBTl8AJc5lpeBAScBOXwAl73+uc7CPn7+pDw3NsYQziCwpgGEAyYFCAhaJvUyMzg5velk1oH7IJDAGMF/IwLGf73X3/YgpcECJwTWjSYL9iCpJgN+1Dt+1YPWgcEkJQjBVCMGxlQgAsYkwCT3IJC2IKO3IKK98FOGAbcgpb3Nyn8AjTkAAAECBAUGCAkKDA0OEBESFBUWGBkaHB0eICEiJCUmKCkqLC0uMDEyNDU2ODk6PD0+QEFCREVGSElKTE1OUFFSVFVWWFlaXF1eYGFiZGVmaGlqbG1ucHFydHV2eHl6fH1+gIGChIWGiImKjI2OkJGSlJWWmJmanJ2eoKGipKWmqIYQl6BKl5/OILDWodSfWDqmAYUCJwl8AKF6AKAm6TmWCDZ/AAjXo1xY9zDxfACffAChziDQ36bOILDfqJaDhQInLJbggf8nJn0gqicl3qimAYUCJgbepo0x7QDGAt6oOt+o3qY636Z6AJ8m4SA0jRrdpL3Uyt2r3qbWozpU166NCe0A3aS93i0gGNydxPw51qPOIPA6PM4hEDrcpO0AOO0AOc4gsNajOpaBxgLtAM4hQNajOrYhZ18E7QDOITDWo1Q6bwC2IIonCMwAAN3dfwDbtiCNJwXMf//d15ajRN6dvd2Q1qNYXPcw8TKXCDm96WSWgfYgqScDftZBxgLOILDfqM4hMN+m15/eqKEAJgbmAcUCJhIICN+o3qYI36bWn8sExUAn4TmWg4UBJhKmAYT9pwGGBN6mpwDWn/cw8TmGAaoBhP2nATl/AJHOILDWjsEQJ2LGEG0AJwYICFom9zmWgcYC7QB8AI6WjoEBJkh9IIonCMwAAN3dfwDbfSCNJwXMf//d18YC9zDxjW+W4IH/Jwt9IKonBpaDhQImAo0+tiFnXwT9IUB/ITBP3p293ZCGAbcw8TmBAiYtloGQkCQFfwCPIASGAZePjTCW4IH/Jwx9IKonBpaDhQInATn8IND9IPD9IRA5lo8nCJaBkJAl6yDWloGQkCTjIM6WgZeQ3J39INA5vdafTScfzAAA7QB9AI4nFXoAjiYWloOFASYLhgS3ITDGAvcw8TmGAZeROZaPJgi91rS91togBr3WtL3WyNaQ+yCQwBi919+NsZbggf8nDH0gqicGloOFAicBOX7WGcYQziCwloGhACcHCAhaJvVPOaYAOcYQziCwpgAmBggIWib3OY0pCAg5WiYBOaYAJwaQkCsCjRYICCDuWiYBOaYAJwaQkCoCjQQICCDupgCXkDmGENaqziFoOmuAACcHXMQPSibxOdeqhhDWqlzED84haDprgAAnBUom8SAAziFo1qo6loGKgKcA1qpcxA/Xqr3TaznGEJaBioDOIWihACcFCFom+DlhfwC91Sw5X9eqziFoOmuAACcI5gDEf9eBjdPWqlzBECbmfwCqOThtAScI4QElBAgIIPQ35gA6M24ASMalPTlIxqU9WEk5PN20ztfJ37bGBPche9y0fyGA3rajACUFfCGAIPXetuMACAjftv0hgbYhgPYhe84hezqnAPwhgXoheybTODkD6ABkAAoAAYZusCV8KgE5zvyzfsEDztO7OqYAl53GA4QDl56ankhIWib5hPyXnjl9IXgqDn0heCoJfyF6jTclISADvdiffCF4tiF4hSAn5X0heCoDTyAChoCXi87YNH7BA87YkH8Ai37BAyBDT01QTEVURUQAhoC3IXne+aYAhH8I3/ne+40LJQgI3/t6IXkm6TltAG0AbQBtAG0AoQAnIqcAgf8mBL3Y5znGZL3Y0W0AbQBtAG0AbQChACcFWicEIOoMOQ05IFdSSVRFIEVSUk9SICEAhoDe+20AbQBtAG0AbQDmAMR/CN/73vnnAAjf+Uom4zk2N8YBPDhaJvszMjk2N8YDIPI2N8YHIOw2N8ZaIOY3xgWN9Vom+zM5N8YPIPTOJYTf+c4gAN/7xpt+21O2AIOFASYttiCpJinOILDGAqYBhQEnFYT+pwH3MPE3PM4hMFRUOsYE5wA4MwgIywTBQibdOZaRJ/vGAvcw8X8AkcYE9yEwOcaAPcMQAN37ziAAxgbXq9/5xgu921Pe+aYACJetpgBISJutCN/53vunAAjf+975pgCXraYHSEhIm60I3/ne+6cACN/73vmmAAiXraYACEhIm63f+d77pwAI3/ve+aYACN/53vunAAjf+975pgAIl62mAAhIm63f+d77pwAI3/ve+aYACAjf+d77pwAI3/t6AKsnA37ZU8YIvdtT3vmmAAjf+d77pwAI3/ve+aYACJetpgAI3/lISEibrd77pwAI3/vGBL3bU975pgAIl62mAAhIl66mAAhISEhIm62brt/53vunAAjf+975pgAI3/ne+6cACN/7xgp+21PGgD3DEADd+b3Yv84gAN/7xgbXq8YLvdtT3vmmAAjf+ZeshAPe+6cACJashAxERKcACN/73vmmAJeshAcI3/ne+6cAlqxERESnBwjf+975pgAI3/mXrIQD3vunAAiWrEREpwAI3/ve+aYACN/53vunAAjf+975pgAI3/mXrIQB3vunAAiWrESnAAjf+975pgAI3/ne+6cACAjf+3oAqycDftpQxgi921Pe+aYACN/53vunAAjf+975pgAI3/mXrIQH3vunAAiWrERERKcACN/7xgS921Pe+aYACN/5l6yEAd77pwAIlqxEhAenAAiWrERERESnAAjf+975pgAI3/ne+6cACN/7xgp+21POIADf+c4lhN/7xpve+aYACN/53vunAAjf+1om7zm9293GDzqmAMYgPTemAEiK8EPOIxT2IJ9YOjOnAOcBOb3b3cYUOuYAztudOqYA9iCfzjAwOqcAOQ8ODQwLCgkAAQIDBAUGB40v3/nGBfAgooYVPc4gADrf+8YOvdtTveQHziY43/vO/HK9/ou2IKKLMd77pwB+/lLOIACGFfYgnz06Ob3b3d/55gg8yxTO07s6pgBERJerOKYJvdeEl6ymCr3XhJetpgu93IYnBMZAIAFf17KmDL3cnicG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//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8a6QLKVuRTylbI9MpWylbF5Q==';
+const BANK_B64 = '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';
+const SYM_TXT = '_ACTIVE_SENSING=ebe8,_ADD_EG_BIAS=e24d,_ADD_MASTER_TUNE=de40,_ADD_STR_OFFSET_FOR_EG_FUNCTIONS=f34d,_ADVANCE_STAGE=c076,_BATTERY_CHECK_VOLTAGE_LOW=d7d9,_BEGIN_CRT_RW=d255,_BEND_IS_NEGATIVE=e2f4,_BEND_IS_POSITIVE=e31d,_BEND_RANGE_12=e304,_BEND_STEP_NOT_0=e317,_BTN_9_TO_11=cffd,_BTN_EDIT_NAME_EDIT_INACTIVE=ca74,_BTN_GT_EQ_6=f0ea,_BTN_LESS_THAN_8=d005,_BTN_MODE_EDIT=c782,_BTN_MODE_PLAY=c77a,_BTN_NO=cf3d,_BTN_NOT_EDIT=f0dd,_BTN_NOT_YES=c94a,_BTN_STORE_RELEASED_PLAY_MODE=cbae,_BTN_YES=cf08,_BUTTON_16_RELEASED=c999,_BUTTON_8_SUB_FN_2=d101,_BUTTON_EDIT_RELEASED=c991,_BUTTON_FUNCTION_RELEASED=c995,_BUTTON_IS_24_OR_25=f36a,_BUTTON_STORE_RELEASED=c981,_BYTE_SUCCESSFULLY_CLEARED=c459,_CALC_ALG_NUM=f939,_CALCULATE_AM_MOD_TOTAL=e6aa,_CALCULATE_AMP_MOD_LOOP=e22b,_CALCULATE_AMP_MOD_OVERFLOW=e237,_CALCULATE_EG_BIAS_LOOP=e240,_CALCULATE_EG_BIAS_OVERFLOW=e24c,_CHECK_INT_MEM_PROTECT_STATE=cbc4,_CHECK_PORTA_PEDAL_STATUS=c89f,_CHECK_SUBSTATUS=edbb,_CLAMP_EG_BIAS=e6a4,_CLAMP_VALUE_AT_MAX=d072,_CLAMP_VALUE_AT_MIN=d080,_CLEAR_AND_REPEAT=ec22,_CLEAR_INTERNAL_RAM=c67b,_CLEAR_INTERNAL_RAM_LOOP=c680,_CLEAR_LCD_LINE_1_LOOP=f07f,_CLEAR_LCD_TEST_PATTERN=c561,_CLEAR_LED2=cdfa,_CLEAR_OSC_MODE_SYNC_FLAG=cc20,_CLEAR_PARAM_FLAG=d095,_CLEAR_PITCH_BUFFERS_LOOP=d0be,_CLEAR_SH_FLAG=e842,_CLEAR_VOICE_EVENTS_LOOP=d0b1,_CLR_PATCH_NAME_EDIT_FLAG=cae1,_COARSE_FREQ_0=f16f,_COARSE_FREQ_GT_0=f16a,_COMPUTE_SCALING_CURVE_LOOP_START=dc3f,_CONFIRM_FLAG_SET=d13b,_CONFIRMED=d224,_CONTROL_CHANGE_MESSAGE=ec32,_CONTROL_CHANGE_MESSAGE_PROCESS=ec5c,_CONVERT_DIGIT_LOOP=d79a,_COPY_PATCH_FROM_COMPARE=cad1,_CORRECT_BUTTON_PRESSED=c30b,_CRT_CHECK_FORMAT_LOOP=cd9b,_CRT_FORMAT_FAIL=d1ca,_CRT_FORMAT_LOOP=d1b2,_CRT_FORMAT_OK=d22f,_CRT_IS_INSERTED=cafa,_CRT_READ_PATCH=d80c,_CRT_READ_PATCH_LOOP=d8a1,_CRT_READ_WRITE_ALL_END_READ=d821,_CRT_READ_WRITE_ALL_IS_WRITE_FINISHED=d80f,_CRT_READ_WRITE_ALL_LOOP=d7fe,_CRT_RW_BTN_NO=d258,_CRT_RW_SLIDER_EVENT=d25b,_CRT_SELECTED=f8a4,_CRT_WRITE_BYTE_FAILURE=d88e,_CRT_WRITE_BYTE_SUCCESS=d88c,_CRT_WRITE_BYTE_TEST_LOOP=d876,_CRT_WRITE_BYTE_TEST_WRITTEN_BYTE=d874,_CRT_WRITE_ERR=cd6e,_CRT_WRITE_ERROR=d82b,_CRT_WRITE_PATCH_BYTE_LOOP=d844,_CRT_WRITE_PATCH_END=d85b,_CURVE_IS_LINEAR=dc94,_CURVE_IS_NEGATIVE=dc74,_DEACTIVATE_VOICE_LOOP=d74d,_DEACTIVATE_VOICE_LOOP_INCREMENT=d760,_DELAY_450_LOOP=d8e0,_DESERIALISE_COPY_OPERATOR_LOOP=da50,_DESERIALISE_COPY_PATCH_VALUES=dadf,_DISABLE_LED1_DOT=cdf6,_DISABLE_MEM_PROTECT_CRT=d292,_EDIT_BUTTONS_1_TO_6=f378,_EDIT_FREQUENCY=f132,_EDIT_FREQUENCY_FIXED=f1b6,_EDIT_MODE=ce4a,_EDIT_OSC_MODE=f102,_EDIT_OSC_SYNC=f0fe,_EDIT_PARAM_KBD_SCALE_RHT_CURVE=ced0,_EDIT_PARAM_KBD_SCALE_RHT_DEPTH=cee3,_EDIT_PARAM_OSC_MODE_SYNC=ceee,_EDIT_VALUE=ce6e,_EG_STEP_FINISHED=e66c,_EG_STEP_NOT_FINISHED=e680,_ENABLE_MEM_PROTECT_CRT=d27b,_END_1=f6e1,_END_2=f6c4,_END_BTN_EDIT_OP_SELECT=cc4a,_END_BTN_INC_DEC_PARAM_VALUES=cf36,_END_BTN_STORE_RELEASED=cba7,_END_BTN_YES_NO=ce49,_END_BTN_YES_NO_FN_16_TO_32=d071,_END_BTN_YES_NO_SET_MEM_PROTECT_STATUS=d287,_END_BTN_YES_NO_UI_FUNCTION_MODE_BUTTON_8=d116,_END_CRT_CHECK_INSERTED=d1eb,_END_CRT_CHECK_PROTECTION=d1f7,_END_CRT_FORMAT=d1c4,_END_CRT_READ_WRITE_ALL=d823,_END_HANDLER_SCI=e944,_END_INPUT_ANALOG_UPDATE_MODULATION=c9ea,_END_INPUT_EDIT_PATCH_NAME_ASCII_MODE=d2e6,_END_INPUT_FRONT_PANEL_BUTTON_RELEASED=c959,_END_JUMP_TO_RELATIVE_OFFSET=d778,_END_LFO_GET_AMPLITUDE=e8aa,_END_MAIN_ACTV_SENS_TX_CHECK=c8cc,_END_MAIN_CHECK_MIDI_ERROR_FLAG=c8f3,_END_MAIN_COMPARE_PATCH_LED_BLINK=e4db,_END_MAIN_PORTA_SUS_PDL_STATE_UPDATE=c8bc,_END_MAIN_PROCESS_INPUT=c781,_END_MAIN_PROCESS_SUSTAIN_PEDAL=d92f,_END_MEMORY_CHECK_CRT_PROTECT=d202,_END_MEMORY_CHECK_INT_PROTECT=d20d,_END_MIDI_PROCESS_RECEIVED_DATA=eeb4,_END_MIDI_SYSEX_DUMP_CURRENT_VOICE=ea0d,_END_MIDI_TX_NOTE_ON=e97a,_END_MOD_AMP_SUM_MOD_SOURCE=e27f,_END_MOD_PITCH_SUM_MOD_SOURCE=e819,_END_MOD_PROCESS_INPUT_SOURCES=e253,_END_MOD_SUM_MOD_SOURCE_EG_BIAS=e28d,_END_PATCH_COMPARE=cabc,_END_PATCH_READ_WRITE=ccd1,_END_PITCH_EG_PROCESS=e697,_END_PORTA_PROCESS=e612,_END_SYS_INFO_UNAVAIL=eb74,_END_TEST_MAIN_FUNCTIONS_1=c0bb,_END_TEST_MAIN_FUNCTIONS_2=c11b,_END_TEST_STAGE_5_AD=c40d,_END_TEST_STAGE_DECREMENT=c180,_END_UI_EDIT_MODE=f4be,_END_UI_FUNCTION_MODE=f754,_END_UI_PRINT_ALG_INFO=f975,_END_UI_PRINT_SAVE_LOAD_MEM_MSG=f623,_END_VOICE_ADD_MONO=d5f1,_END_VOICE_REMOVE_MONO=d666,_FILL_WITH_SPACES=f96b,_FIND_LOWEST_KEY_INCREMENT_INDEX=d6e8,_FIND_OCTAVE_LOOP=f4cf,_FN_16_TO_32_SLIDER_EVENT=d09b,_FN_PARAMETER_DISABLED=f74e,_FUNC_MODE_IS_BUTTON_ABOVE_16=cfd8,_FUNCTION_MODE=ce3a,_GET_GLISSANDO_PITCH_LSB=e5d0,_GET_LEFT_CURVE_POLARITY=dc56,_GET_LFO_FADE_IN_FACTOR=e7d7,_GET_LFO_PITCH_MOD_AMOUNT=e7e4,_GET_PARAM_SRC=cf11,_GET_RIGHT_CURVE_POLARITY=dc68,_GET_UPPER_SYSEX_PARAM_NUM=ee26,_GLISSANDO_ON=e564,_GLOBAL_PARAM=f42c,_HANDLER_IRQ_IS_ANALOG_INPUT_EVENT=c9a4,_HANDLER_IRQ_IS_BUTTON_PRESSED_EVENT=c91d,_HANDLER_IRQ_IS_BUTTON_RELEASED_EVENT=c960,_HANDLER_IRQ_KEY_PRESSED_VELOCITY_IS_ZERO=c916,_HANDLER_OCF_LOAD_PITCH_MOD_TO_EGS=e4b3,_HANDLER_OCF_PROCESS_MODULATION=e485,_HANDLER_OCF_TX_ACTIVE_SENSING=e4a1,_HANDLER_SCI_HAS_BUFFER_OVERFLOWED=e920,_HANDLER_SCI_READY_TO_TRANSMIT_DATA=e931,_HANDLER_SCI_SAVE_RX_PTR_AND_EXIT=e92e,_HANDLER_SCI_SET_OVERRUN_FRAMING_ERROR=e94f,_HANDLER_SCI_STORE_INCOMING_DATA=e90d,_HANDLER_SCI_TX_BUFFER_EMPTY=e947,_HANDLER_TRAP_CLEAR_MEMORY_LOOP=ff1f,_INCREMENT_AND_EXIT=ee22,_INCREMENT_DATA_COUNT=eda1,_INCREMENT_FADE_IN_COUNTER=e828,_INCREMENT_NEGATIVE=d076,_INCREMENT_POINTERS=e684,_INCREMENT_TX_PTR=e98b,_INPUT_ASCII_IS_NO_BUTTON_PRESSED=d2cc,_INPUT_ASCII_IS_YES_BUTTON_PRESSED=d2e7,_INPUT_ASCII_SHIFT_LCD_CURSOR_LEFT=d2e1,_INPUT_ASCII_UPDATE_LCD_CURSOR=d2e3,_INPUT_CHECK_TEST_BTN_COMBO_16_DOWN=d33a,_INPUT_CHECK_TEST_BTN_COMBO_32_DOWN=d33e,_INPUT_CHECK_TEST_BTN_COMBO_PRINT=d345,_INT_MEM_PROTECTED=ee70,_INT_MEM_SELECTED=eb6a,_KEY_IS_CORRECT=c376,_LAST_INPUT_WAS_KEY_DOWN=c35c,_LCD_CLEAR_LOOP=fec0,_LCD_CLEAR_STR_BUFFER_LINE_2_LOOP=c3a4,_LCD_PRINT_PATCH_NAME_LOOP=f991,_LCD_STRCPY_EXIT_NON_ASCII=fe99,_LCD_STRCPY_WRITE_CHAR_TO_BUFFER=fe94,_LCD_UPDATE_ADVANCE_COPY_LOOP=fe79,_LCD_UPDATE_EXIT=fe8a,_LCD_UPDATE_PRINT_CHAR_LOOP=fe5e,_LEFT_CURVE_IS_NEGATIVE=dc16,_LFO_MOD_NEGATIVE=e7f9,_LFO_S_H=e899,_LFO_SINE_LOOKUP_TABLE=e86b,_LFO_SINE_STORE=e875,_LFO_TRIANGLE_STORE=e858,_LFO_WAVE_NEGATIVE=e7ef,_LOAD_AMP_MOD_TO_EGS=e6b8,_LOAD_BTN_FUNCTION_PTR=c767,_LOAD_CURRENTLY_SELECTED_PATCH=c6ed,_LOAD_CURRENTLY_SELECTED_PATCH_FROM_EDIT_BUFFER=c6f2,_LOAD_CURVE_RIGHT=dc17,_LOAD_EDIT_PARAM=ca1d,_LOAD_EDIT_PARAM_RANGE=f3f8,_LOAD_EDIT_STRING=f3dd,_LOAD_FIXED_FREQ_VALUES=f1bf,_LOAD_FN_PARAM_VALUE=f69d,_LOAD_GLISS_PITCH=e5df,_LOAD_MAX_VALUE_TABLE=ca2e,_LOAD_MOD_SOURCE_LOOP=e7ca,_LOAD_NUMERIC_PARAM=f42f,_LOAD_OFFSET_OPERATOR_PTR=ce6a,_LOAD_OFFSET_PATCH_PTR=cebc,_LOAD_OP_PITCH_TO_EGS=e102,_LOAD_OSC_SYNC_OFFSET=cef8,_LOAD_PATCH_CRT=cd16,_LOAD_PATCH_INT=cca9,_LOAD_PATCH_TO_EGS=d183,_LOAD_PITCH_EG_RATE=e63d,_LOAD_PITCH_MOD_TO_EGS=e800,_LOAD_TABLE=cf25,_LOOKUP_INPUT_MODE_FUNCTION_PTR_TABLE=c753,_MAIN_PROCESS_INPUT_END=c7a0,_MAIN_PROCESS_INPUT_FUNCTION_BUTTON_DOWN=c7a5,_MAIN_PROCESS_INPUT_PATCH_NAME_EDIT_ASCII_MODE=c7a1,_MEM_PROTECT_OK=d241,_MIDI_ERROR_FLAG_SET=c8e1,_MIDI_PROGRAM_CHANGE_SELECT_INT_MEMORY=ed5b,_MIDI_PROGRAM_CHANGE_SET_PATCH_NUMBER=ed5e,_MIDI_RX_CC_MODE_CHANGE_RESET=ecd4,_MIDI_RX_CC_MODE_CONTINUE=ecda,_MIDI_TRANSMIT=d10d,_MIDI_TX_NO=eb1b,_MIDI_TX_PITCH_BEND_POSITIVE=eb48,_MIDI_TX_PITCH_BEND_SEND=eb44,_MIDI_TX_SYSEX_DUMP_BULK_LOOP=ea3c,_MIDI_TX_YES_NO_EXIT=eb1d,_MIDI_VOICE_ADD_FIND_INACTIVE_VOICE_LOOP=d6f5,_MIDI_VOICE_ADD_FIND_INACTIVE_VOICE_LOOP_2=d70b,_MIDI_VOICE_ADD_FOUND_INACTIVE_VOICE=d705,_MIDI_VOICE_ADD_SET_NEW_KEY_EVENT=d71c,_MIDI_VOICE_REMOVE_ACTIVE_VOICE_FOUND=d745,_MIDI_VOICE_REMOVE_FIND_ACTIVE_VOICE_LOOP=d73c,_MOD_SOURCE_RANGE_PARAM=f72b,_MORE_THAN_HALF_STEP=e576,_MOST_SIGNIFICANT_DIGIT_NON_ZERO=f9bb,_NEXT_POWER_OF_TEN=d7a8,_NON_PARAM_MSG=ee20,_NON_RANGE_BTN_YES=d0a5,_NON_RANGE_VALUE=d083,_NOTE_OFF=ebd6,_NOTE_OFF_STORE_NOTE_KEY=ebdf,_NOTE_ON=ec01,_OPERATOR_ENABLED=f976,_OSC_MODE_FIXED=dfd0,_PARSE_OPERATOR_OUTPUT_LEVEL=dc26,_PARSE_PITCH_EG_LVL_VALUES=e130,_PARSE_PITCH_EG_RATE_VALUES=e117,_PATCH_ACTIVATE_ALG_MODE_LOAD_TO_OPS=e1c3,_PATCH_ACTIVATE_ALG_MODE_SYNC_DISABLED=e1c1,_PATCH_ACTIVATE_CALL_FUNC_PER_OPERATOR_LOOP=defc,_PATCH_ACTIVATE_LFO_CLAMP_AT_MINIMUM=e2a5,_PATCH_ACTIVATE_LFO_SPEED_NON_ZERO=e295,_PATCH_ACTIVATE_OPERATOR_EG_LEVEL_PARSE_LOOP=de7f,_PATCH_ACTIVATE_OPERATOR_EG_RATE_LOOP=ded8,_PATCH_ACTIVATE_SCALE_LFO_SPEED_END=e2a7,_PATCH_IN_INT_MEMORY=cab9,_PATCH_LOAD_SUCCESS=ccb5,_PATCH_LOAD_TO_EGS=ccbd,_PATCH_NAME_EDIT_ASCII_MODE_ACTIVE=c990,_PATCH_NOT_MODIFIED=f0cf,_PATCH_READ_WRITE_SUCCESS=ccc0,_PATCH_RW_IS_CRT_INSERTED=ccda,_PATCH_SERIALISE_COPY_OPERATOR_LOOP=d953,_PATCH_SERIALISE_COPY_PATCH_VALUES=d9d8,_PATCH_WRITE_TO_CRT=cd3f,_PATCH_WRITE_TO_INT=cd26,_PITCH_EG_LEVEL_HIGHER=e662,_PORTA_OFF=ecc2,_PORTA_PROCESS_ABOVE_GLISSANDO_OFF=e53e,_PORTA_PROCESS_ADD_PITCH_EG_LVL=e5e7,_PORTA_PROCESS_BELOW_GLISSANDO_OFF=e588,_PORTA_PROCESS_FREQ_BELOW_TARGET=e57d,_PORTA_PROCESS_GET_GLISS_FREQ_LSB=e5c8,_PORTA_PROCESS_GET_GLISS_FREQ_NEXT=e5bc,_PORTA_PROCESS_GET_PITCH_DECREMENT=e541,_PORTA_PROCESS_GET_PITCH_INCREMENT=e58c,_PORTA_PROCESS_GLISS_PITCH_BELOW=e5a8,_PORTA_PROCESS_INCREMENT_GLISS_PTR=e5e1,_PORTA_PROCESS_INCREMENT_PITCH_EG_LVL_PTR=e5f3,_PORTA_PROCESS_SETUP_POINTERS=e505,_PORTA_PROCESS_STORE_FREQ_DOWN=e552,_PORTA_PROCESS_STORE_FREQ_UP=e599,_PORTA_PROCESS_VOICE_8_TO_15=e500,_PORTA_PROCESS_VOICE_LOOP=e527,_PORTA_STATE_CHANGED_OFF=c8b5,_PORTAMENTO_RATE_INVALID=c8d3,_PRINT_BEND_PARAM=f6d8,_PRINT_BREAKPOINT=f45e,_PRINT_CURVE=f46f,_PRINT_DIGITS=cddd,_PRINT_EDIT_FREQ_MSG=f151,_PRINT_EDIT_INFO=f3c8,_PRINT_EDIT_PARAM_INFO=f3d3,_PRINT_EG_COPY=cb6f,_PRINT_FINAL_CHARS=f30d,_PRINT_FIXED_FREQ=f1d5,_PRINT_FIXED_FREQ_DIGITS=f1fe,_PRINT_FIXED_FREQ_HUNDREDS=f1e6,_PRINT_FIXED_FREQ_HZ=f20a,_PRINT_FIXED_FREQ_TENS=f1f2,_PRINT_FN_1_TO_LCD_AND_EXIT=f6c6,_PRINT_INFO=f8e9,_PRINT_INSERT_CRT_MSG=c4cc,_PRINT_KEY_TRANSPOSE_VALUE=f3ba,_PRINT_KEYBOARD_TEST_ERROR=c370,_PRINT_LCD_AND_EXIT=f7ce,_PRINT_LFO_WAVEFORM=f486,_PRINT_MESSAGE_SEE_LED=c308,_PRINT_MIDI_ERROR=c8e8,_PRINT_MOD_SRC_FLAG_PARAM=f73c,_PRINT_MOD_SRC_FN_PARAM=f6e6,_PRINT_MSG_FREQ_FINE=f149,_PRINT_MSG_MEM_PROTECTED=c4d8,_PRINT_MSG_OFF=f8c6,_PRINT_MSG_ON=f8bb,_PRINT_NAME_CHAR=f99d,_PRINT_NEGATIVE_OCTAVE=f4f0,_PRINT_NOT_READY_MSG=cab1,_PRINT_NUMERIC_PARAM_VALUE=f449,_PRINT_OP_NUMBER=f95f,_PRINT_OSC_DETUNE=f2e9,_PRINT_OSC_DETUNE_VALUE=f304,_PRINT_OSC_MODE=f4a6,_PRINT_OSC_SYNC=f48b,_PRINT_PARAMETER_NAME=f4b7,_PRINT_PATCH_NUMBER_AND_EXIT=e4dc,_PRINT_PATCH_NUMBER_PREFIX=f0ac,_PRINT_PATCH_NUMBER_PREFIX_CRT=f0a9,_PRINT_RATIO_FREQ=f198,_PRINT_RATIO_FREQ_COMPUTE_FINE=f17e,_PRINT_RATIO_FREQ_COMPUTE_RATIO=f184,_PRINT_RATIO_FREQ_SPACE=f196,_PRINT_SAVE_MEM_MSG=f61f,_PRINT_SECOND_DIGIT=f9c0,_PRINT_SELECTED_OP=f929,_PRINT_STATUS_STRING=f8c9,_PRINT_STORE_MSG=cbc7,_PRINT_SWITCH_NUMBER=c2f2,_PRINT_SYS_INFO_STR_AND_EXIT=f775,_PRINT_TEST_PATTERNS=c52a,_PRINT_VOICE_SOURCE=f092,_PRINT_VOICE_SOURCE_CARTRIDGE=f08f,_PROCEED_TO_NEXT_MESSAGE=ebac,_PROCESS_DATA_BYTE=ebae,_PROCESS_EG_STAGE=e634,_PROCESS_SUSTAIN_PDL_LOOP_INCREMENT=d927,_PROCESS_SUSTAIN_PEDAL_TEST_VOICE_LOOP=d90c,_PUSH_BYTE_LOOP=e9e6,_RANGE_12_BEND_IS_NEGATIVE=e312,_RANGE_VALUE=d04e,_READ_OPERATION=d262,_READ_OR_WRITE_CRT=ccea,_READ_RX_BUFFER=eb8a,_READ_RX_BUFFER_ITERATE=eb99,_RESET=f950,_RESET_AND_EXIT=ee84,_RESET_AND_EXIT_2=ee03,_RESET_BATTERY_CHECK=c6fb,_RESET_EDIT_PARAM=f395,_RESET_LED_TEST_PATTERN=c565,_RESET_MIDI_TX_CH=c621,_RESET_NEGATIVE_BEND_VALUE=e2f8,_RESET_SHOW_WELCOME_MESSAGE_DELAY=c6c4,_RESET_SUB_FN=cbf5,_RESET_SUB_FN_FLAG=cc6f,_RESET_TEST_MODE_BUTTON_COMBO_STATE=c9a0,_RESET_TO_MAX=cf39,_RESTORE_IX_AND_EXIT=cf35,_RESTORE_PARAM_PTR=f69c,_RIGHT_CURVE_IS_LINEAR=dcac,_ROTATE_LOOP=e2c4,_SAVE_B_GET_OP_INDEX=ce69,_SCALE_PITCH_BEND=e2f9,_SCALE_VALUE=e30f,_SEND_MIDI_DATA=eb6b,_SEND_MOD_SOURCE_PARAM_SYSEX=f730,_SEND_PORTA_MIDI_MSG=c8b9,_SEND_SUSTAIN_MIDI_MSG=c89c,_SEND_SYSEX=ea64,_SET_KEYBOARD_SCALE_CURVE_RIGHT=dc5b,_SET_MEM_PROTECT_BTN_NO=d288,_SET_PORTA_GLISS_PITCH=d4ad,_SET_PORTA_STATUS=ecb6,_SET_SUB_CPU_READY_AND_EXIT=eeb0,_SET_SUBSTATUS_AND_EXIT=edc6,_SET_SYS_INFO_AVAIL=d0ed,_SET_SYS_INFO_UNAVAIL=d0f4,_SET_SYSEX_FORMAT=edf9,_SETUP_PITCH_BEND_STEP_LOOP=e336,_SHIFT_CURSOR_LOOP=f606,_SHIFT_FLAG_PARAMETER_LOOP=f741,_SIGNAL_OFF=ecb4,_SQUARE_POSITIVE=e895,_STOP_TEST_TONE_AND_RETURN=c14a,_STORE_AMP_MOD_FACTOR=e238,_STORE_AND_EXIT=e8a8,_STORE_AND_UPDATE_PITCH_MOD=d064,_STORE_CURRENT_EDIT_PARAMETER=c639,_STORE_CURVE_DATA=dc7a,_STORE_EDIT_PARAM_STR_INDEX=f104,_STORE_EG_BIAS=e268,_STORE_ENV_STEP=e67c,_STORE_FADE_IN_COUNTER=e82e,_STORE_INCREMENT=ce17,_STORE_LCD_CONTENTS=c55c,_STORE_LED1_DATA=cdf2,_STORE_LED_TEST_PATTERN=c550,_STORE_LEFT_CURVE_POINTER=dc97,_STORE_LFO_DELAY_COUNTER=e833,_STORE_MEM_PROTECT_STATUS=d27d,_STORE_OPERATOR_EG_LEVELS_LOOP=dea8,_STORE_PITCH_BEND_STEP=e332,_STORE_PITCH_BEND_VALUE=e346,_STORE_PRINT_VALUE=f172,_STORE_RIGHT_CURVE_POINTER=dcaf,_STORE_SCALED_INPUT=e26a,_STORE_SLIDER_NO_YES_FLAG=d0a1,_STORE_VALUE=d08c,_SUSTAIN_PEDAL_ACTIVE=d667,_SUSTAIN_STATE_CHANGED_OFF=c895,_SYNTH_IS_MONO=d930,_SYS_INFO_AVAIL=f778,_SYSEX_BULK_DATA=edeb,_SYSEX_BULK_RECEIVE=ef55,_SYSEX_BULK_SUCCESS=ef78,_SYSEX_BULK_VALIDATE_CHECKSUM=ef70,_SYSEX_DATA_COUNT_CHECK=ed95,_SYSEX_EXIT=ef38,_SYSEX_FORCE_END=eda5,_SYSEX_FRONT_PANEL_BUTTON_RELEASED=eec8,_SYSEX_FUNCTION_DATA=eecf,_SYSEX_NOT_ENABLED=ee73,_SYSEX_PARAM_STORE=ede5,_SYSEX_PATCH_SUCCESS=ef13,_SYSEX_PATCH_VALIDATE_CHECKSUM=ef0b,_SYSEX_PERF_EXIT=efb5,_SYSEX_PERF_RECEIVE=ef8d,_SYSEX_PERF_SUCCESS=efa9,_SYSEX_PERF_VALIDATE_CHECKSUM=efa1,_SYSEX_RX_START=ee59,_SYSEX_SET_SUB_CPU_READY_AND_EXIT=eef0,_SYSEX_VOICE_DATA=ee8b,_TEST_4_COMPLETE=c397,_TEST_BREAKPOINT_VALUE=f454,_TEST_CURVE_VALUE=f465,_TEST_IF_AFTERTOUCH_MESSAGE=ed83,_TEST_IF_BIAS_BUTTON=d087,_TEST_IF_BTN_10=d165,_TEST_IF_BTN_11=d197,_TEST_IF_BTN_LESS_THAN_8=cfee,_TEST_IF_BUTTON_16_PRESSED=c08d,_TEST_IF_BUTTON_17=f0f4,_TEST_IF_BUTTON_18=f127,_TEST_IF_BUTTON_20=f2e5,_TEST_IF_BUTTON_21=f339,_TEST_IF_BUTTON_25=f35a,_TEST_IF_BUTTON_31=f3a1,_TEST_IF_BUTTON_7=f111,_TEST_IF_BUTTON_8_SUB_FN_1=d0df,_TEST_IF_BUTTON_OP_SELECT=f10a,_TEST_IF_BUTTON_YES_OR_NO=d125,_TEST_IF_CONFIRM_FLAG_SET=d12d,_TEST_IF_CONTROL_CHANGE_MESSAGE=ec2b,_TEST_IF_CRT_MEMORY_PROTECTED=f8c0,_TEST_IF_CURRENT_OPERATOR=f955,_TEST_IF_CURVE_POSITIVE=dc6a,_TEST_IF_DATA_RX_CHANNEL_CORRECT=ebbb,_TEST_IF_EDITING_PATCH_NAME=c736,_TEST_IF_END_OF_JUMP_TABLE=d76c,_TEST_IF_ENV_STEP_5=e62d,_TEST_IF_FINAL_LFO_AMP_NEGATIVE=e7f2,_TEST_IF_INT_MEM_PROTECTED=ee4c,_TEST_IF_LAST_BTN_NO=c066,_TEST_IF_LAST_BTN_YES=c072,_TEST_IF_LFO_WAVE_0=e845,_TEST_IF_LFO_WAVE_1=e878,_TEST_IF_LFO_WAVE_2=e881,_TEST_IF_LFO_WAVE_3=e889,_TEST_IF_LFO_WAVE_4=e85c,_TEST_IF_MODE_MEM_PROTECT=ce23,_TEST_IF_MSG_COUNT_1=edaa,_TEST_IF_MSG_COUNT_2=edcd,_TEST_IF_MSG_COUNT_3=ee0e,_TEST_IF_MSG_COUNT_4=ee31,_TEST_IF_MSG_COUNT_5=ee76,_TEST_IF_NAME_EDIT_MODE_ACTIVE=ce3d,_TEST_IF_NOTE_ON_MESSAGE=ebf3,_TEST_IF_PARAM_20=ce99,_TEST_IF_PARAM_21=cea5,_TEST_IF_PARAM_23=cec1,_TEST_IF_PARAM_24=ced6,_TEST_IF_PARAM_28=ceae,_TEST_IF_PARAM_29=ceb6,_TEST_IF_PARAM_ENABLED=f745,_TEST_IF_PARAM_IS_OSC_MODE_SYNC=cee9,_TEST_IF_PATCH_MODIFIED_CRT=ccfc,_TEST_IF_PITCH_BEND_MESSAGE=ed6a,_TEST_IF_PITCH_BEND_POSITIVE=e33f,_TEST_IF_PROGRAM_CHANGE_MESSAGE=ed3e,_TEST_IF_SETTING_MEM_PROTECT=c72b,_TEST_IF_SLIDER_INPUT=d11f,_TEST_IF_SUB_FN_2=cbfa,_TEST_IF_SYNTH_IN_EDIT_MODE=ce31,_TEST_IF_SYNTH_IN_PLAY_MODE=ce2a,_TEST_IF_SYSEX_BULK_DATA=eef2,_TEST_IF_SYSEX_FMT_PATCH=ee43,_TEST_IF_SYSEX_FUNCTION_DATA=ee68,_TEST_IF_SYSEX_PANEL_MESSAGE=eebb,_TEST_IF_SYSEX_PARAM_VOICE=ee0b,_TEST_IF_TEST_ALREADY_COMPLETE=c2ea,_TEST_IF_TEST_STAGE_3=c096,_TEST_IF_TEST_STAGE_3_ACTIVE=c0e7,_TEST_IF_TEST_STAGE_4=c09f,_TEST_IF_TEST_STAGE_5=c0a8,_TEST_IF_TEST_STAGE_6=c0d4,_TEST_IF_TEST_STAGE_7=c0df,_TEST_IF_TEST_STAGE_8=c07b,_TEST_IF_TEST_STAGE_CHANGED=c0cd,_TEST_IF_YES_PRESSED=d107,_TEST_LFO_WAVEFORM_VALUE=f474,_TEST_MEM_PROTECT_INT=d23e,_TEST_MODE_PROMPT_NOT_ACTIVE=c958,_TEST_OPERATOR_ENABLED_LOOP=f907,_TEST_POWER_OF_TEN_LOOP=d79d,_TEST_PRINT_STAGE_NAME=c1bf,_TEST_RAM_BLOCK_LOOP=c5b4,_TEST_RAM_FAIL=c5cc,_TEST_RAM_LOOP=c573,_TEST_RAM_MEMCPY_LOOP=c5a1,_TEST_RESET_PITCH_EG_LOOP=c045,_TEST_STAGE_2_DELAY_LOOP=c543,_TEST_STAGE_2_INITIALISED=c54a,_TEST_STAGE_5=c0b8,_TEST_STAGE_5_AD_CONVERT_OUTPUT=c402,_TEST_STAGE_5_COMPLETE=c190,_TEST_STAGE_6_CRT_READ_LOOP=c494,_TEST_STAGE_6_READ_BYTE_SUCCESSFUL=c49f,_TEST_STAGE_8_CLEAR_BYTE_LOOP=c47d,_TEST_STAGE_8_TEST_BYTE_LOOP=c44c,_TEST_SUSTAIN=c321,_UI_FUNCTION_MODE_BUTTON_11_CRT_FORMAT=f7d5,_UI_FUNCTION_MODE_BUTTON_2_POLYPHONY=f7ab,_UI_FUNCTION_MODE_BUTTON_5_PORTAMENTO=f7ba,_UI_FUNCTION_MODE_BUTTON_6_GLISSANDO=f6e3,_UI_FUNCTION_MODE_BUTTON_8=f757,_UI_FUNCTION_MODE_BUTTON_8_IS_SUB_FUNCTION_2=f769,_UI_FUNCTION_MODE_BUTTON_8_SUB_2=f77d,_UI_FUNCTION_MODE_BUTTON_ABOVE_15=f648,_UI_FUNCTION_MODE_IS_BUTTON_11=f64f,_UI_FUNCTION_MODE_IS_BUTTON_5=f641,_UI_FUNCTION_MODE_IS_BUTTON_6=f6c9,_UI_FUNCTION_MODE_IS_BUTTON_8=f656,_UI_FUNCTION_MODE_OTHERS=f664,_UI_FUNCTION_MODE_OTHERS_GET_STRING=f65d,_UNKNOWN_MIDI_STATUS=ed94,_VALIDATE_CURRENT_EDIT_PARAMETER=c62e,_VALIDATE_CURRENT_FUNCTION_PARAMETER=c673,_VALIDATE_CURRENT_PATCH_NUMBER=c669,_VALIDATE_INPUT_MODE=c64b,_VALIDATE_LAST_PRESSED_BUTTON=c65f,_VALIDATE_MIDI_RX_CHANNEL=c617,_VALIDATE_PITCH_BEND_STEP=c60f,_VALIDATE_UI_MODE=c655,_VALUE_OVERFLOWED=e7d6,_VELOCITY_IS_OK=c381,_VOICE_ADD_GET_KEY_FREQ=d378,_VOICE_ADD_IS_SYNTH_MONO=d386,_VOICE_ADD_LOAD_OP_DATA_APPLY_KBD_SCALING=dddb,_VOICE_ADD_LOAD_OP_DATA_CHECK_OP_ENABLED_LOOP=ddd1,_VOICE_ADD_LOAD_OP_DATA_CLEAR_OP_VOLUME=ddf5,_VOICE_ADD_LOAD_OP_DATA_GET_OP_SENS_PTR=ddb8,_VOICE_ADD_LOAD_OP_DATA_GET_OP_VOL_REGISTER_INDEX=ddf7,_VOICE_ADD_LOAD_OP_DATA_GET_OP_VOLUME_LOOP=ddac,_VOICE_ADD_LOAD_OP_DATA_IS_PORTA_PEDAL_ACTIVE=de26,_VOICE_ADD_LOAD_OP_DATA_WRITE_OP_DATA_TO_EGS=de0a,_VOICE_ADD_MONO_END_PORTA_FINGERED=d69b,_VOICE_ADD_MONO_FIND_CLEAR_VOICE_LOOP=d591,_VOICE_ADD_MONO_FOUND_CLEAR_VOICE=d59b,_VOICE_ADD_MONO_IS_LFO_SYNC_ENABLED=d5b7,_VOICE_ADD_MONO_IS_NEW_NOTE_LOWER=d62f,_VOICE_ADD_MONO_MULTIPLE_VOICES_EXIT=d618,_VOICE_ADD_MONO_NEW_NOTE_HIGHER=d601,_VOICE_ADD_MONO_NO_PORTAMENTO=d5d9,_VOICE_ADD_MONO_RESET_EGS_KEY_EVENT=d5c1,_VOICE_ADD_MONO_RESET_PITCH_EG_LEVEL=d5db,_VOICE_ADD_POLY_FIND_INACTIVE_VOICE_LOOP=d442,_VOICE_ADD_POLY_IS_LFO_SYNC_ENABLED=d50c,_VOICE_ADD_POLY_LOAD_PITCH_TO_EGS=d516,_VOICE_ADD_POLY_NO_PORTAMENTO=d4a9,_VOICE_ADD_POLY_PORTA_FOLLOW_UPDATE_LOOP=d488,_VOICE_ADD_POLY_PORTA_FOLLOW_UPDATE_PTR=d496,_VOICE_ADD_POLY_SEND_KEY_EVENT=d4dd,_VOICE_ADD_SET_KEY_TRANSPOSE_SAVE=d3a1,_VOICE_ADD_SET_KEY_TRANSPOSE_VALUE_UNDER_36=d39f,_VOICE_ADD_SYNTH_IS_MONO=d38e,_VOICE_CONVERT_NOTE_TO_LOG_FREQ_LOOP=d7ed,_VOICE_KEY_EVENT_OFF=d45a,_VOICE_PROCESS_EG_LOOP=e624,_VOICE_REMOVE_ACTIVE_EVENT_FOUND=d6c3,_VOICE_REMOVE_FIND_ACTIVE_KEY_EVENT_LOOP=d6b9,_VOICE_REMOVE_FIND_KEY_LOOP=d6a4,_VOICE_REMOVE_KEY_FOUND=d6b1,_VOICE_REMOVE_MONO_FIND_HIGHEST_INCREMENT_VOICE_POINTER=d6d6,_VOICE_REMOVE_MONO_FIND_HIGHEST_IS_VOICE_ACTIVE=d6cc,_VOICE_REMOVE_MONO_FIND_LOWEST_IS_VOICE_ACTIVE=d6de,_VOICE_REMOVE_MONO_LEGATO_UPWARDS=d678,_VOICE_REMOVE_MONO_MULTIPLE_ACTIVE_VOICES=d66c,_VOICE_REMOVE_MONO_PORTAMENTO_INACTIVE=d69c,_VOICE_REMOVE_MONO_STORE_TARGET_FREQUENCY=d67e,_VOICE_REMOVE_POLY=d536,_VOICE_REMOVE_POLY_FIND_KEY_EVENT_LOOP=d542,_VOICE_REMOVE_POLY_INCREMENT_LOOP_POINTERS=d550,_VOICE_REMOVE_POLY_IS_SUSTAIN_PEDAL_ACTIVE=d562,_VOICE_REMOVE_POLY_SUSTAIN_PEDAL_IS_ACTIVE=d57a,_VOICE_RESET_EGS_OP_LEVEL_LOOP=dd69,_VOICE_RESET_EGS_VOICE_EVENT_LOOP=dd76,_VOICE_SEARCH_FOR_ACTIVE_KEY_EVENT_END=d364,_VOICE_SEARCH_FOR_ACTIVE_KEY_EVENT_LOOP=d359,_WAS_SLIDER_INPUT_UP_OR_DOWN=d0f9,_WAS_THIS_THE_CORRECT_KEY=c364,_WRITE_LCD_AND_EXIT=f751,_WRITE_LCD_TEST_PATTERN_LOOP=c535,_WRITE_NOTE_NAME=f4d6,_WRITE_OPERATOR_STATUS=f90e,_WRITE_PROTECT_STATUS_TO_STR_BUFFER=f8a7,_WRITE_SELECTED_CRT=cd31,_WRITE_SELECTED_INT=ccd8,BATTERY_CHECK=d7d1,BTN_CLEAR_RW_FLAG_AND_EXIT=cbb3,BTN_CRT_LOAD_SAVE=cb49,BTN_EDIT=ca65,BTN_EDIT_COPY_OP=cb2f,BTN_EDIT_EG_RATE_LVL=cc5e,BTN_EDIT_KBD_SCALING=cc51,BTN_EDIT_KEY_TRANSPOSE=cb57,BTN_EDIT_OP_SELECT=cc40,BTN_EDIT_OSC_MODE_SYNC=cc0f,BTN_EDIT_PARAM=cb22,BTN_EDIT_VOICE_NAME=cb3f,BTN_FN_MIDI=cbde,BTN_FN_PARAM=cb04,BTN_FUNC=cb0c,BTN_INC_DEC_PARAM_VALUES=cefd,BTN_MEMORY_PROTECT=cc32,BTN_PRINT_UI_AND_EXIT=cb2d,BTN_SAVE_UI_MODE_AND_RETURN=cc4c,BTN_SET_INPUT_MODE_EDIT=cc23,BTN_SLIDER=ce19,BTN_STORE=cb5e,BTN_STORE_PLAY_MODE=cbb7,BTN_STORE_RELEASED=cb99,BTN_YES_NO=ce0b,BTN_YES_NO_CRT_READ_WRITE=d20e,BTN_YES_NO_END=d03c,BTN_YES_NO_FN_16_TO_32=d03d,BTN_YES_NO_FN_9_TO_11=d119,BTN_YES_NO_INC_DEC=d01e,BTN_YES_NO_SEND_MIDI=ce08,BTN_YES_NO_SET_MEM_PROTECT_STATUS=d267,BTN_YES_NO_UI_FUNCTION_MODE_BUTTON_8=d0d1,BUTTON_1=0000,BUTTON_10=0009,BUTTON_11=000a,BUTTON_12=000b,BUTTON_13=000c,BUTTON_14=000d,BUTTON_15=000e,BUTTON_16=000f,BUTTON_17=0010,BUTTON_18=0011,BUTTON_19=0012,BUTTON_2=0001,BUTTON_20=0013,BUTTON_21=0014,BUTTON_22=0015,BUTTON_23=0016,BUTTON_24=0017,BUTTON_25=0018,BUTTON_26=0019,BUTTON_27=001a,BUTTON_28=001b,BUTTON_29=001c,BUTTON_3=0002,BUTTON_30=001d,BUTTON_31=001e,BUTTON_32=001f,BUTTON_4=0003,BUTTON_5=0004,BUTTON_6=0005,BUTTON_7=0006,BUTTON_8=0007,BUTTON_9=0008,BUTTON_EDIT_CHAR=0024,BUTTON_FUNCTION=0027,BUTTON_MEM_PROTECT_CRT=0022,BUTTON_MEM_PROTECT_INT=0021,BUTTON_MEM_SELECT_CRT=0026,BUTTON_MEM_SELECT_INT=0025,BUTTON_NO_DOWN=0028,BUTTON_OP_SELECT=0023,BUTTON_STORE=0020,BUTTON_STORE_RELEASED=002a,BUTTON_YES_UP=0029,CONVERT_INT_TO_STR=d78b,CRT_CHECK_FORMAT=cd97,CRT_CHECK_INSERTED=d1e0,CRT_CHECK_PROTECTION=d1ec,CRT_FLAG_INSERTED=0020,CRT_FLAG_PROTECTED=0040,CRT_FORMAT=d19c,CRT_FORMAT_CONFLICT=cdb3,CRT_PRINT_NOT_INSERTED=caf4,CRT_READ_PATCH=d89f,CRT_READ_WRITE_ALL_PATCHES=d7f9,CRT_SET_PRINT_NOT_INSERTED=caf1,CRT_WRITE_BYTE=d85c,CRT_WRITE_PATCH=d83f,DELAY=d8bf,DELAY_3_CYCLES=d8cb,DELAY_450_CYCLES=d8e7,DELAY_7_CYCLES=d8d1,DELAY_90_CYCLES=d8d7,DELAY_LOOP_START=d8c3,EDITED_PATCH_IN_COMPARE=0002,EDITED_PATCH_IN_WORKING=0001,EGS_VOICE_EVENT_OFF=0002,EGS_VOICE_EVENT_ON=0001,EXPECTED_KEY=2580,EXPECTED_SWITCH_INPUT=2580,FREE_RUNNING_COUNTER=0009,HANDLER_IRQ=c8f4,HANDLER_IRQ_EXIT=ca53,HANDLER_NMI=ca56,HANDLER_OCF=e453,HANDLER_OCF_COMPARE_PATCH_LED_BLINK=e4bb,HANDLER_RESET=c5e5,HANDLER_SCI=e902,HANDLER_TRAP=ff1a,INPUT_ANALOG_END=c9ca,INPUT_ANALOG_SRC_0_SLIDER=ca09,INPUT_ANALOG_SRC_1_PITCH_BEND=c9d1,INPUT_ANALOG_SRC_2_MOD_WHEEL=c9dc,INPUT_ANALOG_SRC_3_FOOT_CONTROLLER=c9ec,INPUT_ANALOG_SRC_4_BREATH_CONTROLLER=c9f4,INPUT_ANALOG_SRC_5_AFTERTOUCH=c9fc,INPUT_ANALOG_SRC_6_BATTERY=ca04,INPUT_ANALOG_UPDATE_MODULATION=c9e2,INPUT_CHECK_TEST_BTN_COMBO=d32e,INPUT_DATA_ENTRY=002b,INPUT_EDIT_PATCH_NAME_ASCII_MODE=d296,INPUT_FINISHED=002d,INPUT_FRONT_PANEL_BUTTON_PRESSED=c92d,INPUT_FRONT_PANEL_BUTTON_RELEASED=c970,INPUT_KEY_PRESSED=d368,INPUT_KEY_RELEASED=d529,INPUT_KEYBOARD_KEY_PRESSED=002c,INPUT_MODE_EDIT=0001,INPUT_MODE_FUNCTION=0002,INPUT_MODE_PLAY=0000,INPUT_RESET_TO_FN_MODE=cb13,INPUT_SLIDER=ca12,INPUT_UNKNOWN=d000,IO_PORT_1_DATA=0002,IO_PORT_1_DIR=0000,IO_PORT_2_DATA=0003,IO_PORT_2_DIR=0001,IO_PORT_3_DATA=0006,IO_PORT_3_DIR=0004,IO_PORT_4_DATA=0007,IO_PORT_4_DIR=0005,JUMP_TO_RELATIVE_OFFSET=d76b,K_BREAKPOINT=00ab,K_CURVE_TABLE_LEFT_PTR=00ae,K_CURVE_TABLE_RIGHT_PTR=00b0,K_DEPTH_LEFT=00ac,K_DEPTH_RIGHT=00ad,K_KBD_SCALING_POLARITY=00b2,K_OPERATOR_CURRENT_PTR=00f9,K_OPERATOR_OUTPUT_LVL=00b3,LCD_BUSY_LINE=0080,LCD_CLEAR=feb9,LCD_CLEAR_DISPLAY=0001,LCD_CLEAR_LINE_2=c39d,LCD_CLEAR_LINE_2_PRINT_AND_UPDATE=c103,LCD_CTRL_E=0004,LCD_CTRL_E_RS=0005,LCD_CTRL_E_RW=0006,LCD_CTRL_RS=0001,LCD_CTRL_RW=0002,LCD_CURSOR_SHIFT=0010,LCD_CURSOR_SHIFT_RIGHT=0004,LCD_DISPLAY_BLINK=0001,LCD_DISPLAY_CONTROL=0008,LCD_DISPLAY_ON=0004,LCD_ENTRY_MODE_INCREMENT=0002,LCD_ENTRY_MODE_SET=0004,LCD_FUNCTION_DATA_LENGTH=0010,LCD_FUNCTION_LINES=0008,LCD_FUNCTION_SET=0020,LCD_INIT=fdef,LCD_PRINT_NUMBER_TO_BUFFER=f9af,LCD_PRINT_PATCH_NAME_TO_BUFFER=f988,LCD_PRINT_PATCH_NUMBER_TO_BUFFER=f97a,LCD_SET_CURSOR_BLINK_OFF=c798,LCD_SET_CURSOR_TO_PATCH_NAME_AND_BLINK=f5f8,LCD_SET_POSITION=0080,LCD_STRCPY=fe8b,LCD_UPDATE=fe52,LCD_WAIT_FOR_READY=ff08,LCD_WRITE_CHAR_TO_BUFFER=fe9a,LCD_WRITE_DATA=fee7,LCD_WRITE_INSTRUCTION=fec7,LCD_WRITE_STR_TO_BUFFER_LINE_2=f06d,LCD_WRITE_STRING_AND_UPDATE=fea4,LCD_WRITE_STRING_TO_LINE_2_AND_UPDATE=feb0,LCD_WRITE_STRING_TO_POINTER_AND_UPDATE=feab,LED_PRINT_PATCH_NUMBER=cdca,LFO_GET_AMPLITUDE=e81a,LFO_WAVE_S_H=0005,LFO_WAVE_SAW_DOWN=0001,LFO_WAVE_SAW_UP=0002,LFO_WAVE_SINE=0004,LFO_WAVE_SQUARE=0003,LFO_WAVE_TRIANGLE=0000,M_AFTERTOUCH_ANALOG_INPUT=233d,M_AFTERTOUCH_ASSIGN_FLAGS=2334,M_AFTERTOUCH_RANGE=233c,M_AFTERTOUCH_SCALED_INPUT=2335,M_ANALOG_DATA=0084,M_ANALOG_DATA_SRC=0085,M_BATTERY_VOLTAGE=257c,M_BRTH_CTRL_ANALOG_INPUT=233b,M_BRTH_CTRL_ASSIGN_FLAGS=2332,M_BRTH_CTRL_RANGE=233a,M_BRTH_CTRL_SCALED_INPUT=2333,M_BTN_FUNC_STATE=008c,M_COMPARE_PATCH_LED_BLINK_COUNTER=232d,M_CRT_FORMAT_PATCH_INDEX=217a,M_CRT_READ_WRITE_STATUS=2178,M_CRT_SAVE_LOAD_FLAGS=008b,M_CRT_WRITE_PATCH_COUNTER=2179,M_CURRENT_PARAM_EDIT_MODE=20a3,M_CURRENT_PARAM_FUNCTION_MODE=20a8,M_EDIT_BTN_8_SUB_FN=20ad,M_EDIT_EG_RATE_LVL_SUB_FN=0095,M_EDIT_KBD_SCALE_TOGGLE=0094,M_EDIT_KEY_TRANSPOSE_ACTIVE=008d,M_EDIT_OSC_MODE_SYNC_FLAG=0096,M_EDIT_PARAM_MAX_AND_OFFSET=2579,M_EDIT_PARAM_MAX_VALUE=2576,M_EDIT_PARAM_STR_INDEX=257e,M_EDIT_RATIO_FREQ_PRINT_VALUE=2577,M_EG_BIAS_TOTAL_RANGE=00ba,M_EGS_FREQ_PTR=00c8,M_ERR_HANDLING_FLAG=20ac,M_EXTERNAL_RAM_START=1000,M_FOOT_CTRL_ANALOG_INPUT=2339,M_FOOT_CTRL_RANGE=2338,M_FT_CTRL_ASSIGN_FLAGS=2330,M_FT_CTRL_SCALED_INPUT=2331,M_INPUT_ANALOG_UPDATE_MOD_TOGGLE=0086,M_INPUT_EVENT_COMES_FROM_SLIDER=0089,M_INPUT_EVENT_PENDING=0098,M_INPUT_MODE=20a1,M_ITOA_ACCUMULATOR=2180,M_ITOA_DIGITS=217c,M_ITOA_HUNDREDS=217e,M_ITOA_ORIGINAL_NUMBER=00b4,M_ITOA_POWER_OF_TEN_INDEX=217b,M_ITOA_POWERS_OF_TEN_PTR=00b6,M_ITOA_REMAINDER=2181,M_ITOA_TENS=217d,M_ITOA_THOUSANDS=217f,M_KBD_SCALE_CURVE_INDEX=2313,M_KEY_FREQ=009d,M_KEY_FREQ_LOW=009e,M_LAST_FRONT_PANEL_INPUT=20a0,M_LAST_PRESSED_BTN=20a2,M_LCD_BUFFER_CURRENT=263f,M_LCD_BUFFER_CURRENT_LINE_2=264f,M_LCD_BUFFER_NEXT=261f,M_LCD_BUFFER_NEXT_LINE_2=262f,M_LEGATO_DIRECTION=008f,M_LFO_AMP_MOD_DEPTH=2326,M_LFO_CURR_AMPLITUDE=00d9,M_LFO_DELAY_ACCUMULATOR=00dd,M_LFO_DELAY_INCREMENT=2322,M_LFO_FADE_IN_SCALE_FACTOR=00db,M_LFO_PHASE_ACCUMULATOR=00d7,M_LFO_PHASE_INCREMENT=2320,M_LFO_PITCH_MOD_DEPTH=2325,M_LFO_PITCH_MOD_SENS=2327,M_LFO_SAMPLE_HOLD_ACCUMULATOR=00da,M_LFO_SAMPLE_HOLD_RESET_FLAG=00df,M_LFO_TRI_ACCUMULATOR=00dc,M_LFO_WAVEFORM=2324,M_MASTER_TUNE=2311,M_MASTER_TUNE_LOW=2312,M_MEM_PROTECT_FLAGS=0088,M_MEM_PROTECT_MODE=008a,M_MEM_SELECT_UI_MODE=20a4,M_MEMCPY_PTR_DEST=00fb,M_MEMCPY_PTR_SRC=00f9,M_MIDI_ACTIVE_SENSING_TX_COUNTER=2582,M_MIDI_ACTIVE_SENSING_TX_PENDING_FLAG=2572,M_MIDI_ACTV_SENS_RX_CTR=009b,M_MIDI_ACTV_SENS_RX_ENABLE=009a,M_MIDI_BUFFER_ERROR_CODE=00e8,M_MIDI_BUFFER_RX=23f4,M_MIDI_BUFFER_RX_PENDING=00f6,M_MIDI_BUFFER_RX_PTR_READ=00f0,M_MIDI_BUFFER_RX_PTR_WRITE=00ee,M_MIDI_BUFFER_TX=2340,M_MIDI_BUFFER_TX_PTR_READ=00ec,M_MIDI_BUFFER_TX_PTR_WRITE=00ea,M_MIDI_INCOMING_DATA=00e1,M_MIDI_NOTE_EVENT_BUFFER=2168,M_MIDI_NOTE_EVENT_CURRENT=00aa,M_MIDI_PERF_DATA_BUFFER=20b0,M_MIDI_PROCESSED_DATA_COUNT=00e7,M_MIDI_RX_CH=2573,M_MIDI_STATUS_BYTE=00f7,M_MIDI_SUBSTATUS=00f2,M_MIDI_SYS_INFO_AVAIL=00f8,M_MIDI_SYSEX_CHECKSUM=00e2,M_MIDI_SYSEX_DATA_COUNTER=2291,M_MIDI_SYSEX_FORMAT=2571,M_MIDI_SYSEX_PARAM_GRP=00f3,M_MIDI_SYSEX_RX_COUNT=00f4,M_MIDI_SYSEX_RX_DATA_COUNT=00f5,M_MIDI_TX_CH=2574,M_MIDI_TX_DATA_PRESENT=2570,M_MOD_AMP_EG_BIAS_TOTAL=00d5,M_MOD_AMP_FACTOR=00d6,M_MOD_WHEEL_ANALOG_INPUT=2337,M_MOD_WHEEL_ASSIGN_FLAGS=232e,M_MOD_WHEEL_RANGE=2336,M_MOD_WHEEL_SCALED_INPUT=232f,M_MONO_ACTIVE_VOICE_COUNT=008e,M_MONO_POLY=20a9,M_MONO_SUSTAIN_PEDAL_ACTIVE=0091,M_NOTE_KEY=0081,M_NOTE_KEY_LAST=0090,M_NOTE_VEL=0082,M_OP_CURRENT=257b,M_OP_VOLUME=228b,M_OPERATOR_KEYBOARD_SCALING_LEVEL_CURVE=2187,M_PATCH_ACTIVATE_OPERATOR_FN_PTR=2183,M_PATCH_BUFFER_EDIT=2000,M_PATCH_BUFFER_INTERNAL=1000,M_PATCH_COMPARE_BUFFER=2584,M_PATCH_COMPARE_MODIFIED_FLAG=20a6,M_PATCH_CURRENT_CRT_OR_INT=20af,M_PATCH_CURRENT_MODIFIED_FLAG=20a5,M_PATCH_NAME_EDIT_ACTIVE=20ae,M_PATCH_NAME_EDIT_ASCII_MODE_ENABLED=0099,M_PATCH_NUMBER_COMPARE=209e,M_PATCH_NUMBER_CURRENT=209d,M_PATCH_OP_SENS=2314,M_PATCH_OPERATOR_STATUS_COMPARE=209c,M_PATCH_OPERATOR_STATUS_CURRENT=209b,M_PATCH_PITCH_EG_VALUES=2160,M_PATCH_PITCH_EG_VALUES_FINAL_LEVEL=2167,M_PATCH_READ_OR_WRITE=0093,M_PATCH_SERIALISED_TEMP=2291,M_PEDAL_INPUT_STATUS=0083,M_PEDAL_INPUT_STATUS_PREVIOUS=20a7,M_PITCH_BEND_INPUT=232a,M_PITCH_BEND_INPUT_SIGNED=00b8,M_PITCH_BEND_STEP_VALUE=00b9,M_PITCH_BEND_VALUE=233e,M_PITCH_BND_RANGE=2328,M_PITCH_BND_STEP=2329,M_PITCH_EG_INCREMENT=00d1,M_PITCH_EG_NEXT_LVL=00d3,M_PITCH_EG_UPDATE_TOGGLE=232c,M_PITCH_EG_VOICE_INDEX=00cc,M_PITCH_EG_VOICE_LEVELS_PTR=00cd,M_PITCH_EG_VOICE_STEP_PTR=00cf,M_PORTA_GLISS_ENABLED=20ab,M_PORTA_MODE=20aa,M_PORTA_PROCESS_LOOP_IDX=00bd,M_PORTA_RATE_INCREMENT=00e0,M_PORTA_TIME=257d,M_PORTA_UPDATE_VOICE_SWITCH=232b,M_SELECTED_OPERATOR=209f,M_STACK_TOP=27ff,M_SUB_CPU_READ_KEY=0092,M_TEST_2_INITIALISED=20a5,M_TEST_2_LCD_PATTERN=2580,M_TEST_2_LED_PATTERN=209d,M_TEST_LAST_ANALOG_INPUT=2582,M_TEST_MODE_BUTTON_COMBO_STATE=0097,M_TEST_RAM_DEST=2185,M_TEST_RAM_ORIGIN=2183,M_TEST_STAGE=257f,M_TEST_STAGE_5_COMPLETION_STATES=00ff,M_TEST_STAGE_PREVIOUS=2581,M_TEST_STAGE_SUB=2580,M_UP_DOWN_INCREMENT=0087,M_VOICE_FREQ_GLISS_CURRENT=00bb,M_VOICE_FREQ_GLISS_PTR=00ca,M_VOICE_FREQ_GLISSANDO=2110,M_VOICE_FREQ_PORTA_FINAL=00be,M_VOICE_FREQ_PORTA_INCREMENT=00c6,M_VOICE_FREQ_PORTA_NEXT_LSB=00c7,M_VOICE_FREQ_PORTA_PTR=00c2,M_VOICE_FREQ_PORTAMENTO=20f0,M_VOICE_FREQ_TARGET_PTR=00c0,M_VOICE_PITCH_EG_CURR_LEVEL=2140,M_VOICE_PITCH_EG_CURR_LVL_PTR=00c4,M_VOICE_PITCH_EG_CURR_STEP=2130,M_VOICE_PITCH_TARGET=20d0,M_VOICE_STATUS=20b0,MAIN_ACTIVE_SENSING_TX_CHECK=c8c1,MAIN_CHECK_MIDI_ERROR_FLAG=c8d6,MAIN_LOOP=c708,MAIN_PORTA_SUS_PDL_STATE_UPDATE=c879,MAIN_PROCESS_INPUT=c71b,MAIN_PROCESS_SUSTAIN_PEDAL=d8fb,MAIN_VALIDATE_PORTAMENTO_RATE=c8cd,MASTER_TUNE_EXIT=d01d,MASTER_TUNE_SET=d018,MEM_PROTECT_CRT=0080,MEM_PROTECT_INT=0040,MEMCPY=db53,MEMORY_CHECK_CRT_PROTECT=d1f8,MEMORY_CHECK_INT_PROTECT=d203,MEMORY_SELECT_CRT=caea,MEMORY_SELECT_INT=cadb,MENU_PRINT_LINE_2=d138,MENU_PRINT_MSG_CONFIRMATION=d135,MENU_PRINT_UI_LED=cae4,MIDI_ACTIVE_SENSING_STOP=e4df,MIDI_BUFFER_RX_SIZE=017c,MIDI_BUFFER_TX_SIZE=00b4,MIDI_DEACTIVATE_ALL_VOICES=d74c,MIDI_ERROR_BUFFER_FULL=0002,MIDI_ERROR_OVERRUN_FRAMING=0001,MIDI_INIT=e8eb,MIDI_LOAD_VOLUME=ed24,MIDI_PRINT_MSG_CHECKSUM_ERR=ef3e,MIDI_PROCESS_RECEIVED_DATA=eb80,MIDI_PROGRAM_CHANGE=ed47,MIDI_PROGRAM_CHANGE_END=ed69,MIDI_RESET_AND_PROCESS_INCOMING=ec90,MIDI_RESET_BUFFERS=e8f3,MIDI_RESET_RX_BUFFER=e958,MIDI_RX_CC_123_ALL_NOTES_OFF=ed16,MIDI_RX_CC_126_MODE_MONO=ecc6,MIDI_RX_CC_127_MODE_POLY=ecdc,MIDI_RX_CC_1_MOD_WHEEL=ec92,MIDI_RX_CC_2_BREATH_CONTROLLER=ec9a,MIDI_RX_CC_4_FOOT_CONTROLLER=ec9f,MIDI_RX_CC_5_PORTAMENTO_TIME=ece6,MIDI_RX_CC_64_SUSTAIN=eca4,MIDI_RX_CC_65_PORTAMENO=ecbb,MIDI_RX_CC_6_FN_DATA_INPUT=ecf3,MIDI_RX_CC_7_VOLUME=ecf1,MIDI_RX_CC_96_97_INC_DEC=ed0e,MIDI_RX_CC_96_DATA_DECREMENT=ed05,MIDI_RX_CC_97_DATA_INCREMENT=ed09,MIDI_RX_CC_END=ed03,MIDI_RX_SYSEX_PERF_BULK_DATA=efb8,MIDI_RX_SYSEX_PERF_BULK_DATA_CONVERT=f01f,MIDI_RX_SYSEX_PERF_BULK_DATA_STORE=f011,MIDI_SET_PORTA_SUS_PDL_STATUS=eca9,MIDI_STATUS_ACTIVE_SENSING=00fe,MIDI_STATUS_AFTERTOUCH=00d0,MIDI_STATUS_CONTROL_CHANGE=00b0,MIDI_STATUS_NOTE_OFF=0080,MIDI_STATUS_NOTE_ON=0090,MIDI_STATUS_PITCH_BEND=00e0,MIDI_STATUS_PROGRAM_CHANGE=00c0,MIDI_STATUS_RESET=00ff,MIDI_STATUS_STOP=00fc,MIDI_STATUS_SYSEX_END=00f7,MIDI_STATUS_SYSEX_START=00f0,MIDI_STORE_PORTA_SUS_PDL_STATUS=ecac,MIDI_SUBSTATUS_BULK=0001,MIDI_SUBSTATUS_PARAM=0011,MIDI_SYSEX_FMT_BULK=0009,MIDI_SYSEX_FMT_PATCH=0000,MIDI_SYSEX_FMT_PERF=0001,MIDI_SYSEX_MANUFACTURER_ID=0043,MIDI_SYSEX_PARAM_GRP_FUNCTION=0002,MIDI_SYSEX_PARAM_GRP_VOICE=0001,MIDI_SYSEX_SUB_PARAM_CHG=0010,MIDI_SYSEX_VALIDATE_CHECKSUM=ef83,MIDI_TX=e97f,MIDI_TX_ACTIVE_SENSING=eac5,MIDI_TX_AFTERTOUCH=eb75,MIDI_TX_ANALOG_DATA_EVENT=eb21,MIDI_TX_CC_1_MOD_WHEEL=ead7,MIDI_TX_CC_2_BREATH_CONTROLLER=eadb,MIDI_TX_CC_4_FOOT_CONTROLLER=eadf,MIDI_TX_CC_64_SUSTAIN=eaf5,MIDI_TX_CC_65_PORTAMENTO=eae7,MIDI_TX_CC_6_SLIDER=eae3,MIDI_TX_CC_96_97_DATA_INC_DEC=eb07,MIDI_TX_CC_AND_EXIT=eb01,MIDI_TX_CONTROL_CHANGE=eb24,MIDI_TX_NOTE_ON=e964,MIDI_TX_PITCH_BEND=eb34,MIDI_TX_PROGRAM_CHANGE=eb4e,MIDI_TX_RE_ENABLE_INTERRUPTS=ea0a,MIDI_TX_SYSEX=ea5c,MIDI_TX_SYSEX_ABORT=ea61,MIDI_TX_SYSEX_CHECKSUM=e9fd,MIDI_TX_SYSEX_DUMP_BULK=ea15,MIDI_TX_SYSEX_DUMP_EDIT_BUFFER=e9bc,MIDI_TX_SYSEX_END=ea05,MIDI_TX_SYSEX_FN_PARAM=ea7e,MIDI_TX_SYSEX_HEADER=ea0e,MIDI_TX_SYSEX_NAME_EDIT=d300,MIDI_TX_SYSEX_OPERATOR_ON_OFF=f38f,MIDI_TX_SYSEX_OPERATOR_PARAM=f4c1,MIDI_TX_SYSEX_OPERATOR_PARAM_RELATIVE=f332,MIDI_TX_SYSEX_PARAM_CHG=ea9c,MIDI_TX_TWO_BYTES=e97c,MIDI_UPDATE_PITCH_MOD=ec95,MIDI_VOICE_ADD=d6f1,MIDI_VOICE_EVENT_ACTIVE=0080,MIDI_VOICE_REMOVE=d733,MOD_AMP_LOAD_TO_EGS=e698,MOD_AMP_SUM_MOD_SOURCE=e272,MOD_CALCULATE_SOURCE_SCALED_INPUT=e257,MOD_PITCH_LOAD_TO_EGS=e7c4,MOD_PITCH_SUM_MOD_SOURCE=e80c,MOD_PROCESS_INPUT_SOURCES=e208,MOD_SUM_MOD_SOURCE_EG_BIAS=e280,OUTPUT_COMPARE=000b,P_ACEPT=280c,P_CRT_END=5000,P_CRT_PEDALS_LCD=2802,P_CRT_START=4000,P_CRT_START_IC2=4800,P_DAC=280a,P_EGS_AMP_MOD=30f0,P_EGS_KEY_EVENT=30f1,P_EGS_OP_DETUNE=3030,P_EGS_OP_EG_LEVELS=3060,P_EGS_OP_EG_RATES=3040,P_EGS_OP_FREQ=3020,P_EGS_OP_LEVELS=3080,P_EGS_OP_SENS_SCALING=30e0,P_EGS_PITCH_MOD_HIGH=30f2,P_EGS_PITCH_MOD_LOW=30f3,P_EGS_VOICE_FREQ=3000,P_LCD_CTRL=2801,P_LCD_DATA=2800,P_LED1=280e,P_LED2=280f,P_OPS_ALG_FDBK=2805,P_OPS_MODE=2804,P_PPI_CTRL=2803,PATCH_ACTIVATE=e407,PATCH_ACTIVATE_ALG_MODE=e1ae,PATCH_ACTIVATE_CALL_FUNC_PER_OPERATOR=def6,PATCH_ACTIVATE_EDIT_PARAM=cf48,PATCH_ACTIVATE_EDIT_PARAM_END=cf56,PATCH_ACTIVATE_LFO=e1ca,PATCH_ACTIVATE_OPERATOR_DETUNE=db85,PATCH_ACTIVATE_OPERATOR_EG_LEVEL=de73,PATCH_ACTIVATE_OPERATOR_EG_RATE=dec7,PATCH_ACTIVATE_OPERATOR_KBD_SCALING_LEVEL=dbe8,PATCH_ACTIVATE_OPERATOR_KBD_SCALING_RATE=df86,PATCH_ACTIVATE_OPERATOR_KBD_VEL_SENS=db65,PATCH_ACTIVATE_OPERATOR_PITCH=df9e,PATCH_ACTIVATE_OPERATOR_PITCH_AND_ALG=cf57,PATCH_ACTIVATE_PITCH_EG_VALUES=e111,PATCH_ACTIVATE_SCALE_LFO_DELAY=e2a9,PATCH_ACTIVATE_SCALE_LFO_SPEED=e28e,PATCH_ACTIVATE_SCALE_VALUE=d784,PATCH_ALGORITHM=0086,PATCH_COMPARE=ca8c,PATCH_COPY_FROM_COMPARE=d8ec,PATCH_COPY_OPERATOR=dbac,PATCH_COPY_TO_COMPARE=db47,PATCH_DESERIALISE=da42,PATCH_FEEDBACK=0087,PATCH_GET_PTR_TO_SELECTED_OP=dbdd,PATCH_INIT_VOICE_BUFFER=c25c,PATCH_KEY_TRANSPOSE=0090,PATCH_LFO_AMP_MOD_DEPTH=008c,PATCH_LFO_DELAY=008a,PATCH_LFO_PITCH_MOD_DEPTH=008b,PATCH_LFO_PITCH_MOD_SENS=008f,PATCH_LFO_SPEED=0089,PATCH_LFO_SYNC=008d,PATCH_LFO_WAVEFORM=008e,PATCH_LOAD_FROM_CRT=cd80,PATCH_LOAD_FROM_INT=da3c,PATCH_NAME=0091,PATCH_OP_AMP_MOD_SENS=000e,PATCH_OP_DETUNE=0014,PATCH_OP_EG_LEVEL_1=0004,PATCH_OP_EG_LEVEL_2=0005,PATCH_OP_EG_LEVEL_3=0006,PATCH_OP_EG_LEVEL_4=0007,PATCH_OP_EG_RATE_1=0000,PATCH_OP_EG_RATE_2=0001,PATCH_OP_EG_RATE_3=0002,PATCH_OP_EG_RATE_4=0003,PATCH_OP_FREQ_COARSE=0012,PATCH_OP_FREQ_FINE=0013,PATCH_OP_KEY_VEL_SENS=000f,PATCH_OP_LVL_SCL_BREAK_POINT=0008,PATCH_OP_LVL_SCL_LT_CURVE=000b,PATCH_OP_LVL_SCL_LT_DEPTH=0009,PATCH_OP_LVL_SCL_RT_CURVE=000c,PATCH_OP_LVL_SCL_RT_DEPTH=000a,PATCH_OP_MODE=0011,PATCH_OP_OUTPUT_LEVEL=0010,PATCH_OP_RATE_SCALING=000d,PATCH_OSC_SYNC=0088,PATCH_PARSE_CURVE_LEFT=dc86,PATCH_PARSE_CURVE_RIGHT=dc9e,PATCH_PITCH_EG_L1=0082,PATCH_PITCH_EG_L2=0083,PATCH_PITCH_EG_L3=0084,PATCH_PITCH_EG_L4=0085,PATCH_PITCH_EG_R1=007e,PATCH_PITCH_EG_R2=007f,PATCH_PITCH_EG_R3=0080,PATCH_PITCH_EG_R4=0081,PATCH_PROGRAM_CHANGE=cc74,PATCH_READ_WRITE=cc77,PATCH_SERIALISE=d948,PATCH_WRITE_TO_INT=d942,PEDAL_STATUS_PORTAMENTO_ACTIVE=0002,PEDAL_STATUS_SUSTAIN_ACTIVE=0001,PITCH_BEND_PARSE=e2cc,PITCH_EG_PROCESS=e616,PORTA_COMPUTE_RATE_VALUE=df13,PORTA_PROCESS=e4ec,PPI_CONTROL_WORD_13=0099,PPI_CONTROL_WORD_5=0089,PRINT_MSG_MEMORY_PROTECTED=cd77,PRINT_MSG_UNDER_WRITING=d25c,PRINT_UI_AND_RETURN=cc2e,RATE_MODE_CTRL=0010,READ_BYTE_FROM_SUB_CPU=ca57,RESTORE_IRQ_AND_EXIT=cabf,RESTORE_IRQ_STATUS_FROM_STACK=caca,SCI_CTRL_ORFE=0040,SCI_CTRL_RE=0008,SCI_CTRL_RIE=0010,SCI_CTRL_STATUS=0011,SCI_CTRL_TDRE=0020,SCI_CTRL_TE=0002,SCI_CTRL_TIE=0004,SCI_RECEIVE=0012,SCI_TRANSMIT=0013,SET_UI_TO_FN_MODE=cc00,str_a_mod_sens=fa41,str_adj_vr3=c22d,str_after=fbd9,str_alg=f9f0,str_alg_select=fc61,str_amp=fbec,str_are_you_sure=fc2e,str_battery_volt=fb75,str_break_point=fa92,str_breath=fbd2,str_cartridge_voice=f9d8,str_change_battery=fcb3,str_check_sum_error=ef44,str_completed=d834,str_crt=f9ec,str_crt_form=fdcd,str_crt_not_ready=fdac,str_data_entry=c420,str_detune_digits=f314,str_edit_recall=fd91,str_eeprom_ok=c4f0,str_eg_b=fbf2,str_eg_copy_from_op=fcd8,str_eg_copy_to_op=cb91,str_eg_level=fa87,str_eg_rate=fa7c,str_error=c4fb,str_error_ram_ic=c5d8,str_error_see_led=c326,str_exp_neg=fcf6,str_exp_pos=fcfb,str_f_coarse=fa5b,str_f_fine=fa65,str_feedback=f9f4,str_foot=fbcb,str_format_conflict=cdb9,str_formatting_end=d1cf,str_freq_fixed=fd40,str_freq_ratio=fd2f,str_function_ctrl=fb22,str_glissando=fc57,str_int=f9e8,str_internal_voice=f9c9,str_just_check=c4e5,str_kbd_error=c3bb,str_kbd_ok=c3c5,str_kbd_touch_err=c3cc,str_key_velocity=faf0,str_l_key_scale=fa9f,str_l_scale_depth=fab9,str_lfo_am_depth=fa28,str_lfo_delay=fa11,str_lfo_key_sync=fa4d,str_lfo_pm_depth=fa1b,str_lfo_speed=fa07,str_lfo_wave=f9fd,str_lin_neg=fcf1,str_lin_pos=fd00,str_load_memory_all=fb82,str_m_wheel=c432,str_master_tune_adj=fb33,str_mem_protect_crt=fc13,str_mem_protect_int=fbf8,str_mem_protected=fc3f,str_memory_store=cbd0,str_middle_c=fb16,str_midi_ch=f7a3,str_midi_ch_info=f878,str_midi_data_err=fc91,str_midi_data_full=fca2,str_midi_omni_on=f84f,str_midi_received=f044,str_midi_recv_ch=f85e,str_midi_sys_info=f886,str_midi_trans_ch=f86b,str_midi_transmit=fdde,str_mono_mode=fcce,str_name=fc79,str_not_complete=c194,str_off=fc53,str_ok=c334,str_on=fc50,str_osc_detune=fa6f,str_osc_key_sync=fb67,str_output_level=fae3,str_p_bend=c42b,str_p_bend_range=fb43,str_p_bend_step=fb50,str_p_eg_level=fb0a,str_p_eg_rate=fafe,str_p_mod_sens=fa35,str_pitch=fbe6,str_poly_mode=fcc4,str_porta_fingered=fd82,str_porta_full_time=fd72,str_porta_time=fb5c,str_push_porta=c345,str_push_sustain=c338,str_r_key_scale=faac,str_r_scale_depth=fac7,str_range=fbe0,str_rate_scaling=fad5,str_read_ok=c507,str_s_hold=fd28,str_save_memory_all=fba3,str_saw_down=fd0d,str_saw_up=fd15,str_sine=fd23,str_square=fd1c,str_sus_follow=fd61,str_sus_retain=fd50,str_sysinfo_unav=f783,str_sysinfo_unavail=f792,str_test=c2dc,str_test_1_level=c1dc,str_test_3_sw=c1e4,str_test_4_kbd=c1e9,str_test_5_ad=c1ef,str_test_6_crt_r=c1f5,str_test_7_crt_w=c1fd,str_test_8_crt_rw=c205,str_test_entry=c23e,str_to_op=fc72,str_triangle=fd05,str_under_writing=fc80,str_voice_init=fd9f,str_welcome_message=fe31,str_wheel=fbc4,str_write_error=d890,str_write_ok=c50f,SYSTEM_TICK_PERIOD=0c44,TABLE_AMP_MOD=e6c4,TABLE_ASCII_CHARS=d306,TABLE_DETUNE_VALUE=db9d,TABLE_DEVICE_TO_MIDI_VELOCITY=e99c,TABLE_EDIT_PARAM_SRC=cf5e,TABLE_EDIT_PARAM_VALUES=f551,TABLE_FN_PARAMS=f7f7,TABLE_FREQ_FIXED_FINE_VALUES=f21d,TABLE_FUNC_PARAMS_16_32=f823,TABLE_INPUT_MODE_EDIT=c7c9,TABLE_INPUT_MODE_FUNCTION=c821,TABLE_INPUT_MODE_PLAY=c7af,TABLE_INPUT_MODE_PTR_TABLES=c7a9,TABLE_KBD_SCALING_CURVE_EXP=dcb6,TABLE_KBD_SCALING_CURVE_LIN=dcda,TABLE_LED_SEGMENT_MAPPING=cdfe,TABLE_LFO_SIN=e8ab,TABLE_LOG=dcfe,TABLE_MAX_VALUE_EDIT_MODE=cf6a,TABLE_MAX_VALUE_FUNC_MODE=cf88,TABLE_MAX_VALUE_TBL_PTRS=cf64,TABLE_MIDI_KEY_TO_LOG_F=d3bb,TABLE_MIDI_VEL=ec3c,TABLE_MIDI_VOLUME=ed36,TABLE_NOTE_NAMES=f5a9,TABLE_OP_FREQ_COARSE=dff0,TABLE_OP_FREQ_FINE=e038,TABLE_OP_FREQ_FIXED=e030,TABLE_OP_NUMBER_BITMASK=f389,TABLE_OP_VOLUME_VELOCITY_SCALE=de53,TABLE_PATCH_ACTIVATION_FUNCTION_PTRS=cfa8,TABLE_PITCH_BEND=e387,TABLE_PITCH_BEND_CENTS=e37a,TABLE_PITCH_BEND_STEP=e34a,TABLE_PITCH_EG_LEVEL=e14a,TABLE_PITCH_EG_RATE=df22,TABLE_PITCH_MOD_SENS=e200,TABLE_POWERS_OF_TEN=d7c9,TABLE_SLIDER_EDIT_PARAMS=ca47,TABLE_SLIDER_MAX_VALUES=ca4d,TABLE_STR_PTRS_EDIT_PARAM=f4f9,TABLE_STR_PTRS_EG_CURVES=f5c1,TABLE_STR_PTRS_FN_PARAM_NAMES=f7db,TABLE_STR_PTRS_FREQ_MODE=f5d9,TABLE_STR_PTRS_LFO_WAVES=f5c9,TABLE_STR_PTRS_MOD_PARAM_NAMES=f81b,TABLE_STR_PTRS_MOD_SRC_NAMES=f813,TABLE_STR_PTRS_OFF_ON=f5d5,TABLE_STR_PTRS_POLY_MONO=f843,TABLE_STR_PTRS_SUSTAIN_MODE=f847,TABLE_STR_PTRS_TEST_AD=c40e,TABLE_SYSEX_FN_DATA_POINTERS=f028,TABLE_TEST_AD=c41a,TABLE_TEST_STAGE_NAMES=c1cc,TABLE_UI_FUNCTIONS=f05f,TEST_ALL_STAGES_COMPLETE=c154,TEST_CLEAR_FLAGS=c157,TEST_CRT_CHECK_INSERTED=c4c4,TEST_CRT_CHECK_MEM_PROTECTION=c4d3,TEST_CRT_PRINT_ERROR_MESSAGE=c4df,TEST_CRT_WRITE_BYTE=c46a,TEST_CRT_WRITE_FAILED=c489,TEST_ENTRY=c000,TEST_ENTRY_BEGIN=c051,TEST_IF_AD_TEST_STAGE_COMPLETE=c181,TEST_MAIN_FUNCTIONS_1=c060,TEST_MAIN_FUNCTIONS_2=c0c2,TEST_MAIN_LOOP=c05a,TEST_PRINT_STAGE_NAME=c1a4,TEST_RAM=c569,TEST_RAM_ADDRESS=c5c5,TEST_RAM_BLOCK=c5b3,TEST_RAM_COPY_BLOCK_FROM_TEMP=c58e,TEST_RAM_COPY_BLOCK_TO_TEMP=c581,TEST_RAM_MEMCPY=c5a0,TEST_RESET_VOICE_PARAMS=c02e,TEST_STAGE_1_TONE=c20e,TEST_STAGE_1_TONE_STOP=c14c,TEST_STAGE_2_LCD=c518,TEST_STAGE_3_CHECK_PORTA_PDL=c10b,TEST_STAGE_3_SWITCHES=c2e3,TEST_STAGE_4_KBD=c355,TEST_STAGE_4_KBD_PRINT_NOTE_NAMES=c3ab,TEST_STAGE_5_AD=c3d6,TEST_STAGE_6_CRT_READ=c48c,TEST_STAGE_7_CRT_WRITE=c4b0,TEST_STAGE_8_COPY_CRT_TO_RAM=c11c,TEST_STAGE_8_CRT_EEPROM=c43a,TEST_STAGE_8_CRT_EEPROM_CLEAR=c479,TEST_STAGE_DECREMENT=c16c,TEST_STAGE_INCREMENT=c12d,TIMER_CTRL_EOCI=0008,TIMER_CTRL_STATUS=0008,UI_EDIT_FREQ_PRINT_DIGIT=f216,UI_EDIT_FREQ_PRINT_PERIOD=f210,UI_EDIT_MODE=f0d0,UI_EDIT_PATCH_NAME=f5dd,UI_FUNCTION_MODE=f626,UI_MEM_PROTECT_STATE=f894,UI_MODE_CRT_INSERTED=0001,UI_MODE_CRT_LOAD_SAVE=0004,UI_MODE_EDIT=0002,UI_MODE_EDIT_PATCH_NAME=0003,UI_MODE_FUNCTION=0005,UI_MODE_SET_MEM_PROTECT=0006,UI_PRINT_ALG_INFO=f8d3,UI_PRINT_MAIN=f053,UI_PRINT_MUSICAL_NOTES=f4ce,UI_PRINT_PATCH_INFO=f078,UI_PRINT_SAVE_LOAD_MEM_MSG=f611,VA_BUFFER_OFFSET=00a3,VA_CURR_VOICE_INDEX=00a1,VA_FIND_VOICE_LOOP_INDEX=00a0,VA_LOOP_INDEX=00af,VA_OP_SENS_PTR=00b0,VA_OP_VOLUME_PTR=00b2,VA_OPERATOR_ON_OFF=00ad,VA_VOICE_CURRENT=00ae,VA_VOICE_FREQ_LAST=00a4,VA_VOICE_FREQ_NEW=00ab,VA_VOICE_FREQ_TARGET_PTR=00a6,VA_VOICE_INDEX=009f,VA_VOICE_STATUS_PTR=00a8,VECTOR_IRQ=fff8,VECTOR_NMI=fffc,VECTOR_RESET=fffe,VECTOR_SCI=fff0,VECTOR_SWI=fffa,VECTOR_TMR_ICF=fff6,VECTOR_TMR_OCF=fff4,VECTOR_TMR_TOF=fff2,VECTOR_TRAP=ffee,VOICE_ADD=d36b,VOICE_ADD_LOAD_FREQ_TO_EGS=de2d,VOICE_ADD_LOAD_FREQ_TO_EGS_END=de52,VOICE_ADD_LOAD_OPERATOR_DATA_TO_EGS=dd90,VOICE_ADD_MONO=d583,VOICE_ADD_MONO_ABOVE_2_VOICES=d623,VOICE_ADD_MONO_CLEAR_PORTA_FREQ=d619,VOICE_ADD_MONO_MULTIPLE_VOICES=d5f2,VOICE_ADD_MONO_SET_TARGET_PITCH=d63b,VOICE_ADD_MONO_STORE_KEY_AND_PITCH=d637,VOICE_ADD_MONO_UPDATE_LAST_NOTE=d605,VOICE_ADD_POLY=d43b,VOICE_ADD_POLY_GET_14_BIT_LOG_FREQ=d4c5,VOICE_ADD_POLY_SET_PORTA_FREQ=d4ca,VOICE_ADD_SET_KEY_TRANSPOSE=d391,VOICE_CONVERT_NOTE_TO_LOG_FREQ=d7df,VOICE_REMOVE=d52c,VOICE_REMOVE_FIND_ACTIVE_KEY_EVENT=d6b4,VOICE_REMOVE_FIND_VOICE_WITH_KEY=d69f,VOICE_REMOVE_MONO=d641,VOICE_REMOVE_MONO_FIND_HIGHEST_KEY=d6c8,VOICE_REMOVE_MONO_FIND_LOWEST_KEY=d6da,VOICE_REMOVE_MONO_SET_LEGATO_NOTE=d6ec,VOICE_REMOVE_MONO_STORE_LEGATO_NOTE=d6ee,VOICE_RESET=d0a9,VOICE_RESET_EGS=dd62,VOICE_RESET_EVENT_AND_PITCH_BUFFERS=d0ac,VOICE_SEARCH_FOR_ACTIVE_KEY_EVENT=d351,VOICE_STATUS_ACTIVE=0002,VOICE_STATUS_SUSTAIN=0001,VR_REMOVE_VOICE_CMD=009f,VR_VOICE_PITCH_EG_CURR_STEP_PTR=00a6,VR_VOICE_STATUS_PTR=00a8';
+</script>
+<script type="text/plain" id="wk">
+/* ================= HD6303R (Hitachi, 6801-kompatibel + AIM/OIM/EIM/TIM, XGDX, SLP) =================
+   Gekapselter Kern: Bus-Schnittstelle bus.read(a) / bus.write(a,v) fuer alles ausserhalb der internen
+   Register ($00-$1F) und des internen RAM ($80-$FF); Ports ueber bus.portIn(n) / bus.portOut(n,v,ddr);
+   serielle Ausgabe ueber bus.sciTx(byte). Zyklen = E-Takte. */
+class HD6303 {
+  constructor(bus) {
+    this.bus = bus; this.iram = new Uint8Array(128); this.reg = new Uint8Array(32);
+    this.a = 0; this.b = 0; this.x = 0; this.sp = 0; this.pc = 0; this.cc = 0xD0;
+    this.cyc = 0; this.irq1 = false; this.nmiPending = false; this.wait = false; this.sleep = false;
+    this.frc = 0; this.ocr = 0xFFFF; this.tcsr = 0; this.tcsrRead = 0;
+    this.trcsr = 0x20; this.trcsrRead = 0; this.rdr = 0; this.txBusy = 0; this.rxq = []; this.rxWait = 0;
+    this.tr = new Uint16Array(256); this.ti = 0; this.illegal = 0; this.wp = null; this.wpHit = -1;
+  }
+  reset() {
+    this.reg.fill(0); this.cc = 0xD0; this.wait = this.sleep = false; this.tcsr = 0; this.trcsr = 0x20;
+    this.frc = 0; this.ocr = 0xFFFF; this.pc = this.r16(0xFFFE);
+  }
+  /* ---- Speicherzugriff ---- */
+  rd(a) {
+    a &= 0xFFFF;
+    if (a < 0x20) return this.ioRead(a);
+    if (a >= 0x80 && a < 0x100) return this.iram[a - 0x80];
+    return this.bus.read(a) & 0xFF;
+  }
+  wr(a, v) {
+    a &= 0xFFFF; v &= 0xFF;
+    if (this.wp !== null && this.wp.has(a)) this.wpHit = a;
+    if (a < 0x20) { this.ioWrite(a, v); return; }
+    if (a >= 0x80 && a < 0x100) { this.iram[a - 0x80] = v; return; }
+    this.bus.write(a, v);
+  }
+  r16(a) { return (this.rd(a) << 8) | this.rd(a + 1); }
+  w16(a, v) { this.wr(a, v >> 8); this.wr(a + 1, v); }
+  ioRead(a) {
+    const R = this.reg;
+    switch (a) {
+      case 0x02: return (R[2] & R[0]) | (this.bus.portIn(1) & ~R[0]);
+      case 0x03: return (R[3] & R[1]) | (this.bus.portIn(2) & ~R[1]) & 0x1F;
+      case 0x06: return (R[6] & R[4]) | (this.bus.portIn(3) & ~R[4]);
+      case 0x07: return (R[7] & R[5]) | (this.bus.portIn(4) & ~R[5]);
+      case 0x08: this.tcsrRead = this.tcsr; return this.tcsr;
+      case 0x09: if (this.tcsrRead & 0x20) { this.tcsr &= ~0x20; this.tcsrRead &= ~0x20; } return this.frc >> 8;
+      case 0x0A: return this.frc & 0xFF;
+      case 0x0B: return this.ocr >> 8;
+      case 0x0C: return this.ocr & 0xFF;
+      case 0x11: this.trcsrRead = this.trcsr; return this.trcsr;
+      case 0x12: if (this.trcsrRead & 0xC0) { this.trcsr &= ~0xC0; this.trcsrRead = 0; } return this.rdr;
+      default: return R[a];
+    }
+  }
+  ioWrite(a, v) {
+    const R = this.reg;
+    switch (a) {
+      case 0x00: case 0x01: case 0x04: case 0x05: R[a] = v; break;
+      case 0x02: R[2] = v; this.bus.portOut(1, v, R[0]); break;
+      case 0x03: R[3] = v; this.bus.portOut(2, v, R[1]); break;
+      case 0x06: R[6] = v; this.bus.portOut(3, v, R[4]); break;
+      case 0x07: R[7] = v; this.bus.portOut(4, v, R[5]); break;
+      case 0x08: this.tcsr = (this.tcsr & 0xE0) | (v & 0x1F); break;
+      case 0x09: this.frc = 0xFFF8; break;                       /* Schreiben auf das High-Byte setzt $FFF8 */
+      case 0x0A: break;
+      case 0x0B: this.ocr = (this.ocr & 0xFF) | (v << 8); if (this.tcsrRead & 0x40) { this.tcsr &= ~0x40; this.tcsrRead &= ~0x40; } break;
+      case 0x0C: this.ocr = (this.ocr & 0xFF00) | v; if (this.tcsrRead & 0x40) { this.tcsr &= ~0x40; this.tcsrRead &= ~0x40; } break;
+      case 0x10: R[a] = v; break;
+      case 0x11: this.trcsr = (this.trcsr & 0xE0) | (v & 0x1F); break;
+      case 0x13: if (this.trcsr & 0x02) { this.bus.sciTx(v); this.trcsr &= ~0x20; this.txBusy = 377; } break;
+      default: R[a] = v;
+    }
+  }
+  /* MIDI-Byte in die Empfangsschlange (31 250 Baud = ein Byte je ~377 E-Takte) */
+  sciRx(b) { this.rxq.push(b & 0xFF); }
+  /* ---- Zeitgeber und serielle Schnittstelle um n E-Takte weiterstellen ---- */
+  tick(n) {
+    this.cyc += n;
+    const f0 = this.frc, f1 = f0 + n;
+    const d = (this.ocr - f0) & 0xFFFF;
+    if (d !== 0 ? d <= n : false) this.tcsr |= 0x40;
+    if (f1 > 0xFFFF) this.tcsr |= 0x20;
+    this.frc = f1 & 0xFFFF;
+    if (this.txBusy > 0 && (this.txBusy -= n) <= 0) { this.txBusy = 0; this.trcsr |= 0x20; }
+    if (this.rxWait > 0) this.rxWait -= n;
+    else if (this.rxq.length && (this.trcsr & 0x08)) {
+      if (this.trcsr & 0x80) this.trcsr |= 0x40; else { this.rdr = this.rxq.shift(); this.trcsr |= 0x80; }
+      this.rxWait = 377;
+    }
+  }
+  /* ---- Stapel ---- */
+  push(v) { this.wr(this.sp, v); this.sp = (this.sp - 1) & 0xFFFF; }
+  pull() { this.sp = (this.sp + 1) & 0xFFFF; return this.rd(this.sp); }
+  push16(v) { this.push(v & 0xFF); this.push(v >> 8); }
+  pull16() { const h = this.pull(); return (h << 8) | this.pull(); }
+  interrupt(vec) {
+    this.push16(this.pc); this.push16(this.x); this.push(this.a); this.push(this.b); this.push(this.cc);
+    this.cc |= 0x10; this.pc = this.r16(vec); this.wait = this.sleep = false; return 12;
+  }
+  pendingVector() {
+    if (this.cc & 0x10) return 0;
+    if (this.irq1) return 0xFFF8;
+    const t = this.tcsr;
+    if ((t & 0x80) && (t & 0x10)) return 0xFFF6;
+    if ((t & 0x40) && (t & 0x08)) return 0xFFF4;
+    if ((t & 0x20) && (t & 0x04)) return 0xFFF2;
+    const s = this.trcsr;
+    if (((s & 0xC0) && (s & 0x10)) || ((s & 0x20) && (s & 0x04))) return 0xFFF0;
+    return 0;
+  }
+  /* ---- Flags: H I N Z V C = Bit 5..0 ---- */
+  nz8(v) { this.cc = (this.cc & 0xF3) | (v & 0x80 ? 8 : 0) | ((v & 0xFF) === 0 ? 4 : 0); }
+  nz16(v) { this.cc = (this.cc & 0xF3) | (v & 0x8000 ? 8 : 0) | ((v & 0xFFFF) === 0 ? 4 : 0); }
+  add8(a, b, c) {
+    const r = a + b + c;
+    this.cc = (this.cc & 0xD0) | (((a ^ b ^ r) & 0x10) ? 0x20 : 0) | (r & 0x80 ? 8 : 0) | ((r & 0xFF) === 0 ? 4 : 0) |
+      (((a ^ r) & (b ^ r) & 0x80) ? 2 : 0) | (r > 0xFF ? 1 : 0);
+    return r & 0xFF;
+  }
+  sub8(a, b, c) {
+    const r = a - b - c;
+    this.cc = (this.cc & 0xF0) | (r & 0x80 ? 8 : 0) | ((r & 0xFF) === 0 ? 4 : 0) | (((a ^ b) & (a ^ r) & 0x80) ? 2 : 0) | (r < 0 ? 1 : 0);
+    return r & 0xFF;
+  }
+  sub16(a, b) {
+    const r = a - b;
+    this.cc = (this.cc & 0xF0) | (r & 0x8000 ? 8 : 0) | ((r & 0xFFFF) === 0 ? 4 : 0) | (((a ^ b) & (a ^ r) & 0x8000) ? 2 : 0) | (r < 0 ? 1 : 0);
+    return r & 0xFFFF;
+  }
+  add16(a, b) {
+    const r = a + b;
+    this.cc = (this.cc & 0xF0) | (r & 0x8000 ? 8 : 0) | ((r & 0xFFFF) === 0 ? 4 : 0) | (((a ^ r) & (b ^ r) & 0x8000) ? 2 : 0) | (r > 0xFFFF ? 1 : 0);
+    return r & 0xFFFF;
+  }
+  /* Ein-Operanden-Befehle (Zeile 4x/5x/6x/7x) */
+  rmw(op, v) {
+    let r, c = this.cc & 1;
+    switch (op) {
+      case 0x0: r = (-v) & 0xFF; this.nz8(r); this.cc = (this.cc & 0xFC) | (r === 0x80 ? 2 : 0) | (r !== 0 ? 1 : 0); return r;
+      case 0x3: r = (~v) & 0xFF; this.nz8(r); this.cc = (this.cc & 0xFC) | 1; return r;
+      case 0x4: r = v >> 1; this.nz8(r); this.cc = (this.cc & 0xFC) | (v & 1) | ((v & 1) ? 2 : 0); return r;
+      case 0x6: r = (v >> 1) | (c << 7); this.nz8(r); this.cc = (this.cc & 0xFC) | (v & 1); this.cc |= (((this.cc >> 3) ^ this.cc) & 1) << 1; return r;
+      case 0x7: r = (v >> 1) | (v & 0x80); this.nz8(r); this.cc = (this.cc & 0xFC) | (v & 1); this.cc |= (((this.cc >> 3) ^ this.cc) & 1) << 1; return r;
+      case 0x8: r = (v << 1) & 0xFF; this.nz8(r); this.cc = (this.cc & 0xFC) | (v >> 7); this.cc |= (((this.cc >> 3) ^ this.cc) & 1) << 1; return r;
+      case 0x9: r = ((v << 1) | c) & 0xFF; this.nz8(r); this.cc = (this.cc & 0xFC) | (v >> 7); this.cc |= (((this.cc >> 3) ^ this.cc) & 1) << 1; return r;
+      case 0xA: r = (v - 1) & 0xFF; this.nz8(r); this.cc = (this.cc & 0xFD) | (v === 0x80 ? 2 : 0); return r;
+      case 0xC: r = (v + 1) & 0xFF; this.nz8(r); this.cc = (this.cc & 0xFD) | (v === 0x7F ? 2 : 0); return r;
+      case 0xD: this.nz8(v); this.cc &= 0xFC; return v;
+      case 0xF: this.cc = (this.cc & 0xF0) | 4; return 0;
+    }
+    this.illegal++; return v;
+  }
+  cond(n) {
+    const c = this.cc, C = c & 1, V = (c >> 1) & 1, Z = (c >> 2) & 1, N = (c >> 3) & 1;
+    switch (n) {
+      case 0: return true; case 1: return false; case 2: return !(C | Z); case 3: return !!(C | Z);
+      case 4: return !C; case 5: return !!C; case 6: return !Z; case 7: return !!Z;
+      case 8: return !V; case 9: return !!V; case 10: return !N; case 11: return !!N;
+      case 12: return !(N ^ V); case 13: return !!(N ^ V); case 14: return !(Z | (N ^ V)); default: return !!(Z | (N ^ V));
+    }
+  }
+  /* ---- einen Befehl ausfuehren; liefert die verbrauchten E-Takte ---- */
+  step() {
+    const vec = this.pendingVector();
+    if (vec) { const n = this.interrupt(vec); this.tick(n); return n; }
+    if (this.wait || this.sleep) { this.tick(4); return 4; }
+    const pc0 = this.pc, op = this.rd(this.pc); this.pc = (this.pc + 1) & 0xFFFF;
+    this.tr[this.ti++ & 255] = pc0;
+    const n = this.exec(op);
+    this.tick(n); return n;
+  }
+  imm8() { const v = this.rd(this.pc); this.pc = (this.pc + 1) & 0xFFFF; return v; }
+  imm16() { const v = this.r16(this.pc); this.pc = (this.pc + 2) & 0xFFFF; return v; }
+  exec(op) {
+    const hi = op >> 4, lo = op & 15;
+    if (hi === 0) {
+      switch (op) {
+        case 0x01: return 1;
+        case 0x04: { const d = (this.a << 8) | this.b, r = d >> 1; this.a = r >> 8; this.b = r & 0xFF; this.cc = (this.cc & 0xF0) | (r === 0 ? 4 : 0) | (d & 1) | ((d & 1) ? 2 : 0); return 1; }
+        case 0x05: { const d = (this.a << 8) | this.b, r = (d << 1) & 0xFFFF; this.a = r >> 8; this.b = r & 0xFF; this.nz16(r); this.cc = (this.cc & 0xFC) | (d >> 15); this.cc |= (((this.cc >> 3) ^ this.cc) & 1) << 1; return 1; }
+        case 0x06: this.cc = this.a | 0xC0; return 1;
+        case 0x07: this.a = this.cc | 0xC0; return 1;
+        case 0x08: this.x = (this.x + 1) & 0xFFFF; this.cc = (this.cc & 0xFB) | (this.x === 0 ? 4 : 0); return 1;
+        case 0x09: this.x = (this.x - 1) & 0xFFFF; this.cc = (this.cc & 0xFB) | (this.x === 0 ? 4 : 0); return 1;
+        case 0x0A: this.cc &= ~2; return 1; case 0x0B: this.cc |= 2; return 1;
+        case 0x0C: this.cc &= ~1; return 1; case 0x0D: this.cc |= 1; return 1;
+        case 0x0E: this.cc &= ~0x10; return 1; case 0x0F: this.cc |= 0x10; return 1;
+      }
+      this.illegal++; return 1;
+    }
+    if (hi === 1) {
+      switch (op) {
+        case 0x10: this.a = this.sub8(this.a, this.b, 0); return 1;
+        case 0x11: this.sub8(this.a, this.b, 0); return 1;
+        case 0x16: this.b = this.a; this.nz8(this.b); this.cc &= ~2; return 1;
+        case 0x17: this.a = this.b; this.nz8(this.a); this.cc &= ~2; return 1;
+        case 0x18: { const d = (this.a << 8) | this.b; this.a = this.x >> 8; this.b = this.x & 0xFF; this.x = d; return 2; }
+        case 0x19: {
+          let a = this.a, c = this.cc & 1, adj = 0; const h = this.cc & 0x20;
+          if (h || (a & 15) > 9) adj |= 6;
+          if (c || a > 0x99) { adj |= 0x60; c = 1; }
+          a = (a + adj) & 0xFF; this.a = a; this.nz8(a); this.cc = (this.cc & 0xFE) | c; return 2;
+        }
+        case 0x1A: this.sleep = true; return 4;
+        case 0x1B: this.a = this.add8(this.a, this.b, 0); return 1;
+      }
+      this.illegal++; return 1;
+    }
+    if (hi === 2) { const o = this.imm8(); if (this.cond(lo)) this.pc = (this.pc + (o << 24 >> 24)) & 0xFFFF; return 3; }
+    if (hi === 3) {
+      switch (lo) {
+        case 0x0: this.x = (this.sp + 1) & 0xFFFF; return 1;
+        case 0x1: this.sp = (this.sp + 1) & 0xFFFF; return 1;
+        case 0x2: this.a = this.pull(); return 3;
+        case 0x3: this.b = this.pull(); return 3;
+        case 0x4: this.sp = (this.sp - 1) & 0xFFFF; return 1;
+        case 0x5: this.sp = (this.x - 1) & 0xFFFF; return 1;
+        case 0x6: this.push(this.a); return 4;
+        case 0x7: this.push(this.b); return 4;
+        case 0x8: this.x = this.pull16(); return 4;
+        case 0x9: this.pc = this.pull16(); return 5;
+        case 0xA: this.x = (this.x + this.b) & 0xFFFF; return 1;
+        case 0xB: this.cc = this.pull() | 0xC0; this.b = this.pull(); this.a = this.pull(); this.x = this.pull16(); this.pc = this.pull16(); return 10;
+        case 0xC: this.push16(this.x); return 5;
+        case 0xD: { const r = this.a * this.b; this.a = r >> 8; this.b = r & 0xFF; this.cc = (this.cc & 0xFE) | ((r & 0x80) ? 1 : 0); return 7; }
+        case 0xE: this.wait = true; return 9;
+        case 0xF: this.push16(this.pc); this.push16(this.x); this.push(this.a); this.push(this.b); this.push(this.cc); this.cc |= 0x10; this.pc = this.r16(0xFFFA); return 12;
+      }
+    }
+    if (hi === 4) { if (lo === 0xD) { this.rmw(lo, this.a); return 1; } this.a = this.rmw(lo, this.a); return 1; }
+    if (hi === 5) { if (lo === 0xD) { this.rmw(lo, this.b); return 1; } this.b = this.rmw(lo, this.b); return 1; }
+    if (hi === 6 || hi === 7) {
+      /* HD6303-Zusatzbefehle: Opcode, Direktwert, Adresse */
+      if (lo === 1 || lo === 2 || lo === 5 || lo === 0xB) {
+        const m = this.imm8(), ad = hi === 6 ? (this.x + this.imm8()) & 0xFFFF : this.imm8();
+        let v = this.rd(ad);
+        if (lo === 1) v &= m; else if (lo === 2) v |= m; else if (lo === 5) v ^= m; else { v &= m; this.nz8(v); this.cc &= ~2; return hi === 6 ? 5 : 4; }
+        this.wr(ad, v); this.nz8(v); this.cc &= ~2; return hi === 6 ? 7 : 6;
+      }
+      const ad = hi === 6 ? (this.x + this.imm8()) & 0xFFFF : this.imm16();
+      if (lo === 0xE) { this.pc = ad; return 3; }
+      if (lo === 0xD) { this.rmw(lo, this.rd(ad)); return 4; }
+      if (lo === 0xF) { this.wr(ad, 0); this.rmw(lo, 0); return 5; }
+      this.wr(ad, this.rmw(lo, this.rd(ad))); return 6;
+    }
+    /* ---- Zeilen 8x..Fx: Akku-/16-Bit-Befehle ---- */
+    const mode = hi & 3, isB = hi >= 0xC;
+    let ad = -1, cy = 0;
+    const wide = lo === 3 || lo >= 0xC;      /* 16-Bit-Operand (ausser BSR/JSR) */
+    const store = lo === 7 || lo === 0xF || (isB && lo === 0xD);
+    const call = !isB && lo === 0xD;
+    if (mode === 0) { if (call) { const o = this.imm8(); this.push16(this.pc); this.pc = (this.pc + (o << 24 >> 24)) & 0xFFFF; return 5; }
+      if (store) { this.illegal++; return 2; } ad = this.pc; this.pc = (this.pc + (wide ? 2 : 1)) & 0xFFFF; cy = wide ? 3 : 2; }
+    else if (mode === 1) { ad = this.imm8(); cy = wide ? 4 : 3; }
+    else if (mode === 2) { ad = (this.x + this.imm8()) & 0xFFFF; cy = wide ? 5 : 4; }
+    else { ad = this.imm16(); cy = wide ? 5 : 4; }
+    if (call) { this.push16(this.pc); this.pc = ad; return mode === 3 ? 6 : 5; }
+    if (!wide) {
+      const acc = isB ? this.b : this.a; let r = acc;
+      switch (lo) {
+        case 0x0: r = this.sub8(acc, this.rd(ad), 0); break;
+        case 0x1: this.sub8(acc, this.rd(ad), 0); return cy;
+        case 0x2: r = this.sub8(acc, this.rd(ad), this.cc & 1); break;
+        case 0x4: r = acc & this.rd(ad); this.nz8(r); this.cc &= ~2; break;
+        case 0x5: this.nz8(acc & this.rd(ad)); this.cc &= ~2; return cy;
+        case 0x6: r = this.rd(ad); this.nz8(r); this.cc &= ~2; break;
+        case 0x7: this.wr(ad, acc); this.nz8(acc); this.cc &= ~2; return cy;
+        case 0x8: r = acc ^ this.rd(ad); this.nz8(r); this.cc &= ~2; break;
+        case 0x9: r = this.add8(acc, this.rd(ad), this.cc & 1); break;
+        case 0xA: r = acc | this.rd(ad); this.nz8(r); this.cc &= ~2; break;
+        case 0xB: r = this.add8(acc, this.rd(ad), 0); break;
+      }
+      if (isB) this.b = r; else this.a = r; return cy;
+    }
+    if (lo === 3) {
+      const d = (this.a << 8) | this.b, r = isB ? this.add16(d, this.r16(ad)) : this.sub16(d, this.r16(ad));
+      this.a = r >> 8; this.b = r & 0xFF; return cy;
+    }
+    if (!isB) {
+      switch (lo) {
+        case 0xC: this.sub16(this.x, this.r16(ad)); return cy;
+        case 0xE: this.sp = this.r16(ad); this.nz16(this.sp); this.cc &= ~2; return cy;
+        case 0xF: this.w16(ad, this.sp); this.nz16(this.sp); this.cc &= ~2; return cy;
+      }
+    } else {
+      switch (lo) {
+        case 0xC: { const r = this.r16(ad); this.a = r >> 8; this.b = r & 0xFF; this.nz16(r); this.cc &= ~2; return cy; }
+        case 0xD: { const d = (this.a << 8) | this.b; this.w16(ad, d); this.nz16(d); this.cc &= ~2; return cy; }
+        case 0xE: this.x = this.r16(ad); this.nz16(this.x); this.cc &= ~2; return cy;
+        case 0xF: this.w16(ad, this.x); this.nz16(this.x); this.cc &= ~2; return cy;
+      }
+    }
+    this.illegal++; return cy;
+  }
+}
+/* ================= YM21290 EGS + YM21280 OPS + DAC, registergenau angesteuert =================
+   Die Firmware beschreibt die Chips ueber $3000-$30FF (EGS) und $2804/05/0A (OPS, DAC-Lautstaerke).
+   EGS-Register (Index r = 0 ist OP6 ... r = 5 ist OP1, wie die Firmware sie ablegt):
+     $00+2v  Stimmen-Tonhoehe, 14 Bit Log (Q4.10) << 2        $20+2r  Operator-Frequenz << 2, Bit 0 = fest
+     $30+r   Detune (Bit 3 = negativ, Bit 0-2 Betrag)          $40+4r  EG-Raten R1-R4 (6 Bit)
+     $60+4r  EG-Pegel L1-L4 als Daempfung (6 Bit)              $80+16r+v  Operator-Daempfung je Stimme (8 Bit)
+     $E0+r   Bit 0-2 Rate Scaling, Bit 3-4 AM-Empfindlichkeit  $F0  Amplitudenmodulation (1/32 Oktave)
+     $F1     Key-Event: Bit 0 an, Bit 1 aus, Bit 2-5 Stimme    $F2/F3  Pitch-Modulation (16 Bit, >> 4)
+   OPS wie in Ken Shirriffs Die-Analyse: 23-Bit-Phase, Log-Sinus-ROM, Exp-ROM, COM, Rueckkopplung ueber zwei Werte.
+   Huellkurven-Zeitverhalten (Raten, Attack-Sprung, Verzoegerung bei gleichem Pegel) nach den am Geraet
+   vermessenen Formeln aus MSFA/Dexed - der EGS selbst ist nicht oeffentlich analysiert. */
+const DXSR = 49096;
+const LOGSIN = new Uint16Array(1024), EXP11 = new Uint16Array(1024);
+for (let n = 0; n < 1024; n++) {
+  LOGSIN[n] = Math.floor(-Math.log2(Math.sin((n + 0.5) / 1024 * Math.PI / 2)) * 1024 + 0.5002);
+  EXP11[n] = Math.round(Math.pow(2, n / 1024) * 2048);
+}
+const COMTAB = [0, 1024, 1664, 2048, 2432, 2688];
+const LOGF0 = Math.log2(DXSR * 64 / 8388608);          /* log2 der Frequenz fuer Log-Wert 0 */
+const AMSTAB = [0, 0.2588, 0.4274, 1];
+const ALG_DEF = [
+  ['2-1 4-3 5-4 6-5', 6, 6], ['2-1 4-3 5-4 6-5', 2, 2], ['2-1 3-2 5-4 6-5', 6, 6], ['2-1 3-2 5-4 6-5', 6, 4],
+  ['2-1 4-3 6-5', 6, 6], ['2-1 4-3 6-5', 6, 5], ['2-1 4-3 5-3 6-5', 6, 6], ['2-1 4-3 5-3 6-5', 4, 4],
+  ['2-1 4-3 5-3 6-5', 2, 2], ['2-1 3-2 5-4 6-4', 3, 3], ['2-1 3-2 5-4 6-4', 6, 6], ['2-1 4-3 5-3 6-3', 2, 2],
+  ['2-1 4-3 5-3 6-3', 6, 6], ['2-1 4-3 5-4 6-4', 6, 6], ['2-1 4-3 5-4 6-4', 2, 2], ['2-1 3-1 4-3 5-1 6-5', 6, 6],
+  ['2-1 3-1 4-3 5-1 6-5', 2, 2], ['2-1 3-1 4-1 5-4 6-5', 3, 3], ['2-1 3-2 6-4 6-5', 6, 6], ['3-1 3-2 5-4 6-4', 3, 3],
+  ['3-1 3-2 6-4 6-5', 3, 3], ['2-1 6-3 6-4 6-5', 6, 6], ['3-2 6-4 6-5', 6, 6], ['6-3 6-4 6-5', 6, 6],
+  ['6-4 6-5', 6, 6], ['3-2 5-4 6-4', 6, 6], ['3-2 5-4 6-4', 3, 3], ['2-1 4-3 5-4', 5, 5],
+  ['4-3 6-5', 6, 6], ['4-3 5-4', 5, 5], ['6-5', 6, 6], ['', 6, 6]
+];
+const ALGOS = ALG_DEF.map(d => {
+  const mods = [[], [], [], [], [], []], isMod = [0, 0, 0, 0, 0, 0];
+  d[0].split(' ').filter(Boolean).forEach(e => { const [m, t] = e.split('-').map(x => +x - 1); mods[t].push(m); isMod[m] = 1; });
+  const carriers = []; for (let o = 0; o < 6; o++) if (!isMod[o]) carriers.push(o);
+  return { mods, carriers, fbDst: d[1] - 1, fbSrc: d[2] - 1 };
+});
+const egInc = q => (4 + (q & 3)) * Math.pow(2, q >> 2) / 16384 * (44100 / DXSR);
+const EGINC = new Float64Array(64); for (let q = 0; q < 64; q++) EGINC[q] = egInc(q);
+const STATICS = [1764000, 1764000, 1411200, 1411200, 1190700, 1014300, 992250, 882000, 705600, 705600, 584325, 507150,
+  502740, 441000, 418950, 352800, 308700, 286650, 253575, 220500, 220500, 176400, 145530, 145530, 125685, 110250, 110250,
+  88200, 88200, 74970, 61740, 61740, 55125, 48510, 44100, 37485, 31311, 30870, 27562, 27562, 22050, 18522, 17640, 15435,
+  14112, 13230, 11025, 9261, 9261, 7717, 6615, 6615, 5512, 5512, 4410, 3969, 3969, 3439, 2866, 2690, 2249, 1984, 1896,
+  1808, 1411, 1367, 1234, 1146, 926, 837, 837, 705, 573, 573, 529, 441, 441];
+while (STATICS.length < 100) STATICS.push(Math.max(1, Math.round(STATICS[STATICS.length - 1] * 0.85)));
+
+class DX7Chips {
+  constructor() {
+    this.reg = new Uint8Array(256); this.reg.fill(0xFF, 0x80, 0xE0); this.reg.fill(0x3F, 0x60, 0x78);
+    this.mode = 0x30; this.alg = 0; this.fb = 0; this.sync = true; this.mute = false; this.vol = 7;
+    const N = 96;
+    this.ph = new Int32Array(N); this.fi = new Int32Array(N); this.out = new Int32Array(N); this.eatt = new Int32Array(N);
+    this.lv = new Float64Array(N); this.tg = new Float64Array(N); this.ri = new Float64Array(N); this.sc = new Float64Array(N);
+    this.st = new Int8Array(N).fill(5); this.rising = new Uint8Array(N);
+    this.fb1 = new Int32Array(16); this.fb2 = new Int32Array(16); this.act = new Uint8Array(16); this.key = new Uint8Array(16);
+    this.amAtt = new Int32Array(6); this.isCar = new Uint8Array(6);
+    this.egDirty = false; this.fDirty = true; this.dacMax = 0; this.reap = 0;
+    this.setAlg(0);
+  }
+  setAlg(v) {
+    this.alg = v >> 3; this.fb = v & 7; this.A = ALGOS[this.alg]; this.isCar.fill(0);
+    for (const c of this.A.carriers) this.isCar[c] = 1;
+    this.com = COMTAB[this.A.carriers.length - 1];
+  }
+  opsWrite(n, v) {
+    if (n === 0) { this.mode = v; if (v & 0x20) this.sync = true; if (v & 0x40) this.sync = false; this.mute = !!(v & 0x80); }
+    else if (n === 1) this.setAlg(v);
+    else this.vol = v & 7;
+  }
+  write(a, v) {
+    this.reg[a] = v;
+    if (a < 0x36) this.fDirty = true;
+    else if (a >= 0x40 && a < 0xE0) this.egDirty = true;
+    else if (a >= 0xE0 && a < 0xE6) { this.egDirty = true; this.amUpd(); }
+    else if (a === 0xF0) this.amUpd();
+    else if (a === 0xF1) { const vc = (v >> 2) & 15; if (v & 2) this.keyOff(vc); if (v & 1) this.keyOn(vc); }
+    else if (a === 0xF3) this.fDirty = true;
+  }
+  amUpd() { const am = this.reg[0xF0]; for (let o = 0; o < 6; o++) this.amAtt[o] = Math.round(am * 32 * AMSTAB[(this.reg[0xE0 + 5 - o] >> 3) & 3]); }
+  /* EGS: Zielpegel (MSFA-Einheiten: 256 = 1 Oktave, 3840 = ohne Daempfung) aus den beiden Daempfungsregistern */
+  target(v, o, li) {
+    const r = 5 - o, a6 = this.reg[0x60 + r * 4 + li] & 63;
+    let a8 = (a6 << 2) + (a6 >> 4) + this.reg[0x80 + r * 16 + v]; if (a8 > 255) a8 = 255;
+    const t = 3840 - ((a8 << 4) | (a8 >> 4));
+    return t < 16 ? 16 : t;
+  }
+  rateQ(v, o, li) {
+    const r = 5 - o; let k = (this.reg[v * 2] >> 2) - 15; k = k < 0 ? 0 : k > 31 ? 31 : k;
+    const q = (this.reg[0x40 + r * 4 + li] & 63) + (((this.reg[0xE0 + r] & 7) * k) >> 3);
+    return q > 63 ? 63 : q;
+  }
+  setStage(v, o) {
+    const i = v * 6 + o, s = this.st[i];
+    if (s === 3 || s === 5) { this.ri[i] = 0; this.sc[i] = 0; return; }
+    const li = s < 4 ? s : 3, t = this.target(v, o, li), q = this.rateQ(v, o, li);
+    this.tg[i] = t; this.rising[i] = t > this.lv[i] ? 1 : 0; this.ri[i] = EGINC[q];
+    const still = Math.abs(t - this.lv[i]) < 1 || (s === 0 && (this.reg[0x60 + (5 - o) * 4] & 63) === 63);
+    this.sc[i] = still ? STATICS[Math.min(99, Math.round(q * 64 / 41))] * DXSR / 44100 : 0;
+  }
+  advance(v, o) {
+    const i = v * 6 + o, s = this.st[i];
+    if (s < 2) { this.st[i] = s + 1; this.setStage(v, o); }
+    else if (s === 2) { this.st[i] = 3; this.ri[i] = 0; }
+    else if (s === 4) { this.st[i] = 5; this.ri[i] = 0; }
+    else this.ri[i] = 0;
+  }
+  keyOn(v) {
+    this.act[v] = 1; this.key[v] = 1;
+    for (let o = 0; o < 6; o++) { const i = v * 6 + o; if (this.sync) this.ph[i] = 0; this.st[i] = 0; this.setStage(v, o); }
+    this.fDirty = true;
+  }
+  keyOff(v) { this.key[v] = 0; if (!this.act[v]) return; for (let o = 0; o < 6; o++) { this.st[v * 6 + o] = 4; this.setStage(v, o); } }
+  /* Register wurden geaendert: laufende Stufen auf neue Ziele/Raten setzen (auch Halte- und Endpegel folgen) */
+  egUpdate() {
+    this.egDirty = false;
+    for (let v = 0; v < 16; v++) {
+      if (!this.act[v]) continue;
+      for (let o = 0; o < 6; o++) {
+        const i = v * 6 + o, s = this.st[i];
+        if (s === 3 || s === 5) {
+          const t = this.target(v, o, s === 3 ? 2 : 3);
+          if (Math.abs(t - this.lv[i]) >= 1) { this.st[i] = s - 1; this.tg[i] = t; this.rising[i] = t > this.lv[i] ? 1 : 0; this.ri[i] = EGINC[this.rateQ(v, o, s === 3 ? 2 : 3)]; this.sc[i] = 0; }
+        } else {
+          const li = s < 4 ? s : 3, t = this.target(v, o, li);
+          this.tg[i] = t; this.rising[i] = t > this.lv[i] ? 1 : 0; this.ri[i] = EGINC[this.rateQ(v, o, li)];
+        }
+      }
+    }
+  }
+  /* EGS-Frequenzzweig: Stimmen-Tonhoehe + Operator-Verhaeltnis + Pitch-Modulation + Detune -> F1..F14;
+     OPS: Exp-ROM macht daraus das Phaseninkrement */
+  freqUpdate() {
+    this.fDirty = false;
+    const R = this.reg, pm = ((R[0xF2] << 8 | R[0xF3]) << 16 >> 16) >> 4;
+    for (let v = 0; v < 16; v++) {
+      if (!this.act[v]) continue;
+      const vp = (R[v * 2] << 8 | R[v * 2 + 1]) >> 2;
+      for (let o = 0; o < 6; o++) {
+        const r = 5 - o, of = R[0x20 + r * 2] << 8 | R[0x21 + r * 2], d = R[0x30 + r], det = (d & 8) ? -(d & 7) : (d & 7);
+        let F;
+        if (of & 1) { F = (of >> 2) + Math.round(det * 13457 / 16384); }
+        else {
+          F = vp + (of >> 2) + pm;
+          if (det) { const lg = LOGF0 + F / 1024; F += Math.round(0.0209 * Math.exp(-0.396 * lg) / 7 * lg * 1024 * det); }
+        }
+        F = F < 0 ? 0 : F > 16383 ? 16383 : F;
+        this.fi[v * 6 + o] = (EXP11[F & 1023] << (F >> 10)) >> 5;
+      }
+    }
+  }
+  /* ---- ein Prozesszyklus (20,368 us): alle 16 Kanaele, je 6 Operatoren, DAC je Kanal ---- */
+  sample() {
+    if (this.egDirty) this.egUpdate();
+    if (this.fDirty) this.freqUpdate();
+    const A = this.A, mods = A.mods, carr = A.carriers, nc = carr.length, fbD = A.fbDst, fbS = A.fbSrc;
+    const fbSh = this.fb > 0 ? this.fb + 2 : -1, isCar = this.isCar, com = this.com, amAtt = this.amAtt;
+    const lv = this.lv, ri = this.ri, tg = this.tg, sc = this.sc, st = this.st, eatt = this.eatt, ph = this.ph, fi = this.fi, out = this.out;
+    let sum = 0;
+    for (let v = 0; v < 16; v++) {
+      if (!this.act[v]) continue;
+      const b = v * 6;
+      for (let o = 0; o < 6; o++) {
+        const i = b + o;
+        if (sc[i] > 0) { if (--sc[i] <= 0) { sc[i] = 0; this.advance(v, o); } }
+        else if (ri[i] !== 0) {
+          let l = lv[i];
+          if (this.rising[i]) {
+            if (l < 1716) l = 1716;                    /* Attack: Sprung, dann beschleunigter Anstieg */
+            l += (17 - (l >> 8)) * ri[i];
+            if (l >= tg[i]) { lv[i] = tg[i]; this.advance(v, o); } else lv[i] = l;
+          } else {
+            l -= ri[i];
+            if (l <= tg[i]) { lv[i] = tg[i]; this.advance(v, o); } else lv[i] = l;
+          }
+        }
+        let at = 3840 - (lv[i] | 0); if (at < 0) at = 0;
+        eatt[i] = (at << 2) + amAtt[o] + (isCar[o] ? com : 0);
+      }
+      let f1 = this.fb1[v], f2 = this.fb2[v];
+      for (let o = 5; o >= 0; o--) {
+        const i = b + o, p0 = (ph[i] + fi[i]) & 0x7FFFFF; ph[i] = p0;
+        let m = 0; const ms = mods[o];
+        for (let k = 0; k < ms.length; k++) m += out[b + ms[k]];
+        let p = p0 + (m << 11);
+        if (o === fbD && fbSh >= 0) p += (f1 + f2) << fbSh;
+        const idx = (p >> 11) & 4095;
+        let j = idx & 1023; if (idx & 1024) j ^= 1023;
+        const a = LOGSIN[j] + eatt[i];
+        let y = 0;
+        if (a < 16384) { const x = 16383 - a; y = (EXP11[x & 1023] << (x >> 10)) >> 13; if (idx & 2048) y = -y; }
+        out[i] = y;
+        if (o === fbS) { f2 = f1; f1 = y; }
+      }
+      this.fb1[v] = f1; this.fb2[v] = f2;
+      let s = 0; for (let k = 0; k < nc; k++) s += out[b + carr[k]];
+      if (s > 16383) s = 16383; else if (s < -16384) s = -16384;
+      const mg = s < 0 ? ~s : s, step = mg < 1024 ? 1 : mg < 2048 ? 2 : mg < 4096 ? 4 : 8;   /* 12 Bit + Skala */
+      s &= -step; if (step > this.dacMax) this.dacMax = step;
+      sum += s;
+    }
+    if (++this.reap >= 2048) {                         /* verklungene Kanaele nicht weiterrechnen */
+      this.reap = 0;
+      for (let v = 0; v < 16; v++) {
+        if (!this.act[v] || this.key[v]) continue;
+        let dead = true;
+        for (let o = 0; o < 6 && dead; o++) { const i = v * 6 + o; if (st[i] !== 5 || (isCar[o] && lv[i] > 480)) dead = false; }
+        if (dead) { this.act[v] = 0; for (let o = 0; o < 6; o++) out[v * 6 + o] = 0; this.fb1[v] = this.fb2[v] = 0; }
+      }
+    }
+    if (this.mute) return 0;
+    return sum / 16384 * VOLTAB[this.vol];
+  }
+  snapshot() {
+    const o = {}; for (const k of ['reg', 'ph', 'fi', 'out', 'lv', 'tg', 'ri', 'sc', 'st', 'rising', 'fb1', 'fb2', 'act', 'key']) o[k] = this[k].slice();
+    o.mode = this.mode; o.algfb = (this.alg << 3) | this.fb; o.vol = this.vol; return o;
+  }
+  restore(o) {
+    for (const k of ['reg', 'ph', 'fi', 'out', 'lv', 'tg', 'ri', 'sc', 'st', 'rising', 'fb1', 'fb2', 'act', 'key']) this[k].set(o[k]);
+    this.opsWrite(0, o.mode); this.setAlg(o.algfb); this.vol = o.vol; this.amUpd(); this.fDirty = this.egDirty = true;
+  }
+}
+/* DAC-Referenzspannung: 8 Stufen ueber uPD4051, 0 = aus; Stufenabstand 3 dB angenommen */
+const VOLTAB = [0, 1, 2, 3, 4, 5, 6, 7].map(k => k ? Math.pow(10, -(7 - k) * 3 / 20) : 0);
+/* ================= DX7-Hauptplatine um den HD6303 =================
+   Speicherbild nach Service Manual S. 8 und der Disassemblierung:
+   $1000-$27FF RAM (batteriegepuffert), $2800-$280F Peripherie (8255 + LCD, OPS-Register, DAC-Lautstaerke,
+   ACEPT, LED), $3000-$30FF EGS, $4000-$4FFF Cartridge, $C000-$FFFF ROM.
+   Der Sub-Prozessor (6805: Tastatur, Taster, A/D) ist als Ereignisquelle nachgebildet - sein Protokoll
+   (Manual Abschnitt 4: IRQ + P21, Quittung ueber ACEPT, P20 = Hauptprozessor bereit) laeuft wie im Original. */
+const DX7_ECLK = 9426500 / 8;            /* E-Takt: 9,4265 MHz / 2 (OPS-Takt) / 4 = 1,178 MHz (Annahme) */
+const SUBVEL = [0x6E, 0x64, 0x5A, 0x55, 0x50, 0x4B, 0x46, 0x41, 0x3A, 0x36, 0x32, 0x2E, 0x2A, 0x26, 0x22, 0x1E, 0x1C, 0x1A, 0x18, 0x16, 0x14, 0x12, 0x10, 0xE, 0xC, 0xA, 8, 6, 4, 2, 1, 0];
+class HD44780 {
+  constructor() { this.dd = new Uint8Array(128).fill(32); this.ac = 0; this.on = false; this.cursor = false; this.blink = false; this.inc = 1; this.cg = false; this.dirty = true; }
+  cmd(v) {
+    if (v & 0x80) { this.ac = v & 0x7F; this.cg = false; }
+    else if (v & 0x40) this.cg = true;
+    else if (v & 0x20) {}
+    else if (v & 0x10) { if (!(v & 8)) this.ac = (this.ac + ((v & 4) ? 1 : -1)) & 0x7F; }
+    else if (v & 0x08) { this.on = !!(v & 4); this.cursor = !!(v & 2); this.blink = !!(v & 1); }
+    else if (v & 0x04) this.inc = (v & 2) ? 1 : -1;
+    else if (v & 0x02) this.ac = 0;
+    else if (v & 0x01) { this.dd.fill(32); this.ac = 0; }
+    this.dirty = true;
+  }
+  data(v) { if (!this.cg) this.dd[this.ac & 0x7F] = v; this.ac = (this.ac + this.inc) & 0x7F; this.dirty = true; }
+  line(n) { let s = ''; for (let i = 0; i < 16; i++) { const c = this.dd[n * 0x40 + i]; s += c >= 32 && c < 127 ? String.fromCharCode(c) : c === 0xFF ? '\u2588' : ' '; } return s; }
+}
+class DX7Machine {
+  constructor(rom) {
+    this.rom = rom; this.ram = new Uint8Array(0x1800);
+    this.cart = null; this.cartProtect = true;
+    this.lcd = new HD44780(); this.ppiA = 0; this.ppiB = 0;
+    this.led = [0xFF, 0xFF]; this.dacVol = 7; this.opsMode = 0; this.opsAlg = 0;
+    this.chips = (typeof DX7Chips !== 'undefined') ? new DX7Chips() : null;
+    this.egs = this.chips ? this.chips.reg : new Uint8Array(256); this.onEgs = null; this.tx = [];
+    this.subq = []; this.p2out = 0; this.pedals = 0; this.egsWrites = 0; this.battAt = 0;
+    this.cpu = new HD6303(this);
+  }
+  reset(cold) {
+    if (cold) this.cpu.iram.fill(0);
+    this.subq.length = 0; this.cpu.reset(); this.p2out = 0; this.updIrq();
+    this.battAt = this.cpu.cyc + Math.round(0.3 * DX7_ECLK);       /* Sub-CPU meldet die Batteriespannung */
+  }
+  poll() { if (this.battAt && this.cpu.cyc >= this.battAt) { this.battAt = 0; this.analog(6, 110); } }
+  /* ---- Bus ---- */
+  read(a) {
+    if (a >= 0xC000) return this.rom[a - 0xC000];
+    if (a >= 0x1000 && a < 0x2800) return this.ram[a - 0x1000];
+    if (a >= 0x4000 && a < 0x5000) return this.cart ? this.cart[a - 0x4000] : 0xFF;
+    if (a === 0x2802) {
+      /* 8255 Port C: Bit 0/1 Pedale, Bit 5 Cartridge fehlt, Bit 6 Schreibschutz, Bit 7 LCD-Busy (nie belegt) */
+      return (this.pedals & 3) | (this.cart ? 0 : 0x20) | (this.cartProtect ? 0x40 : 0);
+    }
+    if (a === 0x2800) return this.ppiA;
+    if (a === 0x2801) return this.ppiB;
+    return 0xFF;
+  }
+  write(a, v) {
+    if (a >= 0x1000 && a < 0x2800) { this.ram[a - 0x1000] = v; return; }
+    if (a >= 0x3000 && a < 0x3100) { this.egsWrites++; if (this.chips) this.chips.write(a & 0xFF, v); else this.egs[a & 0xFF] = v; if (this.onEgs) this.onEgs(a & 0xFF, v); return; }
+    if (a >= 0x4000 && a < 0x5000) { if (this.cart && !this.cartProtect) this.cart[a - 0x4000] = v; return; }
+    switch (a) {
+      case 0x2800: this.ppiA = v; break;
+      case 0x2801: {                                  /* LCD: Bit 0 RS, Bit 1 R/W, Bit 2 E - Uebernahme mit fallender E-Flanke */
+        const old = this.ppiB; this.ppiB = v;
+        if ((old & 4) && !(v & 4) && !(old & 2)) { if (old & 1) this.lcd.data(this.ppiA); else this.lcd.cmd(this.ppiA); }
+        break;
+      }
+      case 0x2804: this.opsMode = v; if (this.chips) this.chips.opsWrite(0, v); break;
+      case 0x2805: this.opsAlg = v; if (this.chips) this.chips.opsWrite(1, v); break;
+      case 0x280A: this.dacVol = v & 7; if (this.chips) this.chips.opsWrite(2, v & 7); break;
+      case 0x280C: this.subq.shift(); this.updIrq(); break;          /* ACEPT: Byte quittiert */
+      case 0x280E: this.led[0] = v; break;
+      case 0x280F: this.led[1] = v; break;
+    }
+  }
+  portIn(n) {
+    if (n === 1) return this.subq.length ? this.subq[0] : 0xFF;
+    if (n === 2) return this.subq.length ? 0x00 : 0x02;             /* P21 low = Byte liegt an */
+    return 0xFF;
+  }
+  portOut(n, v, ddr) { if (n === 2) { this.p2out = v & ddr; this.updIrq(); } }
+  sciTx(b) { if (this.tx.length < 65536) this.tx.push(b); }
+  updIrq() { this.cpu.irq1 = this.subq.length > 0 && (this.p2out & 1) === 1; }
+  /* ---- Sub-Prozessor: Ereignisse ---- */
+  sub(a, b) { this.subq.push(a & 0xFF, b & 0xFF); this.updIrq(); }
+  /* Der Sub-Prozessor meldet die gemessene Anschlagzeit: klein = hart. Umrechnung der 0..127 der Seite mit
+     derselben Tabelle, die die Firmware fuer MIDI-Velocity benutzt (0 hiesse "Taste los", daher mindestens 1). */
+  keyDown(note, vel) { if (note >= 36 && note <= 96) this.sub(note + 123, Math.max(1, SUBVEL[Math.max(0, Math.min(127, vel)) >> 2])); }
+  keyUp(note) { if (note >= 36 && note <= 96) this.sub(note + 123, 0); }
+  button(n, down) { this.sub(down ? 152 : 153, n + 80); }
+  analog(src, v7) { this.sub(144 + (src & 7), v7 & 0x7F); }
+  /* ---- Zustand (Typed Arrays; Base64 macht die Seite) ---- */
+  snapshot() {
+    const c = this.cpu, l = this.lcd;
+    return { cpu: { a: c.a, b: c.b, x: c.x, sp: c.sp, pc: c.pc, cc: c.cc, cyc: c.cyc, frc: c.frc, ocr: c.ocr, tcsr: c.tcsr, trcsr: c.trcsr, rdr: c.rdr,
+        wait: c.wait, sleep: c.sleep, reg: c.reg.slice(), iram: c.iram.slice() },
+      ram: this.ram.slice(), cart: this.cart ? this.cart.slice() : null, cartProtect: this.cartProtect, led: this.led.slice(), dacVol: this.dacVol,
+      opsMode: this.opsMode, opsAlg: this.opsAlg, ppiA: this.ppiA, ppiB: this.ppiB, p2out: this.p2out, pedals: this.pedals, subq: this.subq.slice(),
+      lcd: { dd: l.dd.slice(), ac: l.ac, on: l.on, inc: l.inc, cursor: l.cursor, blink: l.blink }, chips: this.chips ? this.chips.snapshot() : null };
+  }
+  restore(s) {
+    const c = this.cpu, k = s.cpu, l = this.lcd;
+    for (const n of ['a', 'b', 'x', 'sp', 'pc', 'cc', 'cyc', 'frc', 'ocr', 'tcsr', 'trcsr', 'rdr', 'wait', 'sleep']) c[n] = k[n];
+    c.reg.set(k.reg); c.iram.set(k.iram); this.ram.set(s.ram); this.cart = s.cart ? new Uint8Array(s.cart) : null; this.cartProtect = !!s.cartProtect;
+    this.led = Array.from(s.led); this.dacVol = s.dacVol; this.opsMode = s.opsMode; this.opsAlg = s.opsAlg; this.ppiA = s.ppiA; this.ppiB = s.ppiB;
+    this.p2out = s.p2out; this.pedals = s.pedals | 0; this.subq = Array.from(s.subq || []); this.battAt = 0;
+    l.dd.set(s.lcd.dd); l.ac = s.lcd.ac; l.on = s.lcd.on; l.inc = s.lcd.inc; l.cursor = !!s.lcd.cursor; l.blink = !!s.lcd.blink; l.dirty = true;
+    if (this.chips && s.chips) this.chips.restore(s.chips);
+    this.updIrq();
+  }
+  /* ---- Lauf ---- */
+  run(cycles) { const c = this.cpu, end = c.cyc + cycles; while (c.cyc < end) c.step(); }
+}
+/* ================= AudioWorklet: Hauptplatine + Chips im Audiotakt =================
+   Je DX7-Abtastwert (49 096 Hz) laeuft der HD6303 24 E-Takte, dann rechnen EGS/OPS einen Prozesszyklus.
+   Ein Polyphasen-Resampler (Sample & Hold + 16-kHz-Ausgangsfilter) setzt auf die Rate der Soundkarte um. */
+const NOW = (typeof FALLBACK_CTX !== 'undefined' && FALLBACK_CTX) ? () => FALLBACK_CTX.currentTime : () => currentTime;
+class DX7Processor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.M = null; this.paused = false; this.why = ''; this.gain = 0.7; this.cpuAcc = 0; this.blk = 0; this.peak = 0;
+    this.bps = new Set(); this.wps = new Set(); this.tmpBp = -1; this.outSp = -1; this.memA = 0x2000; this.tq = [];
+    this.NT = 16; this.PH = 256; this.ring = new Float32Array(64); this.prod = 0; this.rb = this.NT; this.rf = 0;
+    this.ratio = DXSR / sampleRate; this.buildKernel(); this.hold = 0;
+    this.port.onmessage = e => this.msg(e.data);
+  }
+  buildKernel() {
+    const NT = this.NT, PH = this.PH, W = 2 * NT, fn = Math.min(16000, 0.46 * sampleRate) / DXSR, H = new Float32Array((PH + 1) * W);
+    for (let p = 0; p <= PH; p++) {
+      let s = 0;
+      for (let j = 0; j < W; j++) {
+        const d = (j - NT + 1) - p / PH, x = 2 * fn * d, si = Math.abs(x) < 1e-9 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
+        const w = Math.abs(d) >= NT ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * d / NT) + 0.08 * Math.cos(2 * Math.PI * d / NT);
+        const h = 2 * fn * si * w; H[p * W + j] = h; s += h;
+      }
+      for (let j = 0; j < W; j++) H[p * W + j] /= s;
+    }
+    this.H = H;
+  }
+  dbgOn() { return this.bps.size > 0 || this.wps.size > 0 || this.tmpBp >= 0 || this.outSp >= 0; }
+  pause(why) { this.paused = true; this.why = why || ''; this.tmpBp = -1; this.outSp = -1; this.sendUi(); }
+  msg(m) {
+    const M = this.M;
+    switch (m.t) {
+      case 'boot': {                                     /* rom, ram?, cart?, state? */
+        this.M = new DX7Machine(m.rom);
+        if (m.ram) this.M.ram.set(m.ram);
+        if (m.cart) this.M.cart = new Uint8Array(m.cart);
+        if (m.cartProtect !== undefined) this.M.cartProtect = m.cartProtect;
+        this.M.cpu.wp = this.wps.size ? this.wps : null;
+        this.M.reset(true);
+        if (m.state) this.M.restore(m.state);
+        this.paused = false; this.why = ''; this.sendUi(); return;
+      }
+      case 'gain': this.gain = m.v; return;
+      case 'mem': this.memA = m.a & 0xFFFF; this.sendUi(); return;
+      case 'bps': this.bps = new Set(m.l); return;
+      case 'wps': this.wps = new Set(m.l); if (M) M.cpu.wp = this.wps.size ? this.wps : null; return;
+    }
+    if (!M) return;
+    if (m.at !== undefined && m.at > NOW()) { const q = this.tq; let i = q.length; while (i > 0 && q[i - 1].at > m.at) i--; q.splice(i, 0, m); return; }
+    this.apply(m);
+  }
+  apply(m) {
+    const M = this.M, c = M.cpu;
+    switch (m.t) {
+      case 'key': if (m.on) M.keyDown(m.n, m.v); else M.keyUp(m.n); break;
+      case 'btn': M.button(m.n, m.on); break;
+      case 'ana': M.analog(m.s, m.v); break;
+      case 'midi': for (const b of m.d) c.sciRx(b); break;
+      case 'flush': this.tq.length = 0; break;
+      case 'pedal': M.pedals = m.v & 3; break;
+      case 'reset': M.reset(false); this.paused = false; break;
+      case 'run': this.paused = false; this.why = ''; break;
+      case 'pause': this.pause('angehalten'); break;
+      case 'step': this.paused = true; for (let i = 0; i < (m.n || 1); i++) c.step(); this.why = 'Einzelschritt'; this.sendUi(); break;
+      case 'over': {                                     /* Schritt ueber: Unterprogramm durchlaufen lassen */
+        const op = c.rd(c.pc), len = op === 0xBD ? 3 : (op === 0x8D || op === 0x9D || op === 0xAD) ? 2 : 0;
+        if (!len || c.pendingVector()) { c.step(); this.paused = true; this.sendUi(); }
+        else { this.tmpBp = (c.pc + len) & 0xFFFF; this.paused = false; }
+        break;
+      }
+      case 'out': this.outSp = c.sp; this.paused = false; break;
+      case 'setreg': if (m.r === 'cc') c.cc = m.v | 0xC0; else c[m.r] = m.v & (m.r === 'a' || m.r === 'b' ? 0xFF : 0xFFFF); this.sendUi(); break;
+      case 'poke': { const a = m.a & 0xFFFF; if (a < 0x20) c.reg[a] = m.v; else c.wr(a, m.v); this.sendUi(); break; }
+      case 'ram': M.ram.set(m.d, m.o | 0); if (m.reset) M.reset(false); break;
+      case 'cart': M.cart = m.d ? new Uint8Array(m.d) : null; if (m.protect !== undefined) M.cartProtect = m.protect; break;
+      case 'protect': M.cartProtect = !!m.v; break;
+      case 'snap': this.port.postMessage({ t: 'snap', id: m.id, s: M.snapshot(), rom: M.rom }); break;
+      case 'load': M.restore(m.s); this.paused = false; this.sendUi(); break;
+      case 'trace': { const o = new Uint16Array(256); for (let i = 0; i < 256; i++) o[i] = c.tr[(c.ti + i) & 255]; this.port.postMessage({ t: 'trace', d: o }); break; }
+      case 'peek': { const d = new Uint8Array(m.n); for (let i = 0; i < m.n; i++) d[i] = this.peek(m.a + i); this.port.postMessage({ t: 'peek', id: m.id, a: m.a, d }); break; }
+    }
+  }
+  peek(a) { a &= 0xFFFF; const c = this.M.cpu; return a < 0x20 ? c.reg[a] : (a >= 0x2800 && a < 0x2810) ? 0xFF : c.rd(a); }
+  /* ein DX7-Abtastwert */
+  dx() {
+    const M = this.M, c = M.cpu;
+    this.cpuAcc += DX7_ECLK / DXSR; const n = this.cpuAcc | 0; this.cpuAcc -= n;
+    const end = c.cyc + n;
+    if (!this.dbgOn()) while (c.cyc < end) c.step();
+    else while (c.cyc < end) {
+      const op = c.rd(c.pc), sp0 = c.sp; c.step();
+      if (c.wpHit >= 0) { const a = c.wpHit; c.wpHit = -1; this.pause('Wächter: Schreibzugriff auf $' + a.toString(16).toUpperCase()); break; }
+      if (this.bps.has(c.pc)) { this.pause('Haltepunkt $' + c.pc.toString(16).toUpperCase()); break; }
+      if (c.pc === this.tmpBp) { this.pause('Schritt über'); break; }
+      if (this.outSp >= 0 && (op === 0x39 || op === 0x3B) && sp0 >= this.outSp) { this.pause('Rücksprung'); break; }
+    }
+    return M.chips.sample();
+  }
+  sendUi() {
+    const M = this.M; if (!M) return; const c = M.cpu, l = M.lcd, ch = M.chips;
+    const mem = new Uint8Array(256); for (let i = 0; i < 256; i++) mem[i] = this.peek(this.memA + i);
+    const lv = new Float32Array(96); for (let i = 0; i < 96; i++) lv[i] = ch.lv[i];
+    const tx = M.tx.length ? M.tx.splice(0) : null;
+    this.port.postMessage({ t: 'ui', l0: l.line(0), l1: l.line(1), lcdOn: l.on, led: M.led.slice(), paused: this.paused, why: this.why,
+      cpu: { pc: c.pc, a: c.a, b: c.b, x: c.x, sp: c.sp, cc: c.cc, cyc: c.cyc, frc: c.frc, ocr: c.ocr, tcsr: c.tcsr, trcsr: c.trcsr, irq: c.irq1 ? 1 : 0, ill: c.illegal },
+      egs: ch.reg.slice(), ops: [M.opsMode, M.opsAlg, M.dacVol], lv, act: ch.act.slice(), key: ch.key.slice(), st: ch.st.slice(), dac: ch.dacMax, peak: this.peak,
+      egsW: M.egsWrites, subq: M.subq.length, mem, memA: this.memA, tx, cart: !!M.cart, cartProtect: M.cartProtect, pedals: M.pedals });
+    ch.dacMax = 0; this.peak = 0;
+  }
+  process(inputs, outputs) {
+    const out = outputs[0], L = out[0], R = out[1], n = L.length, M = this.M;
+    if (!M) { L.fill(0); if (R) R.fill(0); return true; }
+    const now = NOW();
+    while (this.tq.length && this.tq[0].at <= now + n / sampleRate) this.apply(this.tq.shift());
+    M.poll();
+    const NT = this.NT, PH = this.PH, W = 2 * NT, H = this.H, ring = this.ring, ratio = this.ratio, g = this.gain;
+    for (let i = 0; i < n; i++) {
+      const b = this.rb;
+      while (this.prod <= b + NT) { if (!this.paused) this.hold = this.dx(); else this.hold *= 0.999; ring[this.prod & 63] = this.hold; this.prod++; }
+      const pp = this.rf * PH, pi = pp | 0, pfr = pp - pi, ra = pi * W, rb2 = ra + W;
+      let acc = 0;
+      for (let j = 0, k = b - NT + 1; j < W; j++, k++) acc += ring[k & 63] * (H[ra + j] + (H[rb2 + j] - H[ra + j]) * pfr);
+      let y = acc * g * 0.6; const ay = y < 0 ? -y : y; if (ay > this.peak) this.peak = ay;      /* 16 laute Stimmen brauchen Luft */
+      if (ay > 0.8) y = (y < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((ay - 0.8) * 5));
+      L[i] = y; if (R) R[i] = y;
+      const f = this.rf + ratio, fi = f | 0; this.rb = b + fi; this.rf = f - fi;
+    }
+    if (this.rb > 1e9) { const d = this.rb - (this.rb & 63); this.rb -= d; this.prod -= d; }
+    if (++this.blk >= Math.max(1, Math.round(sampleRate / n / 30))) { this.blk = 0; this.sendUi(); }
+    return true;
+  }
+}
+registerProcessor('dx7-werkbank', DX7Processor);
+
+</script>
+<script>
+/* ================= HD6303-Disassembler ================= */
+const DIS = (() => {
+  const T = new Array(256).fill(null), set = (op, n, m) => { T[op] = [n, m]; };
+  /* Adressierung: h inherent, i imm8, I imm16, d direkt, x indiziert, e erweitert, r relativ, D imm+direkt, X imm+indiziert */
+  [[1, 'NOP'], [4, 'LSRD'], [5, 'ASLD'], [6, 'TAP'], [7, 'TPA'], [8, 'INX'], [9, 'DEX'], [0xA, 'CLV'], [0xB, 'SEV'], [0xC, 'CLC'], [0xD, 'SEC'], [0xE, 'CLI'], [0xF, 'SEI'],
+   [0x10, 'SBA'], [0x11, 'CBA'], [0x16, 'TAB'], [0x17, 'TBA'], [0x18, 'XGDX'], [0x19, 'DAA'], [0x1A, 'SLP'], [0x1B, 'ABA'],
+   [0x30, 'TSX'], [0x31, 'INS'], [0x32, 'PULA'], [0x33, 'PULB'], [0x34, 'DES'], [0x35, 'TXS'], [0x36, 'PSHA'], [0x37, 'PSHB'], [0x38, 'PULX'], [0x39, 'RTS'],
+   [0x3A, 'ABX'], [0x3B, 'RTI'], [0x3C, 'PSHX'], [0x3D, 'MUL'], [0x3E, 'WAI'], [0x3F, 'SWI']].forEach(d => set(d[0], d[1], 'h'));
+  ['BRA', 'BRN', 'BHI', 'BLS', 'BCC', 'BCS', 'BNE', 'BEQ', 'BVC', 'BVS', 'BPL', 'BMI', 'BGE', 'BLT', 'BGT', 'BLE'].forEach((n, i) => set(0x20 + i, n, 'r'));
+  const U = { 0: 'NEG', 3: 'COM', 4: 'LSR', 6: 'ROR', 7: 'ASR', 8: 'ASL', 9: 'ROL', 0xA: 'DEC', 0xC: 'INC', 0xD: 'TST', 0xF: 'CLR' };
+  for (const k in U) { set(0x40 + +k, U[k] + 'A', 'h'); set(0x50 + +k, U[k] + 'B', 'h'); set(0x60 + +k, U[k], 'x'); set(0x70 + +k, U[k], 'e'); }
+  set(0x6E, 'JMP', 'x'); set(0x7E, 'JMP', 'e');
+  [[1, 'AIM'], [2, 'OIM'], [5, 'EIM'], [0xB, 'TIM']].forEach(d => { set(0x60 + d[0], d[1], 'X'); set(0x70 + d[0], d[1], 'D'); });
+  const A = ['SUBA', 'CMPA', 'SBCA', 'SUBD', 'ANDA', 'BITA', 'LDAA', 'STAA', 'EORA', 'ADCA', 'ORAA', 'ADDA', 'CPX', 'JSR', 'LDS', 'STS'];
+  const B = ['SUBB', 'CMPB', 'SBCB', 'ADDD', 'ANDB', 'BITB', 'LDAB', 'STAB', 'EORB', 'ADCB', 'ORAB', 'ADDB', 'LDD', 'STD', 'LDX', 'STX'];
+  for (let m = 0; m < 4; m++) for (let k = 0; k < 16; k++) {
+    const wide = k === 3 || k >= 12, md = m === 0 ? (wide ? 'I' : 'i') : 'dxe'[m - 1];
+    if (!(m === 0 && (k === 7 || k === 15))) set(0x80 + m * 16 + k, A[k], md);
+    if (!(m === 0 && (k === 7 || k === 13 || k === 15))) set(0xC0 + m * 16 + k, B[k], md);
+  }
+  set(0x8D, 'BSR', 'r');
+  const h2 = v => v.toString(16).toUpperCase().padStart(2, '0'), h4 = v => v.toString(16).toUpperCase().padStart(4, '0');
+  /* rd(a) liefert ein Byte; sym(a) einen Namen oder undefined */
+  function dis(rd, pc, sym) {
+    const op = rd(pc), t = T[op], S = a => (sym && sym(a)) || ('$' + (a < 256 ? h2(a) : h4(a)));
+    if (!t) return { len: 1, text: 'DC.B $' + h2(op), bytes: [op] };
+    const b1 = rd(pc + 1), b2 = rd(pc + 2); let len = 1, arg = '';
+    switch (t[1]) {
+      case 'i': len = 2; arg = '#$' + h2(b1); break;
+      case 'I': len = 3; arg = '#' + ((sym && sym(b1 << 8 | b2, true)) || '$' + h4(b1 << 8 | b2)); break;
+      case 'd': len = 2; arg = '<' + S(b1); break;
+      case 'x': len = 2; arg = b1 + ',x'; break;
+      case 'e': len = 3; arg = S(b1 << 8 | b2); break;
+      case 'r': len = 2; arg = S((pc + 2 + (b1 << 24 >> 24)) & 0xFFFF); break;
+      case 'D': len = 3; arg = '#$' + h2(b1) + ', ' + S(b2); break;
+      case 'X': len = 3; arg = '#$' + h2(b1) + ', ' + b2 + ',x'; break;
+    }
+    const bytes = [op]; if (len > 1) bytes.push(b1); if (len > 2) bytes.push(b2);
+    return { len, text: (t[0] + '      ').slice(0, 6) + arg, bytes };
+  }
+  return { dis, h2, h4 };
+})();
+
+</script>
+<script>
+const PAGE_SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;     /* fuer "Alles in einer HTML-Datei" */
+const $ = id => document.getElementById(id);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.innerHTML = txt; return e; };
+const INTERN = ROM_B64.length > 100;
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
+const hex = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n, '0');
+let stTimer = 0;
+function status(t) { $('status').textContent = t; clearTimeout(stTimer); stTimer = setTimeout(() => { $('status').textContent = ''; }, 7000); }
+if (INTERN) { document.title = 'DX7-Werkbank (intern)'; $('subtitle').innerHTML += ' &middot; INTERN'; }
+
+/* ================= Audio + Maschine (im AudioWorklet; ohne Worklet-Unterstuetzung ScriptProcessor) ================= */
+let ctx = null, port = null, romBytes = null, UI = null, booted = false, audioMode = '';
+function post(o) { if (port) port.postMessage(o); }
+async function initAudio() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  ctx.onstatechange = showPower;
+  const src = $('wk').textContent;
+  try {
+    const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    const node = new AudioWorkletNode(ctx, 'dx7-werkbank', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node.connect(ctx.destination); port = node.port; audioMode = 'AudioWorklet';
+  } catch (e) {
+    /* z. B. beim Oeffnen als lokale Datei in Chrome: derselbe Code laeuft dann im Hauptthread */
+    let Cls = null; const ch = new MessageChannel();
+    class AWP { constructor() { this.port = ch.port1; } }
+    new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', 'FALLBACK_CTX', src)(AWP, (n, c) => { Cls = c; }, ctx.sampleRate, ctx);
+    const proc = new Cls(), sp = ctx.createScriptProcessor(1024, 0, 2);
+    sp.onaudioprocess = ev => { const L = ev.outputBuffer.getChannelData(0), R = ev.outputBuffer.getChannelData(1);
+      for (let o = 0; o < L.length; o += 128) proc.process([], [[L.subarray(o, o + 128), R.subarray(o, o + 128)]]); };
+    sp.connect(ctx.destination); port = ch.port2; audioMode = 'ScriptProcessor'; window._sp = sp;
+  }
+  port.onmessage = e => onWk(e.data);
+  post({ t: 'gain', v: +$('vol').value / 100 });
+}
+function showPower() { const on = ctx && ctx.state === 'running'; $('power').style.display = on ? 'none' : ''; announce(); }
+function powerOn() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+$('power').onclick = powerOn;
+addEventListener('pointerdown', powerOn, true); addEventListener('keydown', powerOn, true);
+
+/* INIT VOICE (gepackt, 128 Byte) fuer einen leeren internen Speicher */
+const INIT_VOICE = unb64('Y2NjY2NjYwAnAAAAOAAAAgBjY2NjY2NjACcAAAA4AAACAGNjY2NjY2MAJwAAADgAAAIAY2NjY2NjYwAnAAAAOAAAAgBjY2NjY2NjACcAAAA4AAACAGNjY2NjY2MAJwAAADgAYwIAY2NjYzIyMjIACCMAAAAxGElOSVQgVk9JQ0U=');
+function freshRam() {
+  const ram = new Uint8Array(0x1800);
+  if (INTERN && BANK_B64) ram.set(unb64(BANK_B64), 0); else for (let k = 0; k < 32; k++) ram.set(INIT_VOICE, k * 128);
+  ram[0x1311] = 1; ram[0x1312] = 0;          /* Master Tune Mitte (A4 = 440 Hz) */
+  ram[0x1328] = 2;                           /* Pitch-Bend-Bereich 2 Halbtoene */
+  return ram;
+}
+async function boot(rom, opt) {
+  opt = opt || {};
+  await initAudio(); romBytes = rom; booted = true;
+  post(Object.assign({ t: 'boot', rom }, opt.ram ? { ram: opt.ram } : opt.keepRam ? {} : { ram: freshRam() }, opt.cart ? { cart: opt.cart } : {}, opt.state ? { state: opt.state } : {}));
+  $('romhint').textContent = '';
+  $('rominfo').textContent = 'ROM geladen: ' + rom.length + ' Byte, Reset-Vektor $' + hex(rom[0x3FFE] << 8 | rom[0x3FFF], 4) + (INTERN ? ' (eingebaut, v1.8)' : '') + ' · Ton: ' + audioMode;
+  showPower();
+}
+function needRom() {
+  const t = 'Es ist kein Firmware-ROM geladen. Benötigt wird das DX7-ROM v1.8 als eine Datei mit 16 384 Byte (IC14 + IC15, $C000–$FFFF), MD5 6580f668fa67e63c22ad2617a0aaebd7 – unter „Speicher & MIDI“ laden oder hierher ziehen. Es lässt sich mit dasm aus der Disassemblierung von ajxs (github.com/ajxs/yamaha_dx7_rom_disassembly) bauen.';
+  $('romhint').textContent = t; $('rominfo').textContent = t; $('power').style.display = 'none';
+}
+
+/* ================= Nachrichten aus dem Worklet ================= */
+const waiters = new Map(); let reqId = 0;
+function ask(o) { return new Promise(res => { const id = ++reqId; waiters.set(id, res); post(Object.assign({ id }, o)); }); }
+function onWk(m) {
+  if (m.t === 'ui') { UI = m; if (m.tx) midiOutBytes(m.tx); }
+  else if (m.t === 'snap' || m.t === 'peek') { const w = waiters.get(m.id); if (w) { waiters.delete(m.id); w(m); } }
+  else if (m.t === 'trace') saveTrace(m.d);
+}
+
+/* ================= Anzeige ================= */
+const SEG = [[2, 0, 10, 2], [12, 2, 2, 10], [12, 14, 2, 10], [2, 24, 10, 2], [0, 14, 2, 10], [0, 2, 2, 10], [2, 12, 10, 2]];
+let lastLed = '', lastLcd = '', lastPaused = null;
+function drawLed(led) {
+  const key = led.join(); if (key === lastLed) return; lastLed = key; let s = '';
+  for (let d = 1; d >= 0; d--) {                      /* $280F = Zehner, $280E = Einer */
+    s += '<svg width="22" height="40" viewBox="-1 -1 17 28">';
+    SEG.forEach((r, i) => { s += '<rect x="' + r[0] + '" y="' + r[1] + '" width="' + r[2] + '" height="' + r[3] + '" rx="1" fill="' + ((led[d] >> i) & 1 ? '#2a0c0c' : '#ff3b30') + '"/>'; });
+    s += '</svg>';
+  }
+  $('led7').innerHTML = s;
+}
+const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+function drawChips(u) {
+  const e = u.egs, row = (a, n) => { let s = ''; for (let i = 0; i < n; i++) s += hex(e[a + i], 2) + ' '; return s; };
+  let s = 'OPS  $2804 Modus ' + hex(u.ops[0], 2) + (u.ops[0] & 0x20 ? ' (Key Sync an)' : ' (Key Sync aus)') + '   $2805 Algorithmus ' + ((u.ops[1] >> 3) + 1) + ', Feedback ' + (u.ops[1] & 7) +
+    '   $280A DAC-Lautstärke ' + u.ops[2] + '/7   DAC-Skala ' + (u.dac >= 8 ? '÷1' : u.dac >= 4 ? '÷2' : u.dac >= 2 ? '÷4' : u.dac ? '÷8' : '–') + '\n\n';
+  s += 'EGS  Register          OP6          OP5          OP4          OP3          OP2          OP1\n';
+  s += '     $3020 Frequenz    '; for (let r = 0; r < 6; r++) { const v = e[0x20 + r * 2] << 8 | e[0x21 + r * 2]; s += (hex(v, 4) + (v & 1 ? ' fest' : ' Verh.')).padEnd(13); } s += '\n';
+  s += '     $3030 Detune      '; for (let r = 0; r < 6; r++) { const d = e[0x30 + r]; s += (((d & 8) ? '-' : '+') + (d & 7)).padEnd(13); } s += '\n';
+  s += '     $3040 Raten R1-4  '; for (let r = 0; r < 6; r++) s += row(0x40 + r * 4, 4).padEnd(13); s += '\n';
+  s += '     $3060 Pegel L1-4  '; for (let r = 0; r < 6; r++) s += row(0x60 + r * 4, 4).padEnd(13); s += '\n';
+  s += '     $30E0 RS / AMS    '; for (let r = 0; r < 6; r++) s += ((e[0xE0 + r] & 7) + ' / ' + ((e[0xE0 + r] >> 3) & 3)).padEnd(13); s += '\n';
+  s += '     $30F0 AM ' + hex(e[0xF0], 2) + '   $30F1 Key-Event ' + hex(e[0xF1], 2) + '   $30F2/3 Pitch-Mod ' + hex(e[0xF2], 2) + hex(e[0xF3], 2) + '   Schreibzugriffe gesamt: ' + u.egsW;
+  $('chips').textContent = s;
+  let v = 'Kanal Taste  $3000   Note      $3080 Dämpfung OP6..OP1   Pegel OP1..OP6            Stufe OP1..OP6\n';
+  for (let c = 0; c < 16; c++) {
+    const vp = e[c * 2] << 8 | e[c * 2 + 1], n = Math.round((vp - 0x8000) / (0x1000 / 12)) + 69;
+    let a = '', l = '', st = '';
+    for (let r = 0; r < 6; r++) a += hex(e[0x80 + r * 16 + c], 2) + ' ';
+    for (let o = 0; o < 6; o++) { l += String(Math.max(0, Math.round((u.lv[c * 6 + o] - 16) / 38.24))).padStart(3) + ' '; st += '123H R-'[u.st[c * 6 + o] < 4 ? u.st[c * 6 + o] : u.st[c * 6 + o] === 4 ? 5 : 6]; }
+    v += String(c + 1).padStart(3) + '   ' + (u.key[c] ? ' an ' : u.act[c] ? ' aus' : '  · ') + '   ' + hex(vp, 4) + '    ' + (NOTE[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1)).padEnd(5) + '     ' + a + '       ' + l + '  ' + st + '\n';
+  }
+  $('voices').textContent = v;
+}
+
+/* ================= Debugger ================= */
+const SYM = new Map(), SYMA = new Map(); let bps = [], wps = [];
+function loadSyms(txt) {
+  SYM.clear(); SYMA.clear(); let n = 0;
+  for (const ln of txt.split(/[\n,]/)) {
+    const m = /^\s*([A-Za-z_][\w.]*)[\s:=]+\$?([0-9a-fA-F]{1,4})\b/.exec(ln); if (!m) continue;
+    const a = parseInt(m[2], 16), nm = m[1]; SYMA.set(nm.toUpperCase(), a); n++;
+    if (a < 0x80 || (a >= 0x100 && a < 0x1000)) continue;                           /* kleine Konstanten sind keine Adressen */
+    const old = SYM.get(a); if (!old || (old[0] === '_' && nm[0] !== '_')) SYM.set(a, nm);
+  }
+  return n;
+}
+const IOREG = { 0: 'P1_DDR', 1: 'P2_DDR', 2: 'PORT1', 3: 'PORT2', 4: 'P3_DDR', 5: 'P4_DDR', 6: 'PORT3', 7: 'PORT4', 8: 'TCSR', 9: 'FRC_H', 10: 'FRC_L', 11: 'OCR_H', 12: 'OCR_L', 16: 'RMCR', 17: 'TRCSR', 18: 'RDR', 19: 'TDR' };
+const symOf = (a, imm) => imm ? (a >= 0x1000 ? SYM.get(a) : undefined) : a < 0x20 ? IOREG[a] : SYM.get(a);
+function memRd(a) { a &= 0xFFFF; if (a >= 0xC000 && romBytes) return romBytes[a - 0xC000]; if (UI && a >= UI.memA && a < UI.memA + 256) return UI.mem[a - UI.memA]; return 0; }
+function parseAddr(t) { t = (t || '').trim(); if (!t) return NaN; const s = SYMA.get(t.toUpperCase()); if (s !== undefined) return s; return parseInt(t.replace(/^\$/, ''), 16); }
+let disFrom = 0xC5E5, disRows = [];
+function drawDis(u) {
+  let pc = $('follow').checked ? u.cpu.pc : disFrom, s = ''; disRows = [];
+  for (let i = 0; i < 24; i++) {
+    const d = DIS.dis(memRd, pc, symOf), lab = SYM.get(pc);
+    if (lab) s += '<div style="color:#3ab0e8" data-a="' + pc + '">' + lab + ':</div>';
+    s += '<div class="' + (pc === u.cpu.pc ? 'pc ' : '') + (bps.includes(pc) ? 'bp' : '') + '" data-a="' + pc + '">' + hex(pc, 4) + '  ' + d.bytes.map(x => hex(x, 2)).join(' ').padEnd(9) + ' ' + d.text.replace(/</g, '&lt;') + '</div>';
+    pc = (pc + d.len) & 0xFFFF;
+  }
+  $('disv').innerHTML = s;
+}
+$('disv').addEventListener('click', e => { const d = e.target.closest('[data-a]'); if (!d) return; const a = +d.dataset.a; bps = bps.includes(a) ? bps.filter(x => x !== a) : bps.concat(a); post({ t: 'bps', l: bps }); showBps(); if (UI) drawDis(UI); });
+function showBps() {
+  $('bplist').textContent = bps.length ? 'Haltepunkte: ' + bps.map(a => '$' + hex(a, 4) + (SYM.get(a) ? ' ' + SYM.get(a) : '')).join(', ') + ' (in der Liste anklicken zum Löschen)' : 'Keine Haltepunkte.';
+  $('wplist').innerHTML = wps.map(a => '<a href="#" data-w="' + a + '" style="color:#3ab0e8">$' + hex(a, 4) + ' ✕</a>').join(' ');
+}
+$('wplist').addEventListener('click', e => { const a = e.target.dataset.w; if (a === undefined) return; e.preventDefault(); wps = wps.filter(x => x !== +a); post({ t: 'wps', l: wps }); showBps(); });
+$('wpadd').onclick = () => { const a = parseAddr($('wpaddr').value); if (isNaN(a)) return; if (!wps.includes(a)) wps.push(a & 0xFFFF); post({ t: 'wps', l: wps }); showBps(); };
+$('disaddr').onchange = () => { const a = parseAddr($('disaddr').value); if (!isNaN(a)) { disFrom = a & 0xFFFF; $('follow').checked = false; } };
+$('memaddr').onchange = () => { const a = parseAddr($('memaddr').value); if (!isNaN(a)) post({ t: 'mem', a }); };
+$('poke').onclick = () => { const a = parseAddr($('pokea').value), v = parseInt($('pokev').value, 16); if (!isNaN(a) && !isNaN(v)) post({ t: 'poke', a, v: v & 255 }); };
+['pc', 'a', 'b', 'x', 'sp', 'cc'].forEach(r => { $('r-' + r).onchange = () => { const v = parseInt($('r-' + r).value, 16); if (!isNaN(v)) post({ t: 'setreg', r, v }); }; });
+function drawDbg(u) {
+  const c = u.cpu, fl = 'HINZVC'.split('').map((n, i) => (c.cc >> (5 - i)) & 1 ? n : '-').join('');
+  ['pc', 'x', 'sp'].forEach(r => { const e = $('r-' + r); if (document.activeElement !== e) e.value = hex(c[r], 4); });
+  ['a', 'b', 'cc'].forEach(r => { const e = $('r-' + r); if (document.activeElement !== e) e.value = hex(c[r], 2); });
+  $('regs').textContent = 'Flags ' + fl + '   Takte ' + c.cyc + '   Zähler ' + hex(c.frc, 4) + '   Vergleich ' + hex(c.ocr, 4) + '   TCSR ' + hex(c.tcsr, 2) + '   TRCSR ' + hex(c.trcsr, 2) +
+    '   IRQ ' + c.irq + '   Sub-CPU-Schlange ' + u.subq + '   unbekannte Opcodes ' + c.ill + (u.paused ? '\n■ ' + (u.why || 'angehalten') : '');
+  drawDis(u);
+  let a = u.memA, s = '';
+  for (let r = 0; r < 16; r++, a += 16) { s += hex(a & 0xFFFF, 4) + '  '; let asc = ''; for (let i = 0; i < 16; i++) { const v = u.mem[r * 16 + i]; s += hex(v, 2) + ' '; asc += v >= 32 && v < 127 ? String.fromCharCode(v) : '.'; } s += ' ' + asc + '\n'; }
+  $('mem').textContent = s;
+}
+function saveTrace(d) {
+  let s = 'Letzte 256 Befehle (ältester zuerst)\n';
+  for (const pc of d) { const x = DIS.dis(memRd, pc, symOf); s += hex(pc, 4) + '  ' + x.bytes.map(b => hex(b, 2)).join(' ').padEnd(9) + ' ' + x.text + (SYM.get(pc) ? '    ; ' + SYM.get(pc) : '') + '\n'; }
+  download(s, 'dx7-trace.txt', 'text/plain');
+}
+$('trdl').onclick = () => post({ t: 'trace' });
+$('step').onclick = () => post({ t: 'step', n: 1 });
+$('over').onclick = () => post({ t: 'over' });
+$('outb').onclick = () => post({ t: 'out' });
+$('run2').onclick = () => post({ t: 'run' });
+$('run').onclick = () => post({ t: UI && UI.paused ? 'run' : 'pause' });
+$('reset').onclick = () => { post({ t: 'reset' }); status('Reset'); };
+$('cold').onclick = () => { if (romBytes) { boot(romBytes); status('Kaltstart: RAM im Grundzustand'); } };
+
+/* ================= Bildaufbau ================= */
+let frame = 0;
+function loop() {
+  requestAnimationFrame(loop); pollPad();
+  const u = UI; if (!u) return;
+  const t = u.l0 + '\n' + u.l1; if (t !== lastLcd) { lastLcd = t; $('lcd').textContent = t; }
+  drawLed(u.led);
+  if (u.paused !== lastPaused) { lastPaused = u.paused; $('run').innerHTML = u.paused ? '&#9654; Starten' : '&#9208; Pause'; if (u.paused && u.why) status(u.why); }
+  if ((++frame & 3) !== 0) return;
+  if ($('t-chips').classList.contains('on')) drawChips(u);
+  if ($('t-dbg').classList.contains('on')) drawDbg(u);
+  if ($('t-media').classList.contains('on')) { $('crtinfo').textContent = u.cart ? 'Cartridge eingelegt' + (u.cartProtect ? ', schreibgeschützt' : ', beschreibbar') + ' – am Gerät: MEMORY CART.' : 'Keine Cartridge eingelegt.'; $('crtprot').classList.toggle('on', !!u.cartProtect); }
+}
+document.querySelectorAll('.tabs .btn').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs .btn').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.id === b.dataset.tab));
+});
+
+/* ================= Taster (Nummern wie in der Firmware) ================= */
+const EDL = ['OP 1', 'OP 2', 'OP 3', 'OP 4', 'OP 5', 'OP 6', 'ALGO-<br>RITHM', 'FEED-<br>BACK', 'LFO<br>WAVE', 'LFO<br>SPEED', 'LFO<br>DELAY', 'LFO<br>PMD', 'LFO<br>AMD', 'LFO<br>SYNC', 'MOD SENS<br>PITCH', 'MOD SENS<br>AMP',
+  'OSC MODE<br>SYNC', 'FREQ<br>COARSE', 'FREQ<br>FINE', 'DETUNE', 'EG<br>RATE', 'EG<br>LEVEL', 'BREAK<br>POINT', 'CURVE', 'DEPTH', 'RATE<br>SCALING', 'OUTPUT<br>LEVEL', 'KEY VEL<br>SENS', 'PITCH EG<br>RATE', 'PITCH EG<br>LEVEL', 'KEY<br>TRANSP', 'VOICE<br>NAME'];
+const FNL = ['Master Tune', 'Poly/Mono', 'Pitch Bend Range', 'Pitch Bend Step', 'Portamento Mode', 'Glissando', 'Portamento Time', 'MIDI: Kanal / Sys Info / Transmit', 'Edit Recall', 'Voice Init', '–', '–', '–', 'Battery Check', 'Cartridge Save', 'Cartridge Load',
+  'Mod Wheel Range', 'Mod Wheel Pitch', 'Mod Wheel Amplitude', 'Mod Wheel EG Bias', 'Foot Control Range', 'Foot Control Pitch', 'Foot Control Amplitude', 'Foot Control EG Bias', 'Breath Control Range', 'Breath Control Pitch', 'Breath Control Amplitude', 'Breath Control EG Bias', 'After Touch Range', 'After Touch Pitch', 'After Touch Amplitude', 'After Touch EG Bias'];
+function pbtn(host, n, cls, html, title) {
+  const b = el('button', 'pb ' + cls, html); if (title) b.title = title;
+  const dn = e => { e.preventDefault(); if (b._dn) return; b._dn = 1; b.classList.add('dn'); post({ t: 'btn', n, on: true }); };
+  const up = () => { if (!b._dn) return; b._dn = 0; b.classList.remove('dn'); post({ t: 'btn', n, on: false }); };
+  b.addEventListener('pointerdown', dn); ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, up));
+  host.appendChild(b); return b;
+}
+pbtn($('yesno'), 0x29, 'l', '<b>YES</b>+1 / ON'); pbtn($('yesno'), 0x28, 'l', '<b>NO</b>&minus;1 / OFF');
+[[0x20, 'o', 'STORE'], [0x21, 'o', 'MEMORY<br>PROTECT<br>INTERNAL'], [0x22, 'o', 'MEMORY<br>PROTECT<br>CARTRIDGE'], [0x23, 'o', 'OPERATOR<br>SELECT'],
+ [0x24, 'p', 'EDIT /<br>COMPARE'], [0x25, 'g', 'MEMORY<br>INTERNAL'], [0x26, 'g', 'MEMORY<br>CARTRIDGE'], [0x27, 'y', 'FUNCTION']].forEach(d => pbtn($('ctl'), d[0], d[1], d[2]));
+for (let r = 0; r < 2; r++) { const row = el('div', 'row'); for (let i = 0; i < 16; i++) { const n = r * 16 + i;
+  pbtn(row, n, n < 6 || (n >= 16 && n < 28) ? 'p' : n < 16 ? 'g' : 'y', '<b>' + (n + 1) + '</b>' + EDL[n], 'EDIT: ' + EDL[n].replace(/<br>/g, ' ').replace('- ', '') + ' · FUNCTION: ' + FNL[n]); } $('num').appendChild(row); }
+$('slider').addEventListener('input', () => post({ t: 'ana', s: 0, v: +$('slider').value }));
+$('modw').addEventListener('input', () => post({ t: 'ana', s: 2, v: +$('modw').value }));
+$('bend').addEventListener('input', () => post({ t: 'ana', s: 1, v: +$('bend').value }));
+['pointerup', 'change'].forEach(t => $('bend').addEventListener(t, () => { $('bend').value = 64; post({ t: 'ana', s: 1, v: 64 }); }));
+$('vol').addEventListener('input', () => post({ t: 'gain', v: +$('vol').value / 100 }));
+let pedals = 0;
+const pedal = (id, bit) => { $(id).onclick = () => { pedals ^= bit; $(id).classList.toggle('on', !!(pedals & bit)); post({ t: 'pedal', v: pedals }); }; };
+pedal('sus', 1); pedal('por', 2);
+
+/* ================= Klaviatur C2..C7 (61 Tasten wie am DX7) ================= */
+const WHITE = [0, 2, 4, 5, 7, 9, 11], keyEls = new Map(), down = new Set();
+(function () {
+  const kb = $('kb'), whites = []; for (let n = 36; n <= 96; n++) if (WHITE.includes(n % 12)) whites.push(n);
+  const wPct = 100 / whites.length, bPct = wPct * 0.6;
+  const wire = (k, n) => {
+    k.addEventListener('pointerdown', e => { e.preventDefault(); const r = k.getBoundingClientRect(); keyDown(n, Math.round(30 + 97 * Math.min(1, (e.clientY - r.top) / r.height))); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => k.addEventListener(t, () => keyUp(n)));
+    keyEls.set(n, k);
+  };
+  whites.forEach(n => { const k = el('div', 'wkey'); wire(k, n); kb.appendChild(k); });
+  let wi = 0;
+  for (let n = 36; n <= 96; n++) { if (WHITE.includes(n % 12)) { wi++; continue; } const k = el('div', 'bkey'); k.style.left = (wi * wPct - bPct / 2) + '%'; k.style.width = bPct + '%'; wire(k, n); kb.appendChild(k); }
+})();
+function keyDown(n, v) { if (down.has(n)) return; down.add(n); post({ t: 'key', n, v, on: true }); const k = keyEls.get(n); if (k) k.classList.add('dn'); }
+function keyUp(n) { if (!down.has(n)) return; down.delete(n); post({ t: 'key', n, on: false }); const k = keyEls.get(n); if (k) k.classList.remove('dn'); }
+const KEYMAP = { y: 48, s: 49, x: 50, d: 51, c: 52, v: 53, g: 54, b: 55, h: 56, n: 57, j: 58, m: 59, q: 60, 2: 61, w: 62, 3: 63, e: 64, r: 65, 5: 66, t: 67, 6: 68, z: 69, 7: 70, u: 71, i: 72 };
+addEventListener('keydown', e => {
+  const tg = e.target.tagName; if ((tg === 'INPUT' && e.target.type === 'text') || tg === 'SELECT' || tg === 'TEXTAREA') return;      /* Textfelder nicht stoeren */
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (e.key === 'PageDown') { e.preventDefault(); slotSave(); return; }
+  if (e.key === 'End') { e.preventDefault(); slotLoad(); return; }
+  const n = KEYMAP[e.key.toLowerCase()]; if (n !== undefined) { e.preventDefault(); keyDown(n, 100); }
+});
+addEventListener('keyup', e => { const n = KEYMAP[e.key.toLowerCase()]; if (n !== undefined) keyUp(n); });
+addEventListener('blur', () => [...down].forEach(keyUp));
+
+/* Gamepad: Steuerkreuz links/rechts = NO/YES, Tasten 0..3 = C-E-G-C */
+const padPrev = {};
+function pollPad() {
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null; if (!gp || !booted) return;
+  const st = { no: (gp.buttons[14] && gp.buttons[14].pressed) || gp.axes[0] < -0.4, yes: (gp.buttons[15] && gp.buttons[15].pressed) || gp.axes[0] > 0.4 };
+  [60, 64, 67, 72].forEach((n, i) => { st['k' + n] = gp.buttons[i] && gp.buttons[i].pressed; });
+  for (const k in st) if (!!st[k] !== !!padPrev[k]) { padPrev[k] = st[k];
+    if (k === 'no') post({ t: 'btn', n: 0x28, on: !!st[k] }); else if (k === 'yes') post({ t: 'btn', n: 0x29, on: !!st[k] }); else if (st[k]) keyDown(+k.slice(1), 100); else keyUp(+k.slice(1)); }
+}
+
+/* ================= Dateien ================= */
+function download(data, name, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+async function inflate(data, fmt) { return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer()); }
+/* Archive auspacken: liefert alle enthaltenen Dateien als {name, data} */
+async function unpackAll(name, b) {
+  if (b[0] === 0x1f && b[1] === 0x8b) return unpackAll(name.replace(/\.gz$/i, ''), await inflate(b, 'gzip'));
+  if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 3) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), dec = new TextDecoder(), out = [];
+    let e = b.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) return [];
+    let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+    for (let k = 0; k < n && dv.getUint32(p, true) === 0x02014b50; k++) {
+      const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      const nm = dec.decode(b.subarray(p + 46, p + 46 + nl)), ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = b.subarray(ds, ds + csz);
+      if (!nm.endsWith('/')) out.push(...await unpackAll(nm, meth === 8 ? await inflate(raw, 'deflate-raw') : raw));
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  }
+  return [{ name, data: b }];
+}
+function findBank(b) {            /* 4096 Byte Stimmdaten aus .syx (32er-Bulk) oder Rohdaten */
+  for (let i = 0; i + 4102 <= b.length; i++) if (b[i] === 0xF0 && b[i + 1] === 0x43 && b[i + 3] === 9) return b.slice(i + 6, i + 6 + 4096);
+  return b.length === 4096 ? b.slice() : null;
+}
+function bulkSyx(d) { let sum = 0; for (const x of d) sum += x; const o = new Uint8Array(4104); o.set([0xF0, 0x43, 0, 9, 0x20, 0]); o.set(d, 6); o[4102] = (128 - (sum & 127)) & 127; o[4103] = 0xF7; return o; }
+async function handleFile(f, want) {
+  const text = /\.(json|sym)$/i.test(f.name);
+  if (/\.json$/i.test(f.name)) { loadStateText(await f.text()); return; }
+  if (/\.sym$/i.test(f.name) || want === 'sym') { const n = loadSyms(await f.text()); status(n + ' Symbole geladen'); return; }
+  const files = await unpackAll(f.name, new Uint8Array(await f.arrayBuffer()));
+  for (const e of files) {
+    if (e.data.length === 16384 && (e.data[0x3FFE] << 8 | e.data[0x3FFF]) >= 0xC000 && want !== 'bank' && want !== 'cart') { await boot(e.data.slice()); status('ROM geladen'); return; }
+    const bank = findBank(e.data);
+    if (bank) {
+      if (!booted) { alert('Erst das Firmware-ROM laden.'); return; }
+      if (want === 'cart') { post({ t: 'cart', d: bank, protect: true }); status('Cartridge eingelegt (schreibgeschützt) – MEMORY CART und 1–32 wählen'); }
+      else { post({ t: 'ram', d: bank, o: 0, reset: true }); status('Bank im internen Speicher – MEMORY INT und 1–32 wählen'); }
+      return;
+    }
+  }
+  alert(want === 'rom' ? 'Kein DX7-Firmware-ROM gefunden: erwartet wird eine Datei mit 16 384 Byte ($C000–$FFFF), deren Reset-Vektor ins ROM zeigt.' : 'Die Datei enthält weder ein Firmware-ROM (16 384 Byte) noch eine DX7-Bank (32 Stimmen, 4096 Byte Stimmdaten).');
+}
+const pick = (btn, inp, want) => { $(btn).onclick = () => $(inp).click(); $(inp).onchange = () => { const f = $(inp).files[0]; $(inp).value = ''; if (f) handleFile(f, want); }; };
+pick('romload', 'romfile', 'rom'); pick('symload', 'symfile', 'sym'); pick('syxload', 'syxfile', 'bank'); pick('crtload', 'crtfile', 'cart');
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f, $('t-media').classList.contains('on') && e.target.closest && e.target.closest('#crtinfo,#crtload') ? 'cart' : ''); });
+$('syxsave').onclick = async () => { if (!booted) return; const m = await ask({ t: 'snap' }); download(bulkSyx(m.s.ram.subarray(0, 4096)), 'dx7-internal.syx', 'application/octet-stream'); };
+$('crtsave').onclick = async () => { if (!booted) return; const m = await ask({ t: 'snap' }); if (!m.s.cart) { status('Keine Cartridge eingelegt'); return; } download(bulkSyx(m.s.cart), 'dx7-cartridge.syx', 'application/octet-stream'); };
+$('crtnew').onclick = () => { const d = new Uint8Array(4096); for (let k = 0; k < 32; k++) d.set(INIT_VOICE, k * 128); post({ t: 'cart', d, protect: false }); status('Leere RAM-Cartridge eingelegt (beschreibbar)'); };
+$('crteject').onclick = () => { post({ t: 'cart', d: null }); status('Cartridge ausgeworfen'); };
+$('crtprot').onclick = () => post({ t: 'protect', v: !(UI && UI.cartProtect) });
+
+/* ================= Zustand: Datei, Schnellspeicher, Gesamt-HTML ================= */
+function enc(o) {
+  if (o === null || typeof o !== 'object') return o;
+  if (ArrayBuffer.isView(o)) return { $: o.constructor.name, b: b64(new Uint8Array(o.buffer, o.byteOffset, o.byteLength)) };
+  if (Array.isArray(o)) return o.map(enc);
+  const r = {}; for (const k in o) r[k] = enc(o[k]); return r;
+}
+function dec(o) {
+  if (o === null || typeof o !== 'object') return o;
+  if (o.$ && typeof o.b === 'string') { const u = unb64(o.b); return new (window[o.$])(u.buffer); }
+  if (Array.isArray(o)) return o.map(dec);
+  const r = {}; for (const k in o) r[k] = dec(o[k]); return r;
+}
+async function stateJson() {
+  const m = await ask({ t: 'snap' });
+  return JSON.stringify({ format: 'dx7-werkbank', version: 2, model: 'DX7 Firmware v1.8', saved: new Date().toISOString(), state: enc(m.s) });
+}
+function loadStateText(txt) {
+  let s; try { s = JSON.parse(txt); } catch (e) { alert('Die Datei ist kein gültiges JSON.'); return false; }
+  if (!s || s.format !== 'dx7-werkbank') { alert('Das ist kein Zustand der DX7-Werkbank (Feld „format“ fehlt oder ist falsch).'); return false; }
+  if (s.version !== 2 || !s.state) { alert('Dieser Zustand stammt aus einer älteren Fassung der Werkbank (Version ' + s.version + ') und passt nicht mehr.'); return false; }
+  if (!booted) { alert('Erst das Firmware-ROM laden, dann den Zustand.'); return false; }
+  post({ t: 'load', s: dec(s.state) }); status('Zustand vom ' + new Date(s.saved).toLocaleString('de-DE') + ' geladen'); return true;
+}
+$('stsave').onclick = async () => { if (booted) download(await stateJson(), 'dx7-zustand.json', 'application/json'); };
+$('stload').onclick = () => $('stfile').click();
+$('stfile').onchange = async () => { const f = $('stfile').files[0]; $('stfile').value = ''; if (f) loadStateText(await f.text()); };
+/* Schnellspeicher: IndexedDB, ohne geht die Seite trotzdem */
+function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open('dx7-werkbank', 1); r.onupgradeneeded = () => r.result.createObjectStore('slots'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
+async function slotSave() {
+  if (!booted) return; const k = 'platz' + $('slot').value;
+  try { const j = await stateJson(), db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('slots', 'readwrite'); tx.objectStore('slots').put(j, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); status('Zustand in Platz ' + $('slot').value + ' gesichert'); }
+  catch (e) { status('Schnellspeicher nicht verfügbar – bitte „sichern“ als Datei benutzen'); }
+}
+async function slotLoad() {
+  const k = 'platz' + $('slot').value;
+  try { const db = await idb(); const j = await new Promise((res, rej) => { const r = db.transaction('slots').objectStore('slots').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); if (!j) { status('Platz ' + $('slot').value + ' ist leer'); return; } loadStateText(j); }
+  catch (e) { status('Schnellspeicher nicht verfügbar'); }
+}
+$('slsave').onclick = slotSave; $('slload').onclick = slotLoad;
+/* Gesamt-HTML: Kopie der Seite mit einem Datenblock vor dem ersten Skript */
+$('bundle').onclick = async () => {
+  if (!booted) { status('Erst das ROM laden'); return; }
+  const m = await ask({ t: 'snap' }), full = $('bundlest').checked;
+  const B = { v: 1, saved: new Date().toISOString(), rom: INTERN ? null : b64(m.rom), gain: +$('vol').value, syms: INTERN ? null : [...SYM].map(([a, n]) => n + '=' + hex(a, 4)).join(','),
+    state: full ? enc(m.s) : null, ram: full ? null : b64(m.s.ram), cart: full || !m.s.cart ? null : b64(m.s.cart), cartProtect: m.s.cartProtect };
+  const tagA = '<scr' + 'ipt id="dx7bun' + 'dle">', tagB = '</scr' + 'ipt>';
+  let src = PAGE_SRC; const i0 = src.indexOf(tagA);
+  if (i0 >= 0) src = src.slice(0, i0) + src.slice(src.indexOf(tagB, i0) + tagB.length);
+  const blk = tagA + 'const BUNDLE = ' + JSON.stringify(B).replace(/</g, '\\u003c') + ';' + tagB + '\n', i = src.indexOf('<scr' + 'ipt');
+  download(src.slice(0, i) + blk + src.slice(i), 'dx7-werkbank-' + (UI ? UI.l1.trim().replace(/[^A-Za-z0-9]+/g, '_') : 'zustand') + '.html', 'text/html');
+  status('Gesamt-HTML gespeichert' + (full ? ' (mit laufendem Zustand)' : ' (startet neu mit diesem Speicherinhalt)'));
+};
+async function applyBundle(B) {
+  const rom = B.rom ? unb64(B.rom) : (INTERN ? unb64(ROM_B64) : null); if (!rom) { needRom(); return; }
+  if (B.syms) loadSyms(B.syms);
+  if (B.gain !== undefined) $('vol').value = B.gain;
+  if (B.state) await boot(rom, { keepRam: true, state: dec(B.state) });
+  else await boot(rom, { ram: unb64(B.ram), cart: B.cart ? unb64(B.cart) : null });
+  if (B.cart && !B.state) post({ t: 'protect', v: !!B.cartProtect });
+  post({ t: 'gain', v: +$('vol').value / 100 });
+  status('Gespeicherter Stand vom ' + new Date(B.saved).toLocaleString('de-DE'));
+}
+
+/* ================= MIDI ================= */
+let midiAcc = null, txCount = 0, syxBuf = null, lastSyx = null;
+function midiIn(d, at) { const b = []; for (const x of d) if (x !== 0xFE && x !== 0xF8) b.push(x); if (b.length) post(at !== undefined ? { t: 'midi', d: b, at } : { t: 'midi', d: b }); }
+function midiOutBytes(tx) {
+  txCount += tx.length; const fwd = [];
+  for (const b of tx) {
+    if (b === 0xF0) syxBuf = [b];
+    else if (syxBuf) { syxBuf.push(b); if (b === 0xF7) { lastSyx = new Uint8Array(syxBuf); syxBuf = null; status('SysEx von der Firmware empfangen: ' + lastSyx.length + ' Byte – unter „Speicher & MIDI“ speichern'); } }
+    if (b !== 0xFE) fwd.push(b);
+  }
+  if (midiAcc && fwd.length) for (const o of midiAcc.outputs.values()) { try { o.send(fwd); } catch (e) { /* unvollstaendige Nachricht: MIDI OUT des Browsers nimmt nur ganze Nachrichten */ } }
+  $('midiinfo').textContent = 'MIDI OUT: ' + txCount + ' Byte gesendet' + (lastSyx ? ', letzter SysEx-Block ' + lastSyx.length + ' Byte' : '') + '.';
+}
+$('syxdump').onclick = () => { if (!lastSyx) { status('Die Firmware hat noch keinen SysEx-Block gesendet'); return; } download(lastSyx, 'dx7-dump.syx', 'application/octet-stream'); };
+$('midiconn').onclick = () => {
+  if (!navigator.requestMIDIAccess) { status('Dieser Browser kennt kein Web MIDI'); return; }
+  navigator.requestMIDIAccess({ sysex: true }).catch(() => navigator.requestMIDIAccess()).then(acc => {
+    midiAcc = acc; const wire = () => { for (const i of acc.inputs.values()) i.onmidimessage = m => midiIn(m.data); };
+    acc.onstatechange = wire; wire(); $('midiconn').classList.add('on'); status('MIDI verbunden: ' + acc.inputs.size + ' Eingang/Eingänge, ' + acc.outputs.size + ' Ausgang/Ausgänge');
+  }).catch(e => status('MIDI abgelehnt: ' + e.message));
+};
+/* Sequencer im Browser (sequencer.html): rohe MIDI-Bytes mit Soll-Zeit ueber BroadcastChannel */
+let bc = null; const remNotes = new Set();
+function announce() { if (bc) bc.postMessage({ hello: 'dx7', audio: !!(ctx && ctx.state === 'running' && booted), ch: 0 }); }
+if ('BroadcastChannel' in window) {
+  bc = new BroadcastChannel('smallcircuits-midi');
+  bc.onmessage = e => {
+    const m = e.data || {};
+    if (m.ping) { announce(); return; }
+    if (m.flush) { post({ t: 'flush' }); const off = []; remNotes.forEach(k => off.push(0x80 | (k >> 8), k & 127, 0)); remNotes.clear(); if (off.length) midiIn(off); return; }
+    if (!m.d || !ctx || !booted) return;
+    const d = m.d, cmd = d[0] & 0xF0, k = ((d[0] & 15) << 8) | d[1];
+    if (cmd === 0x90 && d[2] > 0) remNotes.add(k); else if (cmd === 0x80 || cmd === 0x90) remNotes.delete(k);
+    midiIn(d, ctx.currentTime + Math.max(0, (m.at - (performance.timeOrigin + performance.now())) / 1000) + 0.03);
+  };
+}
+
+/* ================= Start ================= */
+if (typeof SYM_TXT !== 'undefined' && SYM_TXT) loadSyms(SYM_TXT);
+showBps(); drawLed([0xFF, 0xFF]); $('lcd').textContent = '                \n                ';
+if (typeof BUNDLE !== 'undefined') applyBundle(BUNDLE);
+else if (INTERN) boot(unb64(ROM_B64));
+else needRom();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
