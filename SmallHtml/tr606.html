@@ -177,7 +177,7 @@ canvas{background:#0b0b0b;border-radius:5px;width:100%;display:block}
         <tr><th>Modi</th><td>Pattern Write, Pattern Play, Track Write, Track Play</td></tr>
       </table>
       <h2>So ist der Klang nachgebaut</h2>
-      <p>Bassdrum: ein kurzer Triggerpuls stößt zwei Bridged-T-Resonatoren an, 60 Hz für den Körper und 130 Hz für den Klick. Snare: zwei Körper-Resonatoren plus weißes Rauschen über Hoch- und Tiefpass. Toms: Resonatoren mit kleinem Tonhöhenabfall nach dem Anschlag. Hi-Hats und Becken: sechs Rechteckoszillatoren (245, 306, 365, 415, 437 und 619 Hz) über Band- und Hochpässe, danach ein exponentieller VCA. Open und Closed Hi-Hat teilen sich den VCA (Closed würgt Open ab, beide zugleich ergeben einen eigenen Klang), und wie beim Original hängt die Ausklingzeit der Open Hi-Hat vom Tempo-Regler ab. Accent hebt alle Instrumente des Schritts gemeinsam an. Alles wird probengenau in einem AudioWorklet gerechnet. Die „Mods“ sind Erweiterungen, die es am Original nicht gibt (so wie die verbreiteten Umbauten).</p>
+      <p>Bassdrum: ein kurzer Triggerpuls stößt zwei Bridged-T-Resonatoren an, 60 Hz für den Körper und 130 Hz für den Klick. Snare: zwei Körper-Resonatoren plus weißes Rauschen über Hoch- und Tiefpass. Toms: Resonatoren mit kleinem Tonhöhenabfall nach dem Anschlag. Hi-Hats und Becken: sechs Rechteckoszillatoren (245, 306, 365, 415, 437 und 619 Hz) über Band- und Hochpässe, danach ein exponentieller VCA. Open und Closed Hi-Hat teilen sich den VCA (Closed würgt Open ab, beide zugleich ergeben einen eigenen Klang), und wie beim Original hängt die Ausklingzeit der Open Hi-Hat vom Tempo-Regler ab (im Blockschaltbild der Service Notes: „Envelope Shut Off“ am Tempo-Takt). Accent hebt alle Instrumente des Schritts gemeinsam an. Alles wird probengenau in einem AudioWorklet gerechnet. Die „Mods“ sind Erweiterungen, die es am Original nicht gibt (so wie die verbreiteten Umbauten).</p>
       <h2>Bedienung</h2>
       <p><b>Pattern Write</b>: Gruppe I/II und Pattern 1–16 mit den Tasten unten wählen, dann im Raster Schläge setzen (Klick auf das Feld). Ein Klick auf den Instrumentnamen links wählt das Instrument für die 16 Schritttasten, wie am Gerät. <b>Pattern Play</b>: Pattern-Taste während des Spielens merkt das nächste Pattern vor (es beginnt am Taktende). <b>Track Write</b>: Takte aus Patterns zu einem Track zusammensetzen. <b>Track Play</b>: Track abspielen. Die Länge eines Patterns (1–16 Schritte) erlaubt z. B. 12 Schritte für Triolen.</p>
       <h2>Tasten</h2>
@@ -203,7 +203,7 @@ canvas{background:#0b0b0b;border-radius:5px;width:100%;display:block}
       <p>„Zustand sichern“ schreibt alle Patterns, Tracks und Regler als JSON (Format <code>tr606-werkbank</code>). „Alles in einer HTML-Datei“ bettet sie in eine Kopie dieser Seite ein. „Als WAV“ rechnet das Pattern (bzw. den ganzen Track) ohne Echtzeit in eine Audiodatei. Im Browser wird nichts gespeichert.</p>
     </div>
   </div>
-  <div class="fuss">TR-606-Werkbank · Nachbildung ohne Original-Bauteile · Teil der Reihe mit <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sh101.html">SH-101</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/mc202.html">MC-202</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/tb303.html">TB-303</a> ·
+  <div class="fuss">TR-606-Werkbank · Nachbildung ohne Original-Bauteile · Teil der Reihe mit <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/tb303.html">TB-303</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/tr808.html">TR-808</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/tr909.html">TR-909</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/sh101.html">SH-101</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/mc202.html">MC-202</a>, <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/tb303.html">TB-303</a> ·
     <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></div>
 </div>
 <script>
@@ -441,6 +441,11 @@ class TR606 extends AudioWorkletProcessor {
     let t = currentTime;
     for (let i = 0; i < N; i++, t += 1 / sr) {
       while (ev.length && ev[0].time <= t) this.schlag(ev.shift());
+      // Toms: Tonhöhe nach dem Anschlag nachführen (alle 8 Abtastwerte statt je Block – unabhängig von der Blocklänge)
+      if ((i & 7) === 0) {
+        if (this.ltF && this.ltT < 0.08) { this.ltT += 8 / sr; this.lt.stelle(this.ltF * (1 + 0.06 * Math.exp(-this.ltT / 0.02)), 0.13, sr); }
+        if (this.htF && this.htT < 0.08) { this.htT += 8 / sr; this.ht.stelle(this.htF * (1 + 0.06 * Math.exp(-this.htT / 0.02)), 0.12, sr); }
+      }
       let mix = 0;
       // Bassdrum: Puls in zwei Resonatoren, leicht gesättigt
       let x = 0; if (this.bdPuls > 0) { x = 1; this.bdPuls--; }
@@ -479,9 +484,6 @@ class TR606 extends AudioWorkletProcessor {
       }
       out[i] = Math.tanh(mix * P.vol * 1.1) * 0.85;
     }
-    // Toms: Tonhöhe nach dem Anschlag nachführen (je Block)
-    if (this.ltF && this.ltT < 0.08) { this.ltT += N / sr; this.lt.stelle(this.ltF * (1 + 0.06 * Math.exp(-this.ltT / 0.02)), 0.13, sr); }
-    if (this.htF && this.htT < 0.08) { this.htT += N / sr; this.ht.stelle(this.htF * (1 + 0.06 * Math.exp(-this.htT / 0.02)), 0.12, sr); }
     for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out);
     if (++this.mon >= 8) { this.mon = 0; this.port.postMessage({ mon: 1, peak: this.peak, hh: this.hhEnv, cy: this.cyEnv }); for (const k in this.peak) this.peak[k] = 0; }
     return true;
