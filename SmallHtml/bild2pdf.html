@@ -806,6 +806,11 @@ input[type=color]#scolor{
         <option value="raster">Seiten neu rastern</option>
       </select>
     </label>
+    <label class="check">
+      <input type="checkbox" id="kthumb" checked>
+      <span>Seitenvorschauen und Altlasten entfernen
+        <small>Wirft eingebettete Vorschaubilder (/Thumb) und unbenutzte Objekte hinaus. Betrachter zeichnen Vorschauen ohnehin selbst.</small></span>
+    </label>
     <p class="hint" id="kmodehint">Nur die eingebetteten Bilder werden verkleinert. Text, OCR-Schicht, Links und Formularfelder bleiben erhalten.</p>
   </div>
 
@@ -6034,7 +6039,8 @@ function kcfg(){
     color:   $("#kcolor").value,
     quality: (+$("#kquality").value || 70) / 100,
     auto:    $("#kauto").checked,
-    thr:     +$("#kthr").value || 160
+    thr:     +$("#kthr").value || 160,
+    thumb:   $("#kthumb").checked
   };
 }
 function kstate(){
@@ -6255,6 +6261,7 @@ async function krecode(c, rows){
   const refs = new Map();
   for (const [ref] of doc.context.enumerateIndirectObjects()) refs.set(ref.objectNumber, ref);
   const N = PDFLib.PDFName;
+  kstripped = c.thumb ? kstrip(doc, PDFLib) : null;
 
   const list = [...found.values()];
   let done = 0;
@@ -6297,6 +6304,46 @@ async function krecode(c, rows){
   }
   kprog(.93, "PDF wird geschrieben …");
   return doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false });
+}
+
+/* Vorschaubilder (/Thumb) und nicht mehr erreichbare Objekte entfernen.
+   pdf-lib schreibt sonst jedes Objekt der Datei mit, auch verwaiste. */
+let kstripped = null;
+function kstrip(doc, PDFLib){
+  const N = PDFLib.PDFName, ctx = doc.context;
+  let tn = 0, tb = 0;
+  for (const pg of doc.getPages()){
+    const node = pg.node, t = node.get(N.of("Thumb"));
+    if (!t) continue;
+    const o = t instanceof PDFLib.PDFRef ? ctx.lookup(t) : t;
+    if (o && o.contents) tb += o.contents.length;
+    node.delete(N.of("Thumb")); tn++;
+  }
+  const seen = new Set(), stack = [];
+  const ti = ctx.trailerInfo;
+  for (const k of ["Root", "Info", "Encrypt", "ID"]) if (ti[k]) stack.push(ti[k]);
+  while (stack.length){
+    const v = stack.pop();
+    if (!v) continue;
+    if (v instanceof PDFLib.PDFRef){
+      const key = v.objectNumber + " " + v.generationNumber;
+      if (seen.has(key)) continue;
+      seen.add(key); stack.push(ctx.lookup(v));
+    } else if (v instanceof PDFLib.PDFDict){
+      for (const [, x] of v.entries()) stack.push(x);
+    } else if (v instanceof PDFLib.PDFArray){
+      for (const x of v.asArray()) stack.push(x);
+    } else if (v.dict instanceof PDFLib.PDFDict){
+      stack.push(v.dict);
+    }
+  }
+  let on = 0, ob = 0;
+  for (const [ref, o] of ctx.enumerateIndirectObjects()){
+    if (seen.has(ref.objectNumber + " " + ref.generationNumber)) continue;
+    if (o && o.contents) ob += o.contents.length;
+    ctx.delete(ref); on++;
+  }
+  return { tn, tb, on, ob };
 }
 
 /* ---------- b) Seiten neu rastern ---------- */
@@ -6379,15 +6426,17 @@ async function kmake(){
     try{ koutjs = await LIBS.open(kout); }catch(e){ koutjs = null; console.error(e); }
     kprog(1);
     kshow(rows, c);
+    const sx = (c.mode === "recode" && kstripped && kstripped.on)
+      ? ` ${kstripped.tn ? kstripped.tn + " Seitenvorschauen und " : ""}${kstripped.on} unbenutzte Objekte (${kb(kstripped.ob)}) entfernt.` : "";
     const changed = rows.filter(r => !r.kept).length;
     const t = ((performance.now() - t0) / 1000).toFixed(1);
     if (kout.length >= kbytes.length)
       ksay(`Kein Gewinn: ${kb(kout.length)} statt ${kb(kbytes.length)}. Niedrigere Auflösung, Graustufen oder Schwarzweiß versuchen.`, "err");
     else if (c.mode === "recode" && !changed)
-      ksay(`Kein Bild ließ sich verkleinern. „Seiten neu rastern“ oder eine niedrigere Auflösung versuchen.`, "err");
+      ksay(sx ? `Kein Bild neu kodiert, aber:` + sx + ` Jetzt ${kb(kout.length)} statt ${kb(kbytes.length)}.` : `Kein Bild ließ sich verkleinern. „Seiten neu rastern“ oder eine niedrigere Auflösung versuchen.`, sx ? "ok" : "err");
     else if (c.mode === "recode" && c.dpi > 0 && !c.edge && rows.some(r => r.oldSize > 6000 && r.dpi > 0 && r.dpi <= c.dpi * 1.08))
-      ksay(`Fertig in ${t} s — ${changed} von ${rows.length} Bildern ersetzt, aber nur neu kodiert: Die Seiten sind so groß angelegt, dass die Bilder rechnerisch nur ${Math.round(Math.min(...rows.filter(r => r.dpi > 0).map(r => r.dpi)))} dpi haben. Für mehr Gewinn „Lange Bildkante höchstens“ setzen.`, "ok");
-    else ksay(`Fertig in ${t} s — ${c.mode === "recode" ? changed + " von " + rows.length + " Bildern ersetzt" : rows.length + " Seiten gerastert"}.`, "ok");
+      ksay(`Fertig in ${t} s — ${changed} von ${rows.length} Bildern ersetzt, aber nur neu kodiert: Die Seiten sind so groß angelegt, dass die Bilder rechnerisch nur ${Math.round(Math.min(...rows.filter(r => r.dpi > 0).map(r => r.dpi)))} dpi haben. Für mehr Gewinn „Lange Bildkante höchstens“ setzen.` + sx, "ok");
+    else ksay(`Fertig in ${t} s — ${c.mode === "recode" ? changed + " von " + rows.length + " Bildern ersetzt" : rows.length + " Seiten gerastert"}.` + sx, "ok");
   }catch(err){
     console.error(err);
     kout = null;
