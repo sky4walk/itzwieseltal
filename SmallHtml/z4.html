@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Z4-Werkbank</title>
+<meta name="claude:search" content="Emulator der Zuse Z4 (1945/1950, ETH Zürich) im Browser: Relaisrechner mit halblogarithmischem Rechenwerk, Speicherwerk mit 64 Zellen, zwei Filmabtastern, Locher, Lampenfeld, Schreibmaschine und Protokollfeld. Rechenplan, Unterplan, bedingter Sprung, Superplan, Debugger, Zustand sichern. Konrad Zuse, Retro-Computer, Werkbank, Simulator.">
+<style>
+:root{--bg:#1c2025;--fg:#e6e2d8;--dim:#98a1aa;--card:#262b32;--line:#39414b;--acc:#f0b54a;--paper:#f4efdf;--ink:#22201b}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline}
+h1{margin:0;font-size:1.4rem}
+header p{margin:0;color:var(--dim);font-size:.9rem}
+a{color:var(--acc)}
+main{max-width:1380px;margin:0 auto;padding:12px 16px 30px}
+h2{font-size:1rem;margin:0 0 8px;color:var(--acc)}
+h3{font-size:.92rem;margin:12px 0 6px;color:#d8c9a6}
+.mono,pre,code,textarea,.regs td,.mem td,.lst td{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;position:sticky;top:0;z-index:5}
+.toolbar .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+button.b,select,input[type=number],input[type=text]{background:#323943;color:var(--fg);border:1px solid #4a535e;border-radius:5px;padding:5px 9px;font:inherit;font-size:.86rem}
+button.b{cursor:pointer;white-space:nowrap}
+button.b:hover{border-color:var(--acc)}
+button.b.on{background:#5b4416;border-color:var(--acc)}
+label.ck{font-size:.86rem;color:var(--dim);display:inline-flex;align-items:center;gap:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 0;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--dim);padding:7px 14px;font:inherit;cursor:pointer;border-radius:6px 6px 0 0}
+.tabs button.act{background:var(--card);border-color:var(--line);color:var(--fg)}
+.tab{display:none;padding-top:14px}
+.tab.act{display:block}
+.bench{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+@media (max-width:1080px){.bench{grid-template-columns:1fr}}
+.bench>div{min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card+.card{margin-top:14px}
+.status{font-size:.9rem;margin:8px 2px 0;color:#dfe5e8;min-height:1.4em}
+.status b{color:var(--acc)}
+.status.err{color:#ff9a8c}
+.hint{font-size:.82rem;color:var(--dim);margin:6px 0 0}
+kbd{background:#333a43;border:1px solid #4a525c;border-radius:3px;padding:0 4px;font-size:.8rem;color:var(--fg)}
+.flexbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+/* Pult */
+.pult{background:linear-gradient(#7d8587,#5f6669);border-radius:10px;padding:12px;box-shadow:0 6px 18px #0008,inset 0 1px 0 #ffffff33}
+.brand{display:flex;justify-content:space-between;align-items:baseline;color:#f4f4ef;margin:0 4px 8px}
+.brand b{letter-spacing:.35em;font-size:1.05rem}
+.brand span{font-size:.75rem;opacity:.85}
+.lf{background:#2c2f30;border-radius:6px;padding:8px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+.lgrid{display:grid;grid-template-columns:14px repeat(9,22px);gap:3px 4px;align-items:center;justify-items:center}
+.lgrid span{font:700 .6rem system-ui;color:#b9b5a8}
+.lamp{width:14px;height:14px;border-radius:50%;background:#3d2f22;box-shadow:inset 0 2px 3px #000a,0 0 0 2px #1d1f20}
+.lamp.on{background:radial-gradient(circle at 40% 35%,#fffbe8,#ffcf63 45%,#e2861b 82%);box-shadow:0 0 9px 3px #ffb54a99,0 0 0 2px #1d1f20}
+.lamp.red.on{background:radial-gradient(circle at 40% 35%,#fff,#ff8c7a 45%,#d0281a 82%);box-shadow:0 0 9px 3px #ff5a4a99,0 0 0 2px #1d1f20}
+.lamp.grn.on{background:radial-gradient(circle at 40% 35%,#f4fff0,#8ef58a 45%,#2e9e2a 82%);box-shadow:0 0 9px 3px #7cff6a88,0 0 0 2px #1d1f20}
+.lside{display:flex;flex-direction:column;gap:6px}
+.lrow{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.ll{display:flex;flex-direction:column;align-items:center;gap:2px;font:700 .58rem system-ui;color:#d8d4c8;min-width:22px}
+.sig{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.sig .ll{flex-direction:row;gap:5px;font-size:.66rem}
+.ctl{background:#d7d3c6;border-radius:6px;padding:10px;margin-top:10px;color:#2a2a2a}
+.ctl h4{margin:0 0 6px;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:#4a463c}
+.keys{display:flex;flex-wrap:wrap;gap:5px}
+.pk{min-width:40px;height:32px;border-radius:4px;border:1px solid #6c675a;background:linear-gradient(#fbfaf5,#d6d0c0);box-shadow:0 3px 0 #918a76,0 4px 6px #0004;cursor:pointer;font:700 .74rem system-ui;padding:0 7px;color:#222;touch-action:manipulation}
+.pk:active{transform:translateY(2px);box-shadow:0 1px 0 #918a76}
+.pk.grn{background:linear-gradient(#a5e3a0,#4f9e48);color:#fff}
+.pk.red{background:linear-gradient(#f08a80,#c4473d);color:#fff}
+.pk.org{background:linear-gradient(#ffd08a,#e08b28);color:#2a1a00}
+.pk.blu{background:linear-gradient(#bcd6f2,#6d9bd0)}
+.ctl input[type=text],.ctl input[type=number],.ctl select{background:#fbfaf5;color:#222;border:1px solid #6c675a;font-size:.95rem}
+.kgrp{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px}
+.kgrp>span{font:700 .62rem system-ui;color:#5a5548;min-width:74px;text-transform:uppercase;letter-spacing:.04em}
+.pend{font:700 1rem ui-monospace,Consolas,monospace;background:#2c2f30;color:#ffcf63;border-radius:4px;padding:4px 10px;min-width:90px;text-align:center;display:inline-block}
+canvas.film{width:100%;height:74px;display:block;border-radius:5px;background:#111}
+.reader{margin-top:10px}
+.reader .hd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;font-size:.86rem}
+.reader .hd b{color:var(--acc)}
+.paper{background:var(--paper);color:var(--ink);border-radius:4px;padding:10px 12px;min-height:150px;max-height:330px;overflow:auto;margin:0;font-size:.86rem;white-space:pre}
+.proto{display:grid;grid-template-columns:18px repeat(5,1fr);gap:3px;align-items:center}
+.proto span{font-size:.7rem;color:var(--dim);text-align:center}
+.proto input{width:100%;min-width:0;background:#e9e4d2;color:#222;border:1px solid #8d8776;border-radius:3px;padding:3px 4px;font-size:.78rem}
+.proto input.lit{background:#ffd76a;box-shadow:0 0 10px 2px #ffb54a;border-color:#e2861b}
+.proto input:disabled{background:#55595c;border-color:#444}
+table{border-collapse:collapse}
+.regs td{padding:2px 10px 2px 0;font-size:.86rem}
+.mem{width:100%}
+.mem td{border:1px solid var(--line);padding:3px 5px;font-size:.78rem;cursor:pointer;width:12.5%;vertical-align:top}
+.mem td i{display:block;font-style:normal;color:var(--dim);font-size:.66rem}
+.mem td:hover{border-color:var(--acc)}
+.lstw{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:5px}
+.lst{width:100%}
+.lst td{padding:1px 8px;font-size:.8rem;white-space:nowrap}
+.lst tr{cursor:pointer}
+.lst tr.cur{background:#5b4416}
+.lst tr.bp td:first-child{color:#ff6a5a;font-weight:700}
+.lst .h{letter-spacing:1px;color:#d9a441}
+textarea{width:100%;min-height:230px;background:#15181c;color:#e6e2d8;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:.84rem;line-height:1.4;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+.info table td,.info table th{border:1px solid var(--line);padding:4px 8px;font-size:.84rem;text-align:left;vertical-align:top}
+.info p,.info li{max-width:78ch}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#000d;color:#fff;padding:8px 16px;border-radius:20px;font-size:.88rem;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20}
+#toast.on{opacity:1}
+footer{color:var(--dim);font-size:.82rem;text-align:center;padding:10px 16px 26px}
+.blink{animation:bl .7s steps(2) infinite}@keyframes bl{50%{filter:brightness(.35)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Z4-Werkbank</h1>
+  <p>Konrad Zuses Relaisrechner Z4 in der Zürcher Ausbaustufe (ETH, 1950–1955) · nach der Bedienungsanweisung von 1952</p>
+  <p>Mehr auf <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></p>
+</header>
+<main>
+<div class="toolbar">
+  <button class="b" id="bRun" title="F8">▶ Impulsgeber Start</button>
+  <button class="b" id="bStep" title="F7">⏭ Einzelschritt</button>
+  <button class="b" id="bReset" title="Rechenwerk löschen, Filme an den Anfang – Speicherwerk bleibt">↺ Rücksetzen</button>
+  <button class="b" id="bCold" title="Alles löschen, auch Speicherwerk und Filme">⏻ Kaltstart</button>
+  <span class="sep"></span>
+  <label class="ck">Gangart <select id="gang"><option value="1">1 · Rechnen</option><option value="2">2 · Rechenplan fertigen</option><option value="4">4 · Zahlenstreifen fertigen</option><option value="5">5 · Zahlenstreifen ablesen</option><option value="9">9 · Konstante auf Rechenplan</option></select></label>
+  <label class="ck">Tempo <select id="speed"><option value="1">Original</option><option value="10" selected>10×</option><option value="100">100×</option><option value="0">Turbo</option></select></label>
+  <span class="sep"></span>
+  <button class="b" id="bSave">💾 Zustand sichern</button>
+  <button class="b" id="bLoad">📂 laden</button>
+  <button class="b" id="bQS" title="Bild↓">Schnell sichern</button>
+  <button class="b" id="bQL" title="Ende">Schnell laden</button>
+  <button class="b" id="bBundle">📦 Alles in einer HTML-Datei</button>
+  <label class="ck"><input type="checkbox" id="bundleState" checked> mit Stand</label>
+  <button class="b" id="bFull">⛶</button>
+  <input type="file" id="fileState" accept=".json" hidden><input type="file" id="fileTape" accept=".txt,.z4,.gz,text/plain" hidden>
+</div>
+<div class="status" id="status"></div>
+<div class="tabs" id="tabs">
+  <button data-t="tPult" class="act">Pult</button><button data-t="tPlan">Rechenplan</button><button data-t="tDbg">Speicher &amp; Debugger</button><button data-t="tInfo">Info &amp; Tasten</button>
+</div>
+
+<section class="tab act" id="tPult">
+<div class="bench">
+<div>
+  <div class="pult">
+    <div class="brand"><b>ZUSE Z4</b><span>Institut für angewandte Mathematik · ETH Zürich</span></div>
+    <div class="lf">
+      <div class="lgrid" id="lgrid"></div>
+      <div class="lside">
+        <div class="lrow" id="lsign"></div>
+        <div class="lrow" id="lfac"></div>
+        <div class="lrow" id="lspec"></div>
+        <div class="mono" id="lplain" style="color:#ffcf63;font-size:.95rem;min-height:1.3em"></div>
+      </div>
+    </div>
+    <div class="sig" id="sig"></div>
+    <div class="ctl">
+      <h4>Zahlentastatur</h4>
+      <div class="kgrp">
+        <input type="text" id="num" placeholder="z. B. 3,70501" size="12" autocomplete="off" inputmode="decimal">
+        <select id="fac" title="Zehnerpotenz"><option value="-3">·10⁻¹⁸</option><option value="-2">·10⁻¹²</option><option value="-1">·10⁻⁶</option><option value="0" selected>·1</option><option value="1">·10⁶</option><option value="2">·10¹²</option><option value="3">·10¹⁸</option></select>
+        <button class="pk grn" id="kFertig">Fertig</button><button class="pk red" id="kIrrtum">Irrtum</button>
+        <button class="pk org" id="kLfl">Lampenfeldlöschung</button>
+        <button class="pk" data-sp="0">0</button><button class="pk" data-sp="∞">∞</button><button class="pk" data-sp="?">?</button>
+        <button class="pk blu" id="kAblesen" title="Gangart 5: nächste Zahl vom Zahlenstreifen in At1 ins Lampenfeld">Zahl ablesen</button>
+      </div>
+      <h4>Befehlstastatur <span style="text-transform:none;letter-spacing:0;font-weight:400">· Befehl im Lampenfeld: <span class="pend" id="pend">–</span></span></h4>
+      <div id="bkeys"></div>
+      <div class="kgrp"><span>Steuerknöpfe</span>
+        <button class="pk red" data-ctl="irr">Irrtum</button><button class="pk" data-ctl="leer">Leerschritt</button><button class="pk org" data-ctl="auslauf">Auslauf</button><button class="pk org" data-ctl="schluss">Schluss</button>
+        <button class="pk blu" data-ctl="kontr">Kontr.</button><button class="pk blu" data-ctl="lo">Lo</button><button class="pk blu" data-ctl="lod" title="Lo dauernd: bis zum Streifenende">L̲o̲</button><button class="pk blu" data-ctl="ers">Ersetzen</button><button class="pk blu" data-ctl="zur">Zurückstellen</button><button class="pk blu" data-ctl="kop">Kop</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Abtaster und Locher</h2>
+    <div class="reader" data-r="at0"><div class="hd"><b>Abtaster 0</b><span class="nm"></span><button class="b" data-a="file">Film einlegen…</button><button class="b" data-a="rew">⏮</button><button class="b" data-a="eject">⏏</button><button class="b" data-a="save">speichern</button><button class="b" data-a="edit">→ Editor</button></div><canvas class="film" id="cAt0"></canvas></div>
+    <div class="reader" data-r="at1"><div class="hd"><b>Abtaster 1</b><span class="nm"></span><button class="b" data-a="file">Film einlegen…</button><button class="b" data-a="rew">⏮</button><button class="b" data-a="eject">⏏</button><button class="b" data-a="save">speichern</button><button class="b" data-a="edit">→ Editor</button></div><canvas class="film" id="cAt1"></canvas></div>
+    <div class="reader" data-r="punch"><div class="hd"><b>Locher</b><span class="nm"></span><button class="b" data-a="to0">→ At0 einlegen</button><button class="b" data-a="to1">→ At1 einlegen</button><label class="ck"><input type="checkbox" id="glue"> zur Schleife kleben</label><button class="b" data-a="zst" title="Befehlsstartzeichen von Hand in ein Zahlenstartzeichen ändern">St → Zahlenstart</button><button class="b" data-a="save">speichern</button><button class="b" data-a="eject">abschneiden</button></div><canvas class="film" id="cPunch"></canvas></div>
+    <p class="hint">Filme lassen sich auch per Drag &amp; Drop auf einen Abtaster einlegen (Textdatei mit Rechenplan oder Zahlenstreifen, auch .gz). Die rote Marke ist der Abtastort.</p>
+  </div>
+</div>
+<div>
+  <div class="card">
+    <h2>Rechenwerk</h2>
+    <table class="regs" id="regs"></table>
+    <p class="hint" id="opc"></p>
+  </div>
+  <div class="card">
+    <h2>Schreibmaschine</h2>
+    <pre class="paper" id="paper"></pre>
+    <div class="flexbar"><button class="b" id="bPaperClr">Neues Blatt</button><button class="b" id="bPaperSave">als Text speichern</button></div>
+  </div>
+  <div class="card">
+    <h2>Protokollfeld</h2>
+    <div class="proto" id="proto"></div>
+    <p class="hint">Protokollformular: Beschriftung frei eintragen. Zeile 0 ist die unsichtbare Ausgangsstellung; das Feld leuchtet bei ↗ oder ↘, sobald mit ↓ → ← ↑ geschaltet wurde.</p>
+  </div>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tPlan">
+  <div class="card">
+    <div class="flexbar" style="margin-top:0"><b>Beispiele:</b><select id="exSel"></select><button class="b" id="bEx">Laden</button></div>
+    <p class="hint" id="exNote"></p>
+  </div>
+  <div class="two" style="margin-top:14px">
+    <div class="card"><h2>Rechenplan für Abtaster 0 (Hauptplan)</h2><textarea id="src0" spellcheck="false"></textarea>
+      <div class="flexbar"><button class="b" id="bPunch0">Lochen und in At0 einlegen</button><button class="b" id="bDl0">Text speichern</button></div><div class="hint" id="lint0"></div></div>
+    <div class="card"><h2>Film für Abtaster 1 (Unterplan oder Zahlenstreifen)</h2><textarea id="src1" spellcheck="false"></textarea>
+      <div class="flexbar"><button class="b" id="bPunch1">Lochen und in At1 einlegen</button><button class="b" id="bDl1">Text speichern</button></div><div class="hint" id="lint1"></div></div>
+  </div>
+  <div class="card info"><h2>Schreibweise im Editor</h2>
+    <p>Befehle durch Komma, Leerzeichen oder Zeilenwechsel trennen, Kommentare mit <code>#</code>. <code>zykl.</code> klebt den Film zur Schleife. Ein Zahlenstreifen beginnt mit <code>ZSt</code>, danach eine Zahl je Eintrag (Dezimalpunkt). Konstante auf dem Rechenplan: <code>At0 2.5</code>.</p>
+    <table id="cheat"></table>
+  </div>
+</section>
+
+<section class="tab" id="tDbg">
+<div class="bench">
+<div>
+  <div class="card"><h2>Speicherwerk · 64 Zellen</h2><table class="mem" id="mem"></table><p class="hint">Zelle anklicken, um eine Dezimalzahl einzutragen (auch 0, ∞, ?). Hexadezimal mit <code>0x…</code> für ein rohes Maschinenwort.</p></div>
+  <div class="card"><h2>Rechenwerk und Schalter</h2>
+    <div class="flexbar" style="margin-top:0"><button class="b" id="bOr1">OR I setzen…</button><button class="b" id="bOr2">OR II setzen…</button><button class="b" id="bOrClr">OR I/II löschen</button></div>
+    <div class="flexbar"><label class="ck"><input type="checkbox" id="oSgn"> Schalter „sgn 0 = ?“ (sonst +1)</label><label class="ck"><input type="checkbox" id="oLfl"> Lampenfeld selbsttätig löschen</label>
+      <label class="ck">Drehzahlregler <select id="dreh"><option>0</option><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option></select></label>
+      <label class="ck"><input type="checkbox" id="padOn" checked> Gamepad</label><span class="hint" id="padState" style="margin:0"></span></div>
+  </div>
+</div>
+<div>
+  <div class="card"><h2>Filmansicht mit Haltepunkten</h2>
+    <div class="flexbar" style="margin-top:0"><select id="lstSel"><option value="at0">Abtaster 0</option><option value="at1">Abtaster 1</option><option value="punch">Locher</option></select><button class="b" id="bBpClr">Haltepunkte löschen</button><button class="b" id="bRunSt" title="läuft bis zum nächsten Startzeichen">Lauf bis nächstes St</button></div>
+    <div class="lstw" style="margin-top:8px"><table class="lst" id="lst"></table></div>
+    <p class="hint">Zeile anklicken = Haltepunkt. Lochbild: obere/untere Vierergruppe der 8 Lochstellen.</p></div>
+  <div class="card"><h2>Ablaufprotokoll (Trace)</h2><div class="lstw"><table class="lst" id="trace"></table></div><div class="flexbar"><button class="b" id="bTrDl">Trace speichern</button><button class="b" id="bTrClr">löschen</button></div></div>
+</div>
+</div>
+</section>
+
+<section class="tab info" id="tInfo">
+<div class="card">
+<h2>Die Z4 in Kürze</h2>
+<p>Konrad Zuse baute die Z4 (Versuchsmodell 4) von 1942 bis 1945 in Berlin. Rechenwerk und Leitwerk bestehen aus Telefonrelais, das Speicherwerk ist mechanisch. 1949 besah Eduard Stiefel die Maschine, 1950 kam sie – erweitert um bedingte Befehle, einen zweiten Abtaster und die Schreibmaschine – als Leihgabe an die ETH Zürich und rechnete dort bis 1955. Sie war der erste kommerziell vermietete Rechner auf dem europäischen Festland.</p>
+<table>
+<tr><th>Rechenwerk</th><td>halblogarithmisch dual, x = ±2<sup>a</sup>·b mit −64 ≤ a ≤ +63 und 1 ≤ b &lt; 2 (24 Dualstellen), zwei Operandenregister OR I und OR II</td></tr>
+<tr><th>Speicherwerk</th><td>64 Zellen zu 32 Dualstellen: 7 Exponent, 23 Mantisse, Vorzeichen, Sonderzeichen</td></tr>
+<tr><th>Sonderwerte</th><td>0, « (kleiner als 2<sup>−64</sup>), ∞, +∞, −∞, ? (unbestimmt)</td></tr>
+<tr><th>Programm</th><td>gelochter 35-mm-Kinofilm, 8 Lochstellen je Befehl; Abtaster 0 (Hauptplan), Abtaster 1 (Unterplan oder Zahlenstreifen), Locher</td></tr>
+<tr><th>Rechenzeiten</th><td>Addition 0,5–1,25 s · Multiplikation 3,5 s · Division und Wurzel 6,75 s (Drehzahlregler Stellung 4)</td></tr>
+<tr><th>Ein-/Ausgabe</th><td>Zahlentastatur (6 wesentliche Dezimalen, Faktoren 10<sup>±6</sup>, 10<sup>±12</sup>, 10<sup>±18</sup>), Lampenfeld, Protokollfeld, Schreibmaschine mit Druckschemata D, D0–D3</td></tr>
+</table>
+<h3>So rechnet man</h3>
+<ul>
+<li><b>Von Hand</b> (Gangart 1, kein Film in At0): Zahl eintasten, „Fertig“; zweite Zahl, „Fertig“; Rechenbefehl auf der Befehlstastatur; mit ↘ ins Lampenfeld.</li>
+<li><b>Mit Rechenplan:</b> Reiter „Rechenplan“ – Beispiel laden oder Plan schreiben, „Lochen und einlegen“, dann „Impulsgeber Start“. Bei rotem Blinklicht Zahl eintasten und „Fertig“.</li>
+<li><b>Rechenplan am Pult fertigen</b> (Gangart 2): Jeder eingetastete Befehl erscheint zuerst im Lampenfeld und wird erst mit dem nächsten Befehl gelocht („Irrtum“ löscht ihn). „Auslauf“ oder „Schluss“ beenden den Film. Mit einem Plan in At1 dienen „Kontr.“, „Lo“, „Ersetzen“, „Zurückstellen“ und „Kop“ zum Prüfen, Kopieren und Ändern.</li>
+<li><b>Zahlenstreifen:</b> Gangart 4 locht jede eingetastete Zahl, Gangart 5 liest sie zur Kontrolle ins Lampenfeld. Gangart 9: At0, Leerschritt, Konstante eintasten, „Fertig“, L.</li>
+<li><b>Schleifen</b> entstehen durch Zusammenkleben des Films (<code>zykl.</code>), verlassen werden sie über Ja-Nein-Werte (+1/−1) mit Fin', Spr oder Up'.</li>
+</ul>
+<h3>Tasten und Gamepad</h3>
+<table>
+<tr><th>Taste</th><th>Gamepad</th><th>Wirkung</th></tr>
+<tr><td><kbd>F8</kbd></td><td>Taste 0 (A)</td><td>Impulsgeber Start / Halt</td></tr>
+<tr><td><kbd>F7</kbd></td><td>Taste 1 (B)</td><td>Einzelschritt</td></tr>
+<tr><td><kbd>Enter</kbd> im Zahlenfeld</td><td>Taste 2 (X)</td><td>Fertig</td></tr>
+<tr><td><kbd>Entf</kbd></td><td>Taste 3 (Y)</td><td>Lampenfeldlöschung</td></tr>
+<tr><td><kbd>Bild↓</kbd> / <kbd>Ende</kbd></td><td>–</td><td>Schnell sichern / Schnell laden</td></tr>
+</table>
+<p class="hint">Die Z4 kennt weder Joystick noch Bildschirm; das Gamepad bedient deshalb nur Start, Schritt, Fertig und Lampenfeldlöschung.</p>
+<h3>Was belegt ist und was die Werkbank festlegt</h3>
+<ul>
+<li><b>Belegt</b> (Bedienungsanweisung ETH 1952; Rojas, „Konrad Zuse's Early Computers“, Kap. 8 und 9; zum Lochstreifen Horst Zuse, „Rechenanlage Zuse Z3“, 2016): Zahlenformat, Befehlsvorrat und Wirkung aller Befehle, Sonderwerte, Gangarten, Steuerknöpfe, Druckschemata, Protokollfeld, Rechenzeiten, verbotene Befehlsfolgen.</li>
+<li><b>Lochbilder nach der Bedienungsanweisung:</b> Drei Zeichen sind dort gezeichnet und hier genau so gelocht – das Startzeichen (ein Loch: obere Reihe, 3. Stelle), das Fin-Zeichen (obere Reihe 3. und untere Reihe 4. Stelle) und das Zahlenstartzeichen (obere und untere Reihe je 3. Stelle).</li>
+<li><b>Aufbau nach dem Befehlscode der Z3</b> (Goldbach/Schneider, Zuse-Forum 4/1963, Abb. 2): Die Lochstellen 1 und 2 geben die Befehlsart an – beide gelocht = Ablesen, nur Stelle 1 = Speichern, nur Stelle 2 = Rechenoperation –, die Stellen 3 bis 8 die Adresse als Dualzahl. Die Werkbank zählt die obere Viererreihe als Stellen 1–4, die untere als 5–8. Dafür spricht: Das Fin der Z3 (nur Stelle 8) ist im gezeichneten Fin der Z4 enthalten, und „S 0“ muss nach dem Superplan-Beispiel genau das Lochbild „nur Stelle 1“ haben.</li>
+<li><b>Festlegung der Werkbank:</b> Welche Lochkombination die einzelnen Rechenoperationen und Steuerzeichen der Z4 hatten, steht in keiner der Unterlagen. Die Werkbank legt Rechenoperationen in die Klasse „nur Stelle 2“ und Steuerzeichen in die Klasse ohne Stelle 1 und 2; ↗, ↘, √, +, − und × tragen dabei die Z3-Codes aus dem Zuse-Forum. Der Code für „:“ ergibt sich aus dem Superplan-Beispiel der Bedienungsanweisung (Vierergruppe „:, S 0, Leerschritt, B“ = Zahl 2<sup>22</sup> + Befehlscode, „LB“ locht die 15.–22. Dualstelle nach dem Komma), wenn man annimmt, dass der Exponent mit der niedrigsten Stelle zuerst auf dem Film steht. Die Bitcodes der Sonderwerte sind frei gewählt (Rojas nennt sie ausdrücklich undokumentiert).</li>
+<li><b>Annahmen:</b> Ergebnisse werden auf 24 Dualstellen gerundet; Ja-Nein-Befehle liefern bei „?“ den Wert −1 (außer x=?); im Druckschema D bleibt der Faktor für 0,001 ≤ |x| &lt; 10<sup>6</sup> weg. Eine „sinnlose“ Befehlslage (z. B. + bei leerem OR II) hält die Werkbank mit Meldung an; verbotene Folgen werden beim Lochen nur gemeldet. Nicht nachgebildet: Zwischen-Zahlenstart, Abschaltautomatik nach 25 s, Up", At2–At5.</li>
+<li>Die Z4 hat kein ROM – es gibt daher keine getrennte interne Fassung dieser Seite.</li>
+</ul>
+</div>
+</section>
+</main>
+<footer>Z4-Werkbank · eine Seite, ohne Installation · mehr Rechnergeschichte auf <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> und Bier auf <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a> · Schwesterseite: <a href="z22.html">Z22-Werkbank</a></footer>
+<div id="toast"></div>
+<script>
+'use strict';
+const PAGE_SRC = document.documentElement.outerHTML;   // Seitenquelltext vor allen Änderungen
+//<core>
+/* ===================== Z4-Kern (ohne DOM) =====================
+   Zahlwort 32 Dualstellen: [Sonderzeichen][7 Exponent, Zweierkomplement][Vorzeichen, L = +][23 Mantisse]
+   Streifenzeile = 8 Lochstellen (obere Viererreihe = Bits 7..4, untere = Bits 3..0, jeweils von links).
+   Belegt durch die Zeichnungen der Bedienungsanweisung sind drei Lochbilder:
+   Startzeichen = oben 3. Stelle; Fin = oben 3. + unten 4. Stelle; Zahlenstart = oben 3. + unten 3. Stelle.
+   Der Aufbau des Codes folgt dem Befehlscode der Z3 (Zuse-Forum 4/1963, Abb. 2): Stellen 1,2 = Befehlsart
+   (LL Ablesen, LO Speichern, OL Rechenoperation), Stellen 3–8 = Adresse. Das Fin der Z3 (nur Stelle 8) steckt im Fin der Z4.
+   Die einzelnen Codes der Rechenoperationen und Steuerzeichen bleiben eine Festlegung der Werkbank (siehe Info). */
+const SPW = { ZERO: 0x80000000, UNDER: 0x80000001, INF: 0x80000002, PINF: 0x80000003, NINF: 0x80000004, NAN: 0x80000005 };
+function mkN(s, e, m) { return (((e & 0x7f) << 24) | (s > 0 ? 0x800000 : 0) | (m & 0x7fffff)) >>> 0; }
+function dec(w) {
+  w = w >>> 0;
+  if (w >>> 31) { const c = w & 0x7fffffff; return { k: c === 0 ? '0' : c === 1 ? 'u' : c === 2 ? 'i' : c === 3 ? '+i' : c === 4 ? '-i' : '?' }; }
+  let e = (w >>> 24) & 0x7f; if (e >= 64) e -= 128;
+  const s = (w & 0x800000) ? 1 : -1, m = (w & 0x7fffff) | 0x800000;
+  return { k: 'n', s, e, m, v: s * m * Math.pow(2, e - 23) };
+}
+function fromNum(v) {
+  if (Number.isNaN(v)) return SPW.NAN;
+  if (v === 0) return SPW.ZERO;
+  if (v === Infinity) return SPW.PINF;
+  if (v === -Infinity) return SPW.NINF;
+  const a = Math.abs(v); let e = Math.floor(Math.log2(a)); let m = a / Math.pow(2, e - 23);
+  while (m < 8388608) { m *= 2; e--; } while (m >= 16777216) { m /= 2; e++; }
+  m = Math.round(m); if (m >= 16777216) { m = 8388608; e++; }
+  if (e > 63) return v > 0 ? SPW.PINF : SPW.NINF;
+  if (e < -64) return SPW.UNDER;
+  return mkN(v > 0 ? 1 : -1, e, m);
+}
+const W1 = fromNum(1), WM1 = fromNum(-1);
+const isZ = d => d.k === '0' || d.k === 'u', isI = d => d.k === 'i' || d.k === '+i' || d.k === '-i', isQ = d => d.k === '?';
+const isg = d => d.k === '+i' ? 1 : d.k === '-i' ? -1 : 0;
+const mkI = s => s > 0 ? SPW.PINF : s < 0 ? SPW.NINF : SPW.INF;
+function wneg(w) { const d = dec(w); if (d.k === 'n') return (w ^ 0x800000) >>> 0; if (d.k === '+i') return SPW.NINF; if (d.k === '-i') return SPW.PINF; return w >>> 0; }
+function wadd(a, b) {
+  const x = dec(a), y = dec(b);
+  if (isQ(x) || isQ(y)) return SPW.NAN;
+  if (isI(x) && isI(y)) return (isg(x) !== 0 && isg(x) === isg(y)) ? a : SPW.NAN;
+  if (isI(x)) return a; if (isI(y)) return b;
+  if (isZ(x) && isZ(y)) return SPW.ZERO;
+  if (isZ(x)) return b; if (isZ(y)) return a;
+  return fromNum(x.v + y.v);
+}
+function wmul(a, b) {
+  const x = dec(a), y = dec(b);
+  if (isQ(x) || isQ(y)) return SPW.NAN;
+  if ((isZ(x) && isI(y)) || (isI(x) && isZ(y))) return SPW.NAN;
+  if (isZ(x) && isZ(y)) return SPW.ZERO;
+  if (isZ(x)) return y.e > 32 ? SPW.NAN : SPW.ZERO;
+  if (isZ(y)) return x.e > 32 ? SPW.NAN : SPW.ZERO;
+  if (isI(x) || isI(y)) { const sx = isI(x) ? isg(x) : x.s, sy = isI(y) ? isg(y) : y.s; return mkI(sx * sy); }
+  return fromNum(x.v * y.v);
+}
+function wdiv(a, b) {
+  const x = dec(a), y = dec(b);
+  if (isQ(x) || isQ(y)) return SPW.NAN;
+  if (isZ(x) && isZ(y)) return SPW.NAN;
+  if (isI(x) && isI(y)) return SPW.NAN;
+  if (isZ(y)) { if (isI(x)) return a; return x.e < -32 ? SPW.NAN : SPW.INF; }
+  if (isI(y)) return SPW.UNDER;
+  if (isZ(x)) return SPW.ZERO;
+  if (isI(x)) return mkI(isg(x) * y.s);
+  return fromNum(x.v / y.v);
+}
+function wsqrt(a) { const x = dec(a); if (isQ(x)) return SPW.NAN; if (isZ(x)) return SPW.ZERO; if (isI(x)) return x.k === '-i' ? SPW.NAN : a; return x.s < 0 ? SPW.NAN : fromNum(Math.sqrt(x.v)); }
+function wcmpval(d) { return isZ(d) ? 0 : d.k === '+i' ? Infinity : d.k === '-i' ? -Infinity : d.k === 'n' ? d.v : NaN; }
+function wmaj(a, b, min) { const x = wcmpval(dec(a)), y = wcmpval(dec(b)); if (Number.isNaN(x) || Number.isNaN(y)) return SPW.NAN; return (min ? x <= y : x >= y) ? a : b; }
+function wToNum(w) { const d = dec(w); return d.k === 'n' ? d.v : isZ(d) ? 0 : d.k === '+i' || d.k === 'i' ? Infinity : d.k === '-i' ? -Infinity : NaN; }
+
+/* ---- Dezimaldarstellung: x = u · 10^(6v), -3 <= v <= 3, 6 wesentliche Dezimalen ---- */
+function decomp(w) {
+  const d = dec(w); if (d.k !== 'n') return { sp: d.k };
+  const a = Math.abs(d.v); let v = 0;
+  if (a >= 999999.5 || a < 1e-3) { v = Math.floor(Math.log10(a) / 6); if (a / Math.pow(10, 6 * v) >= 999999.5) v++; v = Math.max(-3, Math.min(3, v)); }
+  const u = Number((a / Math.pow(10, 6 * v)).toPrecision(6));
+  const nd = Math.max(0, Math.min(8, 5 - Math.floor(Math.log10(u))));
+  return { neg: d.s < 0, v, u, str: u.toFixed(nd) };
+}
+const SPLAMP = { '0': '0', 'u': '«', 'i': '∞', '+i': '+∞', '-i': '−∞', '?': '?' };
+const SPPRINT = { '0': '0', 'u': '0', 'i': '1/0', '+i': '+1/0', '-i': '-1/0', '?': '0/0' };
+function trimNum(s) { if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, ''); return s.replace('.', ','); }
+function vcode(v) { return v > 0 ? ' /' + v : v < 0 ? ' /' + (3 - v) : ''; }
+function fmtD(w) { const c = decomp(w); if (c.sp) return SPPRINT[c.sp]; return (c.neg ? '-' : '') + trimNum(c.str) + vcode(c.v); }
+function fmtFix(w, k) {
+  const d = dec(w); if (d.k !== 'n') return SPPRINT[d.k];
+  let s; if (k < 0) s = String(Math.trunc(d.v)); else s = d.v.toFixed(k).replace('.', ',');
+  if (!/^-?\d/.test(s) || s.indexOf('e') >= 0 || s.length > 11) return fmtD(w);
+  return s;
+}
+function fmtShort(w) { const c = decomp(w); if (c.sp) return SPLAMP[c.sp]; return (c.neg ? '−' : '') + trimNum(c.str) + (c.v ? '·10^' + (6 * c.v) : ''); }
+function parseDec(txt, v) {
+  let t = String(txt).trim().replace(/\s+/g, '').replace('−', '-').replace(',', '.');
+  const sp = { '0': SPW.ZERO, '«': SPW.UNDER, '<<': SPW.UNDER, '∞': SPW.INF, 'inf': SPW.INF, '+∞': SPW.PINF, '+inf': SPW.PINF, '-∞': SPW.NINF, '-inf': SPW.NINF, '?': SPW.NAN };
+  if (t in sp) return { w: sp[t] };
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return { err: 'Keine gültige Dezimalzahl: „' + txt + '“' };
+  const sig = t.replace(/^[+-]/, '').replace('.', '').replace(/^0+/, '').replace(/0+$/, '');
+  if (sig.length > 6) return { err: 'Höchstens 6 wesentliche Dezimalen (eingetastet: ' + sig.length + ').' };
+  return { w: fromNum(Number(t + 'e' + (6 * (v || 0)))) };
+}
+
+/* ---- Befehlscode (eigene Festlegung) ---- */
+const C = {
+  /* 00-Klasse: Steuerzeichen (alle mit dem Loch des Startzeichens, obere Reihe 3. Stelle) */
+  LEER: 0x00, ST: 0x20, FIN: 0x21, ZST: 0x22, FINC: 0x23, SPR: 0x24, UP: 0x25, UPC: 0x26, TR: 0x27, RH: 0x28,
+  PR: 0x29, PD: 0x2A, PL: 0x2B, PU: 0x2C, CR: 0x2D, TAB: 0x2E, PRD: 0x30, PRD0: 0x31, PRD1: 0x32, PRD2: 0x33, PRD3: 0x34,
+  L: 0x35, LB: 0x36, AT1: 0x38, AT0: 0x39,
+  /* 01-Klasse: Rechenoperationen. ↗ ↘ √ + − × tragen die Codes der Z3 (Zuse-Forum 4/1963), „:“ folgt aus dem Superplan der Bedienungsanweisung */
+  E: 0x41, Z: 0x42, SQRT: 0x43, ADD: 0x44, SUB: 0x45, MUL: 0x46, E1: 0x48, ZH: 0x49, YMX: 0x4A, MAJ: 0x4B, MIN: 0x4C,
+  HALF: 0x4D, M2: 0x4E, NEG: 0x4F, M10: 0x50, M3: 0x51, D3: 0x52, D5: 0x53, D7: 0x54, MPI: 0x55, DPI: 0x56, SQR: 0x57, REC: 0x58, ABS: 0x59, SGN: 0x5A, FPOS: 0x5B, Q1: 0x5C,
+  T0: 0x60, TGE: 0x61, TINF: 0x62, TQ: 0x63, TG1: 0x64, DIV: 0x68 };
+/* 10nnnnnn = Speichern S n, 11nnnnnn = Ablesen A n – wie bei der Z3 */
+// [Code, Anzeigename, Schreibweisen im Text, Gruppe]
+const OPS = [
+  [C.LEER, 'Leer', ['leer', '_', 'leerschritt'], 'st'], [C.ST, 'St', ['st'], 'st'], [C.FIN, 'Fin', ['fin'], 'st'], [C.FINC, "Fin'", ["fin'", 'fin’'], 'bed'], [C.SPR, 'Spr', ['spr'], 'bed'],
+  [C.UP, 'Up', ['up'], 'st'], [C.UPC, "Up'", ["up'", 'up’'], 'bed'], [C.TR, 'Tr', ['tr'], 'st'], [C.RH, 'Rh', ['rh'], 'st'],
+  [C.E1, '↗1', ['e1', '↗1'], 'ea'], [C.E, '↗', ['e', '↗'], 'ea'], [C.Z, '↘', ['z', '↘'], 'ea'], [C.ZH, '↘h', ['zh', '↘h'], 'ea'],
+  [C.ADD, '+', ['+'], 'op2'], [C.SUB, '−', ['-', '−'], 'op2'], [C.YMX, 'y−x', ['y-x', 'y−x'], 'op2'], [C.MUL, '×', ['*', '×'], 'op2'], [C.DIV, ':', [':', '/'], 'op2'], [C.MAJ, 'Maj', ['maj'], 'op2'], [C.MIN, 'Min', ['min'], 'op2'],
+  [C.HALF, '×½', ['*1/2', '×½', '×1/2', '*½'], 'op1'], [C.M2, '×2', ['*2', '×2'], 'op1'], [C.NEG, '×(−1)', ['*(-1)', '(-1)', '×(−1)', '(−1)', '*-1'], 'op1'], [C.M10, '×10', ['*10', '×10'], 'op1'], [C.M3, '×3', ['*3', '×3'], 'op1'],
+  [C.D3, '×⅓', ['*1/3', '×1/3', '×⅓'], 'op1'], [C.D5, '×⅕', ['*1/5', '×1/5', '×⅕'], 'op1'], [C.D7, '×1/7', ['*1/7', '×1/7'], 'op1'], [C.MPI, '×π', ['*pi', '×π', '*π'], 'op1'], [C.DPI, '×1/π', ['*1/pi', '×1/π', '*1/π'], 'op1'],
+  [C.SQR, 'x²', ['x2', 'x²', 'sqr', 'x^2'], 'op1'], [C.SQRT, '√x', ['sqrt', '√x', '√'], 'op1'], [C.REC, '1/x', ['1/x'], 'op1'], [C.ABS, '|x|', ['|x|', 'abs'], 'op1'], [C.SGN, 'sgn x', ['sgn', 'sgnx'], 'op1'], [C.FPOS, 'F pos', ['fpos'], 'op1'], [C.Q1, '?→1', ['?>1', '?→1', '?->1'], 'op1'],
+  [C.T0, 'x=0', ['x=0'], 'jn'], [C.TGE, 'x≥0', ['x>=0', 'x≥0'], 'jn'], [C.TINF, '|x|=∞', ['|x|=inf', '|x|=∞', 'x=inf', 'x=∞'], 'jn'], [C.TQ, 'x=?', ['x=?'], 'jn'], [C.TG1, '|x|≥1', ['|x|>=1', '|x|≥1'], 'jn'],
+  [C.PR, '→', ['>', '→'], 'pr'], [C.PD, '↓', ['v', '↓'], 'pr'], [C.PL, '←', ['<', '←'], 'pr'], [C.PU, '↑', ['^', '↑'], 'pr'],
+  [C.PRD, 'D', ['d'], 'dr'], [C.PRD0, 'D0', ['d0'], 'dr'], [C.PRD1, 'D1', ['d1'], 'dr'], [C.PRD2, 'D2', ['d2'], 'dr'], [C.PRD3, 'D3', ['d3'], 'dr'], [C.CR, 'R', ['r'], 'dr'], [C.TAB, 'T', ['t'], 'dr'],
+  [C.L, 'L', ['l'], 'lo'], [C.LB, 'LB', ['lb'], 'lo'], [C.AT1, 'At1', ['at1'], 'lo'], [C.AT0, 'At0', ['at0'], 'lo']
+];
+const OPNAME = {}, OPBYTXT = {};
+for (const o of OPS) { OPNAME[o[0]] = o[1]; for (const a of o[2]) OPBYTXT[a] = o[0]; }
+function rowName(r) { if (r >= 0xC0) return 'A ' + (r & 63); if (r >= 0x80) return 'S ' + (r & 63); return OPNAME[r] || ('?' + r.toString(16)); }
+/* Zahl <-> 4 Streifenzeilen (Annahme): Zeile 1 = Exponent, niedrigste Dualstelle zuerst, dann Sonderzeichen;
+   Zeile 2 = Vorzeichen + Mantissenstellen 1–7; Zeile 3 = Stellen 8–14 und Stelle 23; Zeile 4 = Stellen 15–22
+   (das ist die Stelle, die „LB“ als Befehl locht). Damit ist die Vierergruppe „:, S 0, Leer, B“ die Zahl 2^22 + B. */
+function rev7(x) { let r = 0; for (let i = 0; i < 7; i++) if (x & (1 << i)) r |= 1 << (6 - i); return r; }
+function wordToRows(w) { w = w >>> 0; return [(rev7((w >>> 24) & 0x7f) << 1) | (w >>> 31), (w >>> 16) & 0xff, (((w >>> 9) & 0x7f) << 1) | (w & 1), (w >>> 1) & 0xff]; }
+function rowsToWord(r) { return (((r[0] & 1) << 31) | (rev7(r[0] >> 1) << 24) | (r[1] << 16) | ((r[2] >> 1) << 9) | (r[2] & 1) | (r[3] << 1)) >>> 0; }
+
+/* Rechenplan-Text -> Streifenzeilen */
+function assemble(text) {
+  const rows = [], errs = []; let cyclic = false, zahlen = false;
+  const lines = String(text).split(/\r?\n/);
+  lines.forEach((ln, li) => {
+    ln = ln.replace(/#.*$/, '');
+    // At0-Konstanten zuerst herauslösen (Dezimalpunkt statt Komma)
+    ln = ln.replace(/at0\s*\(?\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*\)?/gi, (m, n) => ' @K' + n + ' ');
+    for (let tok of ln.split(/[,\s]+/)) {
+      if (!tok) continue;
+      if (/^a\d+$/i.test(tok) || /^s\d+$/i.test(tok)) { /* A17 */ }
+      const t0 = tok;
+      let m;
+      if ((m = /^@K(.+)$/.exec(tok))) { rows.push(C.AT0, ...wordToRows(fromNum(Number(m[1]))), C.LEER); continue; }
+      if (/^zykl\.?$/i.test(tok) || /^zyklisch$/i.test(tok)) { cyclic = true; continue; }
+      if (/^zst$/i.test(tok)) { rows.push(C.ZST); zahlen = true; continue; }
+      if (zahlen) { // Zahlenstreifen: Dezimalzahlen (Punkt) oder #hex nicht möglich wegen Kommentar -> 0x...
+        if (/^0x[0-9a-f]{1,8}$/i.test(tok)) { rows.push(...wordToRows(parseInt(tok, 16))); continue; }
+        const n = Number(tok.replace('−', '-')); if (!Number.isNaN(n)) { rows.push(...wordToRows(fromNum(n))); continue; }
+        errs.push('Zeile ' + (li + 1) + ': „' + t0 + '“ ist keine Zahl.'); continue;
+      }
+      tok = tok.toLowerCase();
+      if ((m = /^([as])(\d+)$/.exec(tok))) { const n = +m[2]; if (n > 63) { errs.push('Zeile ' + (li + 1) + ': Adresse ' + n + ' > 63.'); continue; } rows.push((m[1] === 'a' ? 0xC0 : 0x80) | n); continue; }
+      if (tok in OPBYTXT) { rows.push(OPBYTXT[tok]); continue; }
+      errs.push('Zeile ' + (li + 1) + ': unbekannter Befehl „' + t0 + '“.');
+    }
+  });
+  // „A 17“ mit Leerzeichen: nachträglich zusammenziehen ist oben nicht möglich -> Vorverarbeitung
+  return { rows, errs, cyclic, zahlen };
+}
+function preAsm(text) { return String(text).replace(/\b([AaSs])\s+(\d{1,2})\b/g, '$1$2').replace(/F\s+pos/gi, 'Fpos').replace(/sgn\s+x/gi, 'sgn'); }
+function makeTape(text, name) {
+  const a = assemble(preAsm(text));
+  const rows = a.cyclic ? a.rows : a.zahlen ? [0, 0].concat(a.rows) : [0, 0, 0].concat(a.rows, [0, 0]);
+  return { tape: { rows, pos: 0, cyclic: a.cyclic, seek: !a.zahlen, name: name || '' }, errs: a.errs };
+}
+function tapeKind(t) { if (!t) return null; for (const r of t.rows) { if (r === C.ZST) return 'Z'; if (r !== 0) return 'B'; } return null; }
+/* Streifen entschlüsseln: je Zeile ein Schild (oder '' für Fortsetzungszeilen) */
+function labels(t) {
+  const out = [], R = t.rows, kind = tapeKind(t);
+  if (kind === 'Z') { let i = 0; while (i < R.length && R[i] !== C.ZST) out[i++] = ''; if (i < R.length) out[i++] = 'ZSt';
+    for (; i < R.length; i += 4) { if (i + 3 < R.length) { out[i] = fmtShort(rowsToWord(R.slice(i, i + 4))); out[i + 1] = out[i + 2] = out[i + 3] = '·'; } else for (let j = i; j < R.length; j++) out[j] = '?'; }
+    return out; }
+  for (let i = 0; i < R.length; i++) {
+    if (R[i] === C.AT0 && i + 5 < R.length + 1 && i + 4 < R.length) { out[i] = 'At0'; out[i + 1] = '=' + fmtShort(rowsToWord(R.slice(i + 1, i + 5))); out[i + 2] = out[i + 3] = out[i + 4] = '·'; if (i + 5 < R.length) out[i + 5] = '·'; i += 5; continue; }
+    out[i] = R[i] === 0 ? '' : rowName(R[i]);
+  }
+  return out;
+}
+function tapeToText(t) {
+  const L = labels(t), kind = tapeKind(t), parts = [];
+  if (kind === 'Z') { parts.push('ZSt'); const R = t.rows; let i = R.indexOf(C.ZST) + 1; for (; i + 3 < R.length; i += 4) { const w = rowsToWord(R.slice(i, i + 4)); const d = dec(w); parts.push(d.k === 'n' ? String(d.v) : '0x' + w.toString(16)); } return parts.join('\n') + (t.cyclic ? '\nzykl.' : ''); }
+  const R = t.rows; let line = [];
+  for (let i = 0; i < R.length; i++) {
+    if (R[i] === 0) continue;
+    if (R[i] === C.AT0 && i + 4 < R.length) { line.push('At0 ' + (function (w) { const d = dec(w); return d.k === 'n' ? (Number.isInteger(d.v) ? d.v + '.' : String(d.v)) : '0.'; })(rowsToWord(R.slice(i + 1, i + 5)))); i += 5; continue; }
+    if (R[i] === C.ST && line.length) { parts.push(line.join(', ')); line = []; }
+    const o = OPS.find(o => o[0] === R[i]);
+    line.push(R[i] >= 0xC0 ? 'A' + (R[i] & 63) : R[i] >= 0x80 ? 'S' + (R[i] & 63) : o ? (o[2].find(a => /^[\x20-\x7e]+$/.test(a)) || o[1]).replace(/^./, c => c.toUpperCase()) : '?');
+  }
+  if (line.length) parts.push(line.join(', '));
+  return parts.join('\n') + (t.cyclic ? '\nzykl.' : '');
+}
+/* Prüfung auf „verbotene Befehlsfolgen“ (Auswahl aus Kap. 5 der Bedienungsanweisung) */
+function lint(rows) {
+  const ins = []; for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (r === C.AT0) { ins.push(r); i += 5; continue; } if (r !== 0 && r !== C.ST) ins.push(r); }
+  const isA = r => r >= 0xC0 || r === C.AT1, isS = r => (r >= 0x80 && r < 0xC0), w = [];
+  for (let i = 0; i < ins.length; i++) {
+    const r = ins[i];
+    if (r >= 0x80 && r < 0xC0 && ins[i + 1] !== C.TR) { for (let j = 1; j <= 3; j++) if (ins[i + j] === (0xC0 | (r & 63))) { w.push('S ' + (r & 63) + ' und A ' + (r & 63) + ' zu dicht beieinander (mindestens 3 Befehle dazwischen oder „Tr“ direkt nach dem Speichern).'); break; } }
+    if (isA(r) && isS(ins[i + 1])) { let j = i - 1; while (j >= 0 && (isA(ins[j]) || isS(ins[j]))) j--; if (j < 0 || ins[j] !== C.TR) w.push('Direktes Umspeichern ' + rowName(r) + ', ' + rowName(ins[i + 1]) + ' ohne vorhergehendes „Tr“.'); }
+    if (r === C.AT1 && ins[i + 1] >= 0xC0) w.push('„At1“ ist vor einem Ablesebefehl verboten – „' + rowName(ins[i + 1]) + ', At1“ schreiben.');
+    if (r >= 0xC0 && (ins[i + 1] === C.FINC || ins[i + 1] === C.SPR || ins[i + 1] === C.UPC)) w.push('Folge „' + rowName(r) + ', ' + rowName(ins[i + 1]) + '“ ist verboten – einen Ja-Nein-Befehl (z. B. x≥0) dazwischensetzen.');
+    if (r === C.RH && ins[i + 1] === C.Z) w.push('Folge „Rh, ↘“ ist verboten – dafür „↘h“ verwenden.');
+    if (r === C.E1 && isS(ins[i + 1]) && ins[i - 1] !== C.TR) w.push('Folge „↗1, ' + rowName(ins[i + 1]) + '“ braucht ein „Tr“ davor.');
+    if (r >= 0xC0 && ins[i + 1] === C.E1 && (ins[i + 2] === C.SUB || ins[i + 2] === C.ADD)) w.push('Folge „' + rowName(r) + ', ↗1, ' + rowName(ins[i + 2]) + '“ ist verboten – „↗1, ' + rowName(r) + ', ' + (ins[i + 2] === C.SUB ? 'y−x' : '+') + '“ schreiben.');
+  }
+  return w;
+}
+
+const TIME = {}; // Rechenzeiten in Sekunden bei Drehzahlregler 4
+for (const c of [C.ADD, C.SUB, C.YMX]) TIME[c] = 0.9;
+for (const c of [C.HALF, C.M2, C.NEG]) TIME[c] = 0.5;
+for (const c of [C.MUL, C.M10, C.M3, C.D3, C.D5, C.D7, C.MPI, C.DPI, C.SQR]) TIME[c] = 3.5;
+for (const c of [C.DIV, C.SQRT, C.REC]) TIME[c] = 6.75;
+for (const c of [C.E, C.Z, C.ZH]) TIME[c] = 3;
+
+class Z4 {
+  constructor() { this.onPrint = null; this.coldStart(); }
+  coldStart() { this.mem = new Uint32Array(64).fill(SPW.ZERO); this.at0 = null; this.at1 = null; this.punch = { rows: [], cyclic: false, pos: 0, seek: false, name: 'Locher' }; this.paper = ['']; this.sgn0q = false; this.ops = 0; this.clock = 0; this.reset(); }
+  /* Rechenwerk löschen (Speicherwerk bleibt), Streifen an den Anfang */
+  reset() {
+    this.or1 = SPW.ZERO; this.or2 = SPW.ZERO; this.o1 = false; this.o2 = false; this.swapped = false; this.rh = false; this.last = -1;
+    this.active = 'at0'; this.inSub = false; this.prow = 0; this.pcol = 0; this.lamp = null; this.lampBusy = false;
+    this.state = 'stop'; this.msg = ''; this.wait = null; this.trace = []; this.warn = [];
+    for (const t of [this.at0, this.at1]) if (t) { t.pos = 0; t.seek = tapeKind(t) === 'B'; }
+  }
+  tape() { return this[this.active]; }
+  err(m) { this.state = 'error'; this.msg = m; return false; }
+  /* nächste Zeile vom Streifen; null bei Ende */
+  nextRow(t) {
+    if (t.pos >= t.rows.length) { if (!t.cyclic || !t.rows.length) return null; t.pos = 0; }
+    return t.rows[t.pos++];
+  }
+  fetch() {
+    const t = this.tape(); const nm = this.active === 'at0' ? 'Abtaster 0' : 'Abtaster 1';
+    if (!t) return this.err('Kein Streifen in ' + nm + '.'), null;
+    let guard = t.rows.length * 2 + 8;
+    while (guard-- > 0) {
+      const r = this.nextRow(t);
+      if (r === null) return this.err('Streifenende in ' + nm + ' ohne „Fin“.'), null;
+      if (t.seek) { if (r === C.ST) { t.seek = false; this.clock += 0.25; return r; } if (r === C.AT0) for (let i = 0; i < 5; i++) this.nextRow(t); this.clock += 0.25; continue; }
+      if (r === C.LEER) { this.clock += 0.25; continue; }
+      return r;
+    }
+    return this.err(t.seek ? 'Kein Startzeichen „St“ auf dem Streifen in ' + nm + '.' : 'Streifen in ' + nm + ' enthält keine Befehle.'), null;
+  }
+  peek() { // nächster wirksamer Befehl, ohne ihn zu verbrauchen
+    const t = this.tape(); if (!t) return -1; let p = t.pos, n = t.rows.length;
+    for (let i = 0; i < n; i++) { if (p >= n) { if (!t.cyclic) return -1; p = 0; } if (t.rows[p] !== 0) return { r: t.rows[p], p }; p++; }
+    return -1;
+  }
+  load(w) { if (!this.o1) { this.or1 = w >>> 0; this.o1 = true; } else { this.or2 = w >>> 0; this.o2 = true; } }
+  set1(w) { this.or1 = w >>> 0; this.o1 = true; this.o2 = false; }
+  jn(b) { this.set1(b ? W1 : WM1); }
+  doPunch(rows) { for (const r of rows) this.punch.rows.push(r); }
+  print(s) { const L = this.paper; let cur = L[L.length - 1]; if (cur.length + 12 > 72) { L.push(''); cur = ''; } L[L.length - 1] = cur + (s.length >= 12 ? ' ' + s : s.padStart(12)); }
+  /* Zahl von der Tastatur übernehmen (Taste „Fertig“) */
+  deliver(w) {
+    if (this.o1 && this.o2) return this.err('Eingabe sinnlos: OR I und OR II sind besetzt.');
+    if (this.o1) { this.or2 = this.or1; this.o2 = true; this.swapped = true; } else this.swapped = false;
+    this.or1 = w >>> 0; this.o1 = true; this.last = C.E;
+    if (this.state === 'input') this.state = this.wait || 'stop'; this.wait = null; return true;
+  }
+  clearLamp() { this.lamp = null; this.lampBusy = false; if (this.state === 'lampwait') this.state = this.wait || 'stop'; }
+  /* einen Befehl vom Streifen ausführen */
+  step() {
+    if (this.state === 'input' || this.state === 'lampwait') return false;
+    if (this.state === 'fin' || this.state === 'error') return false;
+    const src = this.active, t = this.tape();
+    const r = this.fetch(); if (r === null) return false;
+    const pos = t.pos - 1;
+    const ok = this.exec(r);
+    this.trace.push({ src, pos, n: rowName(r), o1: this.o1 ? this.or1 : null, o2: this.o2 ? this.or2 : null }); if (this._extra) { this.trace.push(this._extra); this._extra = null; } if (this.trace.length > 2000) this.trace.splice(0, 500);
+    return ok;
+  }
+  need(c, txt) { if (!c) { this.err('Befehl „' + txt + '“ ist hier sinnlos: ' + (this.o1 ? 'OR I besetzt' : 'OR I leer') + ', ' + (this.o2 ? 'OR II besetzt' : 'OR II leer') + '.'); return false; } return true; }
+  cond(txt) { // bedingter Befehl: Ja-Nein-Wert in OR I
+    if (!this.need(this.o1 && !this.o2, txt)) return null;
+    const d = dec(this.or1); this.o1 = false; return d.k === 'n' && d.v === 1;
+  }
+  /* r = Streifenzeile; manual = von der Befehlstastatur */
+  exec(r, manual) {
+    const nm = rowName(r), swapped = this.swapped && this.last === C.E; this.swapped = false;
+    const rh = this.rh; this.rh = false; const lastWas = this.last; this.last = r;
+    this.ops++; this.clock += TIME[r] || 0.5;
+    const x = this.or1, y = this.or2;
+    if (r >= 0xC0) { if (!this.need(!(this.o1 && this.o2), nm)) return false; this.load(this.mem[r & 63]); return true; }
+    if (r >= 0x80) { if (!this.need(this.o1 && !this.o2, nm)) return false; this.mem[r & 63] = this.or1; if (!rh) this.o1 = false; return true; }
+    const two = () => this.need(this.o1 && this.o2, nm), one = () => this.need(this.o1 && !this.o2, nm);
+    switch (r) {
+      case C.LEER: case C.ST: this.ops--; return true;
+      case C.TR: return true;
+      case C.RH: this.rh = true; return true;
+      case C.E1: if (!this.need(!(this.o1 && this.o2), nm)) return false; this.load(W1); return true;
+      case C.E: if (!this.need(!(this.o1 && this.o2), nm)) return false; this.wait = manual ? 'stop' : this.state; this.state = 'input'; return true;
+      case C.Z: case C.ZH: {
+        if (!one()) return false;
+        const nx = manual ? -1 : this.peek(); let sch = -2;
+        if (nx !== -1 && nx.r >= C.PRD && nx.r <= C.PRD3) { sch = nx.r; this.tape().pos = nx.p + 1; this._extra = { src: this.active, pos: nx.p, n: rowName(nx.r), o1: null, o2: null }; this.ops++; this.last = nx.r; }
+        if (sch !== -2) this.print(sch === C.PRD ? fmtD(x) : fmtFix(x, [-1, 2, 4, 6][sch - C.PRD0]));
+        else {
+          if (this.lampBusy) { this.ops--; this.last = lastWas; this.rh = rh; if (!manual) this.tape().pos--; this.wait = manual ? 'stop' : this.state; this.state = 'lampwait'; this.msg = 'Lampenfeld noch belegt – Taste „Lampenfeldlöschung“ drücken.'; return true; }
+          this.lamp = x; this.lampBusy = true;
+        }
+        if (r === C.Z) this.o1 = false; return true; }
+      case C.PRD: case C.PRD0: case C.PRD1: case C.PRD2: case C.PRD3:
+        if (manual && this.lamp !== null) { this.print(r === C.PRD ? fmtD(this.lamp) : fmtFix(this.lamp, [-1, 2, 4, 6][r - C.PRD0])); this.clearLamp(); return true; }
+        return this.err('Druckbefehl „' + nm + '“ ist nur unmittelbar nach ↘ oder ↘h sinnvoll.');
+      case C.CR: if (this.paper[this.paper.length - 1] !== '') this.paper.push(''); return true;
+      case C.TAB: { const L = this.paper; if (L[L.length - 1].length + 12 > 72) L.push(''); L[L.length - 1] += ' '.repeat(12); return true; }
+      case C.ADD: if (!two()) return false; this.set1(wadd(x, y)); return true;
+      case C.SUB: if (!two()) return false; this.set1(swapped ? wadd(y, wneg(x)) : wadd(x, wneg(y))); return true;
+      case C.YMX: if (!two()) return false; this.set1(swapped ? wadd(x, wneg(y)) : wadd(y, wneg(x))); return true;
+      case C.MUL: if (!two()) return false; this.set1(wmul(x, y)); return true;
+      case C.DIV: if (!two()) return false; this.set1(wdiv(x, y)); return true;
+      case C.MAJ: if (!two()) return false; this.set1(wmaj(x, y, false)); return true;
+      case C.MIN: if (!two()) return false; this.set1(wmaj(x, y, true)); return true;
+      case C.HALF: if (!one()) return false; this.set1(wmul(x, fromNum(0.5))); return true;
+      case C.M2: if (!one()) return false; this.set1(wmul(x, fromNum(2))); return true;
+      case C.NEG: if (!one()) return false; this.set1(wneg(x)); return true;
+      case C.M10: if (!one()) return false; this.set1(wmul(x, fromNum(10))); return true;
+      case C.M3: if (!one()) return false; this.set1(wmul(x, fromNum(3))); return true;
+      case C.D3: if (!one()) return false; this.set1(wdiv(x, fromNum(3))); return true;
+      case C.D5: if (!one()) return false; this.set1(wdiv(x, fromNum(5))); return true;
+      case C.D7: if (!one()) return false; this.set1(wdiv(x, fromNum(7))); return true;
+      case C.MPI: if (!one()) return false; { const d = dec(x); this.set1(d.k === 'n' ? fromNum(d.v * Math.PI) : wmul(x, fromNum(Math.PI))); } return true;
+      case C.DPI: if (!one()) return false; { const d = dec(x); this.set1(d.k === 'n' ? fromNum(d.v / Math.PI) : wdiv(x, fromNum(Math.PI))); } return true;
+      case C.SQR: if (!one()) return false; this.set1(wmul(x, x)); return true;
+      case C.SQRT: if (!one()) return false; this.set1(wsqrt(x)); return true;
+      case C.REC: if (!one()) return false; this.set1(wdiv(W1, x)); return true;
+      case C.ABS: if (!one()) return false; { const d = dec(x); this.set1(d.k === 'n' ? (x | 0x800000) >>> 0 : isI(d) ? SPW.PINF : x); } return true;
+      case C.SGN: if (!one()) return false; { const d = dec(x); this.set1(d.k === 'n' ? (d.s > 0 ? W1 : WM1) : isZ(d) ? (this.sgn0q ? SPW.NAN : W1) : d.k === '+i' ? W1 : d.k === '-i' ? WM1 : SPW.NAN); } return true;
+      case C.FPOS: if (!one()) return false; this.set1(wmaj(SPW.ZERO, x, false)); return true;
+      case C.Q1: if (!one()) return false; if (isQ(dec(x))) this.set1(W1); return true;
+      case C.T0: if (!one()) return false; this.jn(isZ(dec(x))); return true;
+      case C.TGE: if (!one()) return false; { const d = dec(x); this.jn(isZ(d) || d.k === '+i' || (d.k === 'n' && d.s > 0)); } return true;
+      case C.TINF: if (!one()) return false; this.jn(isI(dec(x))); return true;
+      case C.TQ: if (!one()) return false; this.jn(isQ(dec(x))); return true;
+      case C.TG1: if (!one()) return false; { const d = dec(x); this.jn(isI(d) || (d.k === 'n' && d.e >= 0)); } return true;
+      case C.PR: this.pcol = Math.min(4, this.pcol + 1); return true;
+      case C.PD: this.prow = Math.min(10, this.prow + 1); return true;
+      case C.PL: this.pcol = 0; return true;
+      case C.PU: this.prow = 0; return true;
+      case C.L: if (!one()) return false; if (!this.punch.rows.length) this.doPunch([0, 0, C.ZST]); this.doPunch(wordToRows(x)); if (!rh) this.o1 = false; return true;
+      case C.LB: if (!one()) return false; this.doPunch([(x >>> 1) & 0xff]); this.o1 = false; return true;
+      case C.AT1: {
+        if (!this.need(!(this.o1 && this.o2), nm)) return false;
+        const t = this.at1; if (!t || tapeKind(t) !== 'Z') return this.err('„At1“: In Abtaster 1 liegt kein Zahlenstreifen.');
+        const zs = t.rows.indexOf(C.ZST); if (t.pos <= zs) t.pos = zs + 1;
+        if (t.pos + 4 > t.rows.length) { if (!t.cyclic) return this.err('Zahlenstreifen in Abtaster 1 ist zu Ende.'); t.pos = zs + 1; }
+        this.load(rowsToWord(t.rows.slice(t.pos, t.pos + 4))); t.pos += 4; return true; }
+      case C.AT0: {
+        if (manual || this.active !== 'at0') return this.err('„At0“ ist nur auf einem Befehlsstreifen in Abtaster 0 sinnvoll.');
+        if (!this.need(!(this.o1 && this.o2), nm)) return false;
+        const t = this.at0, rr = []; for (let i = 0; i < 5; i++) { const q = this.nextRow(t); if (q === null) return this.err('Streifenende mitten in einer Konstanten.'); rr.push(q); }
+        this.load(rowsToWord(rr)); return true; }
+      case C.FIN:
+        if (this.inSub) { this.inSub = false; this.active = 'at0'; return true; }
+        this.o1 = this.o2 = false; this.prow = this.pcol = 0; this.state = 'fin'; this.msg = 'Schluss – Rechnung beendet.'; return true;
+      case C.FINC: { const c = this.cond(nm); if (c === null) return false; if (c) { this.prow = this.pcol = 0; this.o2 = false; this.state = 'fin'; this.msg = "Schluss durch bedingtes Fin'."; } return true; }
+      case C.SPR: { const c = this.cond(nm); if (c === null) return false; if (c) { if (manual) return true; this.tape().seek = true; this.prow = this.pcol = 0; } return true; }
+      case C.UP: case C.UPC: {
+        if (r === C.UPC) { const c = this.cond(nm); if (c === null) return false; if (!c) return true; }
+        else if (!this.need(!this.o1 && !this.o2, nm)) return false;
+        if (this.inSub || this.active !== 'at0' || manual) return this.err('„' + nm + '“ ist nur im Hauptplan (Abtaster 0) sinnvoll.');
+        if (!this.at1 || tapeKind(this.at1) !== 'B') return this.err('„' + nm + '“: In Abtaster 1 liegt kein Befehlsstreifen (Unterplan).');
+        this.inSub = true; this.active = 'at1'; this.at1.seek = true; return true; }
+    }
+    return this.err('Unbekannte Lochkombination ' + r.toString(2).padStart(8, '0') + ' (Befehl nicht zu benützen).');
+  }
+  /* ---- Zustand ---- */
+  snapshot() {
+    const tp = t => t ? { rows: Array.from(t.rows), pos: t.pos, cyclic: !!t.cyclic, seek: !!t.seek, name: t.name || '' } : null;
+    const o = {}; for (const k of ['or1', 'or2', 'o1', 'o2', 'swapped', 'rh', 'last', 'active', 'inSub', 'prow', 'pcol', 'lamp', 'lampBusy', 'state', 'msg', 'wait', 'sgn0q', 'ops', 'clock']) o[k] = this[k];
+    o.mem = Array.from(this.mem); o.at0 = tp(this.at0); o.at1 = tp(this.at1); o.punch = tp(this.punch); o.paper = this.paper.slice(); return o;
+  }
+  restore(o) {
+    for (const k of ['or1', 'or2', 'o1', 'o2', 'swapped', 'rh', 'last', 'active', 'inSub', 'prow', 'pcol', 'lamp', 'lampBusy', 'state', 'msg', 'wait', 'sgn0q', 'ops', 'clock']) this[k] = o[k];
+    this.mem = Uint32Array.from(o.mem); this.at0 = o.at0; this.at1 = o.at1; this.punch = o.punch || { rows: [], pos: 0 }; this.paper = o.paper.slice(); this.trace = [];
+  }
+}
+//</core>
+
+//<examples>
+const EXAMPLES = [
+  { id: 'abc', name: '1 · Erste Schritte: (a + b) · c', at0: `# Drei Zahlen eintasten (jeweils „Fertig“), Ergebnis wird gedruckt.
+St, R
+E, E, +        # a nach OR I, b nach OR I (a wandert nach OR II), Summe
+E, *           # c eintasten, Produkt
+Z, D           # rückübersetzen und mit beweglichem Komma drucken
+Fin`, note: 'Start drücken, dann am roten Blinklicht dreimal eine Zahl eintasten und jeweils „Fertig“ drücken.' },
+  { id: 'wurzel', name: '2 · Wurzeltafel 1 … 10 (zyklischer Rechenplan)', mem: { 0: 0 }, at0: `# Zelle 0 = n (Vorbelegung 0). Der Streifen ist zu einer Schleife geklebt.
+St
+E1, A0, +, Rh, S0     # n := n + 1, n bleibt in OR I
+Zh, D0                # n als ganze Zahl drucken
+sqrt, Z, D3, R        # Wurzel mit 6 Stellen nach dem Komma, neue Zeile
+A0, At0 10., -        # n - 10 (Konstante auf dem Rechenplan)
+x>=0, Fin'            # Schluss, sobald n >= 10
+zykl.`, note: 'Die Schleife entsteht wie am Original durch Zusammenkleben des Films; verlassen wird sie über den Ja-Nein-Wert und das bedingte Fin\'.' },
+  { id: 'betrag', name: '3 · Bedingter Sprung: Betrag einer Zahl', at0: `St, R
+E, S0                 # x eintasten und in Zelle 0 ablegen
+Tr, A0, x>=0, Spr     # x >= 0 ?  dann bis zum nächsten St überspringen
+Tr, A0, *(-1), S0     # sonst Vorzeichen wechseln
+St
+Tr, A0, Z, D
+Fin`, note: '„Spr“ kann nur vorwärts springen: Der Film läuft bis zum nächsten Startzeichen durch.' },
+  { id: 'heron', name: '4 · Unterplan in Abtaster 1: Wurzel nach Heron', at0: `# Hauptplan: a eintasten, sechsmal den Unterplan aufrufen, x drucken
+St, R
+E, S1                 # a
+Tr, E1, S2            # Startwert x = 1
+Up, A63, x=?, Fin'
+Up, A63, x=?, Fin'
+Up, A63, x=?, Fin'
+Up, A63, x=?, Fin'
+Up, A63, x=?, Fin'
+Up, A63, x=?, Fin'
+Tr, A2, Z, D3
+Fin`, at1: `# Unterplan (zyklisch geklebt): x := (a / x + x) / 2
+St
+A1, A2, :
+A2, +, *1/2
+S2
+Fin
+A63, x=?, Fin'        # Vorsichtsmaßnahme nach dem Schlusszeichen (Kap. 2, § 11)
+zykl.`, note: 'Nach jedem „Up“ steht die vorgeschriebene Folge „A 63, x=?, Fin\'“. Der Unterplan liegt als Schleife in Abtaster 1.' },
+  { id: 'skalar', name: '5 · Skalarprodukt mit Zahlenstreifen (Kap. 6)', mem: { 0: 1, 1: 2, 2: 3, 3: 4, 4: 5 }, at0: `# x0..x4 stehen in den Zellen 0..4, y0..y4 auf dem Zahlenstreifen in Abtaster 1
+St, R
+E1, E1, -, S63        # 0 nach Zelle 63
+A0, At1, *, A63, +, S63
+A1, At1, *, A63, +, S63
+A2, At1, *, A63, +, S63
+A3, At1, *, A63, +, S63
+A4, At1, *, A63, +, S63
+Tr, A63, Z, D
+Fin`, at1: `ZSt
+0.5
+1.5
+2.5
+3.5
+4.5`, note: 'x = (1, 2, 3, 4, 5) ist im Speicher vorbelegt, y = (0,5 … 4,5) liegt als Zahlenstreifen in Abtaster 1. Ergebnis: 47,5.' },
+  { id: 'super', name: '6 · Superplan: die Z4 errechnet einen Rechenplan (Kap. 6)',
+    memg: { 0: ':, S0, Leer, A0', 1: 'At1, *, A63, +', 2: ':, S0, Leer, S63' }, mem: { 10: 5 }, punch: 'St, R, E1, E1, -, S63',
+    at0: `# Zelle 0: Vierergruppe „:, S 0, Leer, A 0“  (Typus II, als Zahl 2^22 + Befehlscode)
+# Zelle 1: Vierergruppe „At1, ×, A 63, +“    (Typus I)
+# Zelle 2: Vierergruppe „:, S 0, Leer, S 63“ (Typus II)
+# Zelle 10: Zähler (5 Durchläufe)
+St
+A0, *(-1), LB         # Lochen des Befehls „A i“
+A1, L                 # Lochen der Befehle At1, ×, A 63, +
+A2, *(-1), LB         # Lochen des Befehls S 63
+E1, A0, +, S0         # Vergrößerung der Adresse um 1
+E1, A10, y-x, Rh, S10 # Zähler - 1
+x=0, Fin'             # bedingtes Schlusszeichen
+zykl.`, note: 'Der Vorspann „St, R, ↗1, ↗1, −, S 63“ ist schon im Locher. Nach dem Lauf: Gangart 2 wählen, auf der Befehlstastatur Tr, A 63, ↘, D eintasten und „Schluss“ drücken. Dann den errechneten Plan mit „→ At0“ einlegen, x-Werte in die Zellen 0…4 schreiben (Reiter Speicher), einen Zahlenstreifen in Abtaster 1 legen (z. B. aus Beispiel 5) und in Gangart 1 starten.' },
+  {"id":"gauss","name":"7 · Lineares Gleichungssystem 3 × 3 (Gauß, Eingabe über Protokollfeld)","proto":{"P1_0":"a11","P1_1":"a12","P1_2":"a13","P1_3":"b1","P2_0":"a21","P2_1":"a22","P2_2":"a23","P2_3":"b2","P3_0":"a31","P3_1":"a32","P3_2":"a33","P3_3":"b3"},"at0":"# Zellen 0..3, 4..7, 8..11: Koeffizienten und rechte Seite; 12 = Faktor; 20..22 = Lösung\nSt, R\nv, E, S0, >, E, S1, >, E, S2, >, E, S3  # Zeile 1 eintasten (Protokollfeld zeigt, welche Zahl)\n<, v, E, S4, >, E, S5, >, E, S6, >, E, S7  # Zeile 2 eintasten (Protokollfeld zeigt, welche Zahl)\n<, v, E, S8, >, E, S9, >, E, S10, >, E, S11  # Zeile 3 eintasten (Protokollfeld zeigt, welche Zahl)\n^                                       # Protokoll zurück auf Zeile 0\nA4, A0, :, S12, Tr                      # Faktor m = a21 : a11\nA12, A1, *, A5, y-x, S5                 # a22 - m·a12\nA12, A2, *, A6, y-x, S6                 # a23 - m·a13\nA12, A3, *, A7, y-x, S7                 # b2 - m·b1\nA8, A0, :, S12, Tr                      # Faktor m = a31 : a11\nA12, A1, *, A9, y-x, S9                 # a32 - m·a12\nA12, A2, *, A10, y-x, S10               # a33 - m·a13\nA12, A3, *, A11, y-x, S11               # b3 - m·b1\nA9, A5, :, S12, Tr                      # Faktor m = a32 : a22\nA12, A6, *, A10, y-x, S10               # a33 - m·a23\nA12, A7, *, A11, y-x, S11, Tr           # b3 - m·b2\nA11, A10, :, S22, Tr                    # x3\nA6, A22, *, A7, y-x, A5, :, S21, Tr     # x2\nA1, A21, *, A3, y-x, S13                # b1 - a12·x2\nA2, A22, *, A13, y-x, A0, :, S20, Tr    # x1\nA20, Z, D2, A21, Z, D2, A22, Z, D2      # x1, x2, x3 drucken\nFin","note":"Zwölf Zahlen zeilenweise eintasten – das Protokollfeld leuchtet jeweils unter der verlangten Zahl. Probe: 2 1 −1 | 8, −3 −1 2 | −11, −2 1 2 | −3 ergibt x = 2, 3, −1. Ohne Pivotsuche: Ist ein Diagonalelement 0, druckt die Maschine 1/0 oder 0/0."},
+  {"id":"rk","name":"8 · Runge-Kutta 4. Ordnung: y′ = −2xy, y(0) = 1","mem":{"0":0,"1":1,"2":0.1},"at0":"# Zellen: 0 = x, 1 = y, 2 = h, 3..6 = k1..k4; 10, 11 = Argumente, 12 = f(x, y)\nSt\nTr, A0, S10, A1, S11                    # Argumente x, y für den Unterplan\nUp, A63, x=?, Fin'\nA12, A2, *, Rh, S3, *1/2, A1, +, S11    # k1 = h·f ; y + k1/2\nA2, *1/2, A0, +, S10                    # x + h/2\nUp, A63, x=?, Fin'\nA12, A2, *, Rh, S4, *1/2, A1, +, S11    # k2 ; y + k2/2\nUp, A63, x=?, Fin'\nA12, A2, *, Rh, S5, A1, +, S11          # k3 ; y + k3\nA0, A2, +, S10                          # x + h\nUp, A63, x=?, Fin'\nA12, A2, *, S6                          # k4\nA4, A5, +, *2, A3, +, A6, +, *1/3, *1/2, A1, +, S1  # y := y + (k1 + 2k2 + 2k3 + k4)/6\nA0, A2, +, Rh, S0                       # x := x + h\nZ, D1, A1, Z, D3, R                     # x und y drucken\nA0, At0 0.95, -, x>=0, Fin'             # Schluss bei x = 1\nzykl.","at1":"# Unterplan (Schleife): f(x, y) = -2·x·y, Argumente in 10 und 11, Ergebnis nach 12\nSt\nA10, A11, *, *2, *(-1), S12\nFin\nA63, x=?, Fin'        # Vorsichtsmaßnahme nach dem Schlusszeichen\nzykl.","note":"x = 0, y = 1 und h = 0,1 sind vorbelegt. Die rechte Seite f(x, y) steht als Unterplan in Abtaster 1 und wird je Schritt viermal aufgerufen; wer eine andere Gleichung rechnen will, ändert nur den Unterplan. Exakt: y(1) = e⁻¹ = 0,367879."},
+  {"id":"sinus","name":"9 · Funktionstafel: sin x für 0° … 90° (Reihe, Konstanten auf dem Rechenplan)","mem":{"0":-1},"at0":"# Zellen: 0 = k, 1 = x, 2 = x², 3 = sin x\nSt\nE1, A0, +, Rh, S0                       # k := k + 1 (Vorbelegung -1)\n*pi, At0 12., :, Rh, S1                 # x = k·π/12\nx2, Rh, S2                              # x²\nAt0 72., :, E1, y-x                     # 1 - x²/72\nA2, *, At0 42., :, E1, y-x              # 1 - x²/42·( … )\nA2, *, At0 20., :, E1, y-x\nA2, *, At0 6., :, E1, y-x\nA1, *, S3                               # sin x\nA0, At0 15., *, Z, D0                   # Winkel in Grad\nA3, Z, D3, R\nA0, At0 6., -, x>=0, Fin'               # Schluss nach 90°\nzykl.","note":"Die Sinusreihe bis x⁹ im Horner-Schema. Die Nenner 72, 42, 20, 6 und die Schrittweite stehen als Konstanten auf dem Rechenplan (At0), ×π ist ein fest verdrahteter Befehl der Z4."}
+];
+//</examples>
+
+/* ===================== Oberfläche ===================== */
+const $ = id => document.getElementById(id);
+const z = new Z4();
+let gang = 1, pend = null, held = null, bps = new Set(), budget = 0, skipBp = false, entryPreview = null, lastMsg = '', protoLab = {};
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 2200); }
+function say(t, err) { lastMsg = t; $('status').className = 'status' + (err ? ' err' : ''); $('status').innerHTML = t; }
+function download(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: type || 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// ---------- Aufbau Lampenfeld, Tastaturen, Protokoll ----------
+(function build() {
+  let h = '<span></span>'; for (let c = 1; c <= 9; c++) h += '<span>' + c + '</span>';
+  for (let d = 0; d <= 9; d++) { h += '<span>' + d + '</span>'; for (let c = 0; c < 9; c++) h += '<div class="lamp" id="L' + c + '_' + d + '"></div>'; }
+  h += '<span>,</span>'; for (let c = 0; c < 9; c++) h += '<div class="lamp grn" id="K' + c + '"></div>';
+  $('lgrid').innerHTML = h;
+  const ll = (id, t, cls) => '<div class="ll"><div class="lamp ' + (cls || '') + '" id="' + id + '"></div>' + t + '</div>';
+  $('lsign').innerHTML = ll('Sp', '+') + ll('Sm', '−');
+  $('lfac').innerHTML = [-3, -2, -1, 1, 2, 3].map(v => ll('F' + v, '10<sup>' + (6 * v) + '</sup>')).join('');
+  $('lspec').innerHTML = ll('X0', '0') + ll('Xu', '«') + ll('Xi', '∞') + ll('Xq', '?', 'red');
+  $('sig').innerHTML = ll('gEin', 'Eintasten', 'red') + ll('gFin', 'Schluss', 'red') + ll('gB1', 'Befehle in At1', 'grn') + ll('gZ1', 'Zahlen in At1', 'grn') + ll('gPL', 'Rechenplan im Locher') + ll('gZL', 'Zahlenstreifen im Locher') + ll('gO1', 'OR I', 'grn') + ll('gO2', 'OR II', 'grn');
+  const grp = { st: 'Ablauf', ea: 'Ein/Aus', op2: '2 Operanden', op1: '1 Operand', jn: 'Ja-Nein', bed: 'bedingt', pr: 'Protokoll', dr: 'Druck', lo: 'Film' };
+  let k = '<div class="kgrp"><span>Speicher</span><button class="pk blu" data-as="A">A n</button><button class="pk blu" data-as="S">S n</button> n = <input type="number" id="adr" min="0" max="63" value="0" style="width:64px"></div>';
+  for (const g in grp) { k += '<div class="kgrp"><span>' + grp[g] + '</span>'; for (const o of OPS) if (o[3] === g && o[0] !== C.LEER) k += '<button class="pk" data-op="' + o[0] + '">' + esc(o[1]) + '</button>'; k += '</div>'; }
+  $('bkeys').innerHTML = k;
+  let p = '<span></span>'; for (let c = 1; c <= 5; c++) p += '<span>' + c + '</span>';
+  for (let r = 0; r <= 10; r++) { p += '<span>' + r + '</span>'; for (let c = 0; c < 5; c++) p += '<input type="text" id="P' + r + '_' + c + '"' + (r === 0 ? ' disabled' : '') + '>'; }
+  $('proto').innerHTML = p;
+  $('proto').addEventListener('input', e => { if (e.target.id) protoLab[e.target.id] = e.target.value; });
+  let ch = '<tr><th>Befehl</th><th>im Editor</th><th>Wirkung</th></tr>';
+  const W = { 'St': 'Startzeichen; Ziel von Spr und Up', 'Fin': 'Schluss; im Unterplan zurück zum Hauptplan', "Fin'": 'bedingter Schluss (hält auch im Unterplan an)', 'Spr': 'bedingt: bis zum nächsten St überspringen', 'Up': 'Unterplan in At1 ausführen', "Up'": 'bedingtes Up', 'Tr': 'Trennbefehl für Umspeicherketten', 'Rh': 'OR I beim folgenden S n / L nicht löschen',
+    '↗1': 'Zahl 1 ins Rechenwerk', '↗': 'Zahl eintasten lassen', '↘': 'rückübersetzen ins Lampenfeld (löscht OR I)', '↘h': 'rückübersetzen, OR I bleibt', '+': 'OR I + OR II', '−': 'OR I − OR II', 'y−x': 'OR II − OR I', '×': 'OR I × OR II', ':': 'OR I : OR II', 'Maj': 'größere der beiden Zahlen', 'Min': 'kleinere der beiden Zahlen',
+    'x²': 'Quadrat', '√x': 'Quadratwurzel', '1/x': 'Kehrwert', '|x|': 'Betrag', 'sgn x': 'Vorzeichen ±1', 'F pos': 'Maj von 0 und x', '?→1': 'aus ? wird +1', 'x=0': 'Ja-Nein-Wert', 'x≥0': 'Ja-Nein-Wert', '|x|=∞': 'Ja-Nein-Wert', 'x=?': 'Ja-Nein-Wert', '|x|≥1': 'Ja-Nein-Wert',
+    '→': 'Protokoll ein Feld nach rechts', '↓': 'Protokoll nächste Zeile', '←': 'Protokoll zurück auf Kolonne 1', '↑': 'Protokoll zurück auf Zeile 0', 'D': 'drucken, bewegliches Komma', 'D0': 'drucken als ganze Zahl', 'D1': 'drucken, 2 Stellen nach dem Komma', 'D2': 'drucken, 4 Stellen', 'D3': 'drucken, 6 Stellen', 'R': 'Wagenrücklauf mit Zeilenschaltung', 'T': 'Tabulator (12 Anschläge)',
+    'L': 'Zahl in OR I lochen', 'LB': 'Befehl aus der Mantisse von OR I lochen', 'At1': 'Zahl vom Zahlenstreifen in At1 lesen', 'At0': 'Konstante vom Rechenplan lesen', 'Leer': 'Leerbefehl (Leerschritt)' };
+  ch += '<tr><td>A n / S n</td><td><code>A17</code> / <code>S23</code></td><td>Ablesen aus Zelle n / Speichern nach Zelle n (n = 0…63)</td></tr>';
+  for (const o of OPS) ch += '<tr><td>' + esc(o[1]) + '</td><td>' + o[2].filter(a => /^[\x20-\x7e]+$/.test(a)).map(a => '<code>' + esc(a) + '</code>').join(' ') + '</td><td>' + (W[o[1]] || (o[3] === 'op1' ? 'Multiplikation mit der Konstanten' : '')) + '</td></tr>';
+  $('cheat').innerHTML = ch;
+  let m = ''; for (let r = 0; r < 8; r++) { m += '<tr>'; for (let c = 0; c < 8; c++) m += '<td id="M' + (r * 8 + c) + '"></td>'; m += '</tr>'; } $('mem').innerHTML = m;
+  $('exSel').innerHTML = EXAMPLES.map((e, i) => '<option value="' + i + '">' + esc(e.name) + '</option>').join('');
+})();
+
+// ---------- Anzeige ----------
+function showLamps(w) {
+  const c = w === null || w === undefined ? null : decomp(w); const on = (id, b) => $(id).classList.toggle('on', !!b);
+  let digs = '', comma = -1;
+  if (c && !c.sp) { const i = c.str.indexOf('.'); digs = c.str.replace('.', ''); comma = i < 0 ? digs.length - 1 : i - 1; }
+  for (let col = 0; col < 9; col++) { for (let d = 0; d <= 9; d++) on('L' + col + '_' + d, digs[col] === String(d)); on('K' + col, comma === col); }
+  on('Sp', c && (c.sp ? c.sp === '+i' : !c.neg)); on('Sm', c && (c.sp ? c.sp === '-i' : c.neg));
+  for (const v of [-3, -2, -1, 1, 2, 3]) on('F' + v, c && !c.sp && c.v === v);
+  on('X0', c && c.sp === '0'); on('Xu', c && c.sp === 'u'); on('Xi', c && c.sp && c.sp.indexOf('i') >= 0); on('Xq', c && c.sp === '?');
+  $('lplain').textContent = c ? fmtShort(w) : '';
+}
+function drawFilm(cv, t, active) {
+  const W = cv.clientWidth || 600, H = 74, dpr = window.devicePixelRatio || 1; if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
+  if (!t || !t.rows.length) { g.fillStyle = '#666'; g.font = '13px system-ui'; g.fillText('kein Film', 12, 42); return; }
+  const px = 44, n = t.rows.length, isPunch = t === z.punch, pos = isPunch ? n : t.pos, cx = isPunch ? W - 60 : W / 2, lab = t._lab || (t._lab = labels(t)), labN = t._labN;
+  if (labN !== n) { t._lab = labels(t); t._labN = n; }
+  const L = t._lab;
+  g.fillStyle = '#3b2c1c'; g.fillRect(0, 6, W, 46); g.fillStyle = '#20170e';
+  for (let x = ((cx % 11) + 11) % 11; x < W; x += 11) { g.fillRect(x, 8, 5, 3); g.fillRect(x, 47, 5, 3); }
+  const i0 = Math.floor(pos - cx / px) - 1, i1 = Math.ceil(pos + (W - cx) / px) + 1;
+  g.font = '11px ui-monospace,Consolas,monospace'; g.textAlign = 'center';
+  for (let i = i0; i <= i1; i++) {
+    let k = i; if (t.cyclic) k = ((i % n) + n) % n; else if (i < 0 || i >= n) continue;
+    const x = cx + (i - pos) * px, r = t.rows[k];
+    for (let b = 0; b < 4; b++) { for (let row = 0; row < 2; row++) { const bit = (r >> (row ? 3 - b : 7 - b)) & 1; const hx = x + 6 + b * 10 + (row ? 5 : 0), hy = row ? 36 : 22; g.beginPath(); g.arc(hx, hy, 3.2, 0, 7); if (bit) { g.fillStyle = '#f6e7b0'; g.fill(); } else { g.strokeStyle = '#5a452c'; g.lineWidth = 1; g.stroke(); } } }
+    g.fillStyle = (L[k] === 'St' || L[k] === 'ZSt') ? '#ff8c7a' : '#cfc8b4'; if (L[k]) g.fillText(L[k].length > 7 ? L[k].slice(0, 7) : L[k], x + px / 2, 68);
+    if (bps.has((t === z.at0 ? 'at0' : 'at1') + ':' + k) && !isPunch) { g.fillStyle = '#ff5a4a'; g.fillRect(x + 2, 54, px - 4, 2); }
+  }
+  g.fillStyle = active ? '#ff4a3a' : '#a04038'; g.fillRect(cx - 1, 2, 2, 52);
+}
+function render() {
+  const run = z.state === 'run';
+  $('bRun').textContent = run ? '⏸ Halt' : '▶ Impulsgeber Start'; $('bRun').classList.toggle('on', run);
+  showLamps(z.lamp !== null && z.lamp !== undefined ? z.lamp : entryPreview);
+  const on = (id, b, bl) => { $(id).classList.toggle('on', !!b); $(id).classList.toggle('blink', !!(b && bl)); };
+  on('gEin', z.state === 'input', true); on('gFin', z.state === 'fin');
+  const k1 = tapeKind(z.at1), kp = tapeKind(z.punch); on('gB1', k1 === 'B'); on('gZ1', k1 === 'Z'); on('gPL', kp === 'B' || (pend && kp !== 'Z')); on('gZL', kp === 'Z'); on('gO1', z.o1); on('gO2', z.o2);
+  $('pend').textContent = pend ? pendName(pend) : '–';
+  const bin = w => { w = w >>> 0; const b = w.toString(2).padStart(32, '0'); return b[0] + ' ' + b.slice(1, 8) + ' ' + b[8] + ' ' + b.slice(9); };
+  const rr = (n, occ, w) => '<tr><td><b>' + n + '</b></td><td>' + (occ ? esc(fmtShort(w)) : '<span style="color:var(--dim)">leer</span>') + '</td><td style="color:var(--dim)">' + (occ ? bin(w) : '') + '</td></tr>';
+  $('regs').innerHTML = rr('OR I', z.o1, z.or1) + rr('OR II', z.o2, z.or2) + '<tr><td><b>Leitwerk</b></td><td colspan="2">' + (z.inSub ? 'Unterplan (Abtaster 1)' : 'Hauptplan (Abtaster 0)') + (z.rh ? ' · Rh wirksam' : '') + '</td></tr>';
+  const tm = z.clock * drehF(); $('opc').textContent = 'Operationszähler: ' + z.ops + ' · Rechenzeit der echten Z4: ' + (tm >= 3600 ? (tm / 3600).toFixed(2) + ' h' : tm >= 60 ? (tm / 60).toFixed(1) + ' min' : tm.toFixed(1) + ' s');
+  const pp = $('paper'), txt = z.paper.join('\n'); if (pp.textContent !== txt) { pp.textContent = txt; pp.scrollTop = pp.scrollHeight; }
+  for (let r = 1; r <= 10; r++) for (let c = 0; c < 5; c++) $('P' + r + '_' + c).classList.toggle('lit', z.prow === r && z.pcol === c && (z.state === 'input' || z.lampBusy));
+  drawFilm($('cAt0'), z.at0, z.active === 'at0'); drawFilm($('cAt1'), z.at1, z.active === 'at1'); drawFilm($('cPunch'), z.punch, false);
+  for (const d of document.querySelectorAll('.reader')) { const t = z[d.dataset.r]; d.querySelector('.nm').textContent = t && t.rows.length ? '· ' + (t.name ? t.name + ' · ' : '') + t.rows.length + ' Zeilen' + (t.cyclic ? ' · Schleife' : '') + (tapeKind(t) === 'Z' ? ' · Zahlenstreifen' : tapeKind(t) === 'B' ? ' · Befehlsstreifen' : '') : '· leer'; }
+  let st = { stop: 'Bereit.', run: 'Rechnet …', input: '<b>Rotes Blinklicht:</b> Zahl eintasten und „Fertig“ drücken.' + (z.prow ? ' (Protokollfeld Zeile ' + z.prow + ', Kolonne ' + (z.pcol + 1) + ')' : ''), lampwait: '<b>Lampenfeld belegt:</b> Zahl ablesen, dann „Lampenfeldlöschung“.', fin: '<b>Schluss.</b> ' + esc(z.msg), error: '<b>Halt:</b> ' + esc(z.msg) }[z.state];
+  if (z.state === 'stop' && lastMsg) st = lastMsg; $('status').className = 'status' + (z.state === 'error' ? ' err' : ''); $('status').innerHTML = st;
+  if ($('tDbg').classList.contains('act')) renderDbg();
+}
+function renderDbg() {
+  for (let i = 0; i < 64; i++) { const w = z.mem[i]; const s = '<i>' + i + '</i>' + esc(fmtShort(w)); const e = $('M' + i); if (e._s !== s) { e.innerHTML = s; e._s = s; } }
+  const which = $('lstSel').value, t = z[which]; let h = '';
+  if (t && t.rows.length) { const L = labels(t); for (let i = 0; i < t.rows.length; i++) { const r = t.rows[i], hb = n => n.toString(2).padStart(4, '0').replace(/0/g, '·').replace(/1/g, '●'); h += '<tr data-i="' + i + '" class="' + (i === t.pos && which !== 'punch' ? 'cur ' : '') + (bps.has(which + ':' + i) ? 'bp' : '') + '"><td>' + (bps.has(which + ':' + i) ? '●' : '') + i + '</td><td class="h">' + hb(r >> 4) + ' ' + hb(r & 15) + '</td><td>' + esc(L[i] || '') + '</td></tr>'; } }
+  else h = '<tr><td>kein Film</td></tr>';
+  const key = which + '|' + (t ? t.pos + '|' + t.rows.length : '') + '|' + bps.size; if ($('lst')._k !== key) { $('lst').innerHTML = h; $('lst')._k = key; const cur = $('lst').querySelector('.cur'); if (cur && z.state === 'run') cur.scrollIntoView({ block: 'nearest' }); }
+  const tr = z.trace.slice(-200); const tk = z.trace.length + '|' + (tr.length ? tr[tr.length - 1].pos : ''); if ($('trace')._k !== tk) { $('trace')._k = tk; $('trace').innerHTML = tr.map(e => '<tr><td>' + (e.src === 'at0' ? 'At0' : 'At1') + ' ' + e.pos + '</td><td>' + esc(e.n) + '</td><td>' + (e.o1 === null ? '–' : esc(fmtShort(e.o1))) + '</td><td>' + (e.o2 === null ? '–' : esc(fmtShort(e.o2))) + '</td></tr>').reverse().join(''); }
+}
+function pendName(rows) { if (rows[0] === C.AT0 && rows.length > 1) return 'At0 ' + fmtShort(rowsToWord(rows.slice(1, 5))); return rowName(rows[0]); }
+function drehF() { const s = +$('dreh').value; return s === 5 ? 0.9 : 2 - 0.25 * s; }
+
+// ---------- Ablauf ----------
+function doStart() {
+  if (z.state === 'run') { z.state = 'stop'; lastMsg = 'Angehalten.'; render(); return; }
+  if (gang !== 1) { setGang(1); }
+  if (z.state === 'error') { toast('Erst „Rücksetzen“ – die Maschine steht nach einem Fehler.'); return; }
+  if (z.state === 'input' || z.state === 'lampwait') { z.wait = 'run'; render(); return; }
+  if (!z.at0) { say('Kein Film in Abtaster 0. Reiter „Rechenplan“: Beispiel laden oder Plan lochen.', true); return; }
+  z.state = 'run'; skipBp = true; lastMsg = ''; budget = 0; render();
+}
+function oneStep() {
+  if (z.state === 'input' || z.state === 'lampwait') { z.wait = 'stop'; toast(z.state === 'input' ? 'Die Maschine wartet auf eine Zahl.' : 'Erst Lampenfeld löschen.'); return; }
+  if (z.state === 'error') { toast('Erst „Rücksetzen“.'); return; }
+  if (!z.at0) { say('Kein Film in Abtaster 0.', true); return; }
+  const was = z.state; z.state = 'run'; z.step(); if (z.state === 'run') z.state = 'stop'; else if (z.state === 'input' || z.state === 'lampwait') z.wait = 'stop';
+  lastMsg = 'Einzelschritt: ' + (z.trace.length ? esc(z.trace[z.trace.length - 1].n) : ''); render();
+}
+function atBp() { if (!bps.size) return false; const p = z.peek(); return p !== -1 && bps.has(z.active + ':' + p.p); }
+let lastT = performance.now(), runToSt = false;
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now; pollPad();
+  if (z.state === 'lampwait' && $('oLfl').checked) z.clearLamp();
+  if (z.state === 'run') {
+    const sp = +$('speed').value; budget = Math.min(budget + dt * (sp || 1), 30); let n = 0; const max = sp ? 400 : 3000;
+    while (z.state === 'run' && n++ < max && (sp === 0 || budget > 0)) {
+      if (!skipBp && atBp()) { z.state = 'stop'; lastMsg = 'Haltepunkt erreicht.'; break; } skipBp = false;
+      const c0 = z.clock; z.step(); budget -= (z.clock - c0) * drehF();
+      if (runToSt && z.trace.length && z.trace[z.trace.length - 1].n === 'St') { runToSt = false; if (z.state === 'run') { z.state = 'stop'; lastMsg = 'Startzeichen erreicht.'; } }
+      if (z.state === 'lampwait' && $('oLfl').checked) z.clearLamp();
+    }
+    render();
+  }
+  requestAnimationFrame(frame);
+}
+function setGang(g) { gang = +g; $('gang').value = String(gang); pend = gang === 2 ? pend : null; render(); }
+
+// ---------- Zahlentastatur ----------
+function entry() { const t = $('num').value.trim(); if (!t) return null; return parseDec(t, +$('fac').value); }
+$('num').addEventListener('input', () => { const e = entry(); entryPreview = e && !e.err ? e.w : null; if (z.lamp === null) render(); });
+$('fac').addEventListener('change', () => $('num').dispatchEvent(new Event('input')));
+function fertig() {
+  const e = entry(); if (!e) { toast('Erst eine Zahl eintasten.'); return; } if (e.err) { toast(e.err); return; }
+  if (gang === 4) { if (tapeKind(z.punch) === 'B') { toast('Im Locher ist ein Rechenplan – erst abschneiden.'); return; } if (!z.punch.rows.length) z.doPunch([0, 0, C.ZST]); z.doPunch(wordToRows(e.w)); lastMsg = 'Zahl ' + esc(fmtShort(e.w)) + ' gelocht.'; }
+  else if (gang === 2 || gang === 5) { toast('In Gangart ' + gang + ' werden keine Zahlen eingetastet.'); return; }
+  else { if (z.state === 'run') { toast('Die Maschine rechnet gerade.'); return; } if (z.state === 'error') { toast('Erst „Rücksetzen“.'); return; } if (z.state === 'fin') z.state = 'stop'; if (!z.deliver(e.w)) { render(); return; } lastMsg = 'Zahl im Rechenwerk.'; }
+  $('num').value = ''; entryPreview = null; render();
+}
+$('kFertig').onclick = fertig;
+$('num').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fertig(); } });
+$('kIrrtum').onclick = () => { $('num').value = ''; entryPreview = null; render(); };
+$('kLfl').onclick = () => { z.clearLamp(); render(); };
+for (const b of document.querySelectorAll('[data-sp]')) b.onclick = () => { $('num').value = b.dataset.sp; $('num').dispatchEvent(new Event('input')); };
+$('kAblesen').onclick = () => {
+  if (gang !== 5) setGang(5); const t = z.at1; if (!t || tapeKind(t) !== 'Z') { toast('In Abtaster 1 liegt kein Zahlenstreifen.'); return; }
+  const zs = t.rows.indexOf(C.ZST); if (t.pos <= zs) t.pos = zs + 1; if (t.pos + 4 > t.rows.length) { toast('Zahlenstreifen zu Ende.'); return; }
+  z.lamp = rowsToWord(t.rows.slice(t.pos, t.pos + 4)); z.lampBusy = true; t.pos += 4; render();
+};
+
+// ---------- Befehlstastatur ----------
+function nextAt1() { // nächster Befehl des Mutterplans in At1 (für Kontr./Lo/Kop)
+  const t = z.at1; if (!t || tapeKind(t) !== 'B') { toast('In Abtaster 1 liegt kein Rechenplan.'); return null; }
+  while (t.pos < t.rows.length && t.rows[t.pos] === 0) t.pos++; if (t.pos >= t.rows.length) { toast('Mutterplan in Abtaster 1 ist zu Ende.'); return null; }
+  const r = t.rows[t.pos]; if (r === C.AT0 && t.pos + 5 < t.rows.length + 1) { const rows = t.rows.slice(t.pos, t.pos + 6); t.pos += 6; return rows; } t.pos++; return [r];
+}
+function flush() { if (pend) { z.doPunch(pend); pend = null; } }
+function befehl(row) {
+  if (gang === 2) { if (tapeKind(z.punch) === 'Z') { toast('Im Locher ist ein Zahlenstreifen – erst „Auslauf“ und abschneiden.'); return; } flush(); pend = [row]; lastMsg = 'Befehl ' + esc(rowName(row)) + ' steht im Lampenfeld (noch nicht gelocht).'; render(); return; }
+  if (gang === 9 && row === C.L) { if (!z.o1) { toast('OR I ist leer – erst Konstante eintasten und „Fertig“.'); return; } z.doPunch(wordToRows(z.or1)); z.o1 = false; lastMsg = 'Konstante gelocht – zurück auf Gangart 2 schalten.'; render(); return; }
+  if (gang === 4 || gang === 5) { toast('Befehlstastatur ist in Gangart ' + gang + ' ohne Wirkung.'); return; }
+  if (gang === 1 && z.at0) { toast('Handbetrieb nur, wenn kein Film in Abtaster 0 liegt (⏏).'); return; }
+  if (z.state === 'run') return; if (z.state === 'error') { toast('Erst „Rücksetzen“.'); return; } if (z.state === 'input') { toast('Erst die Zahl eintasten.'); return; }
+  if (z.state === 'fin') z.state = 'stop';
+  z.exec(row, true); if (z.state !== 'error') z.trace.push({ src: 'at0', pos: -1, n: rowName(row), o1: z.o1 ? z.or1 : null, o2: z.o2 ? z.or2 : null });
+  lastMsg = 'Von Hand: ' + esc(rowName(row)); render();
+}
+$('bkeys').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.as) { const n = Math.max(0, Math.min(63, +$('adr').value | 0)); befehl((b.dataset.as === 'A' ? 0xC0 : 0x80) | n); } else if (b.dataset.op) befehl(+b.dataset.op); });
+for (const b of document.querySelectorAll('[data-ctl]')) b.onclick = () => {
+  const c = b.dataset.ctl; if (gang !== 2) { toast('Die Steuerknöpfe gehören zur Rechenplanfertigung – Gangart 2 wählen.'); return; }
+  if (c === 'irr') { pend = null; lastMsg = 'Befehl im Lampenfeld gelöscht.'; }
+  else if (c === 'leer') { flush(); pend = [C.LEER]; }
+  else if (c === 'auslauf') { flush(); z.doPunch([0, 0]); lastMsg = 'Film ausgelaufen – mit „→ At0 einlegen“ verwenden oder abschneiden.'; }
+  else if (c === 'schluss') { flush(); z.doPunch([C.FIN, 0, 0]); lastMsg = 'Schlusszeichen gelocht, Film ausgelaufen.'; }
+  else if (c === 'kontr') { const r = nextAt1(); if (r) pend = r; }
+  else if (c === 'lo') { flush(); if (held) { pend = held; held = null; } else { const r = nextAt1(); if (r) pend = r; } }
+  else if (c === 'lod') { let n = 0; for (;;) { const t = z.at1; if (!t) break; let p = t.pos; while (p < t.rows.length && t.rows[p] === 0) p++; if (p >= t.rows.length) break; flush(); pend = nextAt1(); n++; } lastMsg = n + ' Befehle übertragen; der letzte steht noch ungelocht im Lampenfeld.'; }
+  else if (c === 'ers') { pend = null; lastMsg = 'Ersetzen: neuen Befehl eintasten, dann „Lo“.'; }
+  else if (c === 'zur') { held = pend; pend = null; lastMsg = 'Zurückgestellt: einzuschaltende Befehle eintasten, nach dem letzten „Lo“.'; }
+  else if (c === 'kop') { let n = 0; for (;;) { const r = nextAt1(); if (!r) break; if (r[0] === C.FIN) break; z.doPunch(r); n++; } lastMsg = 'Kopiert: ' + n + ' Befehle (das Fin-Zeichen wird nicht kopiert).'; }
+  render();
+};
+
+// ---------- Filme ----------
+function insertTape(which, tape) { tape.pos = 0; tape.seek = tapeKind(tape) === 'B'; z[which] = tape; if (which === 'at0') { z.active = 'at0'; z.inSub = false; } }
+function punchText(which, text, name) {
+  const m = makeTape(text, name); const el = $(which === 'at0' ? 'lint0' : 'lint1');
+  if (m.errs.length) { el.innerHTML = '<span style="color:#ff9a8c">' + m.errs.map(esc).join('<br>') + '</span>'; return false; }
+  if (!m.tape.rows.some(r => r)) { el.textContent = 'Der Plan ist leer.'; return false; }
+  const k = tapeKind(m.tape); const w = k === 'B' ? lint(m.tape.rows) : [];
+  if (which === 'at0' && k === 'Z') { el.innerHTML = '<span style="color:#ff9a8c">Zahlenstreifen können nur in Abtaster 1 abgetastet werden.</span>'; return false; }
+  if (k === 'B' && m.tape.rows.find(r => r) !== C.ST) w.unshift('Der Plan beginnt nicht mit dem Startzeichen „St“.');
+  el.innerHTML = 'Gelocht: ' + m.tape.rows.length + ' Zeilen' + (m.tape.cyclic ? ', zur Schleife geklebt' : '') + '.' + (w.length ? '<br><span style="color:#ffcf63">Verbotene Befehlsfolgen:<br>' + w.map(esc).join('<br>') + '</span>' : '');
+  insertTape(which, m.tape); return true;
+}
+$('bPunch0').onclick = () => { if (punchText('at0', $('src0').value, 'Hauptplan')) { if (z.state !== 'run') z.state = 'stop'; lastMsg = 'Film in Abtaster 0 eingelegt.'; render(); } };
+$('bPunch1').onclick = () => { if (punchText('at1', $('src1').value, 'At1')) { lastMsg = 'Film in Abtaster 1 eingelegt.'; render(); } };
+$('bDl0').onclick = () => download('z4-rechenplan.txt', $('src0').value); $('bDl1').onclick = () => download('z4-at1.txt', $('src1').value);
+let fileTarget = 'at0';
+async function fileText(f) { let buf = new Uint8Array(await f.arrayBuffer()); if (buf[0] === 0x1f && buf[1] === 0x8b && window.DecompressionStream) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); return new TextDecoder().decode(buf); }
+async function loadTapeFile(f, which) {
+  try { const txt = await fileText(f); if (/^\s*\{/.test(txt)) { applyState(JSON.parse(txt)); toast('Zustand geladen'); return; }
+    $(which === 'at0' ? 'src0' : 'src1').value = txt; if (punchText(which, txt, f.name.replace(/\.(txt|z4|gz)$/gi, ''))) toast(f.name + ' eingelegt'); else { showTab('tPlan'); toast('Film enthält Fehler – siehe Rechenplan'); } render(); }
+  catch (e) { say('Datei konnte nicht gelesen werden: ' + esc(e.message), true); }
+}
+$('fileTape').onchange = () => { const f = $('fileTape').files[0]; if (f) loadTapeFile(f, fileTarget); $('fileTape').value = ''; };
+for (const d of document.querySelectorAll('.reader')) {
+  const which = d.dataset.r;
+  d.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a, t = z[which];
+    if (a === 'file') { fileTarget = which; $('fileTape').click(); return; }
+    if (a === 'eject') { if (which === 'punch') { z.punch = { rows: [], pos: 0, cyclic: false, seek: false, name: 'Locher' }; pend = held = null; } else z[which] = null; }
+    if (!t || !t.rows.length) { render(); return; }
+    if (a === 'rew') { t.pos = 0; t.seek = tapeKind(t) === 'B'; }
+    if (a === 'save') download('z4-' + which + '.txt', tapeToText(t));
+    if (a === 'edit') { $(which === 'at0' ? 'src0' : 'src1').value = tapeToText(t); showTab('tPlan'); }
+    if (a === 'to0' || a === 'to1') { flush(); const nt = { rows: t.rows.slice(), cyclic: $('glue').checked, pos: 0, seek: false, name: 'aus dem Locher' }; if (a === 'to0' && tapeKind(nt) !== 'B') { toast('Zahlenstreifen können nur in Abtaster 1 abgetastet werden.'); return; } insertTape(a === 'to0' ? 'at0' : 'at1', nt); toast('Film eingelegt'); }
+    if (a === 'zst') { const i = t.rows.indexOf(C.ST); if (i < 0) toast('Kein Startzeichen gefunden.'); else { t.rows[i] = C.ZST; t._labN = -1; toast('Startzeichen in Zahlenstartzeichen geändert'); } }
+    render(); });
+  if (which !== 'punch') { d.addEventListener('dragover', e => { e.preventDefault(); }); d.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (f) loadTapeFile(f, which); }); }
+}
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) loadTapeFile(f, 'at0'); });
+
+// ---------- Beispiele ----------
+function loadExample(i) {
+  const ex = EXAMPLES[i]; z.coldStart(); pend = held = null; bps.clear();
+  if (ex.mem) for (const k in ex.mem) z.mem[k] = fromNum(ex.mem[k]);
+  if (ex.memg) for (const k in ex.memg) z.mem[k] = rowsToWord(assemble(preAsm(ex.memg[k])).rows);
+  $('src0').value = ex.at0; $('src1').value = ex.at1 || ''; $('lint1').textContent = '';
+  punchText('at0', ex.at0, ex.name.replace(/^\d+ · /, '')); if (ex.at1) punchText('at1', ex.at1, 'At1');
+  if (ex.punch) { z.punch.rows = makeTape(ex.punch).tape.rows.slice(0, -2); }
+  protoLab = Object.assign({}, ex.proto || {}); for (const i of $('proto').querySelectorAll('input')) i.value = protoLab[i.id] || '';
+  $('exNote').textContent = ex.note || ''; setGang(1); lastMsg = 'Beispiel geladen: ' + esc(ex.name) + ' – „Impulsgeber Start“ drücken.'; render();
+}
+$('bEx').onclick = () => { loadExample(+$('exSel').value); showTab('tPult'); };
+
+// ---------- Debugger ----------
+function askWord(title, cur) { const s = prompt(title + '\n(Dezimalzahl mit Komma, 0, ∞, +∞, -∞, ?, oder 0x… für ein rohes Wort)', cur); if (s === null) return null; const t = s.trim(); if (/^0x[0-9a-f]{1,8}$/i.test(t)) return parseInt(t, 16) >>> 0; const n = Number(t.replace(',', '.').replace('−', '-')); if (t !== '' && !Number.isNaN(n) && !/^[+-]?inf/i.test(t)) return fromNum(n); const p = parseDec(t, 0); if (p.err) { toast(p.err); return null; } return p.w; }
+$('mem').addEventListener('click', e => { const td = e.target.closest('td'); if (!td) return; const i = +td.id.slice(1); const w = askWord('Zelle ' + i, fmtShort(z.mem[i]).replace('−', '-').replace(/·10\^.*/, '')); if (w !== null) { z.mem[i] = w; render(); } });
+$('bOr1').onclick = () => { const w = askWord('OR I', ''); if (w !== null) { z.or1 = w; z.o1 = true; render(); } };
+$('bOr2').onclick = () => { const w = askWord('OR II', ''); if (w !== null) { z.or2 = w; z.o2 = true; render(); } };
+$('bOrClr').onclick = () => { z.o1 = z.o2 = false; render(); };
+$('oSgn').onchange = () => { z.sgn0q = $('oSgn').checked; };
+$('lst').addEventListener('click', e => { const tr = e.target.closest('tr'); if (!tr || tr.dataset.i === undefined) return; const k = $('lstSel').value + ':' + tr.dataset.i; if ($('lstSel').value === 'punch') return; bps.has(k) ? bps.delete(k) : bps.add(k); $('lst')._k = ''; render(); });
+$('lstSel').onchange = () => { $('lst')._k = ''; render(); };
+$('bBpClr').onclick = () => { bps.clear(); $('lst')._k = ''; render(); };
+$('bRunSt').onclick = () => { runToSt = true; if (z.state !== 'run') doStart(); };
+$('bTrDl').onclick = () => download('z4-trace.txt', z.trace.map(e => (e.src === 'at0' ? 'At0' : 'At1') + '\t' + e.pos + '\t' + e.n + '\tOR I=' + (e.o1 === null ? '-' : fmtShort(e.o1)) + '\tOR II=' + (e.o2 === null ? '-' : fmtShort(e.o2))).join('\n'));
+$('bTrClr').onclick = () => { z.trace = []; render(); };
+
+// ---------- Bedienleiste ----------
+$('bRun').onclick = doStart; $('bStep').onclick = oneStep;
+$('bReset').onclick = () => { z.reset(); pend = held = null; lastMsg = 'Rechenwerk gelöscht, Filme am Anfang. Das Speicherwerk bleibt erhalten.'; render(); };
+$('bCold').onclick = () => { if (!confirm('Kaltstart: Speicherwerk, Filme und Papier löschen?')) return; z.coldStart(); pend = held = null; bps.clear(); $('oSgn').checked = false; lastMsg = 'Kaltstart ausgeführt.'; render(); };
+$('gang').onchange = () => setGang($('gang').value);
+$('bPaperClr').onclick = () => { z.paper = ['']; render(); }; $('bPaperSave').onclick = () => download('z4-druck.txt', z.paper.join('\n'));
+$('bFull').onclick = () => { const e = document.querySelector('.pult'); if (document.fullscreenElement) document.exitFullscreen(); else if (e.requestFullscreen) e.requestFullscreen().catch(() => {}); };
+function showTab(id) { for (const b of $('tabs').children) b.classList.toggle('act', b.dataset.t === id); for (const s of document.querySelectorAll('.tab')) s.classList.toggle('act', s.id === id); render(); }
+$('tabs').addEventListener('click', e => { if (e.target.dataset.t) showTab(e.target.dataset.t); });
+
+// ---------- Zustand ----------
+function gatherState() { return { format: 'z4-werkbank', version: 3, machine: z.snapshot(), ui: { gang, pend, held, bps: Array.from(bps), speed: $('speed').value, dreh: $('dreh').value, lfl: $('oLfl').checked, glue: $('glue').checked, src0: $('src0').value, src1: $('src1').value, proto: protoLab, ex: $('exSel').value, note: $('exNote').textContent } }; }
+function applyState(s) {
+  if (!s || s.format !== 'z4-werkbank') throw new Error('Das ist keine Zustandsdatei der Z4-Werkbank.');
+  if (s.version > 3) throw new Error('Die Datei stammt von einer neueren Fassung der Werkbank (Version ' + s.version + ').');
+  if (s.version < 3) throw new Error('Die Datei stammt von einer früheren Fassung mit anderem Lochcode. Bitte den Rechenplan als Text neu lochen.');
+  z.restore(s.machine); const u = s.ui || {}; const wasRun = z.state === 'run'; if (wasRun) z.state = 'stop';
+  pend = u.pend || null; held = u.held || null; bps = new Set(u.bps || []); $('speed').value = u.speed || '10'; $('dreh').value = u.dreh || '4'; $('oLfl').checked = !!u.lfl; $('glue').checked = !!u.glue; $('oSgn').checked = !!z.sgn0q;
+  $('src0').value = u.src0 || ''; $('src1').value = u.src1 || ''; $('exSel').value = u.ex || '0'; $('exNote').textContent = u.note || '';
+  protoLab = u.proto || {}; for (const i of $('proto').querySelectorAll('input')) i.value = protoLab[i.id] || '';
+  $('lst')._k = ''; setGang(u.gang || 1); lastMsg = wasRun ? 'Zustand geladen – die Maschine lief beim Sichern, „Impulsgeber Start“ drücken.' : 'Zustand geladen.'; render(); return wasRun;
+}
+$('bSave').onclick = () => { download('z4-zustand.json', JSON.stringify(gatherState()), 'application/json'); toast('Zustand gesichert'); };
+$('bLoad').onclick = () => $('fileState').click();
+$('fileState').onchange = async () => { const f = $('fileState').files[0]; $('fileState').value = ''; if (!f) return; try { applyState(JSON.parse(await fileText(f))); toast('Zustand geladen'); } catch (e) { say('Zustand konnte nicht geladen werden: ' + esc(e.message), true); } };
+function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open('z4-werkbank', 1); r.onupgradeneeded = () => r.result.createObjectStore('slots'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
+async function quickSave() { try { const db = await idb(); const tx = db.transaction('slots', 'readwrite'); tx.objectStore('slots').put(JSON.stringify(gatherState()), 'slot1'); await new Promise((r, j) => { tx.oncomplete = r; tx.onerror = () => j(tx.error); }); toast('Schnell gesichert'); } catch (e) { toast('Schnellsichern nicht möglich (IndexedDB gesperrt) – bitte „Zustand sichern“ nutzen'); } }
+async function quickLoad() { try { const db = await idb(); const v = await new Promise((r, j) => { const q = db.transaction('slots').objectStore('slots').get('slot1'); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); }); if (!v) { toast('Noch nichts schnell gesichert'); return; } applyState(JSON.parse(v)); toast('Schnell geladen'); } catch (e) { toast('Schnellladen nicht möglich: ' + e.message); } }
+$('bQS').onclick = quickSave; $('bQL').onclick = quickLoad;
+$('bBundle').onclick = () => {
+  const withState = $('bundleState').checked; const st = gatherState();
+  if (!withState) { const zz = new Z4(); zz.at0 = st.machine.at0; zz.at1 = st.machine.at1; zz.reset(); const keep = st.machine.mem; st.machine = zz.snapshot(); st.machine.mem = keep; st.ui.pend = st.ui.held = null; }
+  const tag = 'z4' + 'bundle'; let html = PAGE_SRC.replace(new RegExp('<script id="' + tag + '">[\\s\\S]*?<\\/' + 'script>\\s*'), '');
+  const js = 'const BUNDLE = ' + JSON.stringify({ state: st, autostart: withState && st.machine.state === 'run' }).replace(/<\//g, '<\\/') + ';';
+  const i = html.indexOf('<' + 'script>'); html = html.slice(0, i) + '<script id="' + tag + '">' + js + '</' + 'script>\n' + html.slice(i);
+  download('z4-werkbank' + (withState ? '-mit-stand' : '') + '.html', '<!DOCTYPE html>\n' + html.replace(/^<!DOCTYPE html>\s*/i, ''), 'text/html'); toast('HTML-Datei erzeugt');
+};
+
+// ---------- Tastatur & Gamepad ----------
+document.addEventListener('keydown', e => {
+  const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+  if (e.key === 'F8') { e.preventDefault(); doStart(); return; }
+  if (e.key === 'F7') { e.preventDefault(); oneStep(); return; }
+  if (typing) return;
+  if (e.key === 'PageDown') { e.preventDefault(); quickSave(); } else if (e.key === 'End') { e.preventDefault(); quickLoad(); } else if (e.key === 'Delete') { z.clearLamp(); render(); }
+});
+let padPrev = [];
+function pollPad() {
+  if (!$('padOn').checked || !navigator.getGamepads) return; let pad = null; for (const p of navigator.getGamepads()) if (p && p.connected) { pad = p; break; }
+  const s = pad ? pad.id.slice(0, 40) : 'keines erkannt'; if ($('padState').textContent !== s) $('padState').textContent = s; if (!pad) return;
+  const edge = i => pad.buttons[i] && pad.buttons[i].pressed && !padPrev[i];
+  if (edge(0) || edge(9)) doStart(); if (edge(1)) oneStep(); if (edge(2)) fertig(); if (edge(3)) { z.clearLamp(); render(); }
+  padPrev = pad.buttons.map(b => b.pressed);
+}
+window.addEventListener('resize', render);
+
+// ---------- Start ----------
+if (typeof BUNDLE !== 'undefined') { try { const run = applyState(BUNDLE.state); if (BUNDLE.autostart && run) doStart(); toast('Eingebetteter Stand geladen'); } catch (e) { say('Eingebettete Daten fehlerhaft: ' + esc(e.message), true); } }
+else { loadExample(0); lastMsg = 'Beispiel 1 liegt in Abtaster 0 – „Impulsgeber Start“ drücken. Acht weitere Beispiele im Reiter „Rechenplan“.'; render(); }
+requestAnimationFrame(frame);
+window.Z4W = { z, gatherState, applyState, loadExample, doStart, fertig, befehl };
+</script>
+</body>
+</html>
