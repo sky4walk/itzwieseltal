@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Jacquard-Werk – Lochkarten-Webstuhl in 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#15181c;--panel:#1f242a;--line:#343b44;--txt:#e7e2d6;--mut:#9aa3ad;--acc:#e0a040}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:20px;margin:0;color:var(--acc)}
+header .sub{color:var(--mut)}
+header a{margin-left:auto;color:var(--acc)}
+#main{display:flex;gap:0;height:calc(100vh - 50px);min-height:600px}
+#view{position:relative;flex:1;min-width:0}
+#view canvas{display:block}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;transform:translate(-50%,-100%);background:rgba(20,22,26,.78);border:1px solid #555;border-radius:4px;padding:1px 6px;font-size:12px;white-space:nowrap;color:#f3e7c9}
+#phase{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(20,22,26,.85);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:6px;padding:8px 12px;font-size:14px;max-width:760px}
+aside{width:390px;overflow-y:auto;border-left:1px solid var(--line);background:var(--panel);padding:10px}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px;background:#1a1e23}
+.box h3{margin:0 0 8px;font-size:15px;color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+button,select,input[type=number]{background:#2b323a;color:var(--txt);border:1px solid #47505b;border-radius:5px;padding:5px 9px;font:inherit;cursor:pointer}
+button:hover{background:#38414b}
+input[type=number]{width:60px}
+input[type=range]{width:100%}
+input[type=color]{width:38px;height:26px;border:none;background:none;padding:0;vertical-align:middle}
+.hint{color:var(--mut);font-size:12px;margin:6px 0 0}
+.stat{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#cfd6dd}
+.scroll{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:4px}
+#strip{display:flex;gap:4px;margin-top:6px;overflow-x:auto}
+#strip canvas{border-radius:3px;flex:none}
+canvas.click{cursor:pointer}
+#info{max-width:980px;margin:0 auto;padding:18px 16px 8px}
+#info h2{color:var(--acc);font-size:18px}
+#info p,#info li{color:#d4d0c6}
+footer{text-align:center;padding:14px;color:var(--mut);border-top:1px solid var(--line)}
+footer a{color:var(--acc)}
+@media (max-width:900px){#main{flex-direction:column;height:auto}#view{height:70vh}aside{width:auto;border-left:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Jacquard-Werk</h1>
+  <span class="sub">Lochkarten-Webstuhl nach Joseph-Marie Jacquard (1804) – Muster entwerfen, Karten stanzen, weben</span>
+  <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a>
+</header>
+
+<div id="main">
+  <div id="view"><div id="labels"></div><div id="phase"></div></div>
+  <aside>
+    <div class="box">
+      <div class="row">
+        <button id="play">⏸ Pause</button>
+        <button id="step">⏭ Ein Schuss</button>
+        <button id="reset">↺ Gewebe neu</button>
+      </div>
+      <label class="hint">Tempo</label>
+      <input type="range" id="speed" min="0.2" max="5" step="0.1" value="1">
+      <div class="row" style="margin-top:6px">
+        <button data-cam="all">Gesamt</button>
+        <button data-cam="head">Jacquard-Kopf</button>
+        <button data-cam="card">Karte &amp; Nadeln</button>
+        <button data-cam="shed">Webfach</button>
+        <button data-cam="chain">Kartenkette</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="lbl" checked> Beschriftung</label>
+        <label><input type="checkbox" id="house" checked> Gehäuse</label>
+      </div>
+      <div class="stat" id="stat"></div>
+    </div>
+
+    <div class="box">
+      <h3>Lesekopf im Schnitt</h3>
+      <canvas id="sec" width="348" height="250" style="width:100%;border-radius:4px"></canvas>
+      <div class="row" style="margin-top:6px">
+        <label>Kartenspalte <select id="secSel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+        <label><input type="checkbox" id="slow" checked> Lesen in Zeitlupe</label>
+      </div>
+      <p class="hint">Seitenansicht einer Lochspalte: vier Nadeln übereinander, je eine pro Lochreihe der Karte.</p>
+    </div>
+
+    <div class="box">
+      <h3>Lochkarte am Prisma</h3>
+      <canvas id="cardBig" class="click" width="336" height="228"></canvas>
+      <div id="strip"></div>
+      <p class="hint">Zahl im Loch = Kettfaden, den diese Platine hebt. Klick stanzt ein Loch bzw. verschließt es.</p>
+    </div>
+
+    <div class="box">
+      <h3>Patrone (Musterentwurf)</h3>
+      <div class="row">
+        <select id="preset"></select>
+        <label>Karten <input type="number" id="rows" min="2" max="48"></label>
+      </div>
+      <div class="row">
+        <button id="clear">Leeren</button>
+        <button id="invert">Invertieren</button>
+        <button id="save">Speichern</button>
+        <button id="loadBtn">Laden</button>
+        <input type="file" id="loadFile" accept=".json" hidden>
+      </div>
+      <div class="row">
+        <label>Kette <input type="color" id="warpC" value="#e8dcc0"></label>
+        <label>Schuss <input type="color" id="weftC" value="#9c2f35"></label>
+      </div>
+      <div class="scroll"><canvas id="ed" class="click"></canvas></div>
+      <p class="hint">Jede Zeile ist eine Lochkarte, gelesen von unten nach oben (wie eine echte Patrone). Dunkel = Loch = Kettfaden wird gehoben und liegt oben.</p>
+    </div>
+
+    <div class="box">
+      <h3>Gewebe (neuester Schuss oben)</h3>
+      <canvas id="cloth" width="240" height="400"></canvas>
+    </div>
+  </aside>
+</div>
+
+<section id="info">
+  <h2>So arbeitet der Jacquard-Webstuhl</h2>
+  <p>Beim gewöhnlichen Schaftwebstuhl hängen viele Kettfäden an einem gemeinsamen Schaft – es gibt nur so viele verschiedene Fadenbewegungen wie Schäfte. Jacquards Idee: <b>jeder Kettfaden bekommt seine eigene Platine</b> (Haken), und eine <b>Lochkarte</b> entscheidet bei jedem Schuss für jede Platine einzeln, ob sie mitgehoben wird. Damit wird jedes beliebige Bild webbar.</p>
+  <ol>
+    <li><b>Karte an die Nadeln:</b> Das vierkantige Kartenprisma (der „Zylinder“) drückt die aktuelle Karte gegen die waagrechten Nadeln. Wo ein Loch ist, taucht die Nadel ins Loch (und ins Prisma) und bleibt stehen. Wo kein Loch ist, wird die Nadel gegen ihre Feder im Federkasten zurückgeschoben.</li>
+    <li><b>Platinen auswählen:</b> Jede Nadel umfasst eine senkrechte Platine. Eine zurückgeschobene Nadel kippt ihre Platine vom Messer des Messerkastens (Griffe) weg.</li>
+    <li><b>Fach öffnen:</b> Der Messerkasten hebt sich. Nur die Platinen, die noch über ihrem Messer hängen, gehen mit – und ziehen über Halsschnur, Harnischbrett und Harnischschnur die Litze und damit ihren Kettfaden hoch. Die Litzengewichte halten alle anderen unten.</li>
+    <li><b>Schuss eintragen:</b> Der Schützen fliegt durch das Fach und legt den Schussfaden ein. Gehobene Kettfäden liegen über dem Schuss, also sieht man auf der Warenoberseite die Kettfarbe – sonst die Schussfarbe.</li>
+    <li><b>Anschlagen:</b> Die Lade mit dem Riet schiebt den Schuss an den Warenrand.</li>
+    <li><b>Nächste Karte:</b> Messerkasten senkt sich, das Prisma weicht zurück und dreht sich um eine Seite – die nächste Karte der Kette liegt vor den Nadeln.</li>
+  </ol>
+  <p>Die Karten sind an ihren Schnürlöchern zu einer Endloskette verschnürt. Bei jeder Vierteldrehung zieht das Prisma die Kette um genau eine Karte weiter: Die Kette kommt im Zickzack gefaltet von einem Stapel, läuft über eine schräge Führung auf das Prisma, wird an der Nadelseite gelesen, verlässt das Prisma über die Unterseite und faltet sich über eine zweite Führung wieder im Zickzack auf den Ablagestapel. Im Stapel liegt jede Karte immer gleich herum, nur die oberste klappt beim Weiterziehen auf bzw. um – so lassen sich auch Ketten mit Tausenden Karten handhaben. Ist die Kette einmal durchgelaufen, wiederholt sich das Muster (Rapport). Dieses Modell ist bewusst klein: 24 Platinen in 4 Nadelreihen × 6 und eine Platine je Kettfaden. Echte Maschinen hatten 400 bis über 1000 Platinen; für breite Ware hängen mehrere Kettfäden über das Harnischbrett an derselben Platine, sodass sich der Rapport über die Breite wiederholt. Genau diese Steuerung durch Lochkarten übernahm Babbage für seine Analytical Engine, und Hollerith machte daraus 1890 die Datenverarbeitung.</p>
+</section>
+
+<footer>
+  Jacquard-Werk · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+"use strict";
+// ================= Konstanten der Geometrie =================
+const W=24, LEV=4, DEP=6, DX=0.16;
+const wx=j=>(j-(W-1)/2)*DX;               // x-Lage eines Kettfadens
+const HX=[-0.45,-0.15,0.15,0.45];         // x-Lage der Platinenreihen (je Nadelebene)
+const ZH=-1.2;                             // z-Mitte des Jacquard-Kopfs / Litzen
+const zd=d=>ZH+(d-2.5)*0.2;                // z-Lage einer Platine
+const NY=k=>6.2+0.2*k;                     // Höhe einer Nadelebene
+const kOf=j=>Math.floor(j/DEP), dOf=j=>j%DEP;
+const LIFT=0.7;                            // Hubhöhe Messerkasten = Litzenhub
+const Y_W=2.0, Z_HED=-1.2, Z_FELL=1.3, CLOTH_ROWS=12, Z_BREAST=Z_FELL+CLOTH_ROWS*DX;
+const S=0.55;                              // halbe Prismenbreite
+const TIP=0.96;                            // Nadelspitzen
+const XC_OUT=TIP+0.10+S, XC_IN=TIP-0.20+S; // Prisma-Mitte außen / angedrückt (Nadelweg 0,2)
+const COL_NEU_N=0xaeb7c0, COL_NEU_H=0xd0a836, COL_OK=0x3ddc6a, COL_NO=0xe04848;
+
+// ================= Muster =================
+const HEART=["............","..XX....XX..",".XXXX..XXXX.","XXXXXXXXXXXX","XXXXXXXXXXXX",".XXXXXXXXXX.",
+ "..XXXXXXXX..","...XXXXXX...","....XXXX....",".....XX.....","............","............"];
+const PRESETS={
+ "Herzen":{n:12,f:(p,j)=>{const c=HEART[11-p][j%12];return c==="X"?0:((p+j)%2);}},
+ "Leinwand":{n:2,f:(p,j)=>(p+j)%2},
+ "Köper 2/2":{n:4,f:(p,j)=>(((j-p)%4)+4)%4<2?1:0},
+ "Karo":{n:8,f:(p,j)=>((j>>2)+(p>>2))%2},
+ "Raute":{n:12,f:(p,j)=>{const a=Math.abs((j%12)-5.5),b=Math.abs(p-5.5),s=a+b;return (s<=6.5&&s>=3.5)?1:((p+j)%2&&s>7.5?1:0);}},
+ "Zickzack":{n:8,f:(p,j)=>{const q=j%8,h=q<4?q:7-q;return ((p-h+8)%8)<2?1:0;}},
+ "Schrägstreifen":{n:6,f:(p,j)=>((j+p)%6)<3?1:0}
+};
+let N=12, pat=[];
+function loadPreset(name){const P=PRESETS[name];N=P.n;pat=[];for(let p=0;p<N;p++){const r=new Uint8Array(W);for(let j=0;j<W;j++)r[j]=P.f(p,j)?1:0;pat.push(r);}}
+loadPreset("Herzen");
+
+let pick=0, t=0, playing=true, stepping=false, speed=1;
+let warpCol="#e8dcc0", weftCol="#9c2f35";
+let woven=[];
+const lifts=new Float32Array(W), pushes=new Float32Array(W);
+
+// ================= Szene =================
+const view=document.getElementById("view");
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+view.insertBefore(renderer.domElement,view.firstChild);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x1b1f24);
+const camera=new THREE.PerspectiveCamera(42,1,0.05,200);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+camera.position.set(9.2,7.6,10.4); controls.target.set(0.7,4.3,-0.6); controls.enableDamping=true; controls.update();
+scene.add(new THREE.HemisphereLight(0xffffff,0x3a3a3a,0.75));
+const dl=new THREE.DirectionalLight(0xffffff,0.8); dl.position.set(6,11,8); scene.add(dl);
+const dl2=new THREE.DirectionalLight(0xffffff,0.3); dl2.position.set(-7,5,-6); scene.add(dl2);
+{const f=new THREE.Mesh(new THREE.PlaneGeometry(18,18),new THREE.MeshStandardMaterial({color:0x262b31,roughness:1}));f.rotation.x=-Math.PI/2;scene.add(f);
+ const g=new THREE.GridHelper(18,36,0x3a424b,0x30363e);g.position.y=0.002;scene.add(g);}
+
+const M={
+ wood:new THREE.MeshStandardMaterial({color:0x8a5a2e,roughness:.8}),
+ dark:new THREE.MeshStandardMaterial({color:0x5b3a1c,roughness:.8}),
+ steel:new THREE.MeshStandardMaterial({color:0xaeb7c0,metalness:.6,roughness:.35}),
+ brass:new THREE.MeshStandardMaterial({color:0xd0a836,metalness:.55,roughness:.35}),
+ lead:new THREE.MeshStandardMaterial({color:0x5a6068,metalness:.4,roughness:.6}),
+ reed:new THREE.MeshStandardMaterial({color:0xb4bec8,metalness:.5,roughness:.4,transparent:true,opacity:.32,depthWrite:false}),
+ board:new THREE.MeshStandardMaterial({color:0xa4774a,roughness:.8,transparent:true,opacity:.55,depthWrite:false}),
+ sbox:new THREE.MeshStandardMaterial({color:0x4a3018,roughness:.8,transparent:true,opacity:.55,depthWrite:false}),
+ warpRoll:new THREE.MeshStandardMaterial({color:warpCol,roughness:.9}),
+};
+function box(w,h,d,m,x,y,z,p){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);(p||scene).add(o);return o;}
+function cylX(r,len,m,x,y,z,p){const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,28),m);o.rotation.z=Math.PI/2;o.position.set(x,y,z);(p||scene).add(o);return o;}
+
+// ---- Gestell
+for(const sx of [-2.4,2.4]){
+  for(const z of [-4.6,3.6]) box(.14,2.6,.14,M.wood,sx,1.3,z);
+  box(.12,.14,8.34,M.wood,sx,2.35,-0.5);
+  box(.12,.12,8.34,M.wood,sx,0.35,-0.5);
+  for(const z of [-2.2,-0.2]) box(.14,5.45,.14,M.wood,sx,2.725,z);
+  box(.12,.12,2.14,M.wood,sx,5.45,-1.2);
+  box(.1,.1,2.0,M.wood,sx,4.4,-1.2);
+}
+for(const z of [-2.2,-0.2]) box(4.94,.14,.14,M.wood,0,5.45,z);
+cylX(.09,4.8,M.wood,0,Y_W-0.095,Z_BREAST);                 // Brustbaum
+const clothBeam=cylX(.28,4.5,M.dark,0,1.0,Z_BREAST-0.35);    // Warenbaum
+cylX(.12,4.9,M.dark,0,1.4,-4.3);                             // Kettbaum-Achse
+const warpRoll=cylX(.36,3.95,M.warpRoll,0,1.4,-4.3);         // aufgewickelte Kette
+cylX(.06,4.8,M.wood,0,1.94,-3.4);                            // Streichbaum
+box(4.8,.05,.3,M.board,0,4.4,-1.2);                          // Harnischbrett (Chorbrett)
+
+// ---- Jacquard-Kopf
+const house=new THREE.Group(); scene.add(house);
+{const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.85,2.6,1.9)),new THREE.LineBasicMaterial({color:0x8a6a45}));
+ e.position.set(0.075,6.85,-1.2); house.add(e);
+ box(1.85,2.6,.02,new THREE.MeshStandardMaterial({color:0x6b4a2a,transparent:true,opacity:.12,depthWrite:false}),0.075,6.85,-2.15,house);}
+box(1.85,.04,1.9,M.board,0.075,5.55,-1.2);                   // Platinenboden
+box(.14,1.0,1.4,M.wood,-0.75,6.5,-1.2);                      // Federkasten
+box(.04,1.0,1.4,M.board,0.64,6.5,-1.2);                      // Nadelbrett
+
+const needles=[], hooks=[], heddles=[], needleMats=[], hookMats=[];
+for(let j=0;j<W;j++){
+  const k=kOf(j), d=dOf(j);
+  const nm=M.steel.clone(), hm=M.brass.clone(); needleMats.push(nm); hookMats.push(hm);
+  const n=new THREE.Group(); n.position.set(0,NY(k),zd(d)); scene.add(n);
+  box(TIP+0.68,.022,.022,nm,(TIP-0.68)/2,0,0,n);
+  box(.06,.05,.05,nm,HX[k],0,0,n);                           // Öse um die Platine
+  needles.push(n);
+  const h=new THREE.Group(); h.position.set(HX[k],0,zd(d)); scene.add(h);
+  box(.02,1.9,.02,hm,0,6.25,0,h);
+  box(.11,.02,.02,hm,.04,7.2,0,h);
+  box(.02,.07,.02,hm,.085,7.17,0,h);
+  box(.05,.03,.025,hm,0,5.3,0,h);
+  hooks.push(h);
+  const l=new THREE.Group(); l.position.set(wx(j),0,Z_HED); scene.add(l);
+  box(.008,2.45,.008,M.steel,0,2.075,0,l);
+  box(.035,.025,.012,M.brass,0,Y_W,0,l);
+  const lg=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.35,10),M.lead); lg.position.y=.675; l.add(lg);
+  heddles.push(l);
+}
+// Messerkasten (Griffe)
+const griffe=new THREE.Group(); scene.add(griffe);
+for(let k=0;k<LEV;k++) box(.03,.12,1.5,M.steel,HX[k]+0.03,7.11,-1.2,griffe);
+for(const dz of [-0.78,0.78]) box(1.1,.05,.05,M.steel,0.03,7.11,-1.2+dz,griffe);
+box(.05,1.1,.05,M.steel,0.03,7.68,-1.2,griffe);
+box(.07,.07,2.2,M.steel,0.03,8.25,-1.2,griffe);
+
+// Kartenprisma
+const prismMove=new THREE.Group(); prismMove.position.set(XC_OUT,6.5,-1.2); scene.add(prismMove);
+const prismRot=new THREE.Group(); prismMove.add(prismRot);
+box(2*S,2*S,1.62,new THREE.MeshStandardMaterial({color:0x8a5a2e,roughness:.8,transparent:true,opacity:.42,depthWrite:false}),0,0,0,prismRot);
+prismRot.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2*S,2*S,1.62)),new THREE.LineBasicMaterial({color:0x5b3a1c})));
+{const em=new THREE.MeshStandardMaterial({color:0x5b3a1c,roughness:.8,transparent:true,opacity:.35,depthWrite:false});
+ for(const z of [-0.83,0.83]) box(2*S+.08,2*S+.08,.05,em,0,0,z,prismRot);}
+{const ax=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,2.05,12),M.steel); ax.rotation.x=Math.PI/2; prismMove.add(ax);}
+for(const z of [-0.98,0.98]) box(.62,.08,.05,M.dark,-.3,0,z,prismMove);
+
+// Karten
+const CW=280, CH=190;
+let cardCanv=[], cardTex=[];
+function cardMat(){return new THREE.MeshStandardMaterial({side:THREE.DoubleSide,alphaTest:0.5,roughness:.9});}
+// ---- Kartenkette: endlos verschnürte Karten. Zulauf: Zickzack-Stapel oben -> schräge Führung -> Prisma.
+// Ablauf: Prisma -> schräge Führung -> Zickzack-Stapel unten. q = Lage entlang der Kette
+// (q=1 Prisma oben, 0 Nadelseite, -1 Prisma unten, 2..3 Zulaufführung, >=4 Zulaufstapel, -2..-3 Ablaufführung, <=-4 Ablagestapel)
+const PILE=8, DYP=0.028, CL=1.1, CHAIN=5+PILE;
+const GIN0={x:2.25,y:7.10}, UIN={x:Math.cos(0.87),y:Math.sin(0.87)};
+const GOUT0={x:2.25,y:5.92}, UOUT={x:Math.cos(-0.96),y:Math.sin(-0.96)};
+const add=(p,u,f)=>({x:p.x+u.x*f,y:p.y+u.y*f});
+const GIN1=add(GIN0,UIN,2*CL), GOUT1=add(GOUT0,UOUT,2*CL);
+const chainMeshes=[];
+for(let i=-CHAIN;i<=CHAIN;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(1.4,0.95),cardMat());m.matrixAutoUpdate=false;scene.add(m);chainMeshes.push(m);}
+// Führungen und Kartengestell
+const HANG=Math.sqrt(CL*CL-0.55*0.55); // Stapel liegt so unter dem Führungsende, dass eine Karte frei zur Stapelkante hängt
+function guide(p0,p1,side){const dx=p1.x-p0.x,dy=p1.y-p0.y,len=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+  const nx=-Math.sin(a)*side,ny=Math.cos(a)*side;
+  const g=box(len,.03,1.55,M.board,(p0.x+p1.x)/2+nx*0.03,(p0.y+p1.y)/2+ny*0.03,ZH);g.rotation.z=a;
+  for(const z of [-0.78,0.78]){const r=box(len,.06,.03,M.dark,(p0.x+p1.x)/2+nx*0.05,(p0.y+p1.y)/2+ny*0.05,ZH+z);r.rotation.z=a;}}
+guide(GIN0,GIN1,-1); guide(GOUT0,GOUT1,-1);
+{const yIn=GIN1.y-HANG-PILE*DYP-0.03, yOut=GOUT1.y-HANG-PILE*DYP-0.03;
+ const x0=Math.min(GIN1.x,GOUT1.x)-0.63, x1=Math.max(GIN1.x,GOUT1.x)+0.63, cx=(x0+x1)/2;
+ box(x1-x0,.04,1.6,M.wood,cx,yIn,ZH); box(x1-x0,.04,1.6,M.wood,cx,yOut,ZH);
+ for(const x of [x0,x1])for(const z of [-2.06,-0.34]) box(.07,GIN1.y+0.1,.07,M.wood,x,(GIN1.y+0.1)/2,z);
+ for(const y of [yIn,yOut,0.3,GIN1.y+0.1])for(const z of [-2.06,-0.34]) box(x1-x0,.05,.05,M.wood,cx,y,z);
+ for(const z of [-2.06,-0.34]) box(x0-2.4,.06,.06,M.wood,(x0+2.4)/2,5.45,z);}
+const V2=(x,y)=>({x,y});
+function rigidPt(q,lx,ly,xc){const a=-q*Math.PI/2,c=Math.cos(a),s=Math.sin(a);return V2(xc+lx*c-ly*s,6.5+lx*s+ly*c);}
+const lead=(q,xc)=>rigidPt(q,-S,-S,xc), trail=(q,xc)=>rigidPt(q,-S,S,xc);
+const lerpP=(a,b,f)=>V2(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+// Stapel: Faltrichtung hängt an der absoluten Kartennummer -> im Stapel klappt keine Karte um
+function edge(incoming,near,m){const g=incoming?GIN1:GOUT1;return V2(g.x+(near?-0.55:0.55),g.y-HANG-m*DYP);}
+function pileAB(n,m,inc){return (n%2===0)?[edge(inc,true,m),edge(inc,false,m)]:[edge(inc,false,m),edge(inc,true,m)];}
+function slotAB(k,n,xc){
+  if(k===2) return[trail(1,xc),add(GIN0,UIN,CL)];
+  if(k===3) return[add(GIN0,UIN,CL),GIN1];
+  if(k===-2) return[add(GOUT0,UOUT,CL),lead(-1,xc)];
+  if(k===-3) return[GOUT1,add(GOUT0,UOUT,CL)];
+  if(k===4) return[GIN1,edge(true,(n+1)%2===0,0)];      // frei hängende Karte Stapel -> Führung
+  if(k===-4) return[edge(false,(n-1)%2!==0,0),GOUT1];   // frei hängende Karte Führung -> Ablage
+  return k>0?pileAB(n,k-5,true):pileAB(n,-5-k,false);
+}
+function normA(a){while(a<-Math.PI/2)a+=2*Math.PI;while(a>=1.5*Math.PI)a-=2*Math.PI;return a;}
+function blend(P,Q,f){ // Übergang zweier Lagen: um ein ruhendes Ende klappen, sonst gleiten
+  if(dist(P[1],Q[1])<0.3){const piv=lerpP(P[1],Q[1],f);const a0=normA(Math.atan2(P[0].y-P[1].y,P[0].x-P[1].x)),a1=normA(Math.atan2(Q[0].y-Q[1].y,Q[0].x-Q[1].x));
+    const a=a0+(a1-a0)*f;return[add(piv,{x:Math.cos(a),y:Math.sin(a)},CL),piv];}
+  if(dist(P[0],Q[0])<0.3){const piv=lerpP(P[0],Q[0],f);const a0=normA(Math.atan2(P[1].y-P[0].y,P[1].x-P[0].x)),a1=normA(Math.atan2(Q[1].y-Q[0].y,Q[1].x-Q[0].x));
+    const a=a0+(a1-a0)*f;return[piv,add(piv,{x:Math.cos(a),y:Math.sin(a)},CL)];}
+  return[lerpP(P[0],Q[0],f),lerpP(P[1],Q[1],f)];
+}
+function chainAB(q,n,xc){
+  if(q>=-1&&q<=1) return[lead(q,xc),trail(q,xc)];
+  if(q>1&&q<2){const f=q-1;return[trail(q-1,xc),lerpP(trail(1,xc),slotAB(2,n,xc)[1],f)];}
+  if(q<-1&&q>-2){const f=-1-q;return[lerpP(lead(-1,xc),slotAB(-2,n,xc)[0],f),lead(q+1,xc)];}
+  const k0=q>0?Math.floor(q):Math.ceil(q), f=Math.abs(q-k0);
+  if(f<1e-9) return slotAB(k0,n,xc);
+  const k1=q>0?k0+1:k0-1, P=slotAB(k0,n,xc), Q=slotAB(k1,n,xc);
+  return Math.abs(k0)>=5?[lerpP(P[0],Q[0],f),lerpP(P[1],Q[1],f)]:blend(P,Q,f);
+}
+const _X=new THREE.Vector3(0,0,1),_Y=new THREE.Vector3(),_Z=new THREE.Vector3();
+function updateChain(xc,rot){
+  const lim=5+PILE-1;
+  for(let i=-CHAIN;i<=CHAIN;i++){
+    const m=chainMeshes[i+CHAIN], q=i-rot, n=pick+i+100000;
+    if(q>lim||q<-lim){m.visible=false;continue;}
+    m.visible=true;
+    const [A,B]=chainAB(q,n,xc), a=Math.atan2(B.y-A.y,B.x-A.x), c=Math.cos(a), s=Math.sin(a);
+    _Y.set(c,s,0);_Z.set(-s,c,0);
+    m.matrix.makeBasis(_X,_Y,_Z);
+    m.matrix.setPosition((A.x+B.x)/2-s*0.01,(A.y+B.y)/2+c*0.01,ZH);
+  }
+}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function holePos(k,d,w,h){return [w*(0.2+0.2*d)/1.4, h*(0.775-0.2*k)/0.95];}
+function drawCard(ctx,bits,w,h,opt){
+  opt=opt||{};
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle=opt.cur?"#f1e2b5":"#e6d8b0"; rr(ctx,1,1,w-2,h-2,Math.max(3,w*0.03)); ctx.fill();
+  ctx.lineWidth=Math.max(1,w/140); ctx.strokeStyle="#a8956a"; ctx.stroke();
+  const r=w*0.042;
+  const punch=(x,y,rad)=>{
+    if(opt.cut){ctx.save();ctx.globalCompositeOperation="destination-out";ctx.beginPath();ctx.arc(x,y,rad,0,7);ctx.fill();ctx.restore();
+      ctx.strokeStyle="#5a4a2a";ctx.beginPath();ctx.arc(x,y,rad+1,0,7);ctx.stroke();}
+    else{ctx.fillStyle="#1d1d1d";ctx.beginPath();ctx.arc(x,y,rad,0,7);ctx.fill();}
+  };
+  for(const yy of [0.3,0.7]){punch(w*0.045,h*yy,r*0.55);punch(w*0.955,h*yy,r*0.55);} // Schnürlöcher
+  for(let k=0;k<LEV;k++)for(let d=0;d<DEP;d++){
+    const j=k*DEP+d,[x,y]=holePos(k,d,w,h);
+    if(bits[j]) punch(x,y,r);
+    else{ctx.strokeStyle="#c8b68a";ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();}
+    if(opt.num){ctx.fillStyle=bits[j]?"#fff":"#8f7f58";ctx.font=`bold ${Math.round(w*0.04)}px system-ui`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(j+1,x,y);}
+  }
+}
+function makeCardTex(c){
+  const cv=document.createElement("canvas"); cv.width=CW; cv.height=CH;
+  drawCard(cv.getContext("2d"),pat[c],CW,CH,{cut:true});
+  const tx=new THREE.CanvasTexture(cv); tx.anisotropy=4; return [cv,tx];
+}
+function regenCards(){
+  cardTex.forEach(tx=>tx.dispose()); cardCanv=[]; cardTex=[];
+  for(let c=0;c<N;c++){const [cv,tx]=makeCardTex(c);cardCanv.push(cv);cardTex.push(tx);}
+  assignFaces();
+}
+function updateCardTex(c){drawCard(cardCanv[c].getContext("2d"),pat[c],CW,CH,{cut:true});cardTex[c].needsUpdate=true;}
+function setMap(m,c){m.material.map=cardTex[((c%N)+N)%N];m.material.needsUpdate=true;}
+function assignFaces(){
+  const c=pick%N;
+  for(let i=-CHAIN;i<=CHAIN;i++) setMap(chainMeshes[i+CHAIN],c+i);
+}
+
+// Linien: Kette und Harnisch
+const warpMat=new THREE.LineBasicMaterial({color:warpCol});
+const warpGeo=new THREE.BufferGeometry(); warpGeo.setAttribute("position",new THREE.Float32BufferAttribute(new Float32Array(W*3*2*3),3));
+scene.add(new THREE.LineSegments(warpGeo,warpMat));
+const harnGeo=new THREE.BufferGeometry(); harnGeo.setAttribute("position",new THREE.Float32BufferAttribute(new Float32Array(W*2*2*3),3));
+harnGeo.setAttribute("color",new THREE.Float32BufferAttribute(new Float32Array(W*2*2*3),3));
+scene.add(new THREE.LineSegments(harnGeo,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.8})));
+const weftMat=new THREE.LineBasicMaterial({color:weftCol});
+const weftGeo=new THREE.BufferGeometry(); weftGeo.setAttribute("position",new THREE.Float32BufferAttribute(new Float32Array(6),3));
+const weftLine=new THREE.Line(weftGeo,weftMat); scene.add(weftLine);
+
+// Lade mit Riet und Schützen
+const batten=new THREE.Group(); batten.position.z=0.3; scene.add(batten);
+box(4.0,.58,.025,M.reed,0,2.26,0,batten);
+box(4.3,.08,.09,M.wood,0,2.6,0,batten);
+box(4.9,.05,.45,M.wood,0,1.945,0.2,batten);
+for(const sx of [-2.58,2.58]) box(.1,2.6,.1,M.wood,sx,1.3,0,batten);
+box(5.26,.1,.1,M.wood,0,2.65,0,batten);
+for(const sx of [-2.17,2.17]) box(.55,.16,.3,M.sbox,sx,2.05,0.2,batten);
+const shuttle=new THREE.Group(); shuttle.position.set(-2.17,2.07,0.2); batten.add(shuttle);
+box(.42,.07,.09,M.dark,0,0,0,shuttle);
+for(const s of [-1,1]){const cn=new THREE.Mesh(new THREE.ConeGeometry(.04,.12,10),M.steel);cn.rotation.z=-s*Math.PI/2;cn.position.x=s*.27;shuttle.add(cn);}
+{const sp=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.26,10),new THREE.MeshStandardMaterial({color:weftCol}));sp.rotation.z=Math.PI/2;sp.position.y=.045;shuttle.add(sp);shuttle.userData.spool=sp;}
+
+// Antriebsrad
+const crank=new THREE.Group(); crank.position.set(-2.95,1.2,0.6); scene.add(crank);
+{const tr=new THREE.Mesh(new THREE.TorusGeometry(.7,.04,10,48),M.dark);tr.rotation.y=Math.PI/2;crank.add(tr);
+ for(let i=0;i<6;i++){const s=box(.04,1.4,.04,M.wood,0,0,0,crank);s.rotation.x=i*Math.PI/6;}
+ box(.25,.05,.05,M.steel,-.12,.62,0,crank);}
+
+// Gewebe
+const clothCv=document.createElement("canvas"); clothCv.width=W*8; clothCv.height=CLOTH_ROWS*8;
+const clothTex=new THREE.CanvasTexture(clothCv);
+const clothMesh=new THREE.Mesh(new THREE.PlaneGeometry(W*DX,CLOTH_ROWS*DX),new THREE.MeshStandardMaterial({map:clothTex,roughness:.95,side:THREE.DoubleSide}));
+clothMesh.rotation.x=-Math.PI/2; clothMesh.position.set(0,Y_W+0.004,(Z_FELL+Z_BREAST)/2); scene.add(clothMesh);
+
+function drawCloth(ctx,cell,rows){
+  ctx.fillStyle="#2a2f35"; ctx.fillRect(0,0,W*cell,rows*cell);
+  for(let i=0;i<rows;i++){
+    const row=woven[woven.length-1-i], y=i*cell;
+    for(let j=0;j<W;j++){
+      const x=j*cell;
+      if(!row){ctx.fillStyle=warpCol;ctx.fillRect(x+cell*0.35,y,cell*0.3,cell);continue;}
+      if(row.bits[j]){ctx.fillStyle=warpCol;ctx.fillRect(x,y,cell,cell);ctx.fillStyle="rgba(0,0,0,.22)";ctx.fillRect(x,y,1,cell);ctx.fillRect(x+cell-1,y,1,cell);
+        ctx.fillStyle="rgba(255,255,255,.18)";ctx.fillRect(x+cell*0.4,y+1,1,cell-2);}
+      else{ctx.fillStyle=row.weft;ctx.fillRect(x,y,cell,cell);ctx.fillStyle="rgba(0,0,0,.25)";ctx.fillRect(x,y,cell,1);ctx.fillRect(x,y+cell-1,cell,1);
+        ctx.fillStyle="rgba(255,255,255,.15)";ctx.fillRect(x+1,y+cell*0.4,cell-2,1);}
+    }
+  }
+}
+const cloth2d=document.getElementById("cloth");
+function redrawCloth(){drawCloth(clothCv.getContext("2d"),8,CLOTH_ROWS);clothTex.needsUpdate=true;drawCloth(cloth2d.getContext("2d"),10,40);}
+
+// ================= Ablauf eines Schusses =================
+function ease(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);}
+function seg(v,a,b){return ease((v-a)/(b-a));}
+function state(v){
+  return{
+    press: v<0.80?seg(v,0,0.10):1-seg(v,0.80,0.88),
+    g: v<0.72?seg(v,0.10,0.36):1-seg(v,0.72,0.86),
+    rot: seg(v,0.88,1.0),
+    beat: v<0.66?seg(v,0.60,0.66):1-seg(v,0.66,0.72),
+    sh: seg(v,0.38,0.60)
+  };
+}
+const PHASES=[
+ [0.10,"1 · Kartenprisma drückt die Lochkarte gegen die Nadeln. Grün: Loch – die Nadel taucht durch Karte und Prismabohrung, ihre Platine bleibt über dem Messer. Rot: kein Loch – die Karte schiebt Nadel und Platine zurück, weg vom Messer."],
+ [0.37,"2 · Der Messerkasten hebt sich. Nur Platinen über einem Loch hängen noch am Messer – sie ziehen über Halsschnur, Harnischbrett und Litze ihren Kettfaden hoch: Das Webfach öffnet sich."],
+ [0.60,"3 · Der Schützen schießt durch das offene Fach und trägt den Schussfaden ein."],
+ [0.72,"4 · Die Lade schlägt den Schuss mit dem Riet an den Warenrand an."],
+ [0.88,"5 · Messerkasten senkt sich, die Litzengewichte ziehen die Kettfäden zurück; das Prisma weicht von den Nadeln zurück."],
+ [1.01,"6 · Das Prisma dreht sich um eine Vierteldrehung und zieht die Kartenkette eine Karte weiter: Die nächste Karte gleitet über die Führung auf das Prisma, oben klappt eine Karte vom Zulaufstapel auf; unten läuft die gelesene Karte ab und faltet sich im Zickzack auf den Ablagestapel."]
+];
+let lastPhase=-1;
+const phaseEl=document.getElementById("phase"), statEl=document.getElementById("stat");
+
+function update(){
+  const st=state(t), c=pick%N, card=pat[c];
+  const xc=XC_OUT+(XC_IN-XC_OUT)*st.press;
+  prismMove.position.x=xc; prismRot.rotation.z=st.rot*Math.PI/2;
+  updateChain(xc,st.rot);
+  const pushBlank=Math.max(0,TIP-(xc-S));
+  const active=st.press>0.35||st.g>0.02;
+  for(let j=0;j<W;j++){
+    const hole=card[j], push=hole?0:pushBlank, lift=hole?st.g*LIFT:0;
+    pushes[j]=push; lifts[j]=lift;
+    const cn=active?(hole?COL_OK:COL_NO):COL_NEU_N, ch=active?(hole?COL_OK:COL_NO):COL_NEU_H;
+    needleMats[j].color.setHex(cn); needleMats[j].emissive.setHex(active?cn:0); needleMats[j].emissiveIntensity=0.35;
+    hookMats[j].color.setHex(ch); hookMats[j].emissive.setHex(active?ch:0); hookMats[j].emissiveIntensity=0.35;
+    needles[j].position.x=-push;
+    hooks[j].position.x=HX[kOf(j)]-push; hooks[j].position.y=lift;
+    heddles[j].position.y=lift;
+  }
+  griffe.position.y=st.g*LIFT;
+  // Kette
+  const wp=warpGeo.attributes.position.array; let i=0;
+  const P=(x,y,z)=>{wp[i++]=x;wp[i++]=y;wp[i++]=z;};
+  for(let j=0;j<W;j++){const x=wx(j),yl=Y_W+lifts[j];
+    P(x,1.78,-4.3);P(x,1.99,-3.4); P(x,1.99,-3.4);P(x,yl,Z_HED); P(x,yl,Z_HED);P(x,Y_W,Z_FELL);}
+  warpGeo.attributes.position.needsUpdate=true;
+  // Harnisch
+  const hp=harnGeo.attributes.position.array; i=0;
+  const H=(x,y,z)=>{hp[i++]=x;hp[i++]=y;hp[i++]=z;};
+  for(let j=0;j<W;j++){const k=kOf(j),d=dOf(j);
+    H(HX[k]-pushes[j],5.3+lifts[j],zd(d));H(wx(j),4.4,Z_HED);
+    H(wx(j),4.4,Z_HED);H(wx(j),3.3+lifts[j],Z_HED);}
+  harnGeo.attributes.position.needsUpdate=true;
+  const hc=harnGeo.attributes.color.array; i=0;
+  for(let j=0;j<W;j++){const on=active&&card[j];const r=on?0.24:0.85,g2=on?0.86:0.82,b=on?0.42:0.75;
+    for(let q=0;q<4;q++){hc[i++]=r;hc[i++]=g2;hc[i++]=b;}}
+  harnGeo.attributes.color.needsUpdate=true;
+  drawSection(st,active);
+  // Lade, Schützen, Schuss
+  batten.position.z=0.3+0.95*st.beat;
+  const dir=pick%2===0?1:-1, sx=-2.17*dir+dir*4.34*st.sh;
+  shuttle.position.x=sx;
+  if(t>=0.38&&t<0.66){
+    weftLine.visible=true;
+    const z=Math.min(Z_FELL-0.02,Math.max(0.5,batten.position.z+0.03));
+    const x0=-1.97*dir, x1=Math.max(-1.97,Math.min(1.97,sx));
+    const a=weftGeo.attributes.position.array; a[0]=x0;a[1]=Y_W+0.02;a[2]=z;a[3]=x1;a[4]=Y_W+0.02;a[5]=z;
+    weftGeo.attributes.position.needsUpdate=true;
+  } else weftLine.visible=false;
+  crank.rotation.x=-t*Math.PI*2;
+  // Text
+  let ph=PHASES.findIndex(p=>t<p[0]); if(t<0.10&&st.press<0.5)ph=0; if(ph<0)ph=PHASES.length-1;
+  if(ph!==lastPhase){lastPhase=ph;phaseEl.textContent=PHASES[ph][1];}
+  let up=0;for(let j=0;j<W;j++)up+=card[j];
+  statEl.textContent=`Schuss ${pick+1} · Karte ${c+1}/${N} · gehobene Kettfäden ${up}/${W} · Rapport ${Math.floor(pick/N)+1}`;
+}
+
+// ================= Schnitt durch den Lesekopf =================
+const sec=document.getElementById("sec"), sc2=sec.getContext("2d");
+let secD=0;
+function drawSection(st,active){
+  const w=sec.width,h=sec.height,X0=-1.0,X1=2.3,Y0=4.95,Y1=8.45;
+  const sc=w/(X1-X0), px=x=>(x-X0)*sc, py=y=>h-(y-Y0)*h/(Y1-Y0);
+  const c=pick%N, card=pat[c], ctx=sc2;
+  ctx.fillStyle="#14181c";ctx.fillRect(0,0,w,h);
+  const col=(hole)=>!active?"#b8c0c8":(hole?"#3ddc6a":"#e04848");
+  // Federkasten, Nadelbrett
+  ctx.fillStyle="#5b3a1c";ctx.fillRect(px(-0.86),py(6.95),0.16*sc,0.9*sc);
+  ctx.fillStyle="#8a6a45";ctx.fillRect(px(0.62),py(6.95),0.04*sc,0.9*sc);
+  // Prisma mit Karten
+  const xc=prismMove.position.x;
+  ctx.save();ctx.translate(px(xc),py(6.5));ctx.rotate(-st.rot*Math.PI/2);
+  ctx.fillStyle="#6e4824";ctx.fillRect(-S*sc,-S*sc,2*S*sc,2*S*sc);
+  [[0,c],[-Math.PI/2,c+1],[Math.PI/2,c-1]].forEach(([phi,ci])=>{
+    const bits=pat[((ci%N)+N)%N];
+    ctx.save();ctx.rotate(-phi);
+    ctx.fillStyle="#efe2b8";ctx.fillRect((-S-0.035)*sc,-0.475*sc,0.035*sc,0.95*sc);
+    for(let k=0;k<LEV;k++){const yy=-(NY(k)-6.5)*sc;
+      ctx.fillStyle="#2a1a0c";ctx.fillRect(-S*sc,yy-0.05*sc,0.24*sc,0.1*sc);        // Bohrung im Prisma
+      if(bits[k*DEP+secD]){ctx.fillStyle="#14181c";ctx.fillRect((-S-0.04)*sc,yy-0.05*sc,0.05*sc,0.1*sc);}}
+    ctx.restore();});
+  ctx.restore();
+  // Messer
+  for(let k=0;k<LEV;k++){ctx.fillStyle="#7d8790";ctx.fillRect(px(HX[k]+0.015),py(7.17+st.g*LIFT),0.03*sc,0.12*h/(Y1-Y0));}
+  // Nadeln, Federn, Platinen
+  ctx.font="11px system-ui";ctx.textAlign="center";
+  for(let k=0;k<LEV;k++){
+    const j=k*DEP+secD, hole=card[j], p=pushes[j], lf=lifts[j], y=py(NY(k)), cc=col(hole);
+    // Feder
+    ctx.strokeStyle="#9aa3ad";ctx.lineWidth=1;ctx.beginPath();
+    const a=px(-0.86),b=px(-0.68-p);for(let s=0;s<=10;s++){const x=a+(b-a)*s/10;ctx.lineTo(x,y+(s%2?-4:4)*(s>0&&s<10));}ctx.stroke();
+    // Nadel
+    ctx.strokeStyle=cc;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(px(-0.68-p),y);ctx.lineTo(px(TIP-p),y);ctx.stroke();
+    // Platine
+    const hx=HX[k]-p;
+    ctx.strokeStyle=active?cc:"#d0a836";ctx.lineWidth=2.5;ctx.beginPath();
+    ctx.moveTo(px(hx),py(5.3+lf));ctx.lineTo(px(hx),py(7.2+lf));ctx.lineTo(px(hx+0.09),py(7.2+lf));ctx.lineTo(px(hx+0.09),py(7.13+lf));ctx.stroke();
+    ctx.beginPath();ctx.arc(px(hx),y,5,0,7);ctx.stroke();
+    // Halsschnur nach unten
+    ctx.strokeStyle=active&&hole?"#3ddc6a":"#777";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px(hx),py(5.3+lf));ctx.lineTo(px(hx),h-14);ctx.stroke();
+    ctx.fillStyle="#cfd6dd";ctx.fillText("K"+(j+1),px(HX[k]),h-3);
+  }
+  ctx.textAlign="left";ctx.fillStyle="#cfd6dd";
+  ctx.fillText(`Schnitt durch Kartenspalte ${secD+1} (Karte ${c+1})`,6,14);
+  ctx.fillStyle="#3ddc6a";ctx.fillText("Loch: Nadel bleibt → Platine am Messer → hebt",6,29);
+  ctx.fillStyle="#e04848";ctx.fillText("kein Loch: Nadel + Platine zurück → bleibt unten",6,43);
+  ctx.fillStyle="#9aa3ad";ctx.fillText("Federkasten",px(-0.86),py(7.0));ctx.fillText("Messer",px(0.5),py(7.35+st.g*LIFT));
+}
+
+function addRow(){
+  woven.push({bits:Array.from(pat[pick%N]),weft:weftCol});
+  if(woven.length>400)woven.shift();
+  clothBeam.rotation.x-=0.06; redrawCloth();
+}
+
+// ================= Beschriftung =================
+const LABELS=[
+ ["Lochkarte",()=>new THREE.Vector3(prismMove.position.x-S,7.05,-0.45)],
+ ["Kartenprisma",()=>new THREE.Vector3(prismMove.position.x+0.2,7.2,-0.35)],
+ ["Zulaufstapel",()=>new THREE.Vector3(GIN1.x+0.3,GIN1.y-HANG+0.15,-0.4)],
+ ["Ablagestapel",()=>new THREE.Vector3(GOUT1.x+0.3,GOUT1.y-HANG+0.15,-0.4)],
+ ["Kartenführung",()=>new THREE.Vector3((GIN0.x+GIN1.x)/2+0.2,(GIN0.y+GIN1.y)/2,-0.4)],
+ ["Nadeln",()=>new THREE.Vector3(0.62,6.86,-0.5)],
+ ["Federkasten",()=>new THREE.Vector3(-0.75,7.08,-0.5)],
+ ["Platinen (Haken)",()=>new THREE.Vector3(-0.45,7.35+griffe.position.y*0.5,-0.55)],
+ ["Messerkasten",()=>new THREE.Vector3(0.03,8.35+griffe.position.y,-0.1)],
+ ["Harnischbrett",()=>new THREE.Vector3(2.0,4.47,-1.1)],
+ ["Harnischschnüre",()=>new THREE.Vector3(1.05,5.0,-1.2)],
+ ["Litzen",()=>new THREE.Vector3(-1.9,3.2,-1.2)],
+ ["Litzengewichte",()=>new THREE.Vector3(1.9,0.9,-1.2)],
+ ["Kettbaum",()=>new THREE.Vector3(1.6,1.85,-4.3)],
+ ["Kette",()=>new THREE.Vector3(-0.8,2.08,-2.6)],
+ ["Lade mit Riet",()=>new THREE.Vector3(1.2,2.7,batten.position.z)],
+ ["Schützen",()=>new THREE.Vector3(shuttle.position.x,2.15,batten.position.z+0.2)],
+ ["Gewebe",()=>new THREE.Vector3(0,2.05,(Z_FELL+Z_BREAST)/2)],
+ ["Brustbaum",()=>new THREE.Vector3(2.1,1.95,Z_BREAST)],
+ ["Antrieb",()=>new THREE.Vector3(-2.95,2.0,0.6)]
+];
+const labelBox=document.getElementById("labels");
+const labelEls=LABELS.map(([txt])=>{const d=document.createElement("div");d.className="lbl";d.textContent=txt;labelBox.appendChild(d);return d;});
+let showLabels=true;
+function updateLabels(){
+  labelBox.style.display=showLabels?"":"none"; if(!showLabels)return;
+  const w=view.clientWidth,h=view.clientHeight;
+  LABELS.forEach(([,f],i)=>{const v=f().project(camera);const el=labelEls[i];
+    if(v.z>1||v.z<-1){el.style.display="none";return;}
+    el.style.display="";el.style.left=((v.x+1)/2*w)+"px";el.style.top=((1-v.y)/2*h)+"px";});
+}
+
+// ================= Kamera =================
+const CAMS={
+ all:[[9.2,7.6,10.4],[0.7,4.3,-0.6]],
+ head:[[3.6,8.2,2.6],[0.3,6.6,-1.2]],
+ card:[[0.5,8.9,1.3],[0.75,6.5,-1.2]],
+ chain:[[7.6,6.6,6.4],[2.7,6.0,-1.2]],
+ shed:[[2.8,3.0,3.8],[0,2.05,0.1]]
+};
+let camAnim=null;
+document.querySelectorAll("[data-cam]").forEach(b=>b.onclick=()=>{const [p,tg]=CAMS[b.dataset.cam];
+  camAnim={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:new THREE.Vector3(...p),t1:new THREE.Vector3(...tg)};});
+function stepCam(dt){if(!camAnim)return;camAnim.t=Math.min(1,camAnim.t+dt/0.8);const e=ease(camAnim.t);
+  camera.position.lerpVectors(camAnim.p0,camAnim.p1,e);controls.target.lerpVectors(camAnim.t0,camAnim.t1,e);if(camAnim.t>=1)camAnim=null;}
+
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(view);
+
+// ================= Oberfläche =================
+const ed=document.getElementById("ed"), edc=ed.getContext("2d"), CELL=13, LW=30;
+function drawEditor(){
+  ed.width=LW+W*CELL+1; ed.height=N*CELL+1;
+  edc.fillStyle="#1a1e23";edc.fillRect(0,0,ed.width,ed.height);
+  const cur=pick%N;
+  for(let r=0;r<N;r++){const y=(N-1-r)*CELL;
+    edc.fillStyle=r===cur?"#e0a040":"#8e979f";edc.font="10px system-ui";edc.textAlign="right";edc.textBaseline="middle";edc.fillText(r+1,LW-5,y+CELL/2);
+    for(let j=0;j<W;j++){edc.fillStyle=pat[r][j]?"#2a2a2a":"#f3ecdc";edc.fillRect(LW+j*CELL+1,y+1,CELL-1,CELL-1);}
+  }
+  edc.strokeStyle="#7a6a4a";edc.lineWidth=1;
+  for(let j=0;j<=W;j+=DEP){edc.beginPath();edc.moveTo(LW+j*CELL+0.5,0);edc.lineTo(LW+j*CELL+0.5,ed.height);edc.stroke();}
+  const y=(N-1-cur)*CELL;edc.strokeStyle="#e0a040";edc.lineWidth=2;edc.strokeRect(LW+1,y+1,W*CELL-1,CELL-1);
+}
+let painting=false, paintVal=0;
+function edCell(e){const r=ed.getBoundingClientRect();const x=(e.clientX-r.left)*ed.width/r.width-LW,y=(e.clientY-r.top)*ed.height/r.height;
+  const j=Math.floor(x/CELL),row=N-1-Math.floor(y/CELL);return(j>=0&&j<W&&row>=0&&row<N)?[row,j]:null;}
+function setCell(row,j,v){if(pat[row][j]===v)return;pat[row][j]=v;updateCardTex(row);drawEditor();drawCardUI();}
+ed.addEventListener("pointerdown",e=>{const c=edCell(e);if(!c)return;painting=true;paintVal=pat[c[0]][c[1]]?0:1;setCell(c[0],c[1],paintVal);ed.setPointerCapture(e.pointerId);});
+ed.addEventListener("pointermove",e=>{if(!painting)return;const c=edCell(e);if(c)setCell(c[0],c[1],paintVal);});
+ed.addEventListener("pointerup",()=>painting=false);
+
+const cardBig=document.getElementById("cardBig"), cbc=cardBig.getContext("2d");
+const strip=document.getElementById("strip"); let stripCvs=[];
+function drawCardUI(){
+  const c=pick%N;
+  drawCard(cbc,pat[c],cardBig.width,cardBig.height,{num:true,cur:true});
+  cbc.fillStyle="#6b5a35";cbc.font="bold 12px system-ui";cbc.textAlign="left";cbc.textBaseline="top";cbc.fillText(`Karte ${c+1} / ${N}`,18,8);
+  {const [sx0]=holePos(0,secD,cardBig.width,cardBig.height);cbc.strokeStyle="#e0a040";cbc.lineWidth=2;cbc.setLineDash([5,4]);
+   cbc.strokeRect(sx0-22,22,44,cardBig.height-36);cbc.setLineDash([]);}
+  const cnt=Math.min(N,6);
+  if(stripCvs.length!==cnt){strip.innerHTML="";stripCvs=[];for(let i=0;i<cnt;i++){const cv=document.createElement("canvas");cv.width=60;cv.height=41;strip.appendChild(cv);stripCvs.push(cv);}}
+  stripCvs.forEach((cv,i)=>{drawCard(cv.getContext("2d"),pat[(c+i)%N],60,41,{cur:i===0});cv.style.outline=i===0?"2px solid #e0a040":"none";cv.title=`Karte ${(c+i)%N+1}`;});
+}
+cardBig.addEventListener("click",e=>{const r=cardBig.getBoundingClientRect();const x=(e.clientX-r.left)*cardBig.width/r.width,y=(e.clientY-r.top)*cardBig.height/r.height;
+  let best=-1,bd=1e9;for(let k=0;k<LEV;k++)for(let d=0;d<DEP;d++){const [hx,hy]=holePos(k,d,cardBig.width,cardBig.height);const q=(hx-x)**2+(hy-y)**2;if(q<bd){bd=q;best=k*DEP+d;}}
+  if(bd<400){const c=pick%N;setCell(c,best,pat[c][best]?0:1);}});
+
+const sel=document.getElementById("preset");
+Object.keys(PRESETS).forEach(n=>{const o=document.createElement("option");o.textContent=n;sel.appendChild(o);});
+const rowsIn=document.getElementById("rows");
+function patternChanged(){rowsIn.value=N;regenCards();drawEditor();drawCardUI();}
+sel.onchange=()=>{loadPreset(sel.value);patternChanged();};
+rowsIn.onchange=()=>{const n=Math.max(2,Math.min(48,parseInt(rowsIn.value)||N));
+  while(pat.length<n)pat.push(new Uint8Array(pat[pat.length%N]));pat.length=n;N=n;patternChanged();};
+document.getElementById("clear").onclick=()=>{pat.forEach(r=>r.fill(0));patternChanged();};
+document.getElementById("invert").onclick=()=>{pat.forEach(r=>{for(let j=0;j<W;j++)r[j]^=1;});patternChanged();};
+document.getElementById("save").onclick=()=>{
+  const data={typ:"jacquard-werk",platinen:W,karten:pat.map(r=>Array.from(r).join("")),kette:warpCol,schuss:weftCol};
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}));a.download="jacquard-muster.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+const lf=document.getElementById("loadFile");
+document.getElementById("loadBtn").onclick=()=>lf.click();
+lf.onchange=()=>{const f=lf.files[0];if(!f)return;f.text().then(s=>{try{const d=JSON.parse(s);
+  const rows=d.karten.map(r=>{const u=new Uint8Array(W);for(let j=0;j<W;j++)u[j]=r[j]==="1"?1:0;return u;});
+  if(rows.length<2)throw 0;pat=rows.slice(0,48);N=pat.length;
+  if(d.kette){warpCol=d.kette;document.getElementById("warpC").value=warpCol;applyColors();}
+  if(d.schuss){weftCol=d.schuss;document.getElementById("weftC").value=weftCol;applyColors();}
+  patternChanged();}catch(e){alert("Die Datei ist kein gültiges Jacquard-Muster.");}});lf.value="";};
+function applyColors(){warpMat.color.set(warpCol);M.warpRoll.color.set(warpCol);weftMat.color.set(weftCol);shuttle.userData.spool.material.color.set(weftCol);redrawCloth();}
+document.getElementById("warpC").oninput=e=>{warpCol=e.target.value;applyColors();};
+document.getElementById("weftC").oninput=e=>{weftCol=e.target.value;applyColors();};
+
+const playBtn=document.getElementById("play");
+function setPlay(v){playing=v;playBtn.textContent=v?"⏸ Pause":"▶ Weben";}
+playBtn.onclick=()=>{stepping=false;setPlay(!playing);};
+document.getElementById("step").onclick=()=>{stepping=true;setPlay(true);};
+document.getElementById("reset").onclick=()=>{woven=[];pick=0;t=0;assignFaces();redrawCloth();drawEditor();drawCardUI();};
+document.getElementById("speed").oninput=e=>speed=parseFloat(e.target.value);
+let slowRead=true;
+document.getElementById("slow").onchange=e=>slowRead=e.target.checked;
+document.getElementById("secSel").onchange=e=>{secD=parseInt(e.target.value)-1;drawCardUI();};
+document.getElementById("lbl").onchange=e=>showLabels=e.target.checked;
+document.getElementById("house").onchange=e=>house.visible=e.target.checked;
+
+// ================= Hauptschleife =================
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(playing){
+    const prev=t; t+=dt*speed*0.2*(slowRead&&t<0.38?0.3:1);
+    if(prev<0.66&&t>=0.66) addRow();
+    if(t>=1){
+      t-=1; pick++; assignFaces(); drawEditor(); drawCardUI();
+      if(stepping){stepping=false;t=0;setPlay(false);}
+    }
+  }
+  update(); stepCam(dt); controls.update(); renderer.render(scene,camera); updateLabels();
+  requestAnimationFrame(loop);
+}
+patternChanged(); redrawCloth(); resize(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

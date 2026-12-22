@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollerith-Werkbank – Tabulator von 1890 in 3D</title>
+<style>
+:root{--bg:#1b1712;--panel:#262019;--panel2:#30281f;--ink:#efe4cf;--dim:#b4a68c;--acc:#e0a33a;--live:#ffcf3f;--cu:#b87333;--line:#4a3e30}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;background:#120f0b;border-bottom:1px solid var(--line)}
+header h1{font:600 16px Georgia,serif;margin:0 10px 0 0;color:var(--acc);white-space:nowrap}
+button,select,input[type=number],input[type=text]{background:var(--panel2);color:var(--ink);border:1px solid #5a4b3a;border-radius:4px;padding:3px 7px;font:inherit}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+button.on{background:#5a4220;border-color:var(--acc)}
+label{white-space:nowrap}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+main{display:flex;height:calc(100% - 78px)}
+#view{flex:1;position:relative;min-width:0}
+#view canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;left:10px;top:8px;pointer-events:none;background:rgba(18,15,11,.78);padding:6px 9px;border-radius:5px;max-width:60%}
+#hud b{color:var(--acc)}
+#pick{position:absolute;left:10px;bottom:10px;background:rgba(18,15,11,.85);padding:6px 9px;border-radius:5px;max-width:55%;display:none;border:1px solid var(--line)}
+aside{width:440px;max-width:48vw;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line)}
+#tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+#tabs button{border:0;border-radius:0;background:none;padding:7px 10px;color:var(--dim)}
+#tabs button.act{color:var(--acc);border-bottom:2px solid var(--acc)}
+.pane{display:none;overflow:auto;padding:8px 10px;flex:1}
+.pane.act{display:block}
+h3{margin:10px 0 5px;font:600 13px Georgia,serif;color:var(--acc)}
+table{border-collapse:collapse;width:100%}
+td,th{padding:2px 3px;border-bottom:1px solid #3a3025;text-align:left;vertical-align:middle}
+th{color:var(--dim);font-weight:500}
+.prog select{max-width:112px;font-size:11px;padding:1px}
+.prog input[type=text]{width:118px;font-size:11px;padding:1px 3px}
+.row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:4px 0}
+.small{font-size:11px;color:var(--dim)}
+#cardsvg{width:100%;background:#16120d;border-radius:4px;cursor:crosshair}
+#form select{width:100%}
+#form td:first-child{white-space:nowrap;color:var(--dim)}
+#log{width:100%;height:220px;background:#120f0b;color:#d8ccb4;border:1px solid var(--line);font:11px/1.35 ui-monospace,Consolas,monospace;resize:vertical}
+#schem{width:100%;background:#f3ead6;border-radius:4px}
+#schem text{font:9px ui-monospace,Consolas,monospace;fill:#3b2f22}
+#schem .w{stroke:#6d5c48;stroke-width:1.4;fill:none}
+#schem .w.live{stroke:#e04a12;stroke-width:2.4}
+#schem .rail{stroke:#6d5c48;stroke-width:2.5}
+#schem .rail.live{stroke:#e04a12}
+#schem .ct{stroke:#3b2f22;stroke-width:1.6;fill:none}
+#schem .ct.closed{stroke:#1f7a2e}
+#schem .coil{fill:#fff;stroke:#3b2f22;stroke-width:1.3}
+#schem .coil.on{fill:#ffcf3f;stroke:#e04a12}
+#schem .hit{fill:transparent;cursor:pointer}
+#schem .sel{stroke:#008cff!important;stroke-width:3!important}
+#schem .sec{font:bold 10px Georgia,serif;fill:#7a4b12}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 8px}
+footer{height:24px;padding:3px 10px;background:#120f0b;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+footer a{color:var(--acc)}
+.val{font:600 13px ui-monospace,Consolas,monospace;color:var(--live);text-align:right}
+p{margin:5px 0}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<header>
+  <h1>Hollerith-Werkbank</h1>
+  <button id="bCycle" title="Nächste Karte einlegen, pressen, ablegen (Joypad A)">▶ Karte zählen</button>
+  <button id="bAuto" title="Ganzen Stapel durchlaufen lassen (Joypad B)">⏩ Stapel abarbeiten</button>
+  <button id="bStop">⏸ Stop</button>
+  <span class="sep"></span>
+  <label><input type="checkbox" id="cStep"> Einzelschritt</label>
+  <button id="bStep" title="Nächste Phase (Leertaste)">Schritt ▸</button>
+  <span class="sep"></span>
+  <button id="bXray" title="Gehäuse durchsichtig (Joypad Y / Taste X)">☢ Röntgen</button>
+  <select id="sCam" title="Kamera">
+    <option value="gesamt">Kamera: Gesamt</option><option value="presse">Kontaktpresse</option><option value="bett">Kartenbett von oben</option>
+    <option value="uhren">Zähluhren</option><option value="werk">Zählwerk (Uhr 1)</option><option value="relais">Relais im Unterbau</option><option value="sort">Sortierkasten</option><option value="locher">Pantograph-Locher</option>
+  </select>
+  <label>Tempo <input type="range" id="rSpeed" min="0.15" max="4" step="0.05" value="1" style="width:80px;vertical-align:middle"></label>
+  <label title="Leitungen zu Kabelbäumen zusammenfassen"><input type="checkbox" id="cBundle" checked> Kabelbäume</label>
+  <label><input type="checkbox" id="cSound" checked> Glocke</label>
+  <span class="sep"></span>
+  <button id="bSaveJ" title="Zustand als JSON speichern">💾 Zustand</button>
+  <button id="bLoadJ" title="Zustand aus JSON laden">📂 Laden</button>
+  <button id="bSaveH" title="Komplette Seite mit eingebautem Zustand speichern">📄 Gesamt-HTML</button>
+  <input type="file" id="fLoad" accept=".json,application/json" hidden>
+</header>
+<main>
+  <div id="view">
+    <div id="hud"></div>
+    <div id="pick"></div>
+  </div>
+  <aside>
+    <div id="tabs">
+      <button data-t="karte" class="act">Karte</button><button data-t="stapel">Stapel</button><button data-t="prog">Stecktafel</button>
+      <button data-t="plan">Schaltplan</button><button data-t="zaehler">Zähler</button><button data-t="debug">Debug</button><button data-t="bau">Nachbau</button><button data-t="info">Info</button>
+    </div>
+    <div class="pane act" id="p-karte">
+      <h3>Lochkarte (12 Zeilen × 24 Spalten)</h3>
+      <p class="small">Klick auf eine Position locht bzw. verschließt sie. Die Spalten mit Farbe sind die Datenfelder dieser Werkbank, die übrigen sind frei.</p>
+      <svg id="cardsvg" viewBox="-4 -4 344 174"></svg>
+      <h3>Erfassung (wie am Pantograph-Locher)</h3>
+      <table id="form"></table>
+      <div class="row">
+        <button id="bRndCard">Zufallsperson</button><button id="bClrCard">Karte leeren</button>
+        <button id="bEditToStack" title="Als nächste Karte in den Stapel einfügen und neue leere Karte in den Locher legen">Karte fertig → Stapel</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="cAnimPunch" checked> Locher in 3D stanzen lassen</label>
+        <button id="bCamLocher">Kamera: Locher</button>
+      </div>
+      <p class="small">Im 3D-Modell folgt der Taststift des Pantograph-Lochers der Maus über der großen Lochplatte. Ein Klick auf ein Loch der Platte stanzt die passende Stelle in die Karte. Gestanzte Löcher lassen sich nicht zurücknehmen, nur hier im Editor per Klick „flicken“.</p>
+      <div class="row">
+      </div>
+    </div>
+    <div class="pane" id="p-stapel">
+      <h3>Kartenstapel</h3>
+      <div id="stackInfo"></div>
+      <div class="row"><label>Anzahl <input type="number" id="nRnd" value="40" min="1" max="5000" style="width:70px"></label><button id="bRndStack">Zufallsbevölkerung erzeugen</button></div>
+      <div class="row"><button id="bRewind">Stapel zurücksetzen</button><button id="bClrStack">Stapel leeren</button></div>
+      <div class="row"><button id="bExpStack">Stapel exportieren</button><button id="bImpStack">Stapel importieren</button><input type="file" id="fStack" accept=".json" hidden></div>
+      <h3>Sortierkasten</h3>
+      <p class="small">So wurde 1890 gearbeitet: erst nach einem Merkmal sortieren, dann ein Fach als neuen Stapel nehmen und mit anderer Stecktafel erneut zählen.</p>
+      <table id="sortTab"></table>
+      <div class="row"><button id="bClrSort">Alle Fächer leeren</button></div>
+    </div>
+    <div class="pane prog" id="p-prog">
+      <h3>Stecktafel (Relaisverdrahtung)</h3>
+      <p class="small">Jede Zähluhr hängt an bis zu drei Relaiskontakten in Reihe (UND). Ohne Bedingung zählt die Uhr jede Pressung über den Nachkontakt.</p>
+      <div class="row"><label>Vorlage <select id="sPreset"><option value="">– wählen –</option><option value="grund">Volkszählung, Grundprogramm</option><option value="bezirk">Bezirke × Geschlecht</option><option value="leer">Leere Stecktafel</option></select></label></div>
+      <div class="row"><label>Sortierkasten steuert nach <select id="sSort"></select></label></div>
+      <table id="progTab"></table>
+    </div>
+    <div class="pane" id="p-plan">
+      <h3>Stromlaufplan</h3>
+      <p class="small">Klick auf ein Bauteil zeigt es im 3D-Modell. Rot: Strom fließt. Grün: Kontakt geschlossen.</p>
+      <svg id="schem"></svg>
+    </div>
+    <div class="pane" id="p-zaehler">
+      <h3>Zähluhren</h3>
+      <div class="row"><button id="bZero">Alle Uhren auf null</button><button id="bCsv">Ergebnis als CSV</button></div>
+      <table id="ctrTab"></table>
+    </div>
+    <div class="pane" id="p-debug">
+      <h3>Ablauf</h3>
+      <div class="kv" id="dbgState"></div>
+      <div class="row"><button id="bFeed">Nur Karte einlegen</button><button id="bDrop">Karte ablegen</button></div>
+      <div class="row"><label>Hebel von Hand <input type="range" id="rLever" min="0" max="1" step="0.01" value="0" style="width:180px;vertical-align:middle"></label></div>
+      <p class="small">Der Handhebel wirkt nur, wenn kein Zyklus läuft. Wer ihn zweimal ganz durchdrückt, zählt die Karte doppelt, genau wie 1890.</p>
+      <h3>Protokoll</h3>
+      <textarea id="log" readonly></textarea>
+      <div class="row"><button id="bClrLog">Protokoll leeren</button></div>
+    </div>
+    <div class="pane" id="p-bau">
+      <h3>Nachbau der Kontaktpresse (OpenSCAD)</h3>
+      <p class="small">Erzeugt eine einzige .scad-Datei ohne include/use, im Maßstab 1:1 zur Originalkarte (168,3 × 82,6 mm). Federkontaktstifte ersetzen die Quecksilbernäpfe, ein Mikroschalter den Pressenschalter. Die Kabelkanäle im Kartenbett richten sich nach der aktuellen Stecktafel.</p>
+      <table>
+        <tr><td>Bohrung Federstift Ø (mm)</td><td><input type="number" id="nPinD" value="1.40" step="0.02" style="width:80px"></td></tr>
+        <tr><td>Kontaktnapf Ø (mm)</td><td><input type="number" id="nCupD" value="3.2" step="0.1" style="width:80px"></td></tr>
+        <tr><td>Führungsstangen Ø (mm)</td><td><input type="number" id="nRodD" value="8" step="1" style="width:80px"></td></tr>
+        <tr><td>Hub der Presse (mm)</td><td><input type="number" id="nHub" value="6" step="0.5" style="width:80px"></td></tr>
+        <tr><td>Hebellänge (mm)</td><td><input type="number" id="nLever" value="220" step="5" style="width:80px"></td></tr>
+        <tr><td>Alle 288 Positionen bohren</td><td><input type="checkbox" id="cAllHoles" checked></td></tr>
+      </table>
+      <div class="row"><button id="bScad">⬇ hollerith_presse.scad</button><button id="bWire">⬇ Verdrahtungsliste (CSV)</button></div>
+      <h3>Teile in der Datei</h3>
+      <p class="small">Oben in der Datei <code>teil = "…";</code> setzen: <b>uebersicht</b>, <b>bett</b> (Kartenbett mit Näpfen und Kabelkanälen unten), <b>stiftkasten</b>, <b>saeule</b> (2×), <b>hebel</b>, <b>zugstange</b>, <b>schalterhalter</b>, <b>uhr</b> (Zifferblatt mit Beschriftung, <code>uhr_nr</code> wählen), <b>sperrrad</b> (100 Zähne), <b>klinke</b>, <b>magnethalter</b>.</p>
+      <h3>Verdrahtung</h3>
+      <pre id="wirePrev" style="white-space:pre-wrap;font:11px/1.35 ui-monospace,Consolas,monospace;background:#120f0b;padding:6px;border:1px solid var(--line);max-height:300px;overflow:auto"></pre>
+    </div>
+    <div class="pane" id="p-info">
+      <h3>Herman Hollerith und die Volkszählung 1890</h3>
+      <p>Hollerith meldete sein Verfahren 1889 zum Patent an und gewann damit den Auftrag für die elfte US-Volkszählung. Jede Person wurde als Lochkarte erfasst; Locher stanzten die Angaben mit einem Pantographen, am Tabulator wurde gezählt.</p>
+      <p><b>Kontaktpresse:</b> Die Karte liegt auf einer Hartgummiplatte mit kleinen Näpfchen voll Quecksilber. Darüber sitzt ein Kasten mit gefederten Stiften. Senkt der Bediener den Hebel, bleiben die Stifte auf dem Karton stehen und federn zurück, nur wo ein Loch ist, tauchen sie ins Quecksilber und schließen einen Stromkreis.</p>
+      <p><b>Zähluhren:</b> Jeder geschlossene Kreis zieht einen Elektromagneten an, der den Zeiger der zugehörigen Uhr um einen Schritt weiterrückt. Der große Zeiger läuft über 100 Teilstriche, der kleine zählt die Hunderter. Dahinter sitzt ein Schrittschaltwerk: Der Magnet zieht einen Anker an, dessen Schaltklinke ein Sperrrad mit 100 Zähnen um genau einen Zahn weiterschiebt; eine Feder holt den Anker zurück, eine Sperrklinke verhindert das Zurücklaufen. Angeschlossen ist jede Uhr über zwei Klemmschrauben an der Schrankrückwand. Im Röntgenmodus werden die Zifferblätter durchsichtig (Kamera „Zählwerk“).</p>
+      <p><b>Relais:</b> Für Kombinationen wie „weiblich und verwitwet“ schaltet ein Stiftkreis zunächst ein Relais. Die Relaiskontakte liegen in Reihe vor dem Zählmagneten, so entsteht ein UND.</p>
+      <p><b>Sortierkasten:</b> Ein Kreis kann statt einer Uhr den Riegel eines Fachdeckels lösen. Der Deckel springt auf, der Bediener legt die Karte hinein und drückt ihn wieder zu.</p>
+      <p><b>Pantograph-Locher:</b> Der Locher saß vor einer großen Lochplatte, auf der jede Kartenposition beschriftet war. Ein Hebel ist hinten in einem Kugelgelenk gelagert. Vorn führt der Bediener den Taststift über die Platte, dazwischen sitzt der Stanzstempel über der Karte. Weil der Stempel näher am Drehpunkt liegt, macht er dieselbe Bewegung verkleinert mit, hier im Maßstab 0,4. Drückt der Stift in ein Loch der Platte, stanzt der Stempel die entsprechende Stelle.</p>
+      <p><b>Strom:</b> kam aus galvanischen Batterien. Rechnen konnte die Maschine von 1890 noch nicht, nur zählen.</p>
+      <p class="small">Die Feldaufteilung der Karte ist für diese Werkbank vereinfacht und nicht die exakte Belegung der Originalkarte von 1890. Kartenformat (6⅝ × 3¼ Zoll) und Raster 12 × 24 entsprechen dem Original.</p>
+      <h3>Bedienung</h3>
+      <p>Maus: drehen (links), schieben (rechts), zoomen (Rad). Klick auf Stift, Relais, Uhr, Fach oder Draht zeigt den Stromkreis. Leertaste = Einzelschritt, Enter = Karte zählen, X = Röntgen. Joypad: A zählen, B Stapel, Y Röntgen, linker Stick nach unten = Hebel.</p>
+    </div>
+  </aside>
+</main>
+<footer>Hollerith-Werkbank · ein Projekt von <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></footer>
+<script id="snapshot" type="application/json">null</script>
+<script type="module">
+const ORIGINAL_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =====================================================================
+   1. Kartenformat und Felder
+   ===================================================================== */
+const ROWS = 12, COLS = 24, NPOS = ROWS * COLS;
+const CARD_W = 16.8, CARD_H = 8.3;                 // cm (6 5/8 × 3 1/4 Zoll)
+const PX = CARD_W / (COLS + 1), PY = CARD_H / (ROWS + 1);
+const FIELDS = [
+  { id: 'sex', name: 'Geschlecht', short: 'Geschl.', col: 1, color: '#c9785a', opts: ['männlich', 'weiblich'] },
+  { id: 'fam', name: 'Familienstand', short: 'Fam.', col: 3, color: '#b08a3a', opts: ['ledig', 'verheiratet', 'verwitwet', 'geschieden'] },
+  { id: 'age', name: 'Alter', short: 'Alter', col: 5, color: '#7d9a4a', opts: ['0–9', '10–19', '20–29', '30–39', '40–49', '50–59', '60–69', '70–79', '80–89', '90+'] },
+  { id: 'geb', name: 'Geburtsort', short: 'Geb.', col: 8, color: '#4f9a8a', opts: ['Inland', 'Ausland'] },
+  { id: 'les', name: 'Lesen/Schreiben', short: 'Lesen', col: 10, color: '#4a7aa8', opts: ['ja', 'nein'] },
+  { id: 'ber', name: 'Beruf', short: 'Beruf', col: 12, color: '#7a5aa8', opts: ['Landwirtschaft', 'Handwerk/Industrie', 'Handel/Verkehr', 'Häusl. Dienste', 'Freie Berufe', 'ohne Beruf'] },
+  { id: 'bez', name: 'Zählbezirk', short: 'Bez.', col: 15, color: '#a8507a', opts: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] },
+  { id: 'kin', name: 'Kinderzahl', short: 'Kinder', col: 18, color: '#a86a3a', opts: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9+'] },
+  { id: 'whg', name: 'Wohnung', short: 'Whg.', col: 21, color: '#5a8a5a', opts: ['Eigentum', 'Miete', 'Untermiete'] },
+];
+const FIELD = Object.fromEntries(FIELDS.map(f => [f.id, f]));
+const keyOf = (r, c) => r * COLS + c;
+const optKey = (fid, i) => keyOf(i + 1, FIELD[fid].col);
+const POSINFO = new Array(NPOS).fill(null);
+FIELDS.forEach(f => f.opts.forEach((o, i) => { POSINFO[optKey(f.id, i)] = { f, i }; }));
+function posName(k) {
+  const r = Math.floor(k / COLS), c = k % COLS, inf = POSINFO[k];
+  return inf ? `${inf.f.name}: ${inf.f.opts[inf.i]}` : `frei Z${r}/S${c}`;
+}
+function posShort(k) {
+  const inf = POSINFO[k];
+  return inf ? `${inf.f.short} ${inf.f.opts[inf.i]}` : `Z${Math.floor(k / COLS)}S${k % COLS}`;
+}
+const newCard = (holes = []) => ({ holes: new Set(holes) });
+const cardToJ = c => [...c.holes].sort((a, b) => a - b);
+const cardFromJ = a => newCard(a);
+
+/* Zufallsperson mit grob plausiblen Verteilungen */
+const rnd = Math.random;
+function wpick(w) { let s = w.reduce((a, b) => a + b, 0), x = rnd() * s; for (let i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return i; } return w.length - 1; }
+function randomCard() {
+  const h = new Set(); const put = (f, i) => h.add(optKey(f, i));
+  const sex = rnd() < 0.51 ? 0 : 1; put('sex', sex);
+  const a = wpick([24, 21, 18, 13, 10, 7, 4, 2, 0.8, 0.2]); put('age', a);
+  const pm = [0, .07, .55, .76, .78, .72, .6, .45, .3, .2][a], pw = [0, 0, .01, .03, .06, .12, .25, .4, .6, .7][a];
+  let fam = 0; const x = rnd();
+  if (x < pw) fam = 2; else if (x < pw + pm) fam = 1; else if (a >= 2 && x < pw + pm + 0.008) fam = 3;
+  put('fam', fam);
+  put('geb', rnd() < 0.15 ? 1 : 0);
+  put('les', a === 0 ? 1 : (rnd() < 0.13 ? 1 : 0));
+  let ber = 5;
+  if (a >= 2 || (a === 1 && rnd() < 0.35)) {
+    ber = sex === 0 ? wpick([40, 26, 14, 6, 4, 10]) : wpick([6, 8, 3, 18, 2, 63]);
+  }
+  put('ber', ber);
+  put('bez', Math.floor(rnd() * 10));
+  if (sex === 1 && fam > 0) put('kin', Math.min(9, wpick([10, 12, 15, 15, 13, 10, 8, 6, 5, 6])));
+  put('whg', wpick([45, 45, 10]));
+  return { holes: h };
+}
+
+/* =====================================================================
+   2. Zustand
+   ===================================================================== */
+const NCTR = 40, NFACH = 26;
+const S = {
+  stack: [], stackIdx: 0,
+  edit: newCard(),
+  program: { counters: [], sortField: 'bez' },
+  counters: new Array(NCTR).fill(0),
+  fach: Array.from({ length: NFACH }, () => []),
+  ablage: [],
+};
+function emptyCounters() { return Array.from({ length: NCTR }, () => ({ active: false, label: '', conds: [] })); }
+function preset(name) {
+  const cs = emptyCounters(); let n = 0;
+  const add = (label, conds) => { if (n < NCTR) cs[n++] = { active: true, label, conds }; };
+  const K = optKey;
+  if (name === 'grund') {
+    add('Karten gesamt', []);
+    FIELD.sex.opts.forEach((o, i) => add(o, [K('sex', i)]));
+    FIELD.fam.opts.forEach((o, i) => add(o, [K('fam', i)]));
+    FIELD.age.opts.forEach((o, i) => add('Alter ' + o, [K('age', i)]));
+    FIELD.geb.opts.forEach((o, i) => add('geb. ' + o, [K('geb', i)]));
+    add('liest/schreibt', [K('les', 0)]); add('Analphabet', [K('les', 1)]);
+    FIELD.ber.opts.forEach((o, i) => add(o, [K('ber', i)]));
+    add('weibl. ∧ verwitwet', [K('sex', 1), K('fam', 2)]);
+    add('männl. ∧ Ausland', [K('sex', 0), K('geb', 1)]);
+    add('weibl. ∧ Analph.', [K('sex', 1), K('les', 1)]);
+    add('verh. ∧ 20–29', [K('fam', 1), K('age', 2)]);
+    add('männl. ∧ Landw.', [K('sex', 0), K('ber', 0)]);
+    add('weibl. ∧ Dienste', [K('sex', 1), K('ber', 3)]);
+    add('Ausland ∧ Analph.', [K('geb', 1), K('les', 1)]);
+    add('m ∧ ledig ∧ 20–29', [K('sex', 0), K('fam', 0), K('age', 2)]);
+    add('w ∧ verh. ∧ Ausland', [K('sex', 1), K('fam', 1), K('geb', 1)]);
+    S.program.sortField = 'bez';
+  } else if (name === 'bezirk') {
+    add('Karten gesamt', []);
+    for (let b = 0; b < 10; b++) add('Bezirk ' + b, [K('bez', b)]);
+    for (let b = 0; b < 10; b++) add('Bez. ' + b + ' ∧ männl.', [K('bez', b), K('sex', 0)]);
+    for (let b = 0; b < 10; b++) add('Bez. ' + b + ' ∧ weibl.', [K('bez', b), K('sex', 1)]);
+    S.program.sortField = 'age';
+  } else {
+    S.program.sortField = '';
+  }
+  S.program.counters = cs;
+}
+
+/* =====================================================================
+   3. Logik-Kern: Netzliste und Stromfluss
+   level 0 = Presse offen, 1 = Pressenschalter zu (Stiftkreise, Relaisspulen),
+   2 = Relaisanker angezogen (Arbeitskreise: Zählmagnete, Sortierriegel)
+   ===================================================================== */
+function usedKeys() {
+  const s = new Set();
+  S.program.counters.forEach(c => { if (c.active) c.conds.forEach(k => s.add(k)); });
+  if (S.program.sortField) FIELD[S.program.sortField].opts.forEach((o, i) => s.add(optKey(S.program.sortField, i)));
+  return [...s].sort((a, b) => a - b);
+}
+let USED = [];
+function evalCircuit(level, card) {
+  const st = { level, bus: level >= 1, nach: level >= 2, contact: {}, relay: {}, work: new Array(NCTR).fill(false), sort: new Array(NFACH).fill(false), any: false };
+  for (const k of USED) {
+    st.contact[k] = st.bus && !!card && card.holes.has(k);
+    st.relay[k] = level >= 2 && st.contact[k];
+    if (st.contact[k]) st.any = true;
+  }
+  S.program.counters.forEach((c, i) => {
+    if (!c.active) return;
+    st.work[i] = st.bus && (c.conds.length ? c.conds.every(k => st.relay[k]) : st.nach);
+    if (st.work[i]) st.any = true;
+  });
+  if (S.program.sortField) FIELD[S.program.sortField].opts.forEach((o, i) => { st.sort[i] = !!st.relay[optKey(S.program.sortField, i)]; if (st.sort[i]) st.any = true; });
+  return st;
+}
+
+/* =====================================================================
+   4. 3D-Szene
+   ===================================================================== */
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x231d17);
+scene.fog = new THREE.Fog(0x231d17, 380, 700);
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xfff1dc, 0x3a2c1e, 0.9));
+const sun = new THREE.DirectionalLight(0xffe6c0, 1.6); sun.position.set(80, 220, 160); scene.add(sun);
+const fill = new THREE.PointLight(0xffd8a0, 900, 160, 1.6); fill.position.set(0, 50, 60); scene.add(fill);
+
+const M = {
+  wood: new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: .65 }),
+  woodDark: new THREE.MeshStandardMaterial({ color: 0x4a2a16, roughness: .7 }),
+  housing: new THREE.MeshStandardMaterial({ color: 0x7a4728, roughness: .6, transparent: true }),
+  housing2: new THREE.MeshStandardMaterial({ color: 0x5e3720, roughness: .6, transparent: true }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: .8, roughness: .3 }),
+  iron: new THREE.MeshStandardMaterial({ color: 0x2c2c30, metalness: .6, roughness: .45 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: .85, roughness: .25 }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x1a1816, roughness: .85 }),
+  floor: new THREE.MeshStandardMaterial({ color: 0x3b2f24, roughness: .95 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x9fc4c0, transparent: true, opacity: .35, roughness: .1 }),
+  zinc: new THREE.MeshStandardMaterial({ color: 0x777b80, metalness: .5, roughness: .5 }),
+  coilOff: new THREE.MeshStandardMaterial({ color: 0x8a4a1c, roughness: .5, metalness: .3 }),
+  coilOn: new THREE.MeshStandardMaterial({ color: 0xffb030, emissive: 0xff7a00, emissiveIntensity: 1.2 }),
+  wireOff: new THREE.MeshStandardMaterial({ color: 0xa8652f, metalness: .5, roughness: .45 }),
+  wireOn: new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xff8a10, emissiveIntensity: 1.4 }),
+  ret: new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: .6 }),
+  retOn: new THREE.MeshStandardMaterial({ color: 0x6a8aff, emissive: 0x2244ff, emissiveIntensity: .9 }),
+  pulse: new THREE.MeshBasicMaterial({ color: 0xfff2a0 }),
+  hl: new THREE.MeshBasicMaterial({ color: 0x29b6ff, wireframe: true, transparent: true, opacity: .9 }),
+};
+const HOUSING = [M.housing, M.housing2];
+const pickables = [];
+function box(w, h, d, mat, x, y, z, parent = scene) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; }
+function cyl(r, h, mat, x, y, z, parent = scene, seg = 16) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat); m.position.set(x, y, z); parent.add(m); return m; }
+function textTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+
+// Boden
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(800, 600), M.floor); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+// ---- Pult (Tisch mit Unterschrank) ----
+const DESK = { x0: -60, x1: 60, z0: -30, z1: 30, top: 76 };
+box(124, 4, 64, M.housing, 0, 74, 0);                       // Tischplatte (im Röntgenmodus durchsichtig)
+const deskBody = [];
+deskBody.push(box(2, 48, 60, M.housing, -59, 48, 0));       // Seiten
+deskBody.push(box(2, 48, 60, M.housing, 59, 48, 0));
+deskBody.push(box(116, 48, 1.5, M.housing2, 0, 48, 29.2));  // Front
+deskBody.push(box(116, 48, 1.5, M.housing, 0, 48, -29.2));  // Rückwand
+box(116, 1.5, 58, M.woodDark, 0, 26, 0);                    // Boden des Unterschranks
+box(116, 1, 56, M.woodDark, 0, 54.5, 0);                    // Relaisbrett
+[-58, 58].forEach(x => [-28, 28].forEach(z => box(3, 24, 3, M.woodDark, x, 12, z)));
+// Zierleisten Front
+for (let i = 0; i < 3; i++) box(34, 38, .6, M.woodDark, -38 + i * 38, 48, 30.1).material = M.housing;
+
+// ---- Uhrenschrank ----
+const CAB = { z: -26, front: -21.2 };
+const cabParts = [];
+cabParts.push(box(120, 94, 8, M.housing, 0, 123, -26));     // Korpus
+box(124, 4, 12, M.wood, 0, 172, -25);                        // Gesims
+box(122, 2, 10, M.woodDark, 0, 77, -25);
+const cabFront = box(116, 90, .8, M.housing2, 0, 123, -21.8);
+cabParts.push(cabFront);
+box(1, 94, 1, M.wood, -59, 123, -21.5); box(1, 94, 1, M.wood, 59, 123, -21.5);
+
+// ---- Batterie im Unterschrank ----
+const batGroup = new THREE.Group(); scene.add(batGroup);
+for (let i = 0; i < 4; i++) {
+  const x = -52 + i * 6;
+  const jar = cyl(2.4, 9, M.glass, x, 32, 0, batGroup); jar.userData.id = 'bat'; pickables.push(jar);
+  cyl(1.2, 10, M.zinc, x, 32.5, 0, batGroup);
+  cyl(.3, 2, M.brass, x + 1, 38, 0, batGroup); cyl(.3, 2, M.brass, x - 1, 38, 0, batGroup);
+}
+box(26, .6, 8, M.woodDark, -43, 27, 0);
+
+// ---- Kontaktpresse ----
+const P = { x: 0, z: 12, bedTop: 79, cardY: 79.06 };
+box(26, 3, 14, M.iron, P.x, 77.5, P.z);                       // Grundplatte / Bett
+box(CARD_W + .6, .2, CARD_H + .6, M.rubber, P.x, 78.95, P.z);  // Hartgummi
+const cupPos = (k) => { const r = Math.floor(k / COLS), c = k % COLS; return new THREE.Vector3(P.x - CARD_W / 2 + (c + 1) * PX, P.bedTop - 0.05, P.z - CARD_H / 2 + (r + 1) * PY); };
+const cupGeo = new THREE.CylinderGeometry(.2, .2, .12, 10);
+const cupMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: .7, roughness: .2 });
+const cups = new THREE.InstancedMesh(cupGeo, cupMat, NPOS);
+const _m = new THREE.Matrix4(), _c = new THREE.Color();
+for (let k = 0; k < NPOS; k++) { const p = cupPos(k); _m.makeTranslation(p.x, p.y + .03, p.z); cups.setMatrixAt(k, _m); cups.setColorAt(k, _c.set(0x9aa0a8)); }
+cups.userData.kind = 'cups'; scene.add(cups); pickables.push(cups);
+// ---- Presse: Kinematik ----
+// Hebel (Drehachse PIV hinten im Joch) -> Zugstange -> Stiftkasten auf zwei Führungsstangen.
+// Rückholfedern auf den Führungsstangen drücken den Kasten wieder hoch.
+// Pressenschalter: Kontaktfinger am Hebel taucht nur in der Endlage in einen Quecksilbernapf.
+const PIV = { y: 101, z: P.z - 14, a: 14 };
+const BOX_REST = P.cardY + .45 + 5.2, BOX_DOWN = P.cardY + .45, BOX_H = 3.6;
+PIV.dy = -1.8; PIV.L = (PIV.y + PIV.dy) - (BOX_REST + BOX_H + 1);   // Länge der Zugstange (Gelenk unter dem Hebel bis Bock auf dem Kasten)
+const leverPt = (th, a, dy = 0) => ({ y: PIV.y + dy * Math.cos(th) - a * Math.sin(th), z: PIV.z + dy * Math.sin(th) + a * Math.cos(th) });
+function boxTopAt(th) { const l = leverPt(th, PIV.a, PIV.dy); return l.y - Math.sqrt(Math.max(0, PIV.L * PIV.L - (l.z - P.z) ** 2)) - 1; }
+PIV.max = (() => { let lo = 0, hi = 1.2; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (boxTopAt(m) > BOX_DOWN + BOX_H) lo = m; else hi = m; } return (lo + hi) / 2; })();
+box(26, 3, 12, M.iron, P.x, 77.5, PIV.z + 1);              // Grundplatte nach hinten verlängert
+[-13, 13].forEach(dx => box(2, 24, 2, M.iron, P.x + dx, 89, PIV.z));
+box(30, 2.4, 3, M.iron, P.x, PIV.y + 2.2, PIV.z);           // Joch
+[-13, 13].forEach(dx => box(2, 3, 2.4, M.iron, P.x + dx, PIV.y, PIV.z));
+const axle = cyl(.55, 28, M.steel, P.x, PIV.y, PIV.z, scene, 12); axle.rotation.z = Math.PI / 2;
+// Führungsstangen mit Kappen und Rückholfedern
+const SPRINGS = [];
+class Helix extends THREE.Curve { constructor(r, turns) { super(); this.r = r; this.t = turns; } getPoint(u, o = new THREE.Vector3()) { const a = u * this.t * Math.PI * 2; return o.set(Math.cos(a) * this.r, u, Math.sin(a) * this.r); } }
+const springGeo = new THREE.TubeGeometry(new Helix(.85, 9), 220, .1, 5, false);
+[-9, 9].forEach(dx => {
+  cyl(.45, 21.5, M.steel, P.x + dx, 89.8, P.z, scene, 10);
+  box(2.6, 1.2, 2.6, M.iron, P.x + dx, 100.6, P.z);
+  const sp = new THREE.Mesh(springGeo, M.steel); sp.position.set(P.x + dx, 0, P.z); scene.add(sp); SPRINGS.push(sp);
+});
+// Stiftkasten (gleitet auf den Führungsstangen)
+const pinBox = new THREE.Group(); scene.add(pinBox);
+box(CARD_W + 2, 3, CARD_H + 2, M.brass, 0, 1.5, 0, pinBox);
+box(CARD_W + 3, .6, CARD_H + 3, M.iron, 0, 3.3, 0, pinBox);
+[-9, 9].forEach(dx => { cyl(1, 1.4, M.iron, dx, 3.9, 0, pinBox, 12); });   // Gleitbuchsen
+box(3, 1.4, 2, M.iron, 0, 4.3, 0, pinBox);                                   // Gelenkbock der Zugstange
+const pinGeo = new THREE.CylinderGeometry(.09, .09, 1, 6); pinGeo.translate(0, -.5, 0);
+const pins = new THREE.InstancedMesh(pinGeo, M.steel, NPOS); scene.add(pins);
+// Hebel
+const lever = new THREE.Group(); lever.position.set(P.x, PIV.y, PIV.z); scene.add(lever);
+box(3, 1.6, 46, M.iron, 0, 0, 21, lever);
+box(3.6, 3, 3, M.iron, 0, 0, 0, lever);                                      // Nabe auf der Achse
+box(1.2, 1.2, 8, M.iron, 0, .6, 46, lever).rotation.x = .25;
+const knob = new THREE.Mesh(new THREE.SphereGeometry(2, 16, 12), M.woodDark); knob.position.set(0, 1.6, 50); lever.add(knob);
+box(3.4, 2.2, 1.4, M.iron, 0, -.9, PIV.a, lever);                           // Gelenkbock am Hebel
+// Kontaktfinger am Hebel
+const FING = { x: 3.2, dy: -4.2, a: 31 };
+box(FING.x + .5, .5, .8, M.brass, FING.x / 2, -.6, FING.a, lever);
+const finger = box(.45, 3.8, .45, M.brass, FING.x, -.6 - 1.9, FING.a, lever);
+finger.userData.id = 'sw'; pickables.push(finger);
+// Zugstange (wird jede Bildfolge zwischen Hebel und Kasten ausgerichtet)
+const rodGeo = new THREE.CylinderGeometry(.35, .35, 1, 10); rodGeo.translate(0, .5, 0);
+const link = new THREE.Mesh(rodGeo, M.steel); scene.add(link);
+// Stromzuführung vom Joch zum Stiftkasten (flexible Litze)
+const flex = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, 1, 8).translate(0, .5, 0), M.wireOff); scene.add(flex);
+const _up = new THREE.Vector3(0, 1, 0);
+function orientRod(mesh, a, b) { const d = b.clone().sub(a); mesh.position.copy(a); mesh.quaternion.setFromUnitVectors(_up, d.clone().normalize()); mesh.scale.set(1, d.length(), 1); }
+// Pressenschalter: Quecksilbernapf genau unter der Fingerspitze in Endlage
+const tipDown = leverPt(PIV.max, FING.a, -.6 - 3.8);
+const SW = new THREE.Vector3(P.x + FING.x, tipDown.y - .6, tipDown.z);
+cyl(.7, SW.y - 76 - .6, M.rubber, SW.x, 76 + (SW.y - 76 - .6) / 2, SW.z, scene, 12);   // Isoliersäule
+const swCup = cyl(1, 1.2, M.iron, SW.x, SW.y - .3, SW.z, scene, 16); swCup.userData.id = 'sw'; pickables.push(swCup);
+const swHg = cyl(.8, .1, M.steel, SW.x, SW.y + .2, SW.z, scene, 16);
+
+// Kartenstapel (Eingabe) und Ablage
+const stackMesh = box(CARD_W, 1, CARD_H, new THREE.MeshStandardMaterial({ color: 0xe6d3a8, roughness: .9 }), -36, 76.5, 14);
+box(CARD_W + 1.5, .6, CARD_H + 1.5, M.woodDark, -36, 76.3, 14);
+const ablageMesh = box(CARD_W, .1, CARD_H, new THREE.MeshStandardMaterial({ color: 0xd9c393, roughness: .9 }), 36, 76.4, 14);
+box(CARD_W + 1.5, .6, CARD_H + 1.5, M.woodDark, 36, 76.3, 14);
+
+// ---- Lochkarte (Textur mit echten Löchern) ----
+const CARD_PX = 20; // px pro cm
+function drawCardCanvas(g, card, grid) {
+  const W = Math.round(CARD_W * CARD_PX), H = Math.round(CARD_H * CARD_PX);
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#e8d6ac'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(120,80,30,.06)'; for (let i = 0; i < 400; i++) g.fillRect(Math.random() * W, Math.random() * H, 2, 1);
+  if (grid) {
+    FIELDS.forEach(f => { g.fillStyle = f.color + '33'; g.fillRect((f.col + .5) * PX * CARD_PX, PY * CARD_PX * .5, PX * CARD_PX, (f.opts.length + .9) * PY * CARD_PX); });
+    g.fillStyle = 'rgba(80,50,20,.35)';
+    for (let k = 0; k < NPOS; k++) { const r = Math.floor(k / COLS), c = k % COLS; g.fillRect((c + 1) * PX * CARD_PX - 1, (r + 1) * PY * CARD_PX - 1, 2, 2); }
+  }
+  g.globalCompositeOperation = 'destination-out';
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(22, 0); g.lineTo(0, 22); g.closePath(); g.fill();
+  if (card) for (const k of card.holes) { const r = Math.floor(k / COLS), c = k % COLS; g.beginPath(); g.arc((c + 1) * PX * CARD_PX, (r + 1) * PY * CARD_PX, 3.6, 0, 7); g.fill(); }
+  g.globalCompositeOperation = 'source-over';
+}
+const cardCanvas = document.createElement('canvas'); cardCanvas.width = Math.round(CARD_W * CARD_PX); cardCanvas.height = Math.round(CARD_H * CARD_PX);
+const cardTex = new THREE.CanvasTexture(cardCanvas); cardTex.colorSpace = THREE.SRGBColorSpace; cardTex.anisotropy = 8;
+const cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), new THREE.MeshStandardMaterial({ map: cardTex, transparent: true, alphaTest: .5, side: THREE.DoubleSide, roughness: .9 }));
+cardMesh.visible = false; scene.add(cardMesh);
+const Q_FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+const Q_EDGE = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+function setCardTexture(card) { drawCardCanvas(cardCanvas.getContext('2d'), card, false); cardTex.needsUpdate = true; }
+
+// ---- Zähluhren ----
+const DIALS = [];
+const DIAL_S = 9.5 / 256;
+function dialPos(i) { const row = Math.floor(i / 10), col = i % 10; return { x: -49.5 + col * 11, y: 154 - row * 17.5 }; }
+function drawDial(g, i, label) {
+  g.clearRect(0, 0, 256, 310);
+  g.fillStyle = '#2a1a0e'; g.fillRect(0, 0, 256, 310);
+  const cx = 128, cy = 128;
+  g.fillStyle = '#b89448'; g.beginPath(); g.arc(cx, cy, 124, 0, 7); g.fill();
+  g.fillStyle = '#f6eedb'; g.beginPath(); g.arc(cx, cy, 116, 0, 7); g.fill();
+  g.strokeStyle = '#222'; g.fillStyle = '#222';
+  for (let t = 0; t < 100; t++) {
+    const a = t / 100 * Math.PI * 2 - Math.PI / 2, l = t % 10 === 0 ? 14 : (t % 5 === 0 ? 9 : 5);
+    g.lineWidth = t % 10 === 0 ? 2.2 : 1;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112); g.lineTo(cx + Math.cos(a) * (112 - l), cy + Math.sin(a) * (112 - l)); g.stroke();
+    if (t % 10 === 0) { g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(t), cx + Math.cos(a) * 86, cy + Math.sin(a) * 86); }
+  }
+  const sy = 175; g.strokeStyle = '#555'; g.lineWidth = 1.2; g.beginPath(); g.arc(cx, sy, 30, 0, 7); g.stroke();
+  for (let t = 0; t < 10; t++) { const a = t / 10 * Math.PI * 2 - Math.PI / 2; g.beginPath(); g.moveTo(cx + Math.cos(a) * 30, sy + Math.sin(a) * 30); g.lineTo(cx + Math.cos(a) * 24, sy + Math.sin(a) * 24); g.stroke(); }
+  g.font = 'bold 13px Georgia'; g.fillStyle = '#7a1c10'; g.textAlign = 'center'; g.fillText(String(i + 1), cx, 62);
+  g.fillStyle = '#f0d9a0'; g.font = '600 21px system-ui,sans-serif';
+  let s = label || '—'; while (g.measureText(s).width > 246 && s.length > 3) s = s.slice(0, -2) + '…';
+  g.fillText(s, cx, 286);
+}
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+function tubeOfStatic(pts) { const p = new THREE.CurvePath(); for (let i = 0; i < pts.length - 1; i++) p.add(new THREE.LineCurve3(pts[i], pts[i + 1])); return p; }
+// ---- Zählwerk hinter jedem Zifferblatt: Magnet, Anker mit Schaltklinke, Sperrrad 100 Zähne, Hunderter-Rad, Klemmen ----
+const WZ = -23.2;                                  // Ebene des Schaltwerks
+const ratchetGeo = (() => {
+  const sh = new THREE.Shape(), z = 100, ra = 3, ri = 2.74;
+  for (let k = 0; k < z; k++) {
+    const a0 = -k / z * Math.PI * 2, a1 = -(k + 1) / z * Math.PI * 2;
+    if (k === 0) sh.moveTo(ra * Math.cos(a0), ra * Math.sin(a0)); else sh.lineTo(ra * Math.cos(a0), ra * Math.sin(a0));
+    sh.lineTo(ri * Math.cos(a1), ri * Math.sin(a1));
+  }
+  sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth: .3, bevelEnabled: false, curveSegments: 1 }); g.translate(0, 0, -.15); return g;
+})();
+const werkSpringGeo = new THREE.TubeGeometry(new (class extends THREE.Curve { getPoint(u, o = new THREE.Vector3()) { const a = u * 7 * Math.PI * 2; return o.set(Math.cos(a) * .17, -u, Math.sin(a) * .17); } })(), 120, .035, 4, false);
+const M_bake = new THREE.MeshStandardMaterial({ color: 0x2a1408, roughness: .5 });
+// Rückleiter-Sammelschienen je Uhrenreihe (an der Schrankrückwand)
+const RET_ROWS = [];
+for (let r = 0; r < 4; r++) { const y = 154 - r * 17.5 - 7.6; const m = box(112, .35, .35, M.ret, -.5, y, -29.1); RET_ROWS.push(m); }
+const RET_VERT = box(.4, 74, .4, M.ret, -56.4, 118, -29.1);
+for (let i = 0; i < NCTR; i++) {
+  const { x, y } = dialPos(i);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 310;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(256 * DIAL_S, 310 * DIAL_S), new THREE.MeshStandardMaterial({ map: tex, roughness: .6 }));
+  face.position.set(x, y - (155 - 128) * DIAL_S, CAB.front + .05); scene.add(face);
+  face.userData.id = 'ctr:' + i; pickables.push(face);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(124 * DIAL_S, 32), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .08, roughness: .05 }));
+  glass.position.set(x, y, CAB.front + .6); scene.add(glass);
+  const big = new THREE.Group(); big.position.set(x, y, CAB.front + .25); scene.add(big);
+  box(.18, 3.9, .08, M.iron, 0, 1.6, 0, big); cyl(.25, .2, M.brass, 0, 0, .05, big).rotation.x = Math.PI / 2;
+  const small = new THREE.Group(); small.position.set(x, y - (175 - 128) * DIAL_S, CAB.front + .2); scene.add(small);
+  box(.14, .95, .06, M.iron, 0, .4, 0, small);
+  const W = new THREE.Group(); W.position.set(x, y, 0); scene.add(W);
+  const axle = cyl(.14, 3.6, M.steel, 0, 0, CAB.front - 1.6, W, 8); axle.rotation.x = Math.PI / 2;
+  const wheel = new THREE.Mesh(ratchetGeo, M.brass); wheel.position.z = WZ; W.add(wheel); wheel.userData.id = 'ctr:' + i; pickables.push(wheel);
+  const hub = new THREE.Group(); hub.position.z = WZ - 1; W.add(hub);
+  cyl(.45, .3, M.brass, 0, 0, 0, hub, 12).rotation.x = Math.PI / 2;
+  box(.22, .5, .3, M.steel, 0, -.7, 0, hub);                                         // Mitnehmerzahn
+  const hund = new THREE.Mesh(ratchetGeo, M.brass); hund.scale.set(.5, .5, .7); hund.position.set(0, -(175 - 128) * DIAL_S, WZ - 1.1); W.add(hund);
+  const hundAx = cyl(.1, 3.8, M.steel, 0, -(175 - 128) * DIAL_S, CAB.front - 1.9, W, 6); hundAx.rotation.x = Math.PI / 2;
+  // Magnet mit Joch
+  box(1.9, .3, .9, M.iron, 2.2, -6.15, WZ, W);
+  const mag = cyl(.62, 2.1, M.coilOff, 2.2, -4.95, WZ, W, 14); mag.userData.id = 'ctr:' + i; pickables.push(mag);
+  cyl(.3, .25, M.iron, 2.2, -3.8, WZ, W, 10);
+  box(.3, 2.7, .9, M.iron, 4.3, -5, WZ, W);                                          // Lagerbock
+  // Anker mit Schaltklinke (dreht um den Lagerpunkt)
+  const arm = new THREE.Group(); arm.position.set(4.3, -3.55, WZ); W.add(arm);
+  box(3.6, .24, .55, M.iron, -.85, 0, 0, arm);
+  const pawl = box(.11, 3.05, .14, M.steel, -1.4, 1.52, .32, arm); box(.32, .12, .14, M.steel, -1.5, 3.02, .32, arm);
+  arm.userData.id = 'ctr:' + i;
+  // Rückholfeder
+  const spr = new THREE.Mesh(werkSpringGeo, M.steel); spr.position.set(5.2, -3.55, WZ); W.add(spr);
+  box(.6, .2, .6, M.iron, 5.2, -5.7, WZ, W);
+  // Sperrklinke links
+  const hold = box(.11, 1.4, .14, M.steel, -3.25, -.95, WZ + .1, W); hold.rotation.z = -.35;
+  // Klemmleiste mit zwei Klemmschrauben an der Rückwand
+  box(2.4, .9, .6, M_bake, 4.2, -6.2, -29.4, W);
+  const t1 = cyl(.22, .5, M.brass, 4.8, -6.2, -28.9, W, 10); t1.rotation.x = Math.PI / 2;
+  const t2 = cyl(.22, .5, M.brass, 3.6, -6.2, -28.9, W, 10); t2.rotation.x = Math.PI / 2;
+  // Innenverdrahtung: Klemme 1 → Spule, Spule → Klemme 2 → Rückleiterschiene
+  const inW = new THREE.Mesh(new THREE.TubeGeometry(tubeOfStatic([V3(4.8, -6.2, -28.6), V3(4.8, -6.75, -28.6), V3(2.5, -6.75, WZ), V3(2.5, -6.0, WZ)]), 24, .08, 5, false), M.wireOff); W.add(inW);
+  const outW = new THREE.Mesh(new THREE.TubeGeometry(tubeOfStatic([V3(1.9, -6.0, WZ), V3(1.9, -6.9, WZ), V3(3.6, -6.9, -28.6), V3(3.6, -6.2, -28.6), V3(3.6, -7.6, -28.9)]), 24, .08, 5, false), M.ret); W.add(outW);
+  DIALS.push({ cv, tex, big, small, mag, shown: 0, x, y, face, wheel, hub, hund, arm, spr, inW, outW, ang: 0, row: Math.floor(i / 10) });
+}
+
+// ---- Sortierkasten ----
+const SORT = { x0: 68, pitch: 7.4 };
+function fachGeom(i) {
+  const back = i >= 13, j = i % 13;
+  return { x: SORT.x0 + 3.7 + j * SORT.pitch, z0: back ? -16 : 4, z1: back ? 1 : 21, top: back ? 102 : 92 };
+}
+const sortParts = [];
+box(13 * SORT.pitch + 2, 2, 40, M.woodDark, SORT.x0 + 13 * SORT.pitch / 2, 60, 2.5);
+[SORT.x0 + 1, SORT.x0 + 13 * SORT.pitch - 1].forEach(x => [-16, 21].forEach(z => box(2.5, 60, 2.5, M.woodDark, x, 30, z)));
+const FACH = [];
+const lidTexCv = [];
+for (let i = 0; i < NFACH; i++) {
+  const g = fachGeom(i), h = g.top - 61, cz = (g.z0 + g.z1) / 2, d = g.z1 - g.z0;
+  // Wände (links) + Front + Rück
+  sortParts.push(box(.6, h, d, M.housing, g.x - SORT.pitch / 2 + .3, 61 + h / 2, cz));
+  if (i % 13 === 12) sortParts.push(box(.6, h, d, M.housing, g.x + SORT.pitch / 2 - .3, 61 + h / 2, cz));
+  sortParts.push(box(SORT.pitch, h, .6, M.housing2, g.x, 61 + h / 2, g.z1 - .3));
+  sortParts.push(box(SORT.pitch, h, .6, M.housing, g.x, 61 + h / 2, g.z0 + .3));
+  const fill = box(SORT.pitch - 1.4, 1, CARD_W, new THREE.MeshStandardMaterial({ color: 0xe0cc9c, roughness: .9 }), g.x, 61.5, cz); fill.visible = false;
+  const lid = new THREE.Group(); lid.position.set(g.x, g.top, g.z0); scene.add(lid);
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 160; lidTexCv.push(cv);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const lidMats = [M.wood, M.wood, new THREE.MeshStandardMaterial({ map: tex, roughness: .6 }), M.wood, M.wood, M.wood];
+  const lm = new THREE.Mesh(new THREE.BoxGeometry(SORT.pitch - .2, .6, d), lidMats); lm.position.set(0, .3, d / 2); lid.add(lm);
+  lm.userData.id = 'lid:' + i; pickables.push(lm);
+  const mag = cyl(.6, 2, M.coilOff, g.x, g.top - 2.5, g.z1 - 1.2, scene, 10); mag.userData.id = 'lid:' + i; pickables.push(mag);
+  FACH.push({ g, lid, fill, mag, tex, open: false, ang: 0 });
+}
+function drawLid(i) {
+  const cv = lidTexCv[i], g = cv.getContext('2d');
+  g.fillStyle = '#7a4728'; g.fillRect(0, 0, 64, 160);
+  g.strokeStyle = '#4a2a16'; g.lineWidth = 3; g.strokeRect(2, 2, 60, 156);
+  g.fillStyle = '#f0d9a0'; g.font = 'bold 22px Georgia'; g.textAlign = 'center'; g.fillText(String(i + 1), 32, 30);
+  let lab = '';
+  const sf = S.program.sortField; if (sf && i < FIELD[sf].opts.length) lab = FIELD[sf].opts[i];
+  g.save(); g.translate(32, 92); g.rotate(-Math.PI / 2); g.font = '600 15px system-ui'; g.fillStyle = '#fff'; g.fillText(lab.slice(0, 14), 0, 5); g.restore();
+  g.font = 'bold 15px ui-monospace,monospace'; g.fillStyle = '#ffcf3f'; g.fillText(String(S.fach[i].length), 32, 150);
+  FACH[i].tex.needsUpdate = true;
+}
+
+// ---- Pantograph-Locher ----
+// Hebel mit Kugelgelenk hinten (F). Stanzstempel bei F + k·(S − F), Taststift bei S: verkleinerte, gleichsinnige Bewegung.
+const LO = { x: -108, F: new THREE.Vector3(-108, 84, -25), k: 0.4, plateZ: 30, plateTop: 77, cardY: 79.02, stylusLen: 6, restY: 85, pinLen: 4.6 };
+LO.cardZ = LO.F.z + LO.k * (LO.plateZ - LO.F.z);
+const PL_W = CARD_W / LO.k, PL_H = CARD_H / LO.k, PL_PX = PX / LO.k, PL_PY = PY / LO.k;
+function plateHole(k) { const r = Math.floor(k / COLS), c = k % COLS; return new THREE.Vector3(LO.x - PL_W / 2 + (c + 1) * PL_PX, LO.plateTop, LO.plateZ - PL_H / 2 + (r + 1) * PL_PY); }
+function punchHole(k) { const r = Math.floor(k / COLS), c = k % COLS; return new THREE.Vector3(LO.x - CARD_W / 2 + (c + 1) * PX, LO.cardY, LO.cardZ - CARD_H / 2 + (r + 1) * PY); }
+box(62, 4, 76, M.wood, LO.x, 74, 6);
+[LO.x - 29, LO.x + 29].forEach(x => [-30, 42].forEach(z => box(3, 72, 3, M.woodDark, x, 36, z)));
+box(56, 1.2, 70, M.woodDark, LO.x, 24, 6);
+// Lochplatte mit Beschriftung
+box(PL_W + 4, 1, PL_H + 4, M.iron, LO.x, 76.5, LO.plateZ);
+const PLC = 40, plateCv = document.createElement('canvas'); plateCv.width = Math.round((PL_W + 4) * PLC); plateCv.height = Math.round((PL_H + 4) * PLC);
+(function drawPlate() {
+  const g = plateCv.getContext('2d'), W = plateCv.width, H = plateCv.height, o = 2 * PLC;
+  g.fillStyle = '#1e1b17'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#c9a14a'; g.lineWidth = 6; g.strokeRect(8, 8, W - 16, H - 16);
+  FIELDS.forEach(f => {
+    const x = o + (f.col + .5) * PL_PX * PLC;
+    g.fillStyle = f.color + '55'; g.fillRect(x, o + .5 * PL_PY * PLC, PL_PX * PLC, (f.opts.length + .9) * PL_PY * PLC);
+    g.fillStyle = '#f3e2b5'; g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.fillText(f.short, x + PL_PX * PLC / 2, o + PL_PY * PLC + 5);
+  });
+  for (let k = 0; k < NPOS; k++) {
+    const r = Math.floor(k / COLS), c = k % COLS, x = o + (c + 1) * PL_PX * PLC, y = o + (r + 1) * PL_PY * PLC, inf = POSINFO[k];
+    if (r === 0 && FIELDS.some(f => f.col === c)) continue;
+    g.fillStyle = '#c9a14a'; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill();
+    g.fillStyle = '#050403'; g.beginPath(); g.arc(x, y, 8.5, 0, 7); g.fill();
+    if (inf) { g.fillStyle = '#ffffff'; g.font = '600 12px system-ui,sans-serif'; g.textAlign = 'center'; let t = inf.f.opts[inf.i]; if (t.length > 9) t = t.slice(0, 8) + '.'; g.fillText(t, x, y + 24); }
+  }
+  g.fillStyle = '#c9a14a'; g.font = 'bold 18px Georgia'; g.textAlign = 'left'; g.fillText('HOLLERITH · PANTOGRAPH-LOCHER · Lochplatte M 1 : 0,4', 24, H - 18);
+})();
+const plateTex = new THREE.CanvasTexture(plateCv); plateTex.colorSpace = THREE.SRGBColorSpace; plateTex.anisotropy = 8;
+const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PL_W + 4, PL_H + 4), new THREE.MeshStandardMaterial({ map: plateTex, roughness: .5, metalness: .2 }));
+plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.set(LO.x, LO.plateTop + .02, LO.plateZ); scene.add(plateMesh);
+// Kartenhalter, Matrize, Spänekasten
+box(CARD_W + 3, 2, CARD_H + 3, M.iron, LO.x, 78, LO.cardZ);
+box(CARD_W + 3.6, .5, .8, M.brass, LO.x, 79.2, LO.cardZ - CARD_H / 2 - 1.1);
+box(.8, .5, CARD_H + 2.2, M.brass, LO.x - CARD_W / 2 - 1.1, 79.2, LO.cardZ);
+box(CARD_W + 2, 5, CARD_H + 2, M.woodDark, LO.x, 69.5, LO.cardZ);
+const punchCv = document.createElement('canvas'); punchCv.width = cardCanvas.width; punchCv.height = cardCanvas.height;
+const punchTex = new THREE.CanvasTexture(punchCv); punchTex.colorSpace = THREE.SRGBColorSpace; punchTex.anisotropy = 8;
+const punchCard = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), new THREE.MeshStandardMaterial({ map: punchTex, transparent: true, alphaTest: .5, side: THREE.DoubleSide, roughness: .9 }));
+punchCard.rotation.x = -Math.PI / 2; punchCard.position.set(LO.x, LO.cardY, LO.cardZ); scene.add(punchCard);
+function updatePunchCard() { drawCardCanvas(punchCv.getContext('2d'), S.edit, false); punchTex.needsUpdate = true; }
+// Kugelgelenk, Hebel, Stempel, Taststift
+cyl(1, 8, M.iron, LO.F.x, 80, LO.F.z); box(6, 1, 6, M.iron, LO.F.x, 76.5, LO.F.z);
+const ball = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 14), M.brass); ball.position.copy(LO.F); scene.add(ball);
+const loLever = new THREE.Mesh(new THREE.BoxGeometry(1.4, .9, 1), M.iron); scene.add(loLever);
+const loPunch = new THREE.Group(); scene.add(loPunch);
+box(2.4, 1.8, 2.4, M.brass, 0, 0, 0, loPunch);
+const loPinGeo = new THREE.CylinderGeometry(.16, .16, 1, 10); loPinGeo.translate(0, -.5, 0);
+const loPin = new THREE.Mesh(loPinGeo, M.steel); loPunch.add(loPin);
+const loStylus = new THREE.Group(); scene.add(loStylus);
+const stGeo = new THREE.CylinderGeometry(.22, .1, LO.stylusLen, 10); stGeo.translate(0, -LO.stylusLen / 2, 0);
+loStylus.add(new THREE.Mesh(stGeo, M.steel));
+const grip = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, 3.5, 16), M.woodDark); grip.position.y = 2; loStylus.add(grip);
+const gripKnob = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 12), M.woodDark); gripKnob.position.y = 4; loStylus.add(gripKnob);
+// Stanzabfall (Konfetti)
+const CHIPMAX = 80, chips = [], chipMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.18, .18, .04, 10), new THREE.MeshStandardMaterial({ color: 0xe8d6ac, roughness: .9 }), CHIPMAX);
+chipMesh.count = 0; chipMesh.frustumCulled = false; scene.add(chipMesh);
+const LP = { x: LO.x, z: LO.plateZ, press: 0, queue: [], busy: null, key: -1, hover: null, tx: 0, tz: 0 };
+function queuePunch(keys) {
+  const anim = document.getElementById('cAnimPunch').checked;
+  for (const k of keys) { if (S.edit.holes.has(k)) continue; if (anim) LP.queue.push(k); else S.edit.holes.add(k); }
+  if (!anim) refreshCardEditor();
+}
+function updatePunch(dt) {
+  const sp = speed;
+  if (!LP.busy && LP.queue.length) {
+    LP.key = LP.queue.shift();
+    if (!S.edit.holes.has(LP.key)) { const h = plateHole(LP.key); LP.tx = h.x; LP.tz = h.z; LP.busy = 'move'; }
+  }
+  if (LP.busy === 'move') {
+    const dx = LP.tx - LP.x, dz = LP.tz - LP.z, d = Math.hypot(dx, dz), step = 70 * sp * dt;
+    if (d <= step) { LP.x = LP.tx; LP.z = LP.tz; LP.busy = 'down'; } else { LP.x += dx / d * step; LP.z += dz / d * step; }
+  } else if (LP.busy === 'down') {
+    LP.press += dt * sp / .14;
+    if (LP.press >= 1) {
+      LP.press = 1; LP.busy = 'up';
+      S.edit.holes.add(LP.key); refreshCardEditor();
+      const p = punchHole(LP.key);
+      if (chips.length >= CHIPMAX) chips.shift();
+      chips.push({ p: p.clone().add(new THREE.Vector3(0, -.05, 0)), v: new THREE.Vector3((Math.random() - .5) * 3, -2, (Math.random() - .5) * 3), r: Math.random() * 6 });
+      clickSound();
+    }
+  } else if (LP.busy === 'up') {
+    LP.press -= dt * sp / .18; if (LP.press <= 0) { LP.press = 0; LP.busy = null; }
+  } else {
+    const t = LP.hover || new THREE.Vector3(LO.x, 0, LO.plateZ + PL_H / 2 + 1.5);
+    const a = Math.min(1, dt * 14); LP.x += (t.x - LP.x) * a; LP.z += (t.z - LP.z) * a;
+  }
+  // Geometrie
+  const S_ = new THREE.Vector3(LP.x, LO.restY - 2.5 * LP.press, LP.z);
+  const P_ = LO.F.clone().lerp(S_, LO.k);
+  loLever.position.copy(LO.F).lerp(S_, .5); loLever.lookAt(S_); loLever.scale.set(1, 1, LO.F.distanceTo(S_) + 2);
+  loStylus.position.copy(S_);
+  loPunch.position.copy(P_); loPin.scale.y = LO.pinLen;
+  // Späne
+  for (const c of chips) { if (c.p.y > 67.5) { c.v.y -= 40 * dt; c.p.addScaledVector(c.v, dt); c.r += dt * 9; } else c.p.y = 67.5; }
+  chips.forEach((c, i) => { _m.compose(c.p, _q.setFromEuler(new THREE.Euler(c.r, c.r * .7, 0)), _s.set(1, 1, 1)); chipMesh.setMatrixAt(i, _m); });
+  chipMesh.count = chips.length; chipMesh.instanceMatrix.needsUpdate = true;
+}
+let actx2 = null;
+function clickSound() {
+  if (!document.getElementById('cSound').checked) return;
+  try { actx = actx || new AudioContext(); const t = actx.currentTime, b = actx.createBuffer(1, 2200, actx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / 260); const s = actx.createBufferSource(); s.buffer = b; const g = actx.createGain(); g.gain.value = .35; s.connect(g); g.connect(actx.destination); s.start(t); } catch (e) { }
+}
+function plateKeyAt(p) {
+  const c = Math.round((p.x - (LO.x - PL_W / 2)) / PL_PX) - 1, r = Math.round((p.z - (LO.plateZ - PL_H / 2)) / PL_PY) - 1;
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return -1;
+  const h = plateHole(keyOf(r, c)); return Math.hypot(h.x - p.x, h.z - p.z) < .45 * PL_PX ? keyOf(r, c) : -1;
+}
+
+// ---- Relais & Drähte (werden aus der Stecktafel aufgebaut) ----
+let dynGroup = new THREE.Group(); scene.add(dynGroup);
+let RELAYS = new Map(), WIRES = [];
+const RACK = { y: 55, rows: [-16, -6, 4, 14], x0: -46, pitch: 6.2, perRow: 15, plusZ: -22, plusY: 60, minusZ: 22 };
+function relayPos(j) { const row = Math.floor(j / RACK.perRow) % RACK.rows.length, col = j % RACK.perRow, lay = Math.floor(j / (RACK.perRow * RACK.rows.length)); return new THREE.Vector3(RACK.x0 + col * RACK.pitch, RACK.y + lay * 6, RACK.rows[row] + lay * 2.5); }
+function makeWire(pts, id, liveFn, opt = {}) {
+  const path = new THREE.CurvePath();
+  for (let i = 0; i < pts.length - 1; i++) path.add(new THREE.LineCurve3(pts[i].clone(), pts[i + 1].clone()));
+  const len = path.getLength();
+  const geo = new THREE.TubeGeometry(path, Math.max(8, pts.length * 10), opt.r || .16, 6, false);
+  const mesh = new THREE.Mesh(geo, opt.ret ? M.ret : M.wireOff);
+  mesh.userData.id = id; dynGroup.add(mesh); pickables.push(mesh);
+  const w = { mesh, path, len, liveFn, ret: !!opt.ret, live: false }; WIRES.push(w); return w;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// ---- Kabelbäume ----
+// Jede Ader hat zwei Darstellungen: aufgefächert (eigener Weg) und gebündelt (Ausbindung → gemeinsamer Stamm → Ausbindung).
+let BUNDLES = {}, bundleMode = true;
+const explodedSet = new Set();
+const braidCv = document.createElement('canvas'); braidCv.width = 64; braidCv.height = 16;
+(g => { g.fillStyle = '#6a5c38'; g.fillRect(0, 0, 64, 16); for (let i = -16; i < 80; i += 6) { g.strokeStyle = '#a08c58'; g.lineWidth = 2; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 16); g.stroke(); g.strokeStyle = '#3a3220'; g.beginPath(); g.moveTo(i + 16, 0); g.lineTo(i, 16); g.stroke(); } })(braidCv.getContext('2d'));
+const braidTex = new THREE.CanvasTexture(braidCv); braidTex.wrapS = braidTex.wrapT = THREE.RepeatWrapping; braidTex.colorSpace = THREE.SRGBColorSpace;
+function defBundle(id, name, short, trunk) { BUNDLES[id] = { id, name, short, trunk, wires: [], mesh: null, label: null, lastSig: '' }; }
+function projSeg(tr, seg, p) { const a = tr[seg], b = tr[seg + 1], ab = b.clone().sub(a); const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq())); return a.clone().addScaledVector(ab, t); }
+function subTrunk(tr, eSeg, eP, xSeg, xP) { return eSeg === xSeg ? [eP, xP] : [eP, ...tr.slice(eSeg + 1, xSeg + 1), xP]; }
+function tubeOf(pts, r) {
+  const path = new THREE.CurvePath();
+  for (let i = 0; i < pts.length - 1; i++) if (pts[i].distanceToSquared(pts[i + 1]) > 1e-6) path.add(new THREE.LineCurve3(pts[i].clone(), pts[i + 1].clone()));
+  return path;
+}
+// startFan endet am Stamm, endFan beginnt am Stamm; eSeg/xSeg: Segmente des Stamms für Ein- und Austritt
+function makeBWire(bid, startFan, eSeg, xSeg, endFan, exploded, id, liveFn) {
+  const b = BUNDLES[bid];
+  const eP = projSeg(b.trunk, eSeg, startFan[startFan.length - 1]), xP = projSeg(b.trunk, xSeg, endFan[0]);
+  const sf = [...startFan.slice(0, -1), eP], ef = [xP, ...endFan.slice(1)];
+  const full = [...sf, ...subTrunk(b.trunk, eSeg, eP, xSeg, xP).slice(1, -1), ...ef];
+  const w = makeWire(exploded, id, liveFn);
+  w.exMesh = w.mesh; w.exPath = w.path; w.exLen = w.len;
+  w.bPath = tubeOf(full); w.bLen = w.bPath.getLength();
+  w.fans = [sf, ef].filter(f => f.length > 1).map(f => { const p = tubeOf(f); const m = new THREE.Mesh(new THREE.TubeGeometry(p, Math.max(6, f.length * 8), .14, 6, false), M.wireOff); m.userData.id = id; m.userData.dyn = true; dynGroup.add(m); pickables.push(m); return m; });
+  w.bundle = b; b.wires.push(w); return w;
+}
+function finishBundles() {
+  for (const b of Object.values(BUNDLES)) {
+    if (!b.wires.length) continue;
+    const path = tubeOf(b.trunk), len = path.getLength();
+    const tex = braidTex.clone(); tex.needsUpdate = true; tex.repeat.set(len / 1.2, 1);
+    b.mat = new THREE.MeshStandardMaterial({ map: tex, roughness: .95, emissive: 0xff6a00, emissiveIntensity: 0 });
+    b.mesh = new THREE.Mesh(new THREE.TubeGeometry(path, b.trunk.length * 24, .45 + .12 * Math.sqrt(b.wires.length), 12, false), b.mat);
+    b.mesh.userData.id = 'cab:' + b.id; b.mesh.userData.dyn = true; dynGroup.add(b.mesh); pickables.push(b.mesh);
+    // Kabelschellen
+    for (let i = 1; i < b.trunk.length - 1; i++) { const c = new THREE.Mesh(new THREE.TorusGeometry(.5 + .1 * Math.sqrt(b.wires.length), .14, 6, 16), M.brass); c.position.copy(b.trunk[i]); dynGroup.add(c); }
+    b.cv = document.createElement('canvas'); b.cv.width = 320; b.cv.height = 72;
+    b.tex = new THREE.CanvasTexture(b.cv); b.tex.colorSpace = THREE.SRGBColorSpace;
+    b.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: b.tex, depthTest: false, transparent: true }));
+    const mid = path.getPointAt(b.labelAt ?? .5); b.label.position.copy(mid).add(V(0, 3, 0)); b.label.scale.set(16, 3.6, 1); b.label.renderOrder = 5; dynGroup.add(b.label);
+    b.label.userData.id = 'cab:' + b.id; b.label.userData.dyn = true; pickables.push(b.label);
+    b.lastSig = ''; drawBundleLabel(b, 0);
+  }
+  applyBundleMode();
+}
+function drawBundleLabel(b, live) {
+  const g = b.cv.getContext('2d'); g.clearRect(0, 0, 320, 72);
+  g.fillStyle = 'rgba(18,15,11,.82)'; g.fillRect(0, 0, 320, 72); g.strokeStyle = live ? '#ffcf3f' : '#8a6a3a'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 317, 69);
+  g.fillStyle = '#e0a33a'; g.font = 'bold 22px Georgia'; g.fillText(`Kabel ${b.id} · ${b.wires.length} Adern`, 12, 28);
+  g.fillStyle = live ? '#ffcf3f' : '#b4a68c'; g.font = '18px system-ui,sans-serif';
+  g.fillText((explodedSet.has(b.id) || !bundleMode ? 'aufgefächert · ' : '') + `${b.short} · Strom: ${live}`, 12, 56);
+  b.tex.needsUpdate = true;
+}
+function applyBundleMode() {
+  for (const b of Object.values(BUNDLES)) {
+    if (!b.mesh) continue;
+    const ex = !bundleMode || explodedSet.has(b.id); b.exploded = ex;
+    b.mesh.visible = !ex;
+    for (const w of b.wires) { w.exMesh.visible = ex; w.fans.forEach(f => f.visible = !ex); }
+    b.lastSig = ''; 
+  }
+}
+function toggleBundle(id) { explodedSet.has(id) ? explodedSet.delete(id) : explodedSet.add(id); applyBundleMode(); }
+function clearDyn() {
+  for (const o of [...dynGroup.children]) { o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }
+  scene.remove(dynGroup); dynGroup = new THREE.Group(); scene.add(dynGroup);
+  for (let i = pickables.length - 1; i >= 0; i--) if (pickables[i].userData.dyn) pickables.splice(i, 1);
+  WIRES.forEach(w => { const i = pickables.indexOf(w.mesh); if (i >= 0) pickables.splice(i, 1); });
+  RELAYS = new Map(); WIRES = [];
+}
+function buildDyn() {
+  clearDyn();
+  USED = usedKeys();
+  BUNDLES = {};
+  defBundle('A', 'Presse → Relaisbrett', 'Stiftkreise', [V(P.x, 73.6, P.z), V(P.x, 67.2, P.z), V(-49, 67.2, P.z), V(-49, 67.2, -1), V(43, 67.2, -1)]);
+  defBundle('B', 'Relaisbrett → Zähluhren', 'Arbeitskreise', [V(45, 64.6, -20), V(-57.6, 64.6, -20), V(-57.6, 64.6, -27.6), V(-57.6, 156, -27.6)]);
+  defBundle('C', 'Relaisbrett → Sortierkasten', 'Sortierkreise', [V(-48, 65.8, 22), V(55, 65.8, 22), V(58, 65.8, 26), V(64, 52, 26), V(168, 52, 26)]);
+  BUNDLES.B.labelAt = .2; BUNDLES.C.labelAt = .75; BUNDLES.A.labelAt = .35;
+  // Plus- und Minusschiene am Relaisbrett
+  box(96, .6, .6, M.brass, -2, RACK.plusY, RACK.plusZ, dynGroup);
+  box(96, .6, .6, M.zinc, -2, RACK.plusY, RACK.minusZ, dynGroup);
+  USED.forEach((k, j) => {
+    const p = relayPos(j), g = new THREE.Group(); g.position.copy(p); dynGroup.add(g);
+    box(4.6, .5, 3, M.woodDark, .6, .25, 0, g);
+    const coil = cyl(1, 3, M.coilOff, 0, 2, 0, g, 14); coil.userData.id = 'rel:' + k; coil.userData.dyn = true; pickables.push(coil);
+    cyl(.55, .4, M.iron, 0, 3.7, 0, g, 12);
+    const arm = new THREE.Group(); arm.position.set(-1.3, 4.2, 0); g.add(arm);
+    box(4.2, .3, 1.2, M.iron, 2.1, 0, 0, arm);
+    box(.4, 1.6, .5, M.brass, 2.8, 1.6, 0, g);       // fester Kontakt
+    box(.3, 4.1, .9, M.iron, -1.3, 2.3, 0, g);        // Joch
+    RELAYS.set(k, { g, coil, arm, p, ang: 0 });
+  });
+  const relIn = k => RELAYS.get(k).p.clone().add(V(-0.2, 3.4, -1));   // Spulenanschluss
+  const relC = k => RELAYS.get(k).p.clone().add(V(2.8, 2.5, .4));      // Arbeitskontakt
+  // Stiftkreise: Näpfchen -> Relaisspule -> Minusschiene
+  USED.forEach((k, j) => {
+    const c = cupPos(k), r = relayPos(j), o = (j % 8) * .45;
+    const a = relIn(k);
+    makeBWire('A', [c, V(c.x, 74.6, c.z), V(P.x, 73.6, P.z)], 0, 3, [V(a.x, 67.2, -1), V(a.x, 67.2, a.z), a],
+      [c, V(c.x, 75, c.z), V(c.x, 70 - o, c.z), V(a.x, 70 - o, c.z), V(a.x, 70 - o, a.z), a], 'pos:' + k, st => !!st.contact[k]);
+    makeWire([r.clone().add(V(-1.2, .5, 1.4)), V(r.x - 1.2, 57, RACK.minusZ)], 'pos:' + k, st => !!st.contact[k], { ret: true, r: .1 });
+  });
+  // Arbeitskreise: Plusschiene -> Relaiskontakte in Reihe -> Zählmagnet
+  let wi = 0;
+  S.program.counters.forEach((cnt, i) => {
+    if (!cnt.active) return;
+    const d = DIALS[i], o = (wi++ % 10) * .55, mag = V(d.x + 4.8, d.y - 6.2, -28.6);
+    const keys = cnt.conds.filter(k => RELAYS.has(k));
+    if (!keys.length) {
+      const rx = Math.max(-45, Math.min(44, d.x)), oy = (i % 10) * .22;
+      makeBWire('B', [V(rx, RACK.plusY, RACK.plusZ), V(rx, 64.6, -20)], 0, 2, [V(-57.6, d.y - 9.2 - oy, -27.6), V(d.x + 4.8, d.y - 9.2 - oy, -27.6), V(d.x + 4.8, d.y - 9.2 - oy, -28.6), mag],
+        [V(d.x, RACK.plusY, RACK.plusZ), V(d.x, 66 + o, -26.6), V(d.x + 4.8, 66 + o, -27.9), V(d.x + 4.8, d.y - 9, -27.9), mag], 'ctr:' + i, st => st.bus && st.nach);
+      return;
+    }
+    const c0 = relC(keys[0]);
+    makeWire([V(c0.x, RACK.plusY, RACK.plusZ), V(c0.x, 63 + o, RACK.plusZ), V(c0.x, 63 + o, c0.z), c0], 'ctr:' + i, st => st.bus);
+    for (let q = 1; q < keys.length; q++) {
+      const a = relC(keys[q - 1]), b = relC(keys[q]), pre = keys.slice(0, q);
+      makeWire([a, V(a.x, 64 + o, a.z), V(b.x, 64 + o, a.z), V(b.x, 64 + o, b.z), b], 'ctr:' + i, st => st.bus && pre.every(k => st.relay[k]));
+    }
+    const l = relC(keys[keys.length - 1]);
+    const oy = (i % 10) * .22;
+    makeBWire('B', [l, V(l.x, 64.6, l.z), V(l.x, 64.6, -20)], 0, 2, [V(-57.6, d.y - 9.2 - oy, -27.6), V(d.x + 4.8, d.y - 9.2 - oy, -27.6), V(d.x + 4.8, d.y - 9.2 - oy, -28.6), mag],
+      [l, V(l.x, 65 + o, l.z), V(l.x, 65 + o, -26.6 - o * .2), V(d.x + 4.8, 65 + o, -26.6 - o * .2), V(d.x + 4.8, d.y - 9, -27.9), mag], 'ctr:' + i, st => !!st.work[i]);
+  });
+  // Rückleiter der Zählmagnete
+  makeWire([V(-56.4, 81, -29.1), V(-56.4, 40, -29.1), V(-46, 40, -2), V(-46, 37, 0)], 'bat', st => st.work.some(x => x), { ret: true, r: .3 });
+  // Sortierkreise
+  const sf = S.program.sortField;
+  if (sf) FIELD[sf].opts.forEach((opt, i) => {
+    const k = optKey(sf, i), a = relC(k), f = FACH[i].g, o = (i % 10) * .5;
+    makeWire([V(a.x - .8, RACK.plusY, RACK.plusZ), V(a.x - .8, 62.5, a.z), V(a.x - .4, 62.5, a.z), a], 'lid:' + i, st => st.bus);
+    makeBWire('C', [a, V(a.x, 65.8, a.z), V(a.x, 65.8, 22)], 0, 3, [V(f.x, 52, 26), V(f.x, 52, f.z1 + .5), V(f.x, f.top - 2.5, f.z1 + .5), V(f.x, f.top - 2.5, f.z1 - .6)],
+      [a, V(a.x, 66 + o, a.z), V(a.x, 66 + o, 26 - o * .3), V(57, 66 + o, 26 - o * .3), V(64, 52 + o * .4, 26 - o * .3), V(f.x, 52 + o * .4, 26 - o * .3), V(f.x, 52 + o * .4, f.z1 + .5), V(f.x, f.top - 2.5, f.z1 + .5), V(f.x, f.top - 2.5, f.z1 - .6)], 'lid:' + i, st => !!st.sort[i]);
+  });
+  makeWire([V(70, 58, -15), V(70, 40, -15), V(-40, 40, -15), V(-40, 37, -1)], 'bat', st => st.sort.some(x => x), { ret: true, r: .25 });
+  // Rückleiter Relaisbrett
+  makeWire([V(-48, RACK.plusY, RACK.minusZ), V(-52, 50, RACK.minusZ), V(-52, 38, 4), V(-52, 37, 1)], 'bat', st => Object.values(st.contact).some(x => x), { ret: true, r: .3 });
+  // Batterie + -> Pressenschalter -> Stiftkasten / Plusschiene
+  makeWire([V(-33, 38, 1), V(-33, 50, 20), V(SW.x, 50, 20), V(SW.x, 70, SW.z), V(SW.x, 76.5, SW.z), V(SW.x + .9, 77, SW.z), V(SW.x + .9, SW.y - .4, SW.z)], 'sw', st => st.any, { r: .25 });
+  makeWire([V(P.x + 14.2, PIV.y, PIV.z), V(P.x + 14.2, 76.5, PIV.z), V(P.x + 14.2, 66, PIV.z), V(P.x + 14.2, 66, RACK.plusZ), V(46, RACK.plusY, RACK.plusZ)], 'sw', st => st.bus, { r: .3 });
+  finishBundles();
+  for (let i = 0; i < NFACH; i++) drawLid(i);
+  for (let i = 0; i < NCTR; i++) { const c = S.program.counters[i]; drawDial(DIALS[i].cv.getContext('2d'), i, c.active ? c.label : ''); DIALS[i].tex.needsUpdate = true; }
+  applyXray();
+}
+// Stromimpulse
+const PULSE_MAX = 1400;
+const pulses = new THREE.InstancedMesh(new THREE.SphereGeometry(.32, 8, 6), M.pulse, PULSE_MAX); pulses.frustumCulled = false; scene.add(pulses);
+// Markierung für Auswahl
+const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), M.hl); marker.visible = false; scene.add(marker);
+
+/* =====================================================================
+   5. Ablaufsteuerung
+   ===================================================================== */
+const PH = { feed: .5, down: .5, kontakt: .25, anzug: .35, hold: .25, up: .45, sort: .7 };
+const PH_TXT = {
+  idle: 'Bereit', feed: 'Karte wird aus dem Stapel ins Kartenbett gelegt',
+  down: 'Hebel wird gesenkt, die Federstifte treffen auf die Karte',
+  kontakt: 'Pressenschalter zu: Stifte über Löchern tauchen ins Quecksilber, die Stiftkreise ziehen Strom durch die Relaisspulen',
+  anzug: 'Relaisanker ziehen an, Arbeitskreise schließen: Zählmagnete rücken die Uhren vor, Fachriegel springt auf, Glocke',
+  hold: 'Presse unten gehalten', up: 'Hebel geht hoch, alle Kreise öffnen', sort: 'Bediener legt die Karte ins offene Fach und drückt den Deckel zu'
+};
+const sim = { phase: 'idle', pt: 0, card: null, auto: false, step: false, paused: false, once: false, press: 0, level: 0, manual: 0, cardFrom: null, target: -1 };
+let speed = 1, prevSt = evalCircuit(0, null), st = prevSt;
+function log(s) { const t = document.getElementById('log'); t.value += s + '\n'; if (t.value.length > 60000) t.value = t.value.slice(-40000); t.scrollTop = t.scrollHeight; }
+function startCycle(once = true) {
+  if (sim.phase !== 'idle') return;
+  sim.once = once;
+  if (sim.card) enter('down');
+  else if (S.stackIdx < S.stack.length) enter('feed');
+  else { log('Stapel leer.'); sim.auto = false; updateButtons(); }
+}
+function enter(ph) {
+  sim.phase = ph; sim.pt = 0;
+  if (ph === 'feed') {
+    sim.card = S.stack[S.stackIdx++]; setCardTexture(sim.card); cardMesh.visible = true;
+    log(`— Karte ${S.stackIdx}/${S.stack.length}: ${[...sim.card.holes].filter(k => POSINFO[k]).map(posShort).join(', ')}`);
+    updateStackInfo();
+  }
+  if (ph === 'sort') {
+    const open = FACH.map((f, i) => f.open ? i : -1).filter(i => i >= 0);
+    sim.target = open.length ? open[0] : -1;
+    if (open.length > 1) log(`Achtung: ${open.length} Deckel offen (Karte mehrfach gelocht?), Karte geht in Fach ${open[0] + 1}.`);
+    sim.cardFrom = cardMesh.position.clone();
+  }
+  if (ph !== 'idle') log(`[${ph}] ${PH_TXT[ph]}`);
+  if (sim.step && ph !== 'idle' && ph !== 'feed') sim.paused = true;
+  if (sim.step && ph === 'feed') sim.paused = true;
+}
+function finishPhase() {
+  const ph = sim.phase;
+  if (ph === 'feed') { if (sim.feedOnly) { sim.feedOnly = false; sim.phase = 'idle'; return; } enter('down'); }
+  else if (ph === 'down') enter('kontakt');
+  else if (ph === 'kontakt') enter('anzug');
+  else if (ph === 'anzug') enter('hold');
+  else if (ph === 'hold') enter('up');
+  else if (ph === 'up') enter('sort');
+  else if (ph === 'sort') {
+    const c = sim.card;
+    if (sim.target >= 0) { S.fach[sim.target].push(c); FACH[sim.target].open = false; drawLid(sim.target); }
+    else { S.ablage.push(c); log('Kein Fach offen, Karte auf die Ablage.'); }
+    sim.card = null; cardMesh.visible = false; sim.phase = 'idle';
+    updateSortTab(); updateStackInfo();
+    if (sim.auto && S.stackIdx < S.stack.length) startCycle(false);
+    else { if (sim.auto) log('Stapel durchgezählt.'); sim.auto = false; updateButtons(); }
+  }
+}
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+/* Glocke */
+let actx = null;
+function bell() {
+  if (!document.getElementById('cSound').checked) return;
+  try {
+    actx = actx || new AudioContext();
+    const t = actx.currentTime, g = actx.createGain(); g.connect(actx.destination);
+    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .9);
+    [1760, 2650, 4100].forEach((f, i) => { const o = actx.createOscillator(); o.frequency.value = f; const gg = actx.createGain(); gg.gain.value = [1, .45, .2][i]; o.connect(gg); gg.connect(g); o.start(t); o.stop(t + .9); });
+  } catch (e) { }
+}
+
+/* =====================================================================
+   6. Hauptschleife
+   ===================================================================== */
+const clock = new THREE.Clock();
+let simTime = 0, schemSig = '';
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+function tick() {
+  const dt = Math.min(.05, clock.getDelta());
+  pollPad();
+  simTime += dt;
+  // Phasen
+  if (sim.phase !== 'idle' && !sim.paused) {
+    sim.pt += dt * speed / PH[sim.phase];
+    if (sim.pt >= 1) { sim.pt = 1; finishPhase(); }
+  }
+  // Pressenstellung und Schaltstufe
+  let press = 0, level = 0;
+  switch (sim.phase) {
+    case 'down': press = ease(sim.pt); break;
+    case 'kontakt': press = 1; level = 1; break;
+    case 'anzug': case 'hold': press = 1; level = 2; break;
+    case 'up': press = 1 - ease(sim.pt); break;
+    case 'idle': press = sim.manual; level = press >= .97 ? 2 : (press >= .93 ? 1 : 0); break;
+  }
+  sim.press = press; sim.level = level;
+  st = evalCircuit(level, sim.card);
+  // Flanken: Zähler, Riegel, Glocke
+  st.work.forEach((w, i) => { if (w && !prevSt.work[i]) { S.counters[i] = (S.counters[i] + 1) % 10000; } });
+  st.sort.forEach((w, i) => { if (w && !prevSt.sort[i]) { FACH[i].open = true; log(`Riegel Fach ${i + 1} gelöst, Deckel springt auf.`); } });
+  if (st.nach && !prevSt.nach) { bell(); updateCtrTab(); if (sim.phase === 'idle') log('Handhebel: Pressung gezählt.'); }
+  prevSt = st;
+  updateVisuals(dt);
+  updatePunch(dt);
+  const sig = sim.phase + sim.paused + st.level + '|' + USED.map(k => st.contact[k] ? 1 : 0).join('') + '|' + st.work.map(x => x ? 1 : 0).join('') + st.sort.map(x => x ? 1 : 0).join('');
+  if (sig !== schemSig) { schemSig = sig; updateSchem(); updateDbg(); }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+function updateVisuals(dt) {
+  const press = sim.press;
+  // Hebel -> Zugstange -> Stiftkasten
+  const th = press * PIV.max;
+  lever.rotation.x = th;
+  const boxTop = boxTopAt(th), boxBottom = boxTop - BOX_H;
+  pinBox.position.set(P.x, boxBottom, P.z);
+  const lp = leverPt(th, PIV.a, PIV.dy);
+  orientRod(link, new THREE.Vector3(P.x, boxTop + 1, P.z), new THREE.Vector3(P.x, lp.y, lp.z));
+  SPRINGS.forEach(sp => { sp.position.y = boxTop + 1.3; sp.scale.y = Math.max(.5, 100 - boxTop - 1.3); });
+  orientRod(flex, new THREE.Vector3(P.x + 6, boxTop, P.z - 4), new THREE.Vector3(P.x + 6, PIV.y + 1, PIV.z + 1));
+  flex.material = st.bus ? M.wireOn : M.wireOff;
+  finger.material = st.bus ? M.coilOn : M.brass;
+  swHg.material = st.bus ? M.coilOn : M.steel;
+  // Stifte
+  const card = (sim.card && cardMesh.visible && (sim.phase !== 'sort' && sim.phase !== 'feed')) ? sim.card : null;
+  for (let k = 0; k < NPOS; k++) {
+    const p = cupPos(k), free = boxBottom - 1.05;
+    let tip = free;
+    const hole = card && card.holes.has(k);
+    if (!hole && card) tip = Math.max(free, P.cardY + .02);
+    if (!card) tip = Math.max(free, P.bedTop + .02);
+    if (hole) tip = Math.max(free, P.bedTop - .1);
+    const len = boxBottom - tip;
+    _m.compose(_v.set(p.x, boxBottom, p.z), _q.identity(), _s.set(1, Math.max(.05, len), 1));
+    pins.setMatrixAt(k, _m);
+    cups.setColorAt(k, _c.set(st.contact[k] ? 0xffd24a : (hole ? 0xd8dde3 : 0x8a9098)));
+  }
+  pins.instanceMatrix.needsUpdate = true; cups.instanceColor.needsUpdate = true;
+  // Karte
+  if (cardMesh.visible) {
+    const bed = V(P.x, P.cardY, P.z);
+    if (sim.phase === 'feed') {
+      const from = V(-36, 77.2 + Math.max(0, S.stack.length - S.stackIdx) * 0.012, 14), t = ease(sim.pt);
+      cardMesh.position.lerpVectors(from, bed, t); cardMesh.position.y += Math.sin(t * Math.PI) * 4;
+      cardMesh.quaternion.copy(Q_FLAT);
+    } else if (sim.phase === 'sort') {
+      const t = ease(Math.min(1, sim.pt * 1.15));
+      let to, qt;
+      if (sim.target >= 0) { const f = FACH[sim.target].g; to = V(f.x, 61 + 1 + Math.min(8, S.fach[sim.target].length * .02) + CARD_H / 2, (f.z0 + f.z1) / 2); qt = Q_EDGE; }
+      else { to = V(36, 76.6 + S.ablage.length * .012, 14); qt = Q_FLAT; }
+      const lift = sim.target >= 0 ? 30 : 6;
+      cardMesh.position.lerpVectors(sim.cardFrom || bed, to, t); cardMesh.position.y += Math.sin(Math.min(1, t * 1.2) * Math.PI) * lift + (sim.target >= 0 ? (1 - t) * 0 : 0);
+      if (sim.target >= 0 && t < .7) cardMesh.position.y = Math.max(cardMesh.position.y, FACH[sim.target].g.top + 6 * (1 - t / .7));
+      cardMesh.quaternion.slerpQuaternions(Q_FLAT, qt, Math.min(1, t * 1.4));
+    } else { cardMesh.position.copy(bed); cardMesh.quaternion.copy(Q_FLAT); }
+  }
+  // Stapelhöhe
+  const rem = Math.max(0, S.stack.length - S.stackIdx); stackMesh.scale.y = Math.max(.02, rem * .012); stackMesh.position.y = 76.6 + rem * .006; stackMesh.visible = rem > 0;
+  ablageMesh.scale.y = Math.max(.02, S.ablage.length * .12); ablageMesh.position.y = 76.6 + S.ablage.length * .006; ablageMesh.visible = S.ablage.length > 0;
+  // Relais
+  for (const [k, r] of RELAYS) {
+    r.coil.material = st.contact[k] ? M.coilOn : M.coilOff;
+    const target = st.relay[k] ? -.17 : 0; r.ang += (target - r.ang) * Math.min(1, dt * 25); r.arm.rotation.z = r.ang;
+  }
+  // Uhren
+  DIALS.forEach((d, i) => {
+    const v = S.counters[i];
+    if (d.shown !== v) { const diff = v - d.shown; d.shown += Math.abs(diff) < .02 ? diff : diff * Math.min(1, dt * 18); }
+    d.big.rotation.z = -(d.shown % 100) / 100 * Math.PI * 2;
+    d.small.rotation.z = -(Math.floor(d.shown / 100) % 100) / 100 * Math.PI * 2 - ((d.shown % 100) / 100) * Math.PI * 2 / 100;
+    d.mag.material = st.work[i] ? M.coilOn : M.coilOff;
+    d.inW.material = st.work[i] ? M.wireOn : M.wireOff;
+    d.outW.material = st.work[i] ? M.retOn : M.ret;
+    const ta = st.work[i] ? .14 : 0; d.ang += (ta - d.ang) * Math.min(1, dt * (st.work[i] ? 30 : 14)); d.arm.rotation.z = d.ang;
+    const endY = -3.55 + Math.sin(d.ang) * .9; d.spr.position.y = endY; d.spr.scale.y = endY + 5.6;
+    d.wheel.rotation.z = d.big.rotation.z; d.hub.rotation.z = d.big.rotation.z; d.hund.rotation.z = d.small.rotation.z;
+  });
+  RET_ROWS.forEach((m, r) => { m.material = st.work.some((w, i) => w && Math.floor(i / 10) === r) ? M.retOn : M.ret; });
+  RET_VERT.material = st.work.some(w => w) ? M.retOn : M.ret;
+  // Sortierfächer
+  FACH.forEach((f, i) => {
+    const target = f.open ? 1.75 : 0; f.ang += (target - f.ang) * Math.min(1, dt * (f.open ? 12 : 7)); f.lid.rotation.x = -f.ang;
+    f.mag.material = st.sort[i] ? M.coilOn : M.coilOff;
+    const n = S.fach[i].length; f.fill.visible = n > 0; f.fill.scale.y = Math.min(16, n * .03 + .2); f.fill.position.y = 61 + f.fill.scale.y / 2;
+  });
+  // Drähte + Impulse
+  let pi = 0;
+  for (const w of WIRES) {
+    const live = !!w.liveFn(st); w.live = live;
+    const mat = w.ret ? (live ? M.retOn : M.ret) : (live ? M.wireOn : M.wireOff);
+    w.mesh.material = mat;
+    if (w.bundle) { w.fans.forEach(f => f.material = mat); const ex = w.bundle.exploded; w.path = ex ? w.exPath : w.bPath; w.len = ex ? w.exLen : w.bLen; }
+    if (live && !w.ret) {
+      const n = Math.max(1, Math.round(w.len / 9));
+      for (let j = 0; j < n && pi < PULSE_MAX; j++) {
+        const u = ((simTime * 24 / w.len) + j / n) % 1;
+        w.path.getPointAt(u, _v); _m.makeTranslation(_v.x, _v.y, _v.z); pulses.setMatrixAt(pi++, _m);
+      }
+    }
+  }
+  pulses.count = pi; pulses.instanceMatrix.needsUpdate = true;
+  for (const b of Object.values(BUNDLES)) {
+    if (!b.mesh) continue;
+    const n = b.wires.filter(w => w.live).length, sig = n + '|' + b.exploded;
+    b.mat.emissiveIntensity = n ? .25 + .6 * n / b.wires.length : 0;
+    if (sig !== b.lastSig) { b.lastSig = sig; drawBundleLabel(b, n); }
+  }
+  // Auswahlmarkierung
+  if (marker.visible) { const s = marker.userData.base * (1 + .12 * Math.sin(simTime * 6)); marker.scale.setScalar(s); }
+  updateHud();
+}
+function updateHud() {
+  const sf = S.program.sortField;
+  document.getElementById('hud').innerHTML =
+    `<b>${sim.phase === 'idle' ? 'Bereit' : sim.phase.toUpperCase()}</b>${sim.paused ? ' (Schritt)' : ''} · Stapel ${S.stackIdx}/${S.stack.length} · Strom: ${st.bus ? '<b>Presse geschlossen</b>' : 'aus'}` +
+    `<br><span class="small">${PH_TXT[sim.phase]}</span>` + (LP.queue.length || LP.busy ? `<br><span class="small">Locher stanzt … noch ${LP.queue.length + (LP.busy ? 1 : 0)} Loch/Löcher</span>` : '');
+}
+
+/* =====================================================================
+   7. Auswahl: 3D <-> Schaltplan
+   ===================================================================== */
+let selId = null;
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let downXY = null;
+renderer.domElement.addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointermove', e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const h = ray.intersectObject(plateMesh, false)[0];
+  LP.hover = h ? h.point.clone() : null;
+  renderer.domElement.style.cursor = h && plateKeyAt(h.point) >= 0 ? 'pointer' : '';
+});
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const ph = ray.intersectObject(plateMesh, false)[0];
+  if (ph) { const k = plateKeyAt(ph.point); if (k >= 0) { queuePunch([k]); log(`Locher: ${posName(k)} gestanzt.`); } return; }
+  const hits = ray.intersectObjects(pickables.filter(o => o.visible !== false), false);
+  for (const h of hits) {
+    if (h.object === cups) { select('pos:' + h.instanceId); return; }
+    if (h.object.userData.id) { const id = h.object.userData.id; if (id.startsWith('cab:') && selId === id) toggleBundle(id.slice(4)); select(id); return; }
+  }
+  select(null);
+});
+function idWorld(id) {
+  if (!id) return null;
+  const [t, n] = id.split(':'); const i = +n;
+  if (t === 'pos') return { p: cupPos(i).add(V(0, .3, 0)), s: .6 };
+  if (t === 'rel' && RELAYS.has(i)) return { p: RELAYS.get(i).p.clone().add(V(.6, 2.5, 0)), s: 3.4 };
+  if (t === 'ctr') { const d = DIALS[i]; return { p: V(d.x, d.y, CAB.front + .5), s: 5.5 }; }
+  if (t === 'lid') { const f = FACH[i].g; return { p: V(f.x, f.top, (f.z0 + f.z1) / 2), s: 6 }; }
+  if (t === 'sw') return { p: SW.clone().add(V(0, 1, 0)), s: 2.5 };
+  if (t === 'cab' && BUNDLES[n] && BUNDLES[n].mesh) { const tr = BUNDLES[n].trunk; return { p: tr[Math.floor(tr.length / 2)].clone(), s: 7 }; }
+  if (t === 'bat') return { p: V(-43, 33, 0), s: 14 };
+  return null;
+}
+function describe(id) {
+  if (!id) return '';
+  const [t, n] = id.split(':'); const i = +n;
+  if (t === 'pos') {
+    const used = USED.includes(i), hole = sim.card && sim.card.holes.has(i);
+    return `<b>Stift/Näpfchen Z${Math.floor(i / COLS)} S${i % COLS}</b><br>${posName(i)}<br>Karte gelocht: ${sim.card ? (hole ? 'ja' : 'nein') : '–'} · ${used ? `verdrahtet auf Relais, Kontakt ${st.contact[i] ? '<b>geschlossen</b>' : 'offen'}` : 'nicht verdrahtet'}`;
+  }
+  if (t === 'rel') return `<b>Relais für ${posName(i)}</b><br>Spule: ${st.contact[i] ? '<b>bestromt</b>' : 'stromlos'} · Anker: ${st.relay[i] ? '<b>angezogen</b>' : 'abgefallen'}<br>Benutzt von: ${S.program.counters.map((c, j) => c.active && c.conds.includes(i) ? 'Uhr ' + (j + 1) : null).filter(Boolean).join(', ') || (S.program.sortField && POSINFO[i] && POSINFO[i].f.id === S.program.sortField ? 'Sortierkasten' : '–')}`;
+  if (t === 'ctr') { const c = S.program.counters[i]; return `<b>Zähluhr ${i + 1}</b> ${c.active ? '„' + esc(c.label) + '“' : '(nicht gesteckt)'}<br>Stand: <b>${S.counters[i]}</b><br>Bedingung: ${c.active ? (c.conds.length ? c.conds.map(posName).join(' ∧ ') : 'jede Pressung (Nachkontakt)') : '–'}<br>Magnet: ${st.work[i] ? '<b>zieht an</b>' : 'aus'}<br><span class="small">Zählwerk: Ader von Kabel B an Klemme 1 → Spule → Klemme 2 → Rückleiterschiene. Der Anker zieht die Schaltklinke nach unten, das Sperrrad (100 Zähne) rückt einen Zahn weiter, die Sperrklinke links hält es fest. Ein Mitnehmerzahn auf der Achse schaltet je Umdrehung das Hunderterrad um einen Zahn.</span>`; }
+  if (t === 'lid') { const sf = S.program.sortField; return `<b>Sortierfach ${i + 1}</b>${sf && i < FIELD[sf].opts.length ? ' – ' + FIELD[sf].name + ': ' + FIELD[sf].opts[i] : ''}<br>Karten im Fach: ${S.fach[i].length} · Deckel ${FACH[i].open ? 'offen' : 'zu'}`; }
+  if (t === 'cab' && BUNDLES[n]) {
+    const b = BUNDLES[n], live = b.wires.filter(w => w.live).map(w => describeWireShort(w.mesh.userData.id));
+    return `<b>Kabel ${n}: ${b.name}</b><br>${b.wires.length} Adern im gemeinsamen Stamm, Stoffumflechtung, an den Enden zu den einzelnen Anschlüssen ausgebunden. Rückleiter laufen getrennt.<br>Strom führen gerade: ${live.length ? live.join(', ') : '–'}<br><button id="pkToggle">${b.exploded ? 'wieder bündeln' : 'auffächern'}</button> <span class="small">(oder Kabel erneut anklicken)</span>`;
+  }
+  if (t === 'sw') return `<b>Pressenschalter</b><br>Ein Messingfinger am Hebel taucht erst in der Endlage in einen Quecksilbernapf auf einer Isoliersäule. Erst dann bekommen Hebel, Joch, die Litze zum Stiftkasten und die Plusschiene der Relais Strom. So entsteht kein Funke an den Stiften, und halb gedrückte Karten zählen nicht. Zustand: ${st.bus ? '<b>geschlossen</b>' : 'offen'}`;
+  if (t === 'bat') return `<b>Batterie und Rückleiter</b><br>Vier galvanische Elemente in Reihe. Alle Magnete und Relaisspulen führen über gemeinsame Rückleiter zum Minuspol zurück.`;
+  return id;
+}
+function describeWireShort(id) { const [t, n] = id.split(':'); return t === 'pos' ? posShort(+n) : t === 'ctr' ? 'Uhr ' + (+n + 1) : t === 'lid' ? 'Fach ' + (+n + 1) : id; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function select(id, fromSchem = false) {
+  selId = id;
+  const w = idWorld(id);
+  if (w) { marker.visible = true; marker.position.copy(w.p); marker.userData.base = w.s; } else marker.visible = false;
+  document.querySelectorAll('#schem .sel').forEach(e => e.classList.remove('sel'));
+  if (id) document.querySelectorAll(`#schem [data-id="${id}"]`).forEach(e => { if (!e.classList.contains('hit')) e.classList.add('sel'); });
+  const pk = document.getElementById('pick');
+  pk.style.display = id ? 'block' : 'none'; pk.innerHTML = describe(id);
+  const tb = document.getElementById('pkToggle'); if (tb) tb.onclick = () => { toggleBundle(id.slice(4)); select(id); };
+  if (fromSchem && w) { controls.target.copy(w.p); const off = camera.position.clone().sub(controls.target).setLength(Math.max(25, w.s * 6)); camera.position.copy(w.p).add(off); if (id.startsWith('rel') || id.startsWith('bat') || id.startsWith('cab')) setXray(true); }
+}
+
+/* =====================================================================
+   8. Stromlaufplan (SVG)
+   ===================================================================== */
+const SVGNS = 'http://www.w3.org/2000/svg';
+let SCH = null;
+function sv(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function buildSchem() {
+  const svg = document.getElementById('schem'); svg.innerHTML = '';
+  const W = 420, L = 16, R = 404, RH = 30;
+  const rows = [];
+  // Zeilen sammeln
+  USED.forEach(k => rows.push({ sec: 'Stiftkreise (Stift → Quecksilber → Relaisspule)', label: posName(k), id: 'pos:' + k, contacts: [{ type: 'pin', k, id: 'pos:' + k, lab: 'Z' + Math.floor(k / COLS) + 'S' + (k % COLS) }], coil: { id: 'rel:' + k, lab: 'R' } }));
+  S.program.counters.forEach((c, i) => {
+    if (!c.active) return;
+    const cts = c.conds.length ? c.conds.map(k => ({ type: 'rel', k, id: 'rel:' + k, lab: posShort(k) })) : [{ type: 'nach', id: 'sw', lab: 'Nachk.' }];
+    rows.push({ sec: 'Arbeitskreise (Relaiskontakte in Reihe → Zählmagnet)', label: `Uhr ${i + 1}: ${c.label}`, id: 'ctr:' + i, contacts: cts, coil: { id: 'ctr:' + i, lab: 'Z' + (i + 1) }, work: i });
+  });
+  const sf = S.program.sortField;
+  if (sf) FIELD[sf].opts.forEach((o, i) => { const k = optKey(sf, i); rows.push({ sec: `Sortierkreise (${FIELD[sf].name})`, label: `Fach ${i + 1}: ${o}`, id: 'lid:' + i, contacts: [{ type: 'rel', k, id: 'rel:' + k, lab: posShort(k) }], coil: { id: 'lid:' + i, lab: 'F' + (i + 1) } }); });
+  let y = 64, lastSec = '';
+  const secY = [];
+  rows.forEach(r => { if (r.sec !== lastSec) { secY.push([y + 4, r.sec]); y += 18; lastSec = r.sec; } r.y = y + 16; y += RH; });
+  const H = y + 10;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = (H * (svg.clientWidth || 400) / W) + 'px';
+  // Batterie & Schalter oben
+  const g0 = sv('g', {}, svg);
+  sv('text', { x: 20, y: 14, class: 'sec' }, g0).textContent = 'Batterie und Pressenschalter';
+  for (let i = 0; i < 4; i++) { sv('line', { x1: 40 + i * 10, y1: 24, x2: 40 + i * 10, y2: 44, class: 'ct' }, g0); sv('line', { x1: 45 + i * 10, y1: 29, x2: 45 + i * 10, y2: 39, class: 'ct', 'stroke-width': 3 }, g0); }
+  sv('text', { x: 92, y: 30 }, g0).textContent = 'Batterie (+ links, – rechts)';
+  const batHit = sv('rect', { x: 34, y: 20, width: 52, height: 28, class: 'hit', 'data-id': 'bat' }, g0);
+  const wTop1 = sv('path', { d: `M${L} 34 H36`, class: 'w' }, g0);
+  const wBat2 = sv('path', { d: `M84 34 H${R}`, class: 'w' }, g0);
+  // Pressenschalter auf der Plusschiene
+  const swS = sv('path', { d: `M${L} 34 V${H - 4}`, class: 'rail' }, svg);
+  const swC = sv('path', { d: `M${L - 6} 52 L${L + 6} 62`, class: 'ct', 'data-id': 'sw' }, svg);
+  sv('text', { x: L + 8, y: 60 }, svg).textContent = 'S (Presse)';
+  const swHit = sv('rect', { x: L - 8, y: 46, width: 60, height: 20, class: 'hit', 'data-id': 'sw' }, svg);
+  const plus = sv('path', { d: `M${L} 62 V${H - 4}`, class: 'rail' }, svg);
+  const minus = sv('path', { d: `M${R} 34 V${H - 4}`, class: 'rail' }, svg);
+  secY.forEach(([yy, t]) => { sv('text', { x: 24, y: yy + 8, class: 'sec' }, svg).textContent = t; });
+  // Zeilen
+  const R_ = [];
+  rows.forEach(r => {
+    const g = sv('g', {}, svg);
+    sv('text', { x: 26, y: r.y - 8 }, g).textContent = r.label.length > 52 ? r.label.slice(0, 51) + '…' : r.label;
+    const wires = [], cts = [];
+    let x = L, cx = 46;
+    r.contacts.forEach((c, j) => {
+      wires.push(sv('path', { d: `M${x} ${r.y} H${cx - 7}`, class: 'w', 'data-id': r.id }, g));
+      const ce = sv('path', { d: '', class: 'ct', 'data-id': c.id }, g); ce.dataset.x = cx; ce.dataset.y = r.y; cts.push(ce);
+      sv('text', { x: cx - 8, y: r.y + 11 }, g).textContent = c.lab.length > 13 ? c.lab.slice(0, 12) + '…' : c.lab;
+      sv('rect', { x: cx - 9, y: r.y - 8, width: 18, height: 16, class: 'hit', 'data-id': c.id }, g);
+      x = cx + 7; cx += 74;
+    });
+    const coilX = 346;
+    wires.push(sv('path', { d: `M${x} ${r.y} H${coilX}`, class: 'w', 'data-id': r.id }, g));
+    const coil = sv('rect', { x: coilX, y: r.y - 6, width: 30, height: 12, rx: 2, class: 'coil', 'data-id': r.coil.id }, g);
+    sv('text', { x: coilX + 4, y: r.y + 3 }, g).textContent = r.coil.lab;
+    sv('rect', { x: coilX - 2, y: r.y - 9, width: 34, height: 18, class: 'hit', 'data-id': r.coil.id }, g);
+    const wEnd = sv('path', { d: `M${coilX + 30} ${r.y} H${R}`, class: 'w', 'data-id': r.id }, g);
+    R_.push({ r, wires, cts, coil, wEnd });
+  });
+  svg.querySelectorAll('[data-id]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); select(e.getAttribute('data-id'), true); }));
+  SCH = { rows: R_, plus, minus, swC, wTop1, wBat2, swS };
+  schemSig = '';
+}
+function contactClosed(c) { return c.type === 'pin' ? !!st.contact[c.k] : c.type === 'rel' ? !!st.relay[c.k] : st.nach; }
+function updateSchem() {
+  if (!SCH) return;
+  const tog = (e, cls, on) => e.classList.toggle(cls, !!on);
+  tog(SCH.plus, 'live', st.bus); tog(SCH.swS, 'live', st.any); tog(SCH.wTop1, 'live', st.any); tog(SCH.wBat2, 'live', st.any); tog(SCH.minus, 'live', st.any);
+  SCH.swC.setAttribute('d', st.bus ? `M${16} 52 L${16} 62` : `M${10} 52 L${22} 62`); tog(SCH.swC, 'closed', st.bus);
+  for (const R of SCH.rows) {
+    let live = st.bus;
+    R.r.contacts.forEach((c, j) => {
+      tog(R.wires[j], 'live', live);
+      const cl = contactClosed(c), e = R.cts[j], x = +e.dataset.x, y = +e.dataset.y;
+      e.setAttribute('d', cl ? `M${x - 7} ${y} H${x + 7} M${x - 7} ${y - 4} V${y + 4} M${x + 7} ${y - 4} V${y + 4}` : `M${x - 7} ${y} L${x + 6} ${y - 7} M${x - 7} ${y - 4} V${y + 4} M${x + 7} ${y - 4} V${y + 4}`);
+      tog(e, 'closed', cl); live = live && cl;
+    });
+    tog(R.wires[R.wires.length - 1], 'live', live); tog(R.coil, 'on', live); tog(R.wEnd, 'live', live);
+  }
+  if (selId) select(selId);
+}
+
+/* =====================================================================
+   9. Bedienoberfläche
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('act', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('act', p.id === 'p-' + b.dataset.t));
+  if (b.dataset.t === 'plan') { buildSchem(); updateSchem(); }
+});
+// Karteneditor
+function buildCardEditor() {
+  const svg = $('cardsvg'); svg.innerHTML = '';
+  const W = CARD_W * CARD_PX, H = CARD_H * CARD_PX;
+  sv('polygon', { points: `22,0 ${W},0 ${W},${H} 0,${H} 0,22`, fill: '#e8d6ac', stroke: '#8a6a3a' }, svg);
+  FIELDS.forEach(f => {
+    sv('rect', { x: (f.col + .5) * PX * CARD_PX, y: PY * CARD_PX * .5, width: PX * CARD_PX, height: (f.opts.length + .9) * PY * CARD_PX, fill: f.color, opacity: .28 }, svg);
+    const t = sv('text', { x: (f.col + 1) * PX * CARD_PX, y: H - 3, 'text-anchor': 'middle', 'font-size': 8, fill: '#5a3a14' }, svg); t.textContent = f.short;
+  });
+  for (let k = 0; k < NPOS; k++) {
+    const r = Math.floor(k / COLS), c = k % COLS;
+    const e = sv('circle', { cx: (c + 1) * PX * CARD_PX, cy: (r + 1) * PY * CARD_PX, r: 3.8, fill: '#cdb889', stroke: '#9a7a4a', 'stroke-width': .6, style: 'cursor:pointer' }, svg);
+    sv('title', {}, e).textContent = posName(k);
+    e.onclick = () => { if (S.edit.holes.has(k)) { S.edit.holes.delete(k); refreshCardEditor(); } else queuePunch([k]); };
+    e.dataset.k = k;
+  }
+}
+function refreshCardEditor() {
+  updatePunchCard();
+  $('cardsvg').querySelectorAll('circle').forEach(e => { const on = S.edit.holes.has(+e.dataset.k); e.setAttribute('fill', on ? '#120d08' : '#cdb889'); });
+  FIELDS.forEach(f => { const s = $('fs-' + f.id); const sel = f.opts.map((o, i) => S.edit.holes.has(optKey(f.id, i)) ? i : -1).filter(i => i >= 0); s.value = sel.length === 1 ? sel[0] : (sel.length ? 'x' : ''); });
+}
+function buildForm() {
+  const t = $('form'); t.innerHTML = '';
+  FIELDS.forEach(f => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><span style="color:${f.color}">■</span> ${f.name}</td><td><select id="fs-${f.id}"><option value="">– nicht gelocht –</option>${f.opts.map((o, i) => `<option value="${i}">${o}</option>`).join('')}<option value="x" disabled>(mehrfach gelocht)</option></select></td>`;
+    t.appendChild(tr);
+    tr.querySelector('select').onchange = e => { f.opts.forEach((o, i) => S.edit.holes.delete(optKey(f.id, i))); LP.queue = LP.queue.filter(k => !(POSINFO[k] && POSINFO[k].f === f)); refreshCardEditor(); if (e.target.value !== '' && e.target.value !== 'x') queuePunch([optKey(f.id, +e.target.value)]); };
+  });
+}
+$('bRndCard').onclick = () => { const c = randomCard(); S.edit = newCard(); LP.queue = []; refreshCardEditor(); queuePunch([...c.holes].sort((a, b) => a - b)); };
+$('bClrCard').onclick = () => { S.edit = newCard(); LP.queue = []; refreshCardEditor(); };
+$('bCamLocher').onclick = () => { setCam('locher'); $('sCam').value = 'locher'; };
+$('bEditToStack').onclick = () => { S.stack.splice(S.stackIdx, 0, newCard([...S.edit.holes])); S.edit = newCard(); LP.queue = []; refreshCardEditor(); updateStackInfo(); log('Gelochte Karte als nächste in den Stapel gelegt, neue leere Karte im Locher.'); };
+// Stapel
+function updateStackInfo() { $('stackInfo').innerHTML = `Karten im Stapel: <b>${S.stack.length}</b>, davon gezählt: <b>${S.stackIdx}</b>, verbleibend: <b>${S.stack.length - S.stackIdx}</b> · Ablage (ohne Fach): ${S.ablage.length}`; }
+$('bRndStack').onclick = () => { const n = Math.max(1, Math.min(5000, +$('nRnd').value || 40)); S.stack = Array.from({ length: n }, randomCard); S.stackIdx = 0; updateStackInfo(); log(`Zufallsbevölkerung mit ${n} Karten erzeugt.`); };
+$('bRewind').onclick = () => { S.stackIdx = 0; updateStackInfo(); };
+$('bClrStack').onclick = () => { S.stack = []; S.stackIdx = 0; updateStackInfo(); };
+$('bExpStack').onclick = () => download('hollerith-stapel.json', JSON.stringify({ hollerithStapel: 1, cards: S.stack.map(cardToJ) }));
+$('bImpStack').onclick = () => $('fStack').click();
+$('fStack').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); S.stack = (j.cards || []).map(cardFromJ); S.stackIdx = 0; updateStackInfo(); log(`${S.stack.length} Karten importiert.`); } catch (er) { alert('Datei nicht lesbar: ' + er.message); } e.target.value = ''; };
+function updateSortTab() {
+  const t = $('sortTab'), sf = S.program.sortField;
+  let h = '<tr><th>Fach</th><th>Bedeutung</th><th>Karten</th><th></th></tr>';
+  for (let i = 0; i < NFACH; i++) { if (!S.fach[i].length && !(sf && i < FIELD[sf].opts.length)) continue; h += `<tr><td>${i + 1}</td><td>${sf && i < FIELD[sf].opts.length ? FIELD[sf].opts[i] : '–'}</td><td class="val">${S.fach[i].length}</td><td><button data-f="${i}" ${S.fach[i].length ? '' : 'disabled'}>als Stapel</button></td></tr>`; }
+  h += `<tr><td>–</td><td>Ablage</td><td class="val">${S.ablage.length}</td><td><button data-f="-1" ${S.ablage.length ? '' : 'disabled'}>als Stapel</button></td></tr>`;
+  t.innerHTML = h;
+  t.querySelectorAll('button').forEach(b => b.onclick = () => { const i = +b.dataset.f; const src = i < 0 ? S.ablage : S.fach[i]; S.stack = src.map(c => newCard([...c.holes])); S.stackIdx = 0; if (i < 0) S.ablage = []; else { S.fach[i] = []; drawLid(i); } updateSortTab(); updateStackInfo(); log(`Fach ${i < 0 ? 'Ablage' : i + 1} als neuer Stapel (${S.stack.length} Karten).`); });
+  FACH.forEach((f, i) => drawLid(i));
+}
+$('bClrSort').onclick = () => { S.fach = Array.from({ length: NFACH }, () => []); S.ablage = []; updateSortTab(); };
+// Stecktafel
+function optionList() {
+  let h = '<option value="">—</option>';
+  FIELDS.forEach(f => { h += `<optgroup label="${f.name}">` + f.opts.map((o, i) => `<option value="${optKey(f.id, i)}">${f.short} ${o}</option>`).join('') + '</optgroup>'; });
+  h += '<optgroup label="freie Positionen">';
+  for (let k = 0; k < NPOS; k++) if (!POSINFO[k]) h += `<option value="${k}">Z${Math.floor(k / COLS)} S${k % COLS}</option>`;
+  return h + '</optgroup>';
+}
+function buildProg() {
+  $('sSort').innerHTML = '<option value="">– kein Sortieren –</option>' + FIELDS.map(f => `<option value="${f.id}">${f.name} (${f.opts.length} Fächer)</option>`).join('');
+  $('sSort').value = S.program.sortField || '';
+  const t = $('progTab'), ol = optionList();
+  t.innerHTML = '<tr><th>Uhr</th><th></th><th>Beschriftung</th><th>Bedingung 1</th><th>∧ 2</th><th>∧ 3</th></tr>';
+  S.program.counters.forEach((c, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${i + 1}</td><td><input type="checkbox" ${c.active ? 'checked' : ''}></td><td><input type="text" value="${esc(c.label)}"></td>` + [0, 1, 2].map(j => `<td><select data-j="${j}">${ol}</select></td>`).join('');
+    t.appendChild(tr);
+    tr.querySelectorAll('select').forEach(s => { s.value = c.conds[+s.dataset.j] ?? ''; s.onchange = () => { c.conds = [...tr.querySelectorAll('select')].map(x => x.value).filter(v => v !== '').map(Number); c.conds = [...new Set(c.conds)]; if (c.conds.length && !c.active) { c.active = true; tr.querySelector('input[type=checkbox]').checked = true; } if (!c.label) { c.label = c.conds.map(posShort).join(' ∧ '); tr.querySelector('input[type=text]').value = c.label; } programChanged(); }; });
+    tr.querySelector('input[type=checkbox]').onchange = e => { c.active = e.target.checked; programChanged(); };
+    tr.querySelector('input[type=text]').onchange = e => { c.label = e.target.value; programChanged(); };
+  });
+}
+$('sSort').onchange = e => { S.program.sortField = e.target.value; FACH.forEach(f => f.open = false); programChanged(); };
+$('sPreset').onchange = e => { if (!e.target.value) return; if (sim.phase !== 'idle') { alert('Bitte erst den laufenden Zyklus beenden.'); e.target.value = ''; return; } preset(e.target.value); e.target.value = ''; buildProg(); programChanged(); log('Stecktafel gewechselt.'); };
+function programChanged() { buildDyn(); buildSchem(); updateSchem(); updateCtrTab(); updateSortTab(); updateWirePrev(); }
+// Zähler
+function updateCtrTab() {
+  let h = '<tr><th>Uhr</th><th>Beschriftung</th><th>Bedingung</th><th>Stand</th></tr>';
+  S.program.counters.forEach((c, i) => { if (!c.active && !S.counters[i]) return; h += `<tr data-i="${i}" style="cursor:pointer"><td>${i + 1}</td><td>${esc(c.label)}</td><td class="small">${c.active ? (c.conds.length ? c.conds.map(posShort).join(' ∧ ') : 'jede Karte') : '–'}</td><td class="val">${S.counters[i]}</td></tr>`; });
+  $('ctrTab').innerHTML = h;
+  $('ctrTab').querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => select('ctr:' + tr.dataset.i, true));
+}
+$('bZero').onclick = () => { S.counters.fill(0); DIALS.forEach(d => d.shown = 0); updateCtrTab(); log('Alle Uhren von Hand auf null gestellt.'); };
+$('bCsv').onclick = () => { let s = 'Uhr;Beschriftung;Bedingung;Stand\n'; S.program.counters.forEach((c, i) => { if (c.active) s += `${i + 1};"${c.label}";"${c.conds.length ? c.conds.map(posName).join(' UND ') : 'jede Karte'}";${S.counters[i]}\n`; }); download('hollerith-ergebnis.csv', '\ufeff' + s, 'text/csv'); };
+// Debug
+function updateDbg() {
+  const closed = USED.filter(k => st.contact[k]).map(posShort), rel = USED.filter(k => st.relay[k]).map(posShort);
+  $('dbgState').innerHTML = `<span>Phase</span><b>${sim.phase}${sim.paused ? ' (wartet)' : ''}</b><span>Schaltstufe</span><b>${st.level} ${['offen', 'Stiftkreise', 'Arbeitskreise'][st.level]}</b>` +
+    `<span>Pressenschalter</span><b>${st.bus ? 'zu' : 'offen'}</b><span>Stiftkreise</span><span>${closed.join(', ') || '–'}</span><span>Relais angezogen</span><span>${rel.join(', ') || '–'}</span>` +
+    `<span>Zählmagnete</span><span>${st.work.map((w, i) => w ? i + 1 : null).filter(x => x).join(', ') || '–'}</span><span>Sortierriegel</span><span>${st.sort.map((w, i) => w ? i + 1 : null).filter(x => x).join(', ') || '–'}</span>`;
+}
+$('bFeed').onclick = () => { if (sim.phase === 'idle' && !sim.card && S.stackIdx < S.stack.length) { sim.feedOnly = true; enter('feed'); } };
+$('bDrop').onclick = () => { if (sim.phase === 'idle' && sim.card && sim.manual < .1) enter('sort'); };
+$('rLever').oninput = e => { sim.manual = +e.target.value; };
+$('bClrLog').onclick = () => { $('log').value = ''; };
+// Werkzeugleiste
+function updateButtons() { $('bAuto').classList.toggle('on', sim.auto); $('cStep').checked = sim.step; }
+$('bCycle').onclick = () => { if (sim.paused) { sim.paused = false; return; } startCycle(true); };
+$('bAuto').onclick = () => { sim.auto = !sim.auto; updateButtons(); if (sim.auto) startCycle(false); };
+$('bStop').onclick = () => { sim.auto = false; updateButtons(); };
+$('cStep').onchange = e => { sim.step = e.target.checked; if (!sim.step) sim.paused = false; };
+$('bStep').onclick = () => { if (!sim.step) { sim.step = true; updateButtons(); } if (sim.phase === 'idle') { startCycle(true); sim.paused = false; } else sim.paused = false; };
+$('rSpeed').oninput = e => { speed = +e.target.value; };
+let xray = false;
+function applyXray() {
+  HOUSING.forEach(m => { m.opacity = xray ? .13 : 1; m.depthWrite = !xray; m.needsUpdate = true; });
+  DIALS.forEach(d => { const m = d.face.material; m.transparent = xray; m.opacity = xray ? .22 : 1; m.depthWrite = !xray; m.needsUpdate = true; });
+}
+function setXray(on) { xray = on; $('bXray').classList.toggle('on', on); applyXray(); }
+$('bXray').onclick = () => setXray(!xray);
+$('cBundle').onchange = e => { bundleMode = e.target.checked; applyBundleMode(); };
+const CAMS = {
+  gesamt: [[15, 235, 370], [12, 82, 0]], locher: [[-108, 128, 82], [-108, 77, 12]], presse: [[34, 112, 62], [0, 84, 10]], bett: [[0, 104, 13], [0, 79, 12]],
+  uhren: [[0, 126, 78], [0, 126, -22]], werk: [[-36, 160, 6], [-48, 150, -25]], relais: [[-38, 108, 78], [-6, 60, -2]], sort: [[118, 172, 125], [116, 78, 0]]
+};
+function setCam(n) { const c = CAMS[n]; camera.position.set(...c[0]); controls.target.set(...c[1]); if (n === 'relais' || n === 'werk') setXray(true); }
+$('sCam').onchange = e => setCam(e.target.value);
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); $('bStep').click(); }
+  else if (e.code === 'Enter') $('bCycle').click();
+  else if (e.key === 'x' || e.key === 'X') setXray(!xray);
+});
+// Joypad
+let padPrev = [];
+function pollPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []; const p = [...pads].find(x => x);
+  if (!p) return;
+  const b = i => p.buttons[i] && p.buttons[i].pressed, edge = i => b(i) && !padPrev[i];
+  if (edge(0)) $('bCycle').click();
+  if (edge(1)) $('bAuto').click();
+  if (edge(3)) setXray(!xray);
+  if (edge(2)) $('bStep').click();
+  const ay = p.axes[1] || 0;
+  if (sim.phase === 'idle') { const v = ay > .15 ? Math.min(1, (ay - .15) / .8) : 0; if (v > 0 || sim.padLever) { sim.manual = v; $('rLever').value = v; sim.padLever = v > 0; } }
+  padPrev = p.buttons.map(x => x.pressed);
+}
+// Speichern / Laden
+function download(name, text, type = 'application/json') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function snapshot() {
+  return { hollerithWerkbank: 1, stack: S.stack.map(cardToJ), stackIdx: S.stackIdx, edit: cardToJ(S.edit), program: S.program, counters: S.counters, fach: S.fach.map(f => f.map(cardToJ)), ablage: S.ablage.map(cardToJ), speed, xray, sortOpen: FACH.map(f => f.open) };
+}
+function restore(j) {
+  if (!j || !j.hollerithWerkbank) throw new Error('keine Hollerith-Werkbank-Datei');
+  sim.phase = 'idle'; sim.card = null; sim.auto = false; sim.paused = false; cardMesh.visible = false;
+  S.stack = (j.stack || []).map(cardFromJ); S.stackIdx = Math.min(j.stackIdx || 0, S.stack.length);
+  S.edit = cardFromJ(j.edit || []);
+  S.program = { counters: emptyCounters().map((c, i) => Object.assign(c, (j.program && j.program.counters || [])[i] || {})), sortField: j.program ? j.program.sortField || '' : '' };
+  S.counters = Array.from({ length: NCTR }, (x, i) => (j.counters || [])[i] || 0); DIALS.forEach((d, i) => d.shown = S.counters[i]);
+  S.fach = Array.from({ length: NFACH }, (x, i) => ((j.fach || [])[i] || []).map(cardFromJ));
+  S.ablage = (j.ablage || []).map(cardFromJ);
+  FACH.forEach((f, i) => { f.open = !!(j.sortOpen || [])[i]; f.ang = f.open ? 1.75 : 0; });
+  speed = j.speed || 1; $('rSpeed').value = speed; setXray(!!j.xray);
+  buildProg(); programChanged(); refreshCardEditor(); updateStackInfo(); updateButtons();
+}
+$('bSaveJ').onclick = () => download('hollerith-zustand.json', JSON.stringify(snapshot()));
+$('bLoadJ').onclick = () => $('fLoad').click();
+$('fLoad').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { restore(JSON.parse(await f.text())); log('Zustand geladen.'); } catch (er) { alert('Laden fehlgeschlagen: ' + er.message); } e.target.value = ''; };
+$('bSaveH').onclick = () => {
+  const json = JSON.stringify(snapshot()).replace(/</g, '\\u003c');
+  const html = ORIGINAL_HTML.replace(/(<script id="snapshot" type="application\/json">)[\s\S]*?(<\/script>)/, (m, a, b) => a + json + b);
+  download('hollerith-zustand.html', html, 'text/html');
+};
+
+
+/* =====================================================================
+   9b. Nachbau: OpenSCAD-Export und Verdrahtungsliste
+   ===================================================================== */
+function wiringData() {
+  const keys = USED.slice();
+  const aders = keys.map((k, j) => {
+    const users = [];
+    S.program.counters.forEach((c, i) => { if (c.active && c.conds.includes(k)) users.push('Uhr ' + (i + 1)); });
+    const sf = S.program.sortField; if (sf && POSINFO[k] && POSINFO[k].f.id === sf) users.push('Fach ' + (POSINFO[k].i + 1));
+    return { ader: j + 1, k, r: Math.floor(k / COLS), c: k % COLS, name: posName(k), relais: 'R' + (j + 1), users };
+  });
+  const rel = k => 'R' + (keys.indexOf(k) + 1);
+  const work = [];
+  S.program.counters.forEach((c, i) => { if (c.active) work.push(`Uhr ${i + 1} „${c.label}“: + → ${c.conds.length ? c.conds.map(k => rel(k) + ' (' + posShort(k) + ')').join(' → ') : 'Nachkontakt S2'} → Magnet U${i + 1} → −`); });
+  const sf = S.program.sortField;
+  if (sf) FIELD[sf].opts.forEach((o, i) => { const k = optKey(sf, i); work.push(`Fach ${i + 1} „${o}“: + → ${rel(k)} → Riegelmagnet F${i + 1} → −`); });
+  return { aders, work };
+}
+function wiringText() {
+  const w = wiringData();
+  let t = 'STIFTKREISE (Ader im Kartenbett → Relaisspule → −)\n';
+  w.aders.forEach(a => { t += `Ader ${String(a.ader).padStart(2)}  Zeile ${String(a.r).padStart(2)} Spalte ${String(a.c).padStart(2)}  ${a.name.padEnd(30)} → ${a.relais}   benutzt von: ${a.users.join(', ') || '–'}\n`; });
+  t += '\nARBEITSKREISE (über Relais-Arbeitskontakte)\n' + w.work.join('\n') + '\n';
+  t += '\nKABELBÄUME\n';
+  t += `Kabel A  Presse → Relaisbrett: ${w.aders.length} Adern (Ader n = Stiftkreis n, siehe oben)\n`;
+  let nb = 0; S.program.counters.forEach((c, i) => { if (c.active) t += `Kabel B  Ader ${String(++nb).padStart(2)} → Zählmagnet U${i + 1} (${c.label})\n`; });
+  const sf2 = S.program.sortField; if (sf2) FIELD[sf2].opts.forEach((o, i) => { t += `Kabel C  Ader ${String(i + 1).padStart(2)} → Riegelmagnet F${i + 1} (${o})\n`; });
+  t += 'Rückleiter (−) laufen getrennt als blanke Sammelleitungen zur Batterie.\n';
+  t += '\nGEMEINSAM: Batterie + → Pressenschalter S1 (Mikroschalter, schließt in Endlage) → Stiftkasten (alle Federstifte) und Plusschiene der Relais.\nS2 = zweiter Kontakt am Schalter bzw. Relais-Nachkontakt für die Uhren ohne Bedingung.\n';
+  return t;
+}
+function scadStr(x) { return '"' + String(x).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }
+function scadExport() {
+  const pinD = +$('nPinD').value || 1.4, cupD = +$('nCupD').value || 3.2, rodD = +$('nRodD').value || 8, hub = +$('nHub').value || 6, lev = +$('nLever').value || 220, all = $('cAllHoles').checked;
+  const used = USED.map(k => `[${Math.floor(k / COLS)},${k % COLS}]`).join(',');
+  const labels = S.program.counters.map((c, i) => c.active ? c.label.replace(/∧/g, '+').replace(/[–—]/g, '-') : '').map(scadStr).join(',');
+  const wt = wiringText().split('\n').map(l => '// ' + l).join('\n');
+  return `// =====================================================================
+// Hollerith-Werkbank – Nachbau der Kontaktpresse von 1890 (Maßstab 1:1)
+// erzeugt mit hollerith.html · https://itzwieseltal.wordpress.com
+// Eine Datei, keine include/use. Maße in mm.
+// Federkontaktstifte statt Quecksilber, Mikroschalter statt Quecksilbernapf.
+// =====================================================================
+teil = "uebersicht"; // [uebersicht, bett, stiftkasten, saeule, hebel, zugstange, schalterhalter, uhr, sperrrad, klinke, magnethalter]
+uhr_nr = 1;          // für teil = "uhr": Nummer der Zähluhr 1..40
+$fn = 32;
+
+// ---------- Karte (6 5/8 × 3 1/4 Zoll, 12 Zeilen × 24 Spalten) ----------
+karte_b = 168.3; karte_h = 82.6; zeilen = 12; spalten = 24;
+px = karte_b / (spalten + 1); py = karte_h / (zeilen + 1);
+ecke = 8;                 // abgeschnittene Ecke hinten links (Lageanschlag)
+function kx(c) = -karte_b/2 + (c + 1) * px;
+function ky(r) =  karte_h/2 - (r + 1) * py;   // Zeile 0 hinten (+Y)
+
+// ---------- Parameter ----------
+rand_x = 18; rand_y = 12; hinten = 34;        // hinten: Platz für die Säulen
+bett_b = karte_b + 2*rand_x; bett_t = karte_h + 2*rand_y; bett_h = 10;
+tasche = 0.6;                                  // Kartentasche
+kontakt_d = ${cupD};       // Napf für Kontaktniet / Messinghülse
+kontakt_tiefe = 3;
+draht_d = 1.4;
+nut_b = 2.4; nut_t = 2.6;  // Kabelnuten auf der Unterseite
+sammel_b = 5;              // Sammelkanal links, Ausgang an der Rückseite
+alle_bohren = ${all};      // false: nur verdrahtete Positionen bohren
+stift_d = ${pinD};         // Bohrung Federkontaktstift (z. B. Hülse R75 ≈ 1,36)
+kasten_h = 12;
+stift_ueberstand = 4;      // Federstift ragt unten heraus
+hub = ${hub};              // Weg des Stiftkastens
+fuehrung_d = ${rodD};
+fuehrung_x = bett_b/2 - 6;
+fuehrung_y = karte_h/2 + rand_y/2;   // vier Führungsstangen an den Ecken
+gelenk_d = 3.2;            // M3-Bolzen in allen Gelenken
+achse_d = 5.2;             // Hebelachse M5
+saeule_x = bett_b/2 - 9;
+achse_y = bett_t/2 + hinten/2;        // Achse hinter der Karte
+hebel_a = achse_y;                     // Abstand Achse – Zugstange (über Kartenmitte)
+hebel_l = ${lev};
+lasche_h = 10;
+kasten_unten_ruhe = bett_h + stift_ueberstand + 2;
+zug_l = 40;
+achse_z = kasten_unten_ruhe + kasten_h + lasche_h - 4 + zug_l;
+
+// ---------- Verdrahtung aus der Stecktafel ----------
+benutzt = [${used}];
+uhren = [${labels}];
+function ist_benutzt(r, c) = len([for (p = benutzt) if (p[0] == r && p[1] == c) 1]) > 0;
+function max_c(r) = let(l = [for (p = benutzt) if (p[0] == r) p[1]]) len(l) > 0 ? max(l) : -1;
+function max_r() = len(benutzt) > 0 ? max([for (p = benutzt) p[0]]) : 0;
+
+module karte2d(o = 0) {
+  polygon([[-karte_b/2 - o + ecke, karte_h/2 + o], [karte_b/2 + o, karte_h/2 + o], [karte_b/2 + o, -karte_h/2 - o],
+           [-karte_b/2 - o, -karte_h/2 - o], [-karte_b/2 - o, karte_h/2 + o - ecke]]);
+}
+
+// ---------- Kartenbett ----------
+module bett() {
+  sx = -karte_b/2 - 3 - sammel_b;
+  difference() {
+    translate([-bett_b/2, -bett_t/2, 0]) cube([bett_b, bett_t + hinten, bett_h]);
+    translate([0, 0, bett_h - tasche]) linear_extrude(tasche + 1) karte2d(0.3);
+    for (r = [0:zeilen-1]) for (c = [0:spalten-1]) if (alle_bohren || ist_benutzt(r, c))
+      translate([kx(c), ky(r), bett_h - tasche - kontakt_tiefe]) cylinder(d = kontakt_d, h = kontakt_tiefe + 1);
+    for (p = benutzt) translate([kx(p[1]), ky(p[0]), -1]) cylinder(d = draht_d, h = bett_h);
+    // Kabelnuten je Zeile zum Sammelkanal
+    for (r = [0:zeilen-1]) if (max_c(r) >= 0)
+      translate([sx, ky(r) - nut_b/2, -0.01]) cube([kx(max_c(r)) - sx + nut_b/2, nut_b, nut_t]);
+    translate([sx, ky(max_r()) - nut_b, -0.01]) cube([sammel_b, bett_t/2 - ky(max_r()) + nut_b + hinten + 2, nut_t + 0.6]);
+    // Zeilennummern neben dem Sammelkanal (gespiegelt, damit sie von unten lesbar sind)
+    for (r = [0:zeilen-1]) if (max_c(r) >= 0)
+      translate([sx - 1.5, ky(r), -0.01]) mirror([1, 0, 0]) linear_extrude(0.5) text(str(r), size = 3, halign = "left", valign = "center");
+    // Führungsstangen (Presssitz), Säulenschrauben, Schalterhalter
+    for (s = [-1, 1]) for (t = [-1, 1]) translate([s * fuehrung_x, t * fuehrung_y, -1]) cylinder(d = fuehrung_d - 0.2, h = bett_h + 2);
+    for (s = [-1, 1]) for (dy = [-8, 8]) translate([s * saeule_x, achse_y + dy, -1]) cylinder(d = 3.4, h = bett_h + 2);
+    translate([0, bett_t/2 + 4, -1]) cylinder(d = 3.4, h = bett_h + 2);
+  }
+}
+
+// ---------- Stiftkasten ----------
+module stiftkasten() {
+  difference() {
+    union() {
+      translate([-bett_b/2 + 2, -bett_t/2 + 2, 0]) cube([bett_b - 4, bett_t - 4, kasten_h]);
+      for (s = [-1, 1]) for (t = [-1, 1]) translate([s * fuehrung_x, t * fuehrung_y, 0]) cylinder(d = fuehrung_d + 8, h = kasten_h + 6);
+      translate([-8, -6, kasten_h]) cube([16, 12, lasche_h]);
+    }
+    for (r = [0:zeilen-1]) for (c = [0:spalten-1]) if (alle_bohren || ist_benutzt(r, c))
+      translate([kx(c), ky(r), -1]) cylinder(d = stift_d, h = kasten_h + 2);
+    for (s = [-1, 1]) for (t = [-1, 1]) translate([s * fuehrung_x, t * fuehrung_y, -1]) cylinder(d = fuehrung_d + 0.5, h = kasten_h + 8);
+    translate([-4.2, -7, kasten_h + 2]) cube([8.4, 14, lasche_h]);                  // Schlitz für die Zugstange
+    translate([-10, 0, kasten_h + lasche_h - 4]) rotate([0, 90, 0]) cylinder(d = gelenk_d, h = 20);
+    // Sammelschiene oben: Nut für Kupferlitze/-blech über alle Stiftköpfe
+    for (r = [0:zeilen-1]) translate([-karte_b/2, ky(r) - 0.8, kasten_h - 1]) cube([karte_b, 1.6, 2]);
+  }
+}
+
+// ---------- Säule (2×) ----------
+module saeule() {
+  h = achse_z + 8;
+  difference() {
+    union() { translate([-6, -14, 0]) cube([12, 28, 4]); translate([-6, -6, 0]) cube([12, 12, h]); }
+    for (dy = [-8, 8]) translate([0, dy, -1]) cylinder(d = 3.4, h = 6);
+    translate([-10, 0, achse_z - bett_h]) rotate([0, 90, 0]) cylinder(d = achse_d, h = 20);
+  }
+}
+
+// ---------- Hebel (flach drucken) ----------
+module hebel() {
+  difference() {
+    hull() { cylinder(d = 16, h = 10); translate([hebel_l - 30, 0, 0]) cylinder(d = 12, h = 10); }
+    translate([0, 0, -1]) cylinder(d = achse_d, h = 12);
+    translate([hebel_a, 0, -1]) cylinder(d = gelenk_d, h = 12);
+    translate([hebel_a - 5, -10, 3.5]) cube([10, 20, 3.2]);                  // Gabel für die Zugstange
+  }
+  translate([hebel_l - 30, 0, 0]) hull() { cylinder(d = 12, h = 10); translate([30, 0, 0]) cylinder(d = 22, h = 10); }   // Griff
+  translate([hebel_a + 40, 6, 0]) cube([10, 10, 10]);                        // Nocken für den Pressenschalter
+}
+
+// ---------- Zugstange ----------
+module zugstange() {
+  difference() {
+    hull() { cylinder(d = 8, h = 3); translate([zug_l, 0, 0]) cylinder(d = 8, h = 3); }
+    for (x = [0, zug_l]) translate([x, 0, -1]) cylinder(d = gelenk_d, h = 5);
+  }
+}
+
+// ---------- Halter für Mikroschalter (KW11-3Z, Löcher 9,5 mm) ----------
+module schalterhalter() {
+  sh = achse_z - bett_h - (hebel_a + 40) * hub / hebel_a - 6;
+  difference() {
+    union() { translate([-8, -8, 0]) cube([16, 16, 4]); translate([-8, -2, 0]) cube([16, 4, sh]); }
+    translate([0, 0, -1]) cylinder(d = 3.4, h = 6);
+    for (x = [-4.75, 4.75]) translate([x, -5, sh - 6]) rotate([-90, 0, 0]) cylinder(d = 2.2, h = 10);
+  }
+}
+
+// ---------- Zähluhr: Zifferblatt mit 100 Teilstrichen ----------
+module uhr(n = 1) {
+  d = 90; lab = uhren[n - 1];
+  difference() {
+    cylinder(d = d, h = 2.4, $fn = 160);
+    translate([0, 0, -1]) cylinder(d = 6.2, h = 5);
+    for (t = [0:99]) rotate([0, 0, -t * 3.6]) translate([0, d/2 - 3 - (t % 10 == 0 ? 5 : (t % 5 == 0 ? 3.2 : 2)), 1.8])
+      translate([-(t % 10 == 0 ? .6 : .35), 0, 0]) cube([t % 10 == 0 ? 1.2 : .7, t % 10 == 0 ? 5 : (t % 5 == 0 ? 3.2 : 2), 1]);
+    for (t = [0:10:90]) rotate([0, 0, -t * 3.6]) translate([0, d/2 - 14, 1.8]) rotate([0, 0, t * 3.6])
+      linear_extrude(1) text(str(t), size = 4.2, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+    translate([0, -16, 1.8]) difference() { cylinder(d = 22, h = 1); cylinder(d = 21, h = 1); }
+    translate([0, 22, 1.8]) linear_extrude(1) text(str(n), size = 5, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+    translate([0, 10, 1.8]) linear_extrude(1) text(lab == "" ? "-" : lab, size = 3.4, halign = "center", valign = "center", font = "Liberation Sans");
+  }
+}
+
+// ---------- Sperrrad mit 100 Zähnen (ein Schritt je Magnetzug) ----------
+module sperrrad() {
+  z = 100; ra = 45; ri = 42.6;
+  difference() {
+    linear_extrude(4) polygon([for (i = [0:z-1]) each [[ra * cos(-i * 360/z), ra * sin(-i * 360/z)], [ri * cos(-(i + 1) * 360/z), ri * sin(-(i + 1) * 360/z)]]]);
+    translate([0, 0, -1]) cylinder(d = 6.2, h = 6);
+  }
+  difference() { cylinder(d = 14, h = 9); translate([0, 0, -1]) cylinder(d = 6.2, h = 11); translate([0, 0, 6]) rotate([90, 0, 0]) cylinder(d = 2.8, h = 10); }
+}
+
+// ---------- Schaltklinke (vom Hubmagneten gezogen) ----------
+module klinke() {
+  difference() {
+    union() { hull() { cylinder(d = 9, h = 4); translate([30, 0, 0]) cylinder(d = 6, h = 4); } translate([30, 0, 0]) rotate([0, 0, 35]) translate([-1, 0, 0]) cube([2.2, 6, 4]); }
+    translate([0, 0, -1]) cylinder(d = gelenk_d, h = 6);
+    translate([16, 0, -1]) cylinder(d = 2.2, h = 6);                       // Anlenkung Magnetstößel
+  }
+}
+
+// ---------- Halter für Hubmagnet (z. B. 12 V, Körper 30 × 16 × 13) ----------
+module magnethalter() {
+  difference() {
+    translate([-20, -12, 0]) cube([40, 24, 18]);
+    translate([-16, -8.2, 3]) cube([32.4, 16.4, 20]);
+    for (x = [-14, 14]) translate([x, 0, -1]) cylinder(d = 3.4, h = 5);
+    translate([-25, 0, 10]) rotate([0, 90, 0]) cylinder(d = 5, h = 50);
+  }
+}
+
+// ---------- Übersicht (zusammengebaut, nicht zum Drucken) ----------
+module uebersicht() {
+  color("BurlyWood") bett();
+  color("Goldenrod") translate([0, 0, kasten_unten_ruhe]) stiftkasten();
+  for (s = [-1, 1]) color("DimGray") translate([s * saeule_x, achse_y, bett_h]) saeule();
+  color("DimGray") translate([0, achse_y, achse_z]) rotate([0, 0, -90]) translate([0, 0, -5]) hebel();
+  color("Silver") for (s = [-1, 1]) for (t = [-1, 1]) translate([s * fuehrung_x, t * fuehrung_y, 0]) cylinder(d = fuehrung_d, h = achse_z - 10);
+  color("Silver") translate([-saeule_x - 8, achse_y, achse_z]) rotate([0, 90, 0]) cylinder(d = 5, h = 2 * saeule_x + 16);
+  color("Silver") translate([0, 0, kasten_unten_ruhe + kasten_h + lasche_h - 4]) cylinder(d = 3, h = zug_l);
+  color("Ivory") translate([-30, -bett_t/2 - 70, 0]) uhr(1);
+  color("SaddleBrown") translate([70, -bett_t/2 - 70, 0]) sperrrad();
+}
+
+if (teil == "uebersicht") uebersicht();
+else if (teil == "bett") bett();
+else if (teil == "stiftkasten") rotate([180, 0, 0]) stiftkasten();
+else if (teil == "saeule") saeule();
+else if (teil == "hebel") hebel();
+else if (teil == "zugstange") zugstange();
+else if (teil == "schalterhalter") schalterhalter();
+else if (teil == "uhr") uhr(uhr_nr);
+else if (teil == "sperrrad") sperrrad();
+else if (teil == "klinke") klinke();
+else if (teil == "magnethalter") magnethalter();
+
+// ---------- Kaufteile ----------
+// ${USED.length} Federkontaktstifte (bzw. 288 bei alle_bohren), ${USED.length} Kontaktnieten/Messinghülsen Ø ${cupD} im Bett,
+// 4 Führungsstangen Ø ${rodD}, 4 Druckfedern Ø ${rodD + 1} innen, 4 Stellringe Ø ${rodD}, Achse M5, M3-Bolzen,
+// 1 Mikroschalter KW11-3Z (S1/S2), ${USED.length} Relais (z. B. 5 V Signalrelais), je Zähluhr 1 Hubmagnet + Sperrrad + Klinke.
+//
+// ---------- Verdrahtungsliste (aus der Stecktafel) ----------
+${wt}
+`;
+}
+function updateWirePrev() { const p = $('wirePrev'); if (p) p.textContent = wiringText(); }
+$('bScad').onclick = () => download('hollerith_presse.scad', scadExport(), 'text/plain');
+$('bWire').onclick = () => {
+  const w = wiringData();
+  let csv = 'Ader;Zeile;Spalte;Feld;Relais;benutzt von\n';
+  w.aders.forEach(a => { csv += `${a.ader};${a.r};${a.c};"${a.name}";${a.relais};"${a.users.join(', ')}"\n`; });
+  csv += '\nArbeitskreis\n' + w.work.map(x => '"' + x.replace(/"/g, '""') + '"').join('\n') + '\n';
+  download('hollerith_verdrahtung.csv', '\ufeff' + csv, 'text/csv');
+};
+/* =====================================================================
+   10. Start
+   ===================================================================== */
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+window.addEventListener('resize', () => { resize(); if (SCH) { const svg = $('schem'); const vb = svg.viewBox.baseVal; svg.style.height = (vb.height * svg.clientWidth / vb.width) + 'px'; } });
+buildCardEditor(); buildForm();
+let snap = null; try { snap = JSON.parse(document.getElementById('snapshot').textContent); } catch (e) { }
+if (snap) { try { restore(snap); log('Eingebauter Zustand geladen.'); } catch (e) { snap = null; } }
+if (!snap) {
+  preset('grund');
+  S.stack = Array.from({ length: 40 }, randomCard); S.edit = randomCard();
+  buildProg(); programChanged(); refreshCardEditor(); updateStackInfo();
+  log('Hollerith-Werkbank bereit. Grundprogramm gesteckt, 40 Zufallskarten im Stapel.');
+}
+setCam('gesamt'); resize(); updateDbg();
+window.__holl = { BUNDLES: () => BUNDLES, toggleBundle, scadExport, wiringText, LP, queuePunch, S, sim, st: () => st, select, startCycle, setCam, setXray, enter };
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
