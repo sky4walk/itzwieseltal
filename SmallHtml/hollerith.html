@@ -7,6 +7,7 @@
 <style>
 :root{--bg:#1b1712;--panel:#262019;--panel2:#30281f;--ink:#efe4cf;--dim:#b4a68c;--acc:#e0a33a;--live:#ffcf3f;--cu:#b87333;--line:#4a3e30}
 *{box-sizing:border-box}
+body{display:flex;flex-direction:column}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;background:#120f0b;border-bottom:1px solid var(--line)}
 header h1{font:600 16px Georgia,serif;margin:0 10px 0 0;color:var(--acc);white-space:nowrap}
@@ -15,7 +16,7 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}
 button.on{background:#5a4220;border-color:var(--acc)}
 label{white-space:nowrap}
 .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
-main{display:flex;height:calc(100% - 78px)}
+main{display:flex;flex:1;min-height:0}
 #view{flex:1;position:relative;min-width:0}
 #view canvas{display:block;width:100%;height:100%}
 #hud{position:absolute;left:10px;top:8px;pointer-events:none;background:rgba(18,15,11,.78);padding:6px 9px;border-radius:5px;max-width:60%}
@@ -308,6 +309,12 @@ function usedKeys() {
   return [...s].sort((a, b) => a - b);
 }
 let USED = [];
+function contactUses() {
+  const m = {}; const add = k => { m[k] = (m[k] || 0) + 1; };
+  S.program.counters.forEach(c => { if (c.active) c.conds.forEach(add); });
+  if (S.program.sortField) FIELD[S.program.sortField].opts.forEach((o, i) => add(optKey(S.program.sortField, i)));
+  return m;
+}
 function evalCircuit(level, card) {
   const st = { level, bus: level >= 1, nach: level >= 2, contact: {}, relay: {}, work: new Array(NCTR).fill(false), sort: new Array(NFACH).fill(false), any: false };
   for (const k of USED) {
@@ -568,8 +575,9 @@ for (let i = 0; i < NCTR; i++) {
   const hub = new THREE.Group(); hub.position.z = WZ - 1; W.add(hub);
   cyl(.45, .3, M.brass, 0, 0, 0, hub, 12).rotation.x = Math.PI / 2;
   box(.22, .5, .3, M.steel, 0, -.7, 0, hub);                                         // Mitnehmerzahn
-  const hund = new THREE.Mesh(ratchetGeo, M.brass); hund.scale.set(.5, .5, .7); hund.position.set(0, -(175 - 128) * DIAL_S, WZ - 1.1); W.add(hund);
+  const hund = new THREE.Mesh(ratchetGeo, M.brass); hund.scale.set(.24, .24, .7); hund.position.set(0, -(175 - 128) * DIAL_S, WZ - 1.1); W.add(hund);
   const hundAx = cyl(.1, 3.8, M.steel, 0, -(175 - 128) * DIAL_S, CAB.front - 1.9, W, 6); hundAx.rotation.x = Math.PI / 2;
+  const idler = new THREE.Mesh(ratchetGeo, M.steel); idler.scale.set(.0467, .0467, .7); idler.position.set(0, -.885, WZ - 1.1); W.add(idler);   // Zwischenrad: gleicher Drehsinn beider Zeiger
   // Magnet mit Joch
   box(1.9, .3, .9, M.iron, 2.2, -6.15, WZ, W);
   const mag = cyl(.62, 2.1, M.coilOff, 2.2, -4.95, WZ, W, 14); mag.userData.id = 'ctr:' + i; pickables.push(mag);
@@ -592,7 +600,7 @@ for (let i = 0; i < NCTR; i++) {
   // Innenverdrahtung: Klemme 1 → Spule, Spule → Klemme 2 → Rückleiterschiene
   const inW = new THREE.Mesh(new THREE.TubeGeometry(tubeOfStatic([V3(4.8, -6.2, -28.6), V3(4.8, -6.75, -28.6), V3(2.5, -6.75, WZ), V3(2.5, -6.0, WZ)]), 24, .08, 5, false), M.wireOff); W.add(inW);
   const outW = new THREE.Mesh(new THREE.TubeGeometry(tubeOfStatic([V3(1.9, -6.0, WZ), V3(1.9, -6.9, WZ), V3(3.6, -6.9, -28.6), V3(3.6, -6.2, -28.6), V3(3.6, -7.6, -28.9)]), 24, .08, 5, false), M.ret); W.add(outW);
-  DIALS.push({ cv, tex, big, small, mag, shown: 0, x, y, face, wheel, hub, hund, arm, spr, inW, outW, ang: 0, row: Math.floor(i / 10) });
+  DIALS.push({ cv, tex, big, small, mag, shown: 0, x, y, face, wheel, hub, hund, idler, arm, spr, inW, outW, ang: 0, row: Math.floor(i / 10) });
 }
 
 // ---- Sortierkasten ----
@@ -845,6 +853,7 @@ function buildDyn() {
   // Plus- und Minusschiene am Relaisbrett
   box(96, .6, .6, M.brass, -2, RACK.plusY, RACK.plusZ, dynGroup);
   box(96, .6, .6, M.zinc, -2, RACK.plusY, RACK.minusZ, dynGroup);
+  const uses = contactUses(), cStep = k => Math.min(.6, 5 / uses[k]), nextC = {};
   USED.forEach((k, j) => {
     const p = relayPos(j), g = new THREE.Group(); g.position.copy(p); dynGroup.add(g);
     box(4.6, .5, 3, M.woodDark, .6, .25, 0, g);
@@ -852,12 +861,13 @@ function buildDyn() {
     cyl(.55, .4, M.iron, 0, 3.7, 0, g, 12);
     const arm = new THREE.Group(); arm.position.set(-1.3, 4.2, 0); g.add(arm);
     box(4.2, .3, 1.2, M.iron, 2.1, 0, 0, arm);
-    box(.4, 1.6, .5, M.brass, 2.8, 1.6, 0, g);       // fester Kontakt
+    for (let n = 0; n < uses[k]; n++) box(.4, 1.6, .3, M.brass, 2.8, 1.6, .4 + n * cStep(k), g);   // je Stromkreis ein eigener Arbeitskontakt
+    const cw = (uses[k] - 1) * cStep(k); box(.4, .2, cw + .5, M.brass, 4.1, -.2, .4 + cw / 2, arm);  // Kontaktbrücke am Anker
     box(.3, 4.1, .9, M.iron, -1.3, 2.3, 0, g);        // Joch
     RELAYS.set(k, { g, coil, arm, p, ang: 0 });
   });
   const relIn = k => RELAYS.get(k).p.clone().add(V(-0.2, 3.4, -1));   // Spulenanschluss
-  const relC = k => RELAYS.get(k).p.clone().add(V(2.8, 2.5, .4));      // Arbeitskontakt
+  const relC = k => { const n = nextC[k] = (nextC[k] ?? -1) + 1; return RELAYS.get(k).p.clone().add(V(2.8, 2.5, .4 + n * cStep(k))); };   // nächster freier Arbeitskontakt
   // Stiftkreise: Näpfchen -> Relaisspule -> Minusschiene
   USED.forEach((k, j) => {
     const c = cupPos(k), r = relayPos(j), o = (j % 8) * .45;
@@ -878,13 +888,13 @@ function buildDyn() {
         [V(d.x, RACK.plusY, RACK.plusZ), V(d.x, 66 + o, -26.6), V(d.x + 4.8, 66 + o, -27.9), V(d.x + 4.8, d.y - 9, -27.9), mag], 'ctr:' + i, st => st.bus && st.nach);
       return;
     }
-    const c0 = relC(keys[0]);
+    const cp = keys.map(relC), c0 = cp[0];
     makeWire([V(c0.x, RACK.plusY, RACK.plusZ), V(c0.x, 63 + o, RACK.plusZ), V(c0.x, 63 + o, c0.z), c0], 'ctr:' + i, st => st.bus);
     for (let q = 1; q < keys.length; q++) {
-      const a = relC(keys[q - 1]), b = relC(keys[q]), pre = keys.slice(0, q);
+      const a = cp[q - 1], b = cp[q], pre = keys.slice(0, q);
       makeWire([a, V(a.x, 64 + o, a.z), V(b.x, 64 + o, a.z), V(b.x, 64 + o, b.z), b], 'ctr:' + i, st => st.bus && pre.every(k => st.relay[k]));
     }
-    const l = relC(keys[keys.length - 1]);
+    const l = cp[cp.length - 1];
     const oy = (i % 10) * .22;
     makeBWire('B', [l, V(l.x, 64.6, l.z), V(l.x, 64.6, -20)], 0, 2, [V(-57.6, d.y - 9.2 - oy, -27.6), V(d.x + 4.8, d.y - 9.2 - oy, -27.6), V(d.x + 4.8, d.y - 9.2 - oy, -28.6), mag],
       [l, V(l.x, 65 + o, l.z), V(l.x, 65 + o, -26.6 - o * .2), V(d.x + 4.8, 65 + o, -26.6 - o * .2), V(d.x + 4.8, d.y - 9, -27.9), mag], 'ctr:' + i, st => !!st.work[i]);
@@ -1083,15 +1093,16 @@ function updateVisuals(dt) {
   // Uhren
   DIALS.forEach((d, i) => {
     const v = S.counters[i];
+    if (v < d.shown - 5000) d.shown = v;
     if (d.shown !== v) { const diff = v - d.shown; d.shown += Math.abs(diff) < .02 ? diff : diff * Math.min(1, dt * 18); }
     d.big.rotation.z = -(d.shown % 100) / 100 * Math.PI * 2;
-    d.small.rotation.z = -(Math.floor(d.shown / 100) % 100) / 100 * Math.PI * 2 - ((d.shown % 100) / 100) * Math.PI * 2 / 100;
+    d.small.rotation.z = -(Math.floor(d.shown / 100) + Math.max(0, d.shown % 100 - 99)) / 100 * Math.PI * 2;   // springt beim Übergang 99 → 0
     d.mag.material = st.work[i] ? M.coilOn : M.coilOff;
     d.inW.material = st.work[i] ? M.wireOn : M.wireOff;
     d.outW.material = st.work[i] ? M.retOn : M.ret;
     const ta = st.work[i] ? .14 : 0; d.ang += (ta - d.ang) * Math.min(1, dt * (st.work[i] ? 30 : 14)); d.arm.rotation.z = d.ang;
     const endY = -3.55 + Math.sin(d.ang) * .9; d.spr.position.y = endY; d.spr.scale.y = endY + 5.6;
-    d.wheel.rotation.z = d.big.rotation.z; d.hub.rotation.z = d.big.rotation.z; d.hund.rotation.z = d.small.rotation.z;
+    d.wheel.rotation.z = d.big.rotation.z; d.hub.rotation.z = d.big.rotation.z; d.hund.rotation.z = d.small.rotation.z; d.idler.rotation.z = -d.small.rotation.z * 5.14;
   });
   RET_ROWS.forEach((m, r) => { m.material = st.work.some((w, i) => w && Math.floor(i / 10) === r) ? M.retOn : M.ret; });
   RET_VERT.material = st.work.some(w => w) ? M.retOn : M.ret;
@@ -1182,8 +1193,8 @@ function describe(id) {
     const used = USED.includes(i), hole = sim.card && sim.card.holes.has(i);
     return `<b>Stift/Näpfchen Z${Math.floor(i / COLS)} S${i % COLS}</b><br>${posName(i)}<br>Karte gelocht: ${sim.card ? (hole ? 'ja' : 'nein') : '–'} · ${used ? `verdrahtet auf Relais, Kontakt ${st.contact[i] ? '<b>geschlossen</b>' : 'offen'}` : 'nicht verdrahtet'}`;
   }
-  if (t === 'rel') return `<b>Relais für ${posName(i)}</b><br>Spule: ${st.contact[i] ? '<b>bestromt</b>' : 'stromlos'} · Anker: ${st.relay[i] ? '<b>angezogen</b>' : 'abgefallen'}<br>Benutzt von: ${S.program.counters.map((c, j) => c.active && c.conds.includes(i) ? 'Uhr ' + (j + 1) : null).filter(Boolean).join(', ') || (S.program.sortField && POSINFO[i] && POSINFO[i].f.id === S.program.sortField ? 'Sortierkasten' : '–')}`;
-  if (t === 'ctr') { const c = S.program.counters[i]; return `<b>Zähluhr ${i + 1}</b> ${c.active ? '„' + esc(c.label) + '“' : '(nicht gesteckt)'}<br>Stand: <b>${S.counters[i]}</b><br>Bedingung: ${c.active ? (c.conds.length ? c.conds.map(posName).join(' ∧ ') : 'jede Pressung (Nachkontakt)') : '–'}<br>Magnet: ${st.work[i] ? '<b>zieht an</b>' : 'aus'}<br><span class="small">Zählwerk: Ader von Kabel B an Klemme 1 → Spule → Klemme 2 → Rückleiterschiene. Der Anker zieht die Schaltklinke nach unten, das Sperrrad (100 Zähne) rückt einen Zahn weiter, die Sperrklinke links hält es fest. Ein Mitnehmerzahn auf der Achse schaltet je Umdrehung das Hunderterrad um einen Zahn.</span>`; }
+  if (t === 'rel') return `<b>Relais für ${posName(i)}</b><br>Spule: ${st.contact[i] ? '<b>bestromt</b>' : 'stromlos'} · Anker: ${st.relay[i] ? '<b>angezogen</b>' : 'abgefallen'} · Arbeitskontakte: ${contactUses()[i]}<br>Benutzt von: ${S.program.counters.map((c, j) => c.active && c.conds.includes(i) ? 'Uhr ' + (j + 1) : null).filter(Boolean).join(', ') || (S.program.sortField && POSINFO[i] && POSINFO[i].f.id === S.program.sortField ? 'Sortierkasten' : '–')}`;
+  if (t === 'ctr') { const c = S.program.counters[i]; return `<b>Zähluhr ${i + 1}</b> ${c.active ? '„' + esc(c.label) + '“' : '(nicht gesteckt)'}<br>Stand: <b>${S.counters[i]}</b><br>Bedingung: ${c.active ? (c.conds.length ? c.conds.map(posName).join(' ∧ ') : 'jede Pressung (Nachkontakt)') : '–'}<br>Magnet: ${st.work[i] ? '<b>zieht an</b>' : 'aus'}<br><span class="small">Zählwerk: Ader von Kabel B an Klemme 1 → Spule → Klemme 2 → Rückleiterschiene. Der Anker zieht die Schaltklinke nach unten, das Sperrrad (100 Zähne) rückt einen Zahn weiter, die Sperrklinke links hält es fest. Ein Mitnehmerzahn auf der Achse schaltet je Umdrehung über ein Zwischenrad das Hunderterrad um einen Zahn.</span>`; }
   if (t === 'lid') { const sf = S.program.sortField; return `<b>Sortierfach ${i + 1}</b>${sf && i < FIELD[sf].opts.length ? ' – ' + FIELD[sf].name + ': ' + FIELD[sf].opts[i] : ''}<br>Karten im Fach: ${S.fach[i].length} · Deckel ${FACH[i].open ? 'offen' : 'zu'}`; }
   if (t === 'cab' && BUNDLES[n]) {
     const b = BUNDLES[n], live = b.wires.filter(w => w.live).map(w => describeWireShort(w.mesh.userData.id));
@@ -1419,7 +1430,7 @@ const CAMS = {
   gesamt: [[15, 235, 370], [12, 82, 0]], locher: [[-108, 128, 82], [-108, 77, 12]], presse: [[34, 112, 62], [0, 84, 10]], bett: [[0, 104, 13], [0, 79, 12]],
   uhren: [[0, 126, 78], [0, 126, -22]], werk: [[-36, 160, 6], [-48, 150, -25]], relais: [[-38, 108, 78], [-6, 60, -2]], sort: [[118, 172, 125], [116, 78, 0]]
 };
-function setCam(n) { const c = CAMS[n]; camera.position.set(...c[0]); controls.target.set(...c[1]); if (n === 'relais' || n === 'werk') setXray(true); }
+function setCam(n) { const c = CAMS[n]; $('sCam').value = n; camera.position.set(...c[0]); controls.target.set(...c[1]); if (n === 'relais' || n === 'werk') setXray(true); }
 $('sCam').onchange = e => setCam(e.target.value);
 document.addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
@@ -1444,7 +1455,8 @@ function pollPad() {
 // Speichern / Laden
 function download(name, text, type = 'application/json') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 function snapshot() {
-  return { hollerithWerkbank: 1, stack: S.stack.map(cardToJ), stackIdx: S.stackIdx, edit: cardToJ(S.edit), program: S.program, counters: S.counters, fach: S.fach.map(f => f.map(cardToJ)), ablage: S.ablage.map(cardToJ), speed, xray, sortOpen: FACH.map(f => f.open) };
+  return { hollerithWerkbank: 1, stack: S.stack.map(cardToJ), stackIdx: S.stackIdx, edit: cardToJ(S.edit), program: S.program, counters: S.counters, fach: S.fach.map(f => f.map(cardToJ)), ablage: S.ablage.map(cardToJ), speed, xray, sortOpen: FACH.map(f => f.open),
+    zyklus: { phase: sim.phase, pt: sim.pt, card: sim.card ? cardToJ(sim.card) : null, target: sim.target, step: sim.step, paused: sim.paused, feedOnly: !!sim.feedOnly }, locher: LP.queue.concat(LP.busy === 'move' || LP.busy === 'down' ? [LP.key] : []) };
 }
 function restore(j) {
   if (!j || !j.hollerithWerkbank) throw new Error('keine Hollerith-Werkbank-Datei');
@@ -1457,7 +1469,16 @@ function restore(j) {
   S.ablage = (j.ablage || []).map(cardFromJ);
   FACH.forEach((f, i) => { f.open = !!(j.sortOpen || [])[i]; f.ang = f.open ? 1.75 : 0; });
   speed = j.speed || 1; $('rSpeed').value = speed; setXray(!!j.xray);
-  buildProg(); programChanged(); refreshCardEditor(); updateStackInfo(); updateButtons();
+  const z = j.zyklus || {};
+  sim.manual = 0; $('rLever').value = 0; sim.pt = 0; sim.step = !!z.step; sim.feedOnly = false;
+  if (z.card) {
+    sim.card = cardFromJ(z.card); sim.phase = z.phase in PH ? z.phase : 'idle'; sim.pt = z.pt || 0; sim.paused = !!z.paused; sim.feedOnly = !!z.feedOnly;
+    sim.target = z.target ?? -1; sim.cardFrom = V(P.x, P.cardY, P.z); setCardTexture(sim.card); cardMesh.visible = true;
+  }
+  LP.queue = (j.locher || []).slice(); LP.busy = null; LP.press = 0;
+  buildProg(); programChanged();
+  prevSt = st = evalCircuit(sim.phase === 'kontakt' ? 1 : (sim.phase === 'anzug' || sim.phase === 'hold') ? 2 : 0, sim.card);   // keine Doppelzählung nach dem Laden
+  refreshCardEditor(); updateStackInfo(); updateButtons();
 }
 $('bSaveJ').onclick = () => download('hollerith-zustand.json', JSON.stringify(snapshot()));
 $('bLoadJ').onclick = () => $('fLoad').click();
@@ -1480,17 +1501,20 @@ function wiringData() {
     const sf = S.program.sortField; if (sf && POSINFO[k] && POSINFO[k].f.id === sf) users.push('Fach ' + (POSINFO[k].i + 1));
     return { ader: j + 1, k, r: Math.floor(k / COLS), c: k % COLS, name: posName(k), relais: 'R' + (j + 1), users };
   });
-  const rel = k => 'R' + (keys.indexOf(k) + 1);
+  const cn = {}, uses = contactUses();
+  const rel = k => { cn[k] = (cn[k] || 0) + 1; return 'R' + (keys.indexOf(k) + 1) + '.' + cn[k]; };
   const work = [];
   S.program.counters.forEach((c, i) => { if (c.active) work.push(`Uhr ${i + 1} „${c.label}“: + → ${c.conds.length ? c.conds.map(k => rel(k) + ' (' + posShort(k) + ')').join(' → ') : 'Nachkontakt S2'} → Magnet U${i + 1} → −`); });
   const sf = S.program.sortField;
   if (sf) FIELD[sf].opts.forEach((o, i) => { const k = optKey(sf, i); work.push(`Fach ${i + 1} „${o}“: + → ${rel(k)} → Riegelmagnet F${i + 1} → −`); });
-  return { aders, work };
+  aders.forEach(a => { a.kontakte = uses[a.k]; });
+  return { aders, work, kontakte: Object.values(uses).reduce((x, y) => x + y, 0) };
 }
 function wiringText() {
   const w = wiringData();
   let t = 'STIFTKREISE (Ader im Kartenbett → Relaisspule → −)\n';
-  w.aders.forEach(a => { t += `Ader ${String(a.ader).padStart(2)}  Zeile ${String(a.r).padStart(2)} Spalte ${String(a.c).padStart(2)}  ${a.name.padEnd(30)} → ${a.relais}   benutzt von: ${a.users.join(', ') || '–'}\n`; });
+  w.aders.forEach(a => { t += `Ader ${String(a.ader).padStart(2)}  Zeile ${String(a.r).padStart(2)} Spalte ${String(a.c).padStart(2)}  ${a.name.padEnd(30)} → ${a.relais} (${a.kontakte} Kontakt${a.kontakte > 1 ? 'e' : ''})   benutzt von: ${a.users.join(', ') || '–'}\n`; });
+  t += '\nWICHTIG: R8.3 heißt „dritter Arbeitskontakt von Relais 8“. Jeder Stromkreis braucht einen eigenen Kontakt.\nTeilen sich zwei Kreise einen Kontakt, fließt Strom rückwärts über den Nachbarkreis und Uhren zählen falsch.\nReichen die Pole eines Relais nicht, die Spulen mehrerer Relais parallel schalten.\n';
   t += '\nARBEITSKREISE (über Relais-Arbeitskontakte)\n' + w.work.join('\n') + '\n';
   t += '\nKABELBÄUME\n';
   t += `Kabel A  Presse → Relaisbrett: ${w.aders.length} Adern (Ader n = Stiftkreis n, siehe oben)\n`;
@@ -1547,6 +1571,9 @@ achse_y = bett_t/2 + hinten/2;        // Achse hinter der Karte
 hebel_a = achse_y;                     // Abstand Achse – Zugstange (über Kartenmitte)
 hebel_l = ${lev};
 lasche_h = 10;
+zunge = 18;                            // Zunge vorn am Bett für den Schalterhalter
+schalter_y = -bett_t/2 - zunge/2;
+nocken_a = achse_y - schalter_y + 5;   // Nocken drückt vor dem Halter auf den Mikroschalter
 kasten_unten_ruhe = bett_h + stift_ueberstand + 2;
 zug_l = 40;
 achse_z = kasten_unten_ruhe + kasten_h + lasche_h - 4 + zug_l;
@@ -1565,9 +1592,10 @@ module karte2d(o = 0) {
 
 // ---------- Kartenbett ----------
 module bett() {
-  sx = -karte_b/2 - 3 - sammel_b;
+  sx = -karte_b/2 - sammel_b;          // frei von Säulenschrauben und Führungsstangen
   difference() {
-    translate([-bett_b/2, -bett_t/2, 0]) cube([bett_b, bett_t + hinten, bett_h]);
+    linear_extrude(bett_h) polygon([[-bett_b/2, bett_t/2 + hinten], [-bett_b/2, -bett_t/2], [-17, -bett_t/2], [-17, -bett_t/2 - zunge],
+      [17, -bett_t/2 - zunge], [17, -bett_t/2], [bett_b/2, -bett_t/2], [bett_b/2, bett_t/2 + hinten]]);
     translate([0, 0, bett_h - tasche]) linear_extrude(tasche + 1) karte2d(0.3);
     for (r = [0:zeilen-1]) for (c = [0:spalten-1]) if (alle_bohren || ist_benutzt(r, c))
       translate([kx(c), ky(r), bett_h - tasche - kontakt_tiefe]) cylinder(d = kontakt_d, h = kontakt_tiefe + 1);
@@ -1582,7 +1610,7 @@ module bett() {
     // Führungsstangen (Presssitz), Säulenschrauben, Schalterhalter
     for (s = [-1, 1]) for (t = [-1, 1]) translate([s * fuehrung_x, t * fuehrung_y, -1]) cylinder(d = fuehrung_d - 0.2, h = bett_h + 2);
     for (s = [-1, 1]) for (dy = [-8, 8]) translate([s * saeule_x, achse_y + dy, -1]) cylinder(d = 3.4, h = bett_h + 2);
-    translate([0, bett_t/2 + 4, -1]) cylinder(d = 3.4, h = bett_h + 2);
+    for (x = [-12, 12]) translate([x, schalter_y, -1]) cylinder(d = 3.4, h = bett_h + 2);
   }
 }
 
@@ -1623,7 +1651,7 @@ module hebel() {
     translate([hebel_a - 5, -10, 3.5]) cube([10, 20, 3.2]);                  // Gabel für die Zugstange
   }
   translate([hebel_l - 30, 0, 0]) hull() { cylinder(d = 12, h = 10); translate([30, 0, 0]) cylinder(d = 22, h = 10); }   // Griff
-  translate([hebel_a + 40, 6, 0]) cube([10, 10, 10]);                        // Nocken für den Pressenschalter
+  translate([nocken_a - 5, 4, 0]) cube([10, 12, 10]);                        // Nocken für den Pressenschalter
 }
 
 // ---------- Zugstange ----------
@@ -1636,10 +1664,10 @@ module zugstange() {
 
 // ---------- Halter für Mikroschalter (KW11-3Z, Löcher 9,5 mm) ----------
 module schalterhalter() {
-  sh = achse_z - bett_h - (hebel_a + 40) * hub / hebel_a - 6;
+  sh = achse_z - 16 - nocken_a * hub / hebel_a - 8 + 6 - bett_h;   // Nocken erreicht den Schalter kurz vor der Endlage
   difference() {
-    union() { translate([-8, -8, 0]) cube([16, 16, 4]); translate([-8, -2, 0]) cube([16, 4, sh]); }
-    translate([0, 0, -1]) cylinder(d = 3.4, h = 6);
+    union() { translate([-17, -8, 0]) cube([34, 16, 4]); translate([-8, -2, 0]) cube([16, 4, sh]); }
+    for (x = [-12, 12]) translate([x, 0, -1]) cylinder(d = 3.4, h = 6);
     for (x = [-4.75, 4.75]) translate([x, -5, sh - 6]) rotate([-90, 0, 0]) cylinder(d = 2.2, h = 10);
   }
 }
@@ -1694,12 +1722,13 @@ module uebersicht() {
   color("BurlyWood") bett();
   color("Goldenrod") translate([0, 0, kasten_unten_ruhe]) stiftkasten();
   for (s = [-1, 1]) color("DimGray") translate([s * saeule_x, achse_y, bett_h]) saeule();
-  color("DimGray") translate([0, achse_y, achse_z]) rotate([0, 0, -90]) translate([0, 0, -5]) hebel();
+  color("DimGray") multmatrix([[0, 0, 1, -5], [-1, 0, 0, achse_y], [0, -1, 0, achse_z], [0, 0, 0, 1]]) hebel();
+  color("Peru") translate([0, schalter_y, bett_h]) schalterhalter();
   color("Silver") for (s = [-1, 1]) for (t = [-1, 1]) translate([s * fuehrung_x, t * fuehrung_y, 0]) cylinder(d = fuehrung_d, h = achse_z - 10);
   color("Silver") translate([-saeule_x - 8, achse_y, achse_z]) rotate([0, 90, 0]) cylinder(d = 5, h = 2 * saeule_x + 16);
   color("Silver") translate([0, 0, kasten_unten_ruhe + kasten_h + lasche_h - 4]) cylinder(d = 3, h = zug_l);
-  color("Ivory") translate([-30, -bett_t/2 - 70, 0]) uhr(1);
-  color("SaddleBrown") translate([70, -bett_t/2 - 70, 0]) sperrrad();
+  color("Ivory") translate([-75, -bett_t/2 - 70, 0]) uhr(1);
+  color("SaddleBrown") translate([75, -bett_t/2 - 70, 0]) sperrrad();
 }
 
 if (teil == "uebersicht") uebersicht();
@@ -1717,7 +1746,9 @@ else if (teil == "magnethalter") magnethalter();
 // ---------- Kaufteile ----------
 // ${USED.length} Federkontaktstifte (bzw. 288 bei alle_bohren), ${USED.length} Kontaktnieten/Messinghülsen Ø ${cupD} im Bett,
 // 4 Führungsstangen Ø ${rodD}, 4 Druckfedern Ø ${rodD + 1} innen, 4 Stellringe Ø ${rodD}, Achse M5, M3-Bolzen,
-// 1 Mikroschalter KW11-3Z (S1/S2), ${USED.length} Relais (z. B. 5 V Signalrelais), je Zähluhr 1 Hubmagnet + Sperrrad + Klinke.
+// 1 Mikroschalter KW11-3Z (S1/S2), ${USED.length} Relaisfunktionen mit zusammen ${wiringData().kontakte} Arbeitskontakten
+// (Kontaktzahl je Relais siehe Liste; bei zu wenig Polen Spulen parallel schalten),
+// je Zähluhr 1 Hubmagnet + Sperrrad + Klinke, je Spule und Magnet 1 Freilaufdiode (z. B. 1N4007).
 //
 // ---------- Verdrahtungsliste (aus der Stecktafel) ----------
 ${wt}
@@ -1727,8 +1758,8 @@ function updateWirePrev() { const p = $('wirePrev'); if (p) p.textContent = wiri
 $('bScad').onclick = () => download('hollerith_presse.scad', scadExport(), 'text/plain');
 $('bWire').onclick = () => {
   const w = wiringData();
-  let csv = 'Ader;Zeile;Spalte;Feld;Relais;benutzt von\n';
-  w.aders.forEach(a => { csv += `${a.ader};${a.r};${a.c};"${a.name}";${a.relais};"${a.users.join(', ')}"\n`; });
+  let csv = 'Ader;Zeile;Spalte;Feld;Relais;Kontakte;benutzt von\n';
+  w.aders.forEach(a => { csv += `${a.ader};${a.r};${a.c};"${a.name}";${a.relais};${a.kontakte};"${a.users.join(', ')}"\n`; });
   csv += '\nArbeitskreis\n' + w.work.map(x => '"' + x.replace(/"/g, '""') + '"').join('\n') + '\n';
   download('hollerith_verdrahtung.csv', '\ufeff' + csv, 'text/csv');
 };
@@ -1736,6 +1767,7 @@ $('bWire').onclick = () => {
    10. Start
    ===================================================================== */
 function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(() => resize()).observe(view);
 window.addEventListener('resize', () => { resize(); if (SCH) { const svg = $('schem'); const vb = svg.viewBox.baseVal; svg.style.height = (vb.height * svg.clientWidth / vb.width) + 'px'; } });
 buildCardEditor(); buildForm();
 let snap = null; try { snap = JSON.parse(document.getElementById('snapshot').textContent); } catch (e) { }

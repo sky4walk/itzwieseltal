@@ -272,76 +272,76 @@ for(const z of [-0.98,0.98]) box(.62,.08,.05,M.dark,-.3,0,z,prismMove);
 const CW=280, CH=190;
 let cardCanv=[], cardTex=[];
 function cardMat(){return new THREE.MeshStandardMaterial({side:THREE.DoubleSide,alphaTest:0.5,roughness:.9});}
-// ---- Kartenkette: endlos verschnürte Karten. Zulauf: Zickzack-Stapel oben -> schräge Führung -> Prisma.
-// Ablauf: Prisma -> schräge Führung -> Zickzack-Stapel unten. q = Lage entlang der Kette
-// (q=1 Prisma oben, 0 Nadelseite, -1 Prisma unten, 2..3 Zulaufführung, >=4 Zulaufstapel, -2..-3 Ablaufführung, <=-4 Ablagestapel)
-const PILE=8, DYP=0.028, CL=1.1, CHAIN=5+PILE;
-const GIN0={x:2.25,y:7.10}, UIN={x:Math.cos(0.87),y:Math.sin(0.87)};
-const GOUT0={x:2.25,y:5.92}, UOUT={x:Math.cos(-0.96),y:Math.sin(-0.96)};
-const add=(p,u,f)=>({x:p.x+u.x*f,y:p.y+u.y*f});
-const GIN1=add(GIN0,UIN,2*CL), GOUT1=add(GOUT0,UOUT,2*CL);
+// ---- Kartenkette: starre Karten, an den Längskanten verschnürt (Gelenkkette).
+// Gelenk i liegt zwischen Karte i und i+1 (relativ zur Karte an den Nadeln). Alle Gelenkabstände sind exakt CL:
+// Prismenecken -> Führungsbahn (Schnitt Kreis/Gerade) -> frei hängende Schlaufe (Zweischlag) -> Zickzack-Stapel.
+const PILE=9, DYP=0.028, CL=2*S, CHAIN=5+PILE;
+const V2=(x,y)=>({x,y}), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const polar=(p,a,l)=>V2(p.x+Math.cos(a)*l,p.y+Math.sin(a)*l);
+function corner(q,xc){const a=Math.PI/4+(1-q)*Math.PI/2;return polar(V2(xc,6.5),a,S*Math.SQRT2);} // q=1 oben rechts, 0 oben links, -1 unten links, -2 unten rechts
+function nextOnPath(p,sd){ // nächster Punkt der Bahn im Abstand CL (Bahn: waagrecht bis zur Prismenecke, dann Führung)
+  const hit=(o,dx,dy)=>{const fx=o.x-p.x,fy=o.y-p.y,h=fx*dx+fy*dy,D=h*h-(fx*fx+fy*fy-CL*CL);return D<0?-1:-h+Math.sqrt(D);};
+  const c=Math.cos(sd.a),n=Math.sin(sd.a),t=hit(sd.o,c,n);
+  if(t>=0)return V2(sd.o.x+c*t,sd.o.y+n*t);
+  const u=hit(sd.o,1,0);return V2(sd.o.x+Math.min(u,0),sd.o.y);
+}
+function elbow(A,F,sign){ // Gelenk mit Abstand CL zu A und F
+  const d=dist(A,F),h=Math.sqrt(Math.max(0,CL*CL-d*d/4)),ux=(F.x-A.x)/d,uy=(F.y-A.y)/d;
+  return V2((A.x+F.x)/2-uy*h*sign,(A.y+F.y)/2+ux*h*sign);
+}
+function makeSide(o,a,sign,dx,drop){
+  const sd={o,a,sign}; sd.K=nextOnPath(nextOnPath(o,sd),sd); // Ende der Führung
+  sd.px=sd.K.x+dx; sd.py=sd.K.y-drop; return sd;
+}
+const SIN=makeSide(V2(XC_OUT+S,6.5+S),0.87,1,0.75,1.5), SOUT=makeSide(V2(XC_OUT+S,6.5-S),-0.8,1,-0.5,1.7);
+const PW=Math.sqrt(CL*CL-DYP*DYP)/2;
+const pilePt=(sd,n,lev)=>V2(sd.px+((n&1)?PW:-PW),sd.py-lev*DYP);
+// r=0: oberste Karte liegt flach, r=1: sie ist zur Schlaufe aufgeklappt. Liefert Gelenke ab B nach außen.
+function sideJoints(sd,B,r,n0,dir){
+  const J=[B],p1=nextOnPath(B,sd),A=nextOnPath(p1,sd),nY=n0+4*dir,nF=n0+5*dir;
+  const F=pilePt(sd,nF,1-r),T=elbow(nextOnPath(A,sd),F,sd.sign);
+  const a0=(nF&1)?Math.PI-Math.asin(DYP/CL):Math.asin(DYP/CL);
+  let a1=Math.atan2(T.y-F.y,T.x-F.x); if(a1<-Math.PI/2)a1+=2*Math.PI;
+  const Y=polar(F,a0+(a1-a0)*r,CL);
+  J.push(p1,A,elbow(A,Y,sd.sign),Y);
+  for(let m=1;m<PILE;m++)J.push(pilePt(sd,nY+m*dir,m-r));
+  return J;
+}
+function chainJoints(xc,rot,pk){ // Gelenke von unten (Ablage) nach oben (Zulauf)
+  const n=pk+100000, up=sideJoints(SIN,corner(1-rot,xc),rot,n+1,1), dn=sideJoints(SOUT,corner(-1-rot,xc),1-rot,n-1,-1);
+  return {J:[...dn.reverse(),corner(-rot,xc),...up], i0:-dn.length};
+}
 const chainMeshes=[];
-for(let i=-CHAIN;i<=CHAIN;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(1.4,0.95),cardMat());m.matrixAutoUpdate=false;scene.add(m);chainMeshes.push(m);}
+for(let i=-CHAIN;i<=CHAIN;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(1.4,0.95),cardMat());m.matrixAutoUpdate=false;m.visible=false;m.frustumCulled=false;scene.add(m);chainMeshes.push(m);}
+const laceGeo=new THREE.BufferGeometry(); laceGeo.setAttribute("position",new THREE.Float32BufferAttribute(new Float32Array((2*CHAIN+1)*4*6),3));
+const laceLines=new THREE.LineSegments(laceGeo,new THREE.LineBasicMaterial({color:0x7a2f1c})); laceLines.frustumCulled=false; scene.add(laceLines);
 // Führungen und Kartengestell
-const HANG=Math.sqrt(CL*CL-0.55*0.55); // Stapel liegt so unter dem Führungsende, dass eine Karte frei zur Stapelkante hängt
-function guide(p0,p1,side){const dx=p1.x-p0.x,dy=p1.y-p0.y,len=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
-  const nx=-Math.sin(a)*side,ny=Math.cos(a)*side;
-  const g=box(len,.03,1.55,M.board,(p0.x+p1.x)/2+nx*0.03,(p0.y+p1.y)/2+ny*0.03,ZH);g.rotation.z=a;
-  for(const z of [-0.78,0.78]){const r=box(len,.06,.03,M.dark,(p0.x+p1.x)/2+nx*0.05,(p0.y+p1.y)/2+ny*0.05,ZH+z);r.rotation.z=a;}}
-guide(GIN0,GIN1,-1); guide(GOUT0,GOUT1,-1);
-{const yIn=GIN1.y-HANG-PILE*DYP-0.03, yOut=GOUT1.y-HANG-PILE*DYP-0.03;
- const x0=Math.min(GIN1.x,GOUT1.x)-0.63, x1=Math.max(GIN1.x,GOUT1.x)+0.63, cx=(x0+x1)/2;
- box(x1-x0,.04,1.6,M.wood,cx,yIn,ZH); box(x1-x0,.04,1.6,M.wood,cx,yOut,ZH);
- for(const x of [x0,x1])for(const z of [-2.06,-0.34]) box(.07,GIN1.y+0.1,.07,M.wood,x,(GIN1.y+0.1)/2,z);
- for(const y of [yIn,yOut,0.3,GIN1.y+0.1])for(const z of [-2.06,-0.34]) box(x1-x0,.05,.05,M.wood,cx,y,z);
+for(const sd of [SIN,SOUT]){
+  const p0=polar(sd.o,sd.a,0.38),len=dist(p0,sd.K)-0.05,mid=polar(p0,sd.a,len/2),nx=Math.sin(sd.a),ny=-Math.cos(sd.a);
+  const g=box(len,.03,1.5,M.board,mid.x+nx*0.045,mid.y+ny*0.045,ZH);g.rotation.z=sd.a;
+  for(const z of [-0.78,0.78]){const r=box(len,.08,.03,M.dark,mid.x+nx*0.03,mid.y+ny*0.03,ZH+z);r.rotation.z=sd.a;}
+}
+{const yb=[SIN,SOUT].map(sd=>sd.py-PILE*DYP-0.03), x0=Math.min(SIN.px,SOUT.px)-0.68, x1=Math.max(SIN.px,SOUT.px)+0.68, cx=(x0+x1)/2, top=SIN.K.y+0.1;
+ [SIN,SOUT].forEach((sd,i)=>box(1.3,.04,1.6,M.wood,sd.px,yb[i],ZH));
+ for(const x of [x0,x1])for(const z of [-2.06,-0.34]) box(.07,top,.07,M.wood,x,top/2,z);
+ for(const y of [yb[0]-0.03,yb[1]-0.03,0.3,top])for(const z of [-2.06,-0.34]) box(x1-x0,.05,.05,M.wood,cx,y,z);
+ for(const x of [x0,x1]) box(.05,.05,1.72,M.wood,x,top,ZH);
  for(const z of [-2.06,-0.34]) box(x0-2.4,.06,.06,M.wood,(x0+2.4)/2,5.45,z);}
-const V2=(x,y)=>({x,y});
-function rigidPt(q,lx,ly,xc){const a=-q*Math.PI/2,c=Math.cos(a),s=Math.sin(a);return V2(xc+lx*c-ly*s,6.5+lx*s+ly*c);}
-const lead=(q,xc)=>rigidPt(q,-S,-S,xc), trail=(q,xc)=>rigidPt(q,-S,S,xc);
-const lerpP=(a,b,f)=>V2(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-// Stapel: Faltrichtung hängt an der absoluten Kartennummer -> im Stapel klappt keine Karte um
-function edge(incoming,near,m){const g=incoming?GIN1:GOUT1;return V2(g.x+(near?-0.55:0.55),g.y-HANG-m*DYP);}
-function pileAB(n,m,inc){return (n%2===0)?[edge(inc,true,m),edge(inc,false,m)]:[edge(inc,false,m),edge(inc,true,m)];}
-function slotAB(k,n,xc){
-  if(k===2) return[trail(1,xc),add(GIN0,UIN,CL)];
-  if(k===3) return[add(GIN0,UIN,CL),GIN1];
-  if(k===-2) return[add(GOUT0,UOUT,CL),lead(-1,xc)];
-  if(k===-3) return[GOUT1,add(GOUT0,UOUT,CL)];
-  if(k===4) return[GIN1,edge(true,(n+1)%2===0,0)];      // frei hängende Karte Stapel -> Führung
-  if(k===-4) return[edge(false,(n-1)%2!==0,0),GOUT1];   // frei hängende Karte Führung -> Ablage
-  return k>0?pileAB(n,k-5,true):pileAB(n,-5-k,false);
-}
-function normA(a){while(a<-Math.PI/2)a+=2*Math.PI;while(a>=1.5*Math.PI)a-=2*Math.PI;return a;}
-function blend(P,Q,f){ // Übergang zweier Lagen: um ein ruhendes Ende klappen, sonst gleiten
-  if(dist(P[1],Q[1])<0.3){const piv=lerpP(P[1],Q[1],f);const a0=normA(Math.atan2(P[0].y-P[1].y,P[0].x-P[1].x)),a1=normA(Math.atan2(Q[0].y-Q[1].y,Q[0].x-Q[1].x));
-    const a=a0+(a1-a0)*f;return[add(piv,{x:Math.cos(a),y:Math.sin(a)},CL),piv];}
-  if(dist(P[0],Q[0])<0.3){const piv=lerpP(P[0],Q[0],f);const a0=normA(Math.atan2(P[1].y-P[0].y,P[1].x-P[0].x)),a1=normA(Math.atan2(Q[1].y-Q[0].y,Q[1].x-Q[0].x));
-    const a=a0+(a1-a0)*f;return[piv,add(piv,{x:Math.cos(a),y:Math.sin(a)},CL)];}
-  return[lerpP(P[0],Q[0],f),lerpP(P[1],Q[1],f)];
-}
-function chainAB(q,n,xc){
-  if(q>=-1&&q<=1) return[lead(q,xc),trail(q,xc)];
-  if(q>1&&q<2){const f=q-1;return[trail(q-1,xc),lerpP(trail(1,xc),slotAB(2,n,xc)[1],f)];}
-  if(q<-1&&q>-2){const f=-1-q;return[lerpP(lead(-1,xc),slotAB(-2,n,xc)[0],f),lead(q+1,xc)];}
-  const k0=q>0?Math.floor(q):Math.ceil(q), f=Math.abs(q-k0);
-  if(f<1e-9) return slotAB(k0,n,xc);
-  const k1=q>0?k0+1:k0-1, P=slotAB(k0,n,xc), Q=slotAB(k1,n,xc);
-  return Math.abs(k0)>=5?[lerpP(P[0],Q[0],f),lerpP(P[1],Q[1],f)]:blend(P,Q,f);
-}
 const _X=new THREE.Vector3(0,0,1),_Y=new THREE.Vector3(),_Z=new THREE.Vector3();
 function updateChain(xc,rot){
-  const lim=5+PILE-1;
-  for(let i=-CHAIN;i<=CHAIN;i++){
-    const m=chainMeshes[i+CHAIN], q=i-rot, n=pick+i+100000;
-    if(q>lim||q<-lim){m.visible=false;continue;}
-    m.visible=true;
-    const [A,B]=chainAB(q,n,xc), a=Math.atan2(B.y-A.y,B.x-A.x), c=Math.cos(a), s=Math.sin(a);
-    _Y.set(c,s,0);_Z.set(-s,c,0);
-    m.matrix.makeBasis(_X,_Y,_Z);
-    m.matrix.setPosition((A.x+B.x)/2-s*0.01,(A.y+B.y)/2+c*0.01,ZH);
+  const {J,i0}=chainJoints(xc,rot,pick), lp=laceGeo.attributes.position.array; let w=0;
+  chainMeshes.forEach(m=>m.visible=false);
+  for(let k=0;k<J.length-1;k++){ // Karte i liegt zwischen Gelenk i-1 und i
+    const A=J[k],B=J[k+1],m=chainMeshes[i0+k+1+CHAIN],a=Math.atan2(B.y-A.y,B.x-A.x),c=Math.cos(a),s=Math.sin(a);
+    if(!m)continue;
+    m.visible=true;_Y.set(c,s,0);_Z.set(-s,c,0);
+    m.matrix.makeBasis(_X,_Y,_Z);m.matrix.setPosition((A.x+B.x)/2-s*0.01,(A.y+B.y)/2+c*0.01,ZH);
+    for(const z of [-0.637,0.637])for(const o of [0.002,0.018]){
+      lp[w++]=A.x-s*o;lp[w++]=A.y+c*o;lp[w++]=ZH+z;lp[w++]=B.x-s*o;lp[w++]=B.y+c*o;lp[w++]=ZH+z;}
   }
+  laceGeo.setDrawRange(0,w/3);laceGeo.attributes.position.needsUpdate=true;
 }
+
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
 function holePos(k,d,w,h){return [w*(0.2+0.2*d)/1.4, h*(0.775-0.2*k)/0.95];}
 function drawCard(ctx,bits,w,h,opt){
@@ -573,9 +573,9 @@ function addRow(){
 const LABELS=[
  ["Lochkarte",()=>new THREE.Vector3(prismMove.position.x-S,7.05,-0.45)],
  ["Kartenprisma",()=>new THREE.Vector3(prismMove.position.x+0.2,7.2,-0.35)],
- ["Zulaufstapel",()=>new THREE.Vector3(GIN1.x+0.3,GIN1.y-HANG+0.15,-0.4)],
- ["Ablagestapel",()=>new THREE.Vector3(GOUT1.x+0.3,GOUT1.y-HANG+0.15,-0.4)],
- ["Kartenführung",()=>new THREE.Vector3((GIN0.x+GIN1.x)/2+0.2,(GIN0.y+GIN1.y)/2,-0.4)],
+ ["Zulaufstapel",()=>new THREE.Vector3(SIN.px+0.3,SIN.py+0.1,-0.4)],
+ ["Ablagestapel",()=>new THREE.Vector3(SOUT.px+0.3,SOUT.py+0.1,-0.4)],
+ ["Kartenführung",()=>new THREE.Vector3((SIN.o.x+SIN.K.x)/2,(SIN.o.y+SIN.K.y)/2,-0.4)],
  ["Nadeln",()=>new THREE.Vector3(0.62,6.86,-0.5)],
  ["Federkasten",()=>new THREE.Vector3(-0.75,7.08,-0.5)],
  ["Platinen (Haken)",()=>new THREE.Vector3(-0.45,7.35+griffe.position.y*0.5,-0.55)],
@@ -608,7 +608,7 @@ const CAMS={
  all:[[9.2,7.6,10.4],[0.7,4.3,-0.6]],
  head:[[3.6,8.2,2.6],[0.3,6.6,-1.2]],
  card:[[0.5,8.9,1.3],[0.75,6.5,-1.2]],
- chain:[[7.6,6.6,6.4],[2.7,6.0,-1.2]],
+ chain:[[7.2,7.2,8.6],[2.9,5.6,-1.2]],
  shed:[[2.8,3.0,3.8],[0,2.05,0.1]]
 };
 let camAnim=null;
