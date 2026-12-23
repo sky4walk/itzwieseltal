@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNIVAC-I-Werkbank</title>
+<style>
+:root{--bg:#1c2025;--fg:#e6e2d8;--dim:#98a1aa;--card:#262b32;--line:#39414b;--acc:#e9b872;--paper:#f6f1e2;--ink:#23211c}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline}
+h1{margin:0;font-size:1.4rem}
+header p{margin:0;color:var(--dim);font-size:.9rem}
+a{color:var(--acc)}
+main{max-width:1360px;margin:0 auto;padding:12px 16px 30px}
+h2{font-size:1rem;margin:0 0 8px;color:var(--acc)}
+h3{font-size:.92rem;margin:12px 0 6px;color:#d8c9a6}
+.mono,pre,code,textarea.code,.regs td,.dis td,.mem td{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;position:sticky;top:0;z-index:5}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+button.b,select,input[type=number],input[type=text]{background:#323943;color:var(--fg);border:1px solid #4a535e;border-radius:5px;padding:5px 9px;font:inherit;font-size:.86rem;max-width:100%}
+button.b{cursor:pointer;white-space:nowrap}
+button.b:hover{border-color:var(--acc)}
+button.b.on{background:#5b4416;border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+label.ck{font-size:.86rem;color:var(--dim);display:inline-flex;align-items:center;gap:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 0;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--dim);padding:7px 14px;font:inherit;cursor:pointer;border-radius:6px 6px 0 0}
+.tabs button.act{background:var(--card);border-color:var(--line);color:var(--fg)}
+.tab{display:none;padding-top:14px}
+.tab.act{display:block}
+.bench{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+@media (max-width:980px){.bench{grid-template-columns:minmax(0,1fr)}}
+.bench>div{min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card+.card,.scopebox+.card,.console+.card{margin-top:14px}
+.hint{font-size:.82rem;color:var(--dim);margin:6px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+kbd{background:#333a43;border:1px solid #4a525c;border-radius:3px;padding:0 4px;font-size:.8rem;color:var(--fg)}
+/* Bedienpult */
+.console{background:linear-gradient(#5d6a70,#3d474c);border-radius:12px;padding:12px;box-shadow:0 6px 18px #0008,inset 0 1px 0 #ffffff22}
+.lamps{background:#d9d5c7;border-radius:6px;padding:8px 10px;color:#2a2a2a;overflow-x:auto}
+.lr{display:flex;align-items:center;gap:8px;min-width:440px;padding:2px 0}
+.lr .nm{width:5.9em;font-size:.7rem;font-weight:700;letter-spacing:.02em;line-height:1.1}
+.lr .oc{width:4.6em;font:.82rem ui-monospace,Consolas,monospace;text-align:right}
+.lr .ls{display:flex;gap:3px}
+.lr i{width:14px;height:14px;border-radius:50%;background:#4a3d2b;box-shadow:inset 0 2px 2px #0009,0 0 0 1px #a9a18a}
+.lr i.g{margin-left:5px}
+.lr i.on{background:radial-gradient(circle at 40% 35%,#fffbe8,#ffd36b 45%,#e08a1e 85%);box-shadow:0 0 7px 2px #ffb94a88,0 0 0 1px #a9a18a}
+.sw{display:flex;gap:3px}
+.sw button{width:14px;height:20px;padding:0;border:1px solid #6c675a;border-radius:3px;background:linear-gradient(#8f897a 50%,#f4f1e8 50%);cursor:pointer}
+.sw button.on{background:linear-gradient(#f4f1e8 50%,#8f897a 50%)}
+.sw button.g{margin-left:5px}
+.pk{min-width:50px;min-height:34px;border-radius:4px;border:1px solid #6c675a;background:linear-gradient(#fbfaf5,#d6d0c0);box-shadow:0 3px 0 #918a76,0 4px 6px #0004;cursor:pointer;font:700 .66rem system-ui;letter-spacing:.03em;padding:3px 7px;color:#2a2a2a}
+.pk:active{transform:translateY(2px);box-shadow:0 1px 0 #918a76}
+.pk.red{background:linear-gradient(#f08a80,#c4473d);color:#fff}
+.pk.grn{background:linear-gradient(#a5e3a0,#4f9e48);color:#fff}
+.pk.lit{background:linear-gradient(#fff6c8,#f2c34a);box-shadow:0 3px 0 #918a76,0 0 12px 3px #ffcf5a}
+.keys{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+.mir{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+@media (max-width:560px){.mir{grid-template-columns:1fr}}
+.mirb{background:#d9d5c7;border-radius:6px;padding:8px;color:#2a2a2a;text-align:center}
+.mirb b{display:block;font-size:.68rem;letter-spacing:.05em;margin-bottom:4px}
+.dig{display:inline-flex;gap:3px;margin-bottom:6px}
+.dig button{width:24px;height:30px;border:1px solid #6c675a;border-radius:3px;background:#f7f4ea;font:700 1rem ui-monospace,Consolas,monospace;cursor:pointer;color:#23211c;padding:0}
+#quick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+/* Papier */
+.flexo{background:#3b3f44;border-radius:10px;padding:10px;box-shadow:0 6px 18px #0008}
+.platen{height:14px;border-radius:7px;background:linear-gradient(#111,#444 40%,#111);margin:0 -4px}
+.paper{background:var(--paper);color:var(--ink);height:260px;overflow:auto;padding:10px 14px 24px;font:15px/1.3 "Courier New",Courier,ui-monospace,monospace;white-space:pre;border-radius:0 0 4px 4px}
+.paper sup{font-size:.72em;line-height:0}
+.paper .r{color:#b3261e}
+.paper .os{display:inline-block;position:relative}
+.paper .os b{position:absolute;left:0;font-weight:400}
+#log{max-height:150px;overflow:auto;font:.8rem/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:#cfd6dc}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>div{min-width:0}
+.two>.card{margin-top:0}
+.dbg+.card{margin-top:14px}
+textarea.code{width:100%;min-height:460px;background:#14181c;color:#e8e4da;border:1px solid #4a535e;border-radius:6px;padding:8px;font-size:.84rem;line-height:1.35;tab-size:8;resize:vertical;white-space:pre;overflow:auto}
+textarea.small{min-height:200px}
+pre.list{background:#14181c;border:1px solid #39414b;border-radius:6px;padding:8px;font-size:.78rem;max-height:420px;overflow:auto;margin:6px 0 0}
+.err{color:#ff8b7a;font-size:.85rem;white-space:pre-wrap}
+.ok{color:#8fe39b;font-size:.85rem}
+.drop{border:2px dashed #4a535e;border-radius:8px;padding:12px}
+body.over .drop,body.over .scopebox{outline:3px dashed var(--acc)}
+canvas.tape{width:100%;height:76px;display:block;background:#1a1d21;border-radius:4px;margin-top:6px}
+/* Debugger */
+.dbg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
+@media (max-width:980px){.dbg{grid-template-columns:minmax(0,1fr)}}
+.dbg>div{min-width:0}
+.regs{width:100%;border-collapse:collapse;font-size:.84rem}
+.regs td{padding:3px 6px;border-bottom:1px solid #313840}
+.regs td.n{font-family:inherit;color:var(--dim)}
+.regs td.ev{cursor:text;white-space:nowrap}
+.regs td.ev:hover{background:#3a434e}
+.scroll{overflow-x:auto}
+.dis{width:100%;border-collapse:collapse;font-size:.82rem}
+.dis td{padding:1px 6px;white-space:nowrap}
+.dis td.g{width:1.2em;text-align:center;cursor:pointer;color:#555d66}
+.dis td.g:hover,.dis tr.bp td.g{color:#e05050}
+.dis tr.cur{background:#6b4a12;color:#fff}
+.dis td.sy{color:#9fc6e0}
+.dis td.cm{color:var(--dim);max-width:26em;overflow:hidden;text-overflow:ellipsis}
+.mem{border-collapse:collapse;font-size:.8rem;width:100%}
+.mem th{color:var(--dim);font-weight:400;padding:1px 4px;text-align:left}
+.mem td{padding:1px 4px;cursor:pointer;border-radius:3px}
+.mem td:hover{background:#3a434e}
+.mem td.pc{background:#6b4a12;color:#fff}
+.mem td.nz{color:#f3e6c4}.mem td.z{color:#5f6871}
+#coremap{width:100%;max-width:512px;image-rendering:pixelated;display:block;border:1px solid var(--line);border-radius:4px;cursor:crosshair}
+.chip{display:inline-block;background:#323943;border:1px solid #4a535e;border-radius:12px;padding:1px 8px;font-size:.8rem;cursor:pointer;margin:2px;color:var(--fg)}
+table.info{border-collapse:collapse;font-size:.86rem;margin:6px 0;display:block;overflow-x:auto}
+table.info td,table.info th{border:1px solid #39414b;padding:3px 8px;text-align:left;vertical-align:top}
+table.info th{color:var(--acc);font-weight:600}
+.prose{max-width:900px}.prose p{margin:6px 0 10px}
+details{margin-top:8px}summary{cursor:pointer;color:#d8c9a6}
+footer{color:var(--dim);font-size:.85rem;text-align:center;padding:16px;border-top:1px solid var(--line)}
+#dlg{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:30}
+#dlg.on{display:flex}
+#dlg>div{background:var(--card);border:1px solid var(--acc);border-radius:8px;padding:16px;max-width:480px;width:calc(100% - 32px)}
+#dlg p{margin:0 0 10px;white-space:pre-wrap}#dlg input{width:100%;margin-bottom:10px;font-size:16px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#3a3222;border:1px solid var(--acc);color:#fff;padding:8px 14px;border-radius:6px;font-size:.9rem;opacity:0;transition:opacity .3s;pointer-events:none;z-index:40;max-width:90vw}
+#toast.show{opacity:1}
+:fullscreen .scopebox{border-radius:0}
+.scopebox:fullscreen{display:flex;flex-direction:column;justify-content:center;border-radius:0;overflow:auto}
+.scopebox:fullscreen #crt{max-width:min(96vw,84vh)}
+@media (max-width:760px){.toolbar{position:static}.toolbar .sep{display:none}.lr{min-width:0;gap:5px}.lr i,.sw button{width:10px}.lr i{height:10px}.lr .ls,.sw{gap:1px}.lr i.g,.sw button.g{margin-left:3px}.lr .nm{width:4.6em;font-size:.64rem}.lr .oc{width:3.6em;font-size:.72rem}.knob{grid-template-columns:1fr auto auto auto}.knob input[type=range]{grid-column:1/-1;grid-row:2}}
+
+.cons{background:linear-gradient(#8d9aa0,#5f6b71);border-radius:10px;padding:12px;box-shadow:0 6px 18px #0008,inset 0 1px 0 #ffffff55;color:#14181a}
+.brand{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0 2px 10px;color:#14181a}
+.brand b{letter-spacing:.3em;font-size:1rem}.brand span{font-size:.82rem;text-align:right}
+.pan{background:#e4e1d6;border-radius:6px;padding:8px 10px;margin-bottom:8px;color:#22261f}
+.lampgrid{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:space-between}
+.lg{font-size:.68rem;font-weight:600;text-align:center;line-height:1.2}
+.lg .r{display:flex;gap:2px;justify-content:center;margin-bottom:3px}
+.lg i,.one i{display:inline-block;width:12px;height:12px;border-radius:50%;background:#5a4a33;box-shadow:inset 0 2px 2px #0008,0 0 0 1px #99927d}
+.lg i.on,.one i.on{background:radial-gradient(circle at 40% 35%,#fff6df,#ff9d4d 45%,#d5501a 88%);box-shadow:0 0 7px 2px #ff8a3c88,0 0 0 1px #99927d}
+.lg .ch{font:700 1rem ui-monospace,Consolas,monospace;display:block}
+.ones{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}.one{display:inline-flex;gap:5px;align-items:center;font-size:.7rem;font-weight:600}
+.pk.on{background:linear-gradient(#fff6c8,#f2c34a);box-shadow:0 3px 0 #918a76,0 0 9px 2px #ffcf5a}
+.pk.sm{min-width:28px;min-height:26px;padding:2px 6px}
+.krow{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:8px;font-size:.7rem;font-weight:600;color:#22261f}
+.krow .lab{min-width:9.5em}
+.keyin{display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap}
+.keyin input{flex:1;min-width:9em;font:700 1.05rem ui-monospace,Consolas,monospace;letter-spacing:.12em;padding:8px 10px;background:#fbf9f0;color:#1c1c18;border:2px solid #4a535e}
+.keyin.rdy input{border-color:#ff8a3c;box-shadow:0 0 0 3px #ff8a3c55}
+#status{margin-top:10px;font-size:.95rem;min-height:1.5em;color:#14181a;font-weight:600}
+#status.al{color:#8d1408}
+canvas.wide{width:100%;display:block;border-radius:6px}
+.servos{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:12px}
+.servo{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.servo h3{margin:0 0 4px}.servo .bar{margin-top:6px}.servo button.b{padding:3px 7px;font-size:.8rem}
+.steps{border-collapse:collapse;font:.82rem ui-monospace,Consolas,monospace;width:100%}.steps td,.steps th{padding:2px 8px;text-align:left;white-space:pre}.steps th{color:var(--acc);font-weight:600}.steps tr.s td{border-top:1px solid #39414b}
+.hsp{background:repeating-linear-gradient(#f7f5ea 0 40px,#dfeadd 40px 80px);color:#1d211b;font:13px/20px "Courier New",Courier,monospace;padding:0 14px 20px;height:300px;overflow:auto;white-space:pre;border-radius:4px}
+@media (max-width:560px){.krow .lab{min-width:100%}}
+label.ck{min-width:0;max-width:100%}label.ck select{min-width:0;flex:0 1 auto}
+#kbd{margin-top:10px}#kbd>div{display:flex;justify-content:center;gap:5px;margin-bottom:5px}
+#kbd button{flex:1 1 0;max-width:52px;min-width:0;height:34px;padding:0;border-radius:5px;border:1px solid #191c1f;background:linear-gradient(#f2efe4,#cfc9b8);box-shadow:0 2px 0 #857f6d;color:#23211c;font:700 .82rem system-ui;cursor:pointer}
+#kbd button:active{transform:translateY(2px);box-shadow:none}#kbd>div:nth-child(5) button{max-width:110px;font-size:.72rem}#kbd button.w{flex-grow:2;max-width:190px!important}#kbd>div:nth-child(6) button{background:linear-gradient(#aebcc4,#8696a0);font-size:.68rem;max-width:62px}
+#tankLeg i{display:inline-block;width:11px;height:11px;border-radius:2px;margin:0 4px 0 8px;vertical-align:-1px}#tankLeg i:first-child{margin-left:0}
+#l1 i,#l2 i,#l4 i,#l5 i,#l6 i{cursor:pointer}
+#checks{display:flex;flex-wrap:wrap;gap:6px 4px}.chk{flex:1 1 46px;font:600 .6rem/1.15 system-ui;text-align:center;cursor:help}.chk i,#pwr .one i{display:inline-block;width:12px;height:12px;border-radius:50%;background:#5a4a33;box-shadow:inset 0 2px 2px #0008,0 0 0 1px #99927d}.chk i{display:block;margin:0 auto 3px}
+.chk i.on{background:radial-gradient(circle at 40% 35%,#fff,#ff5a4a 45%,#b80f0a 88%);box-shadow:0 0 9px 3px #ff3a2a99,0 0 0 1px #99927d}
+#pHeat.on,#pDC.on,#pRdy.on{background:radial-gradient(circle at 40% 35%,#fff,#6fe08a 45%,#1d8a3c 88%)!important}
+#matrix{margin:8px auto 0;padding:6px 10px;background:#2c3431;border-radius:5px;width:max-content;max-width:100%}#matrix div{display:flex;justify-content:flex-end;gap:2px}#matrix b{width:20px;text-align:center;font:600 .8rem ui-monospace,Consolas,monospace;color:#7f8a84}#matrix b.on{color:#ffb45c;text-shadow:0 0 7px #ff8a3c}
+.krow.dk{color:var(--dim)}#kbd button.sb{max-width:430px!important}
+#kbd>div:nth-child(6) button{background:linear-gradient(#f2efe4,#cfc9b8);max-width:none}#kbd>div:nth-child(7) button{background:linear-gradient(#aebcc4,#8696a0);font-size:.68rem;max-width:62px}
+
+.chk button{display:block;width:12px;height:17px;margin:4px auto 0;padding:0;border:0;border-radius:5px;background:linear-gradient(#f4f1e6 0 8px,#6b675a 8px);box-shadow:0 0 0 1px #5c584c;cursor:pointer}.chk button[aria-pressed=true]{background:linear-gradient(#6b675a 0 9px,#43c46b 9px)}
+#errs{margin:10px 0 0}.jw i{width:15px;height:15px}.jw.g i.on{background:radial-gradient(circle at 40% 35%,#fff,#43d670 50%,#0b7a30)}.jw.o i.on{background:radial-gradient(circle at 40% 35%,#fff,#ff9d2e 50%,#b35a00)}.jw.w i.on{background:radial-gradient(circle at 40% 35%,#fff,#f4f7ff 60%,#aab4c8)}
+.lampgrid{column-gap:4px}.lampgrid .lg{font-size:.6rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>UNIVAC-I-Werkbank</h1>
+  <p>Eckert-Mauchlys Großrechner von 1951 mit Quecksilberspeicher, Magnetbändern und Bedienpult, nachgebaut im Browser.</p>
+  <p>Mehr auf <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com" target="_blank" rel="noopener">zwieselbrau.wordpress.com</a></p>
+</header>
+<main>
+<div class="toolbar">
+  <button class="b" id="bRun" title="F2">▶ Start</button>
+  <button class="b" id="bStep" title="Ein Befehl (F4)">⏭ Einzelschritt</button>
+  <button class="b" id="bFrame" title="1/60 Sekunde weiterlaufen">+1 Bild</button>
+  <button class="b" id="bReset" title="Programm und Bänder neu laden und starten">↺ Reset</button>
+  <button class="b" id="bCold" title="Speicher, Register und Bänder leeren">⏻ Kaltstart</button>
+  <span class="sep"></span>
+  <label class="ck">Tempo <select id="speed"><option value="0.001">1/1000×</option><option value="0.01">1/100×</option><option value="0.1">1/10×</option><option value="1" selected>1× Echtzeit</option><option value="2">2×</option><option value="10">10×</option><option value="100">100×</option><option value="0">Turbo</option></select></label>
+  <label class="ck">Modell <select id="model"><option value="1959">1959 · 63 Zeichen</option><option value="1951">1951 · mit Umschaltung</option></select></label>
+  <span class="sep"></span>
+  <button class="b" id="bSave">💾 Zustand sichern</button>
+  <button class="b" id="bLoad">📂 Datei laden</button>
+  <label class="ck">Platz <select id="slot"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+  <button class="b" id="bQS" title="Schnellspeichern (Bild↓)">⇣ Platz</button>
+  <button class="b" id="bQL" title="Schnellladen (Ende)">⇡ Platz</button>
+  <span class="sep"></span>
+  <button class="b" id="bBundle">📦 Alles in einer HTML-Datei</button>
+  <label class="ck"><input type="checkbox" id="bundleState" checked> mit Spielstand</label>
+  <span class="sep"></span>
+  <button class="b" id="bShot" title="Papier als PNG" aria-label="Bildschirmfoto">📷</button>
+  <button class="b" id="bFull" title="Vollbild" aria-label="Vollbild">⛶</button>
+  <label class="ck" title="Lautsprecher am Datenbus, nur bei 1× hörbar"><input type="checkbox" id="sound"> Ton</label>
+</div>
+<input type="file" id="file" multiple hidden>
+<nav class="tabs" id="tabs">
+  <button data-t="werk" class="act">Werkbank</button>
+  <button data-t="prog">Programme &amp; Assembler</button>
+  <button data-t="tape">Bänder &amp; Drucker</button>
+  <button data-t="alu">Rechenwerk</button>
+  <button data-t="dbg">Debugger</button>
+  <button data-t="info">Info &amp; Tasten</button>
+</nav>
+
+<section class="tab act" id="tab-werk"><div class="bench" id="bench">
+  <div>
+    <div class="cons">
+      <div class="brand"><b>UNIVAC</b><span id="progName">–</span></div>
+      <div class="krow" style="margin:0 0 8px" id="pwr"><span class="one"><i id="pHeat"></i></span><button class="pk sm" id="bHeat">HEATERS ON</button><span class="one"><i id="pDC"></i></span><button class="pk sm" id="bDC">D.C. ON</button><span class="one"><i id="pRdy"></i>READY</span><span class="one"><i id="oPMC"></i>PMC</span><label><input type="checkbox" id="oInh"> INHIBIT PMC</label>
+        <label>SPEAKER <select id="spk"><option value="off">OFF</option><option value="hsb">HSB</option><option value="stall">STALL</option></select></label></div>
+      <div class="pan"><div id="checks"></div>
+        <div class="krow" id="errs"><label><input type="checkbox" id="oMD"> MASTER DELETE</label><button class="pk sm" id="kISC" title="Lesefehler löschen">I.S. ERROR CLEAR</button><button class="pk sm" id="kOSC" title="Schreibfehler löschen">O.S. ERROR CLEAR</button><label>AUTOMATIC RE-READ <select id="oRR"><option value="n">NORMAL</option><option value="l">LOCK OUT</option></select></label><span class="one"><i id="oRRL"></i>AUTO RE-READ</span><span class="one jw g"><i id="jDel"></i>ERROR DELETE</span><span class="one jw o"><i id="jIos"></i>INTERRUPTED OP.</span><span class="one jw w"><i id="jBp"></i>BREAKPOINT</span></div></div>
+      <div class="pan"><div class="lampgrid" id="lamps"></div><div id="matrix" aria-label="Erste Befehlsstelle als Zeichen"></div><div class="ones" id="ones"></div></div>
+      <div class="krow"><button class="pk grn" id="kStart" title="Start-Taste der Pultschreibmaschine">START</button><button class="pk red" id="kStop">STOP</button>
+        <label>INTERRUPTED OPERATION <select id="ios" title="Betriebsart des Starts"><option value="n">NORMAL</option><option value="i">ONE INSTRUCTION</option><option value="o">ONE OPERATION</option><option value="s">ONE STEP</option><option value="a">ONE ADDITION</option></select></label>
+        <button class="pk" id="kClC" title="Befehlszähler auf 000">CLEAR C</button><button class="pk" id="kCR" title="Ein Befehlswort von Hand in das Steuerregister tippen">SCI CR</button><button class="pk" id="kFill" title="Wörter ab der Zelle des Befehlszählers von Hand eintippen">FILL</button></div>
+      <div class="krow"><label>RETAIN <select id="oRet" title="Zähler festhalten"><option value="n">NORMAL</option><option value="c">RETAIN C</option><option value="i">RETAIN I</option></select></label><button class="pk" id="kCY" title="Zurück auf α: das laufende Befehlspaar verwerfen">CLEAR CY</button><button class="pk" id="kPC" title="Zerlegte Multiplikation oder Division abbrechen">CLEAR PC</button><button class="pk" id="kGen" title="Register und Befehlszähler löschen, Speicher bleibt">GENERAL CLEAR</button><button class="pk" id="kMem" title="Hauptspeicher löschen">MEMORY CLEAR</button><button class="pk" id="kIO" title="Pufferregister rI und rO löschen">CLEAR I AND O</button></div>
+      <div class="krow"><span class="lab">INITIAL TAPE SELECTOR</span><span id="iTape"></span><button class="pk" id="kIR" title="Ersten Block vom gewählten Band nach 000–059 lesen">INITIAL READ</button></div>
+      <div class="krow"><span class="lab">CONDITIONAL TRANSFER BREAKPOINT</span><span id="cbp"></span></div>
+      <div class="krow"><span class="lab">OUTPUT SELECTOR</span><span id="osel"></span></div>
+      <div class="krow"><label>OUTPUT <select id="omode"><option value="normal">NORMAL</option><option value="break">BREAKPOINT</option><option value="skip">SKIP</option></select></label>
+        <label>TRANSFER <select id="oforce"><option value="normal">NORMAL</option><option value="jump">TRANSFER</option><option value="no">NO TRANSFER</option></select></label>
+        <label><input type="checkbox" id="oComma"> COMMA BREAKPOINT</label><label title="Steuerzeichen sichtbar drucken"><input type="checkbox" id="oDigit"> COMPUTER DIGIT</label></div>
+      <div id="status" role="status">Bereit.</div>
+    </div>
+    <div class="flexo" style="margin-top:14px">
+      <div class="platen"></div>
+      <div class="paper" id="paper" tabindex="0" aria-label="Papier der Pultschreibmaschine"></div>
+      <div class="keyin" id="keyin"><input type="text" id="key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="12 Zeichen" aria-label="Pulttastatur, ein Wort zu 12 Zeichen"><button class="b" id="keyGo">Wort freigeben</button></div>
+      <div id="kbd" role="group" aria-label="Tasten der Pultschreibmaschine"></div>
+      <div class="bar" id="quick"></div>
+      <div class="bar"><button class="b" id="pClear">Papier abreißen</button><button class="b" id="pTxt">als .txt</button><button class="b" id="pPng">als PNG</button>
+        <label class="ck" title="Original: zehn Anschläge in der Sekunde"><input type="checkbox" id="fast" checked> Schreibmaschine beschleunigt</label></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Programm</h2>
+      <div class="bar" style="margin-top:0"><select id="lib" style="flex:1;min-width:0" aria-label="Programm wählen"></select><button class="b" id="libRun">Laden &amp; starten</button></div>
+      <p class="hint" id="libInfo" style="font-size:.88rem;color:#cfd6dc"></p>
+      <p class="hint" id="libHow" style="font-size:.88rem"></p>
+    </div>
+    <div class="card"><h2>Quecksilberspeicher</h2>
+      <canvas class="wide" id="tank" width="800" height="330" aria-label="100 Leitungen zu 10 Wörtern"></canvas>
+      <p class="hint" id="tankInfo">100 Leitungen zu je 10 Wörtern. Der Strich zeigt das Wort, das gerade an den Toren steht.</p>
+      <p class="hint" id="tankLeg"><i style="background:#5fe08a"></i>Befehl <i style="background:#ffc23c"></i>gelesen <i style="background:#ff6a4a"></i>geschrieben <i style="background:#e05cff"></i>lange gewartet (ab 6 Minorzyklen)</p>
+      <p class="hint mono" id="tankStat"></p></div>
+    <div class="card"><h2>Uniservos</h2><canvas class="wide" id="reels" width="800" height="150" aria-label="Bandgeräte 1 bis 10"></canvas></div>
+    <div class="card"><h2>Register</h2><table class="regs"><tbody id="mini"></tbody></table></div>
+    <div class="card"><h2>Monitor</h2><canvas class="wide" id="scope" width="800" height="120" aria-label="Impulse des gewählten Registers"></canvas>
+      <div class="krow dk"><span class="lab">REGISTER SELECTOR</span><span id="rsel"></span></div>
+      <div class="krow dk"><span class="lab">MEMORY SELECTOR HUNDREDS</span><span id="mselH"></span></div>
+      <div class="krow dk"><span class="lab">MEMORY SELECTOR TENS</span><span id="mselT"></span></div>
+      <div class="bar"><label class="ck" hidden>Register <select id="scopeSel"><option value="HS">HSB</option><option>rA</option><option>rX</option><option>rL</option><option>rF</option><option>CR</option><option>C</option><option>rV</option><option>rY</option><option value="SYI">SYI (Pulteingabe)</option><option value="mem">Quecksilberleitung</option></select></label><span class="hint" id="scopeInfo" style="margin:0"></span></div>
+      <p class="hint">So läuft das Wort im Register um: niedrigste Stelle links, je Zeichen sieben Impulsplätze. Der letzte ist der Prüfimpuls.</p></div>
+    <div class="card"><h2>Störung einspielen</h2>
+      <p class="hint" style="margin-top:0">Rechenwerk und Register der UNIVAC waren doppelt vorhanden und wurden laufend verglichen. Hier löst du einen Fehler aus und siehst, ob ihn die Prüfschaltung findet.</p>
+      <div class="bar"><button class="b" id="fMem">Impuls im Speicher kippen</button><select id="fSel" aria-label="Prüfschaltung"></select><button class="b" id="fGo">auslösen</button></div>
+      <p class="hint" id="fInfo"></p></div>
+    <div class="card"><h2>Meldungen</h2><div id="log" aria-live="polite">–</div></div>
+  </div>
+</div></section>
+
+<section class="tab" id="tab-prog"><div class="two">
+  <div class="card"><h2>Quelltext</h2>
+    <textarea class="code" id="src" spellcheck="false" aria-label="Assembler-Quelltext"></textarea>
+    <div class="bar"><button class="b" id="aRun">Übersetzen &amp; starten</button><button class="b" id="aChk">Nur prüfen</button><button class="b" id="aTape" title="Schreibt Lader und Programm auf Uniservo 1 und drückt INITIAL READ">Auf Band 1, dann Initial Read</button></div>
+    <div class="bar"><button class="b" id="aFromLib">Quelltext des gewählten Programms</button><button class="b" id="aDis">Speicher → Quelltext</button><button class="b" id="aSave">Quelltext speichern</button></div>
+  </div>
+  <div class="card"><h2>Ergebnis</h2><div id="aMsg" class="hint">Noch nicht übersetzt.</div><pre class="list" id="aList"></pre>
+    <details open><summary>Kurzreferenz</summary><pre class="list" style="max-height:none">marke:  B  wert   A  eins   ; zwei Befehle je Zeile, Kommentar
+        05 000    K  000    ; Schieben und Bandbefehle: zwei Ziffern
+        START marke         ; Startadresse
+        ORG 100             ; Adresse festlegen
+        KANAL               ; auf volle Zehneradresse vorrücken
+        ZAHL 17 -3 .25      ; ganze Zahl (rechts) oder Bruch
+        WORT "ΔΔUNIVACΔIr"  ; ein Wort zu 12 Zeichen
+        TEXT "…"            ; Text, mit i aufgefüllt
+        LEER 60             ; Zellen mit Nullen
+        KONSTANTEN          ; Platz für #17, #.5, #"TEXT"
+Adressen: 123, marke, marke+4, * (eigene Zeile), #konstante
+
+Zeichen: Δ Leerzeichen (auch als _)   r Zeilenumbruch
+         t Tabulator   i Auslassen   Σ Druckerhalt
+
+→ Register   B L F V Y         → Speicher  C H G J W Z R
+Rechnen      A S X M N P D     Schieben    0n ;n (links)
+Ausblenden   E (Stellen, an denen rF ungerade ist)  -n .n (rechts)
+Springen     U  Q (rA = rL)  T (rA > rL)   Halt 90   Nichts 00
+Pult         10m eintippen   50m drucken   ,0 Haltepunkt
+Band n       1n lesen  2n rückwärts  30m rI → Speicher
+             3nm und 4nm: beides  5nm schreiben  7nm Uniprinter
+             6n zurückspulen  8n zurückspulen und sperren
+Ein Minus an zweiter Stelle (A- S- X- D-) hält beim Überlauf an.</pre></details></div>
+</div></section>
+
+<section class="tab" id="tab-tape">
+  <div class="card drop"><h2>Dateien laden</h2>
+    <p class="hint" style="margin-top:0">Dateien hierher ziehen oder <button class="b" id="tLoad">auswählen</button>. Erkannt werden <code>.uvt .txt</code> (Bänder, ein Wort je Zeile), <code>.uni</code> (Quelltext), <code>.json</code> (Zustand) sowie <code>.zip</code> und <code>.gz</code>. Bänder kommen auf das erste freie Gerät ab Uniservo 2.</p></div>
+  <div class="servos" id="servos"></div>
+  <div class="two" style="margin-top:14px">
+    <div class="card"><h2>Unityper: Band beschreiben</h2>
+      <textarea class="code small" id="tText" spellcheck="false" aria-label="Bandinhalt, ein Wort je Zeile"></textarea>
+      <div class="bar"><label class="ck">auf Uniservo <select id="tN"></select></label><button class="b" id="tPunch">Band beschreiben</button><button class="b" id="tShow">Bandinhalt anzeigen</button></div>
+      <p class="hint">Ein Wort zu 12 Zeichen je Zeile, 60 Wörter ergeben einen Block. Der letzte Block wird mit ZZZZZZZZZZZZ aufgefüllt, das war das übliche Endezeichen.</p></div>
+    <div class="card"><h2>Schnelldrucker</h2>
+      <div class="hsp" id="hsp" tabindex="0" aria-label="Endlospapier"></div>
+      <div class="bar"><label class="ck">Band von Uniservo <select id="hN"></select></label><button class="b" id="hGo">Drucken</button><button class="b" id="hClr">Papier abreißen</button><button class="b" id="hTxt">als .txt</button><button class="b" id="hPng">als PNG</button></div>
+      <p class="hint">Druckt je 10 Wörter eine Zeile mit 120 Zeichen. Das Original war ein eigenes Gerät neben dem Rechner und schaffte 600 Zeilen in der Minute.</p></div>
+  </div>
+</section>
+
+<section class="tab" id="tab-alu"><div class="two">
+  <div class="card"><h2>Multiplizieren und Dividieren, Zyklus für Zyklus</h2>
+    <div class="bar"><label class="ck">Befehl <select id="uOp"><option value="M">M multiplizieren, gerundet</option><option value="P">P multiplizieren, 22 Stellen</option><option value="N">N negativ multiplizieren</option><option value="D">D dividieren</option></select></label></div>
+    <div class="bar"><label class="ck">rL <input type="text" id="uL" class="mono" value="011111111111" maxlength="12" style="width:11em"></label><label class="ck">(m) <input type="text" id="uX" class="mono" value="-12345678901" maxlength="12" style="width:11em"></label></div>
+    <div class="bar"><button class="b" id="uGo">Rechnen</button><button class="b" id="uLast">Letzte Rechnung der Maschine</button></div>
+    <div id="uRes" class="mono" style="margin-top:10px;white-space:pre-wrap"></div>
+    <div class="prose"><p>Vorn steht das Vorzeichen, dahinter elf Stellen eines Bruchs: <code>011111111111</code> bedeutet 0,11111111111.</p>
+    <p><b>Multiplizieren:</b> Zuerst bildet das Rechenwerk das Dreifache von rL und legt es in rF ab. Danach genügen für jede Ziffer des Multiplikators höchstens vier Additionen: Die 8 wird zu 3+3+1+1. Nach jeder Ziffer rücken rA und rX eine Stelle nach rechts.</p>
+    <p><b>Dividieren:</b> Der Teiler wird abgezogen, bis der Rest negativ wird. Die Maschine stellt den Rest nicht wieder her, sondern addiert bei der nächsten Stelle, bis er wieder positiv ist. Der Stern markiert den Vorzeichenwechsel.</p></div>
+  </div>
+  <div class="card"><h2>Ablauf</h2><div class="scroll" style="max-height:640px;overflow:auto"><table class="steps"><tbody id="uTab"></tbody></table></div></div>
+</div></section>
+
+<section class="tab" id="tab-dbg">
+  <div class="bar" style="margin:0 0 12px"><button class="b" id="dRun">▶ Start</button><button class="b" id="dStep">Einzelschritt</button><button class="b" id="dPair" title="Bis zur nächsten Speicherzeile">Ganze Zeile</button><button class="b" id="dOver" title="Bei R … U …: läuft, bis das Unterprogramm zurückkehrt">Schritt über</button>
+    <label class="ck">bis Zeile <input type="text" id="dTo" style="width:90px" placeholder="Adresse"></label><button class="b" id="dToGo">Lauf</button></div>
+  <div class="dbg">
+  <div>
+    <div class="card"><h2>Register</h2><div class="scroll"><table class="regs"><tbody id="regs"></tbody></table></div><p class="hint">Klick auf einen Wert ändert ihn.</p></div>
+    <div class="card"><h2>Haltepunkte und Wächter</h2><div id="bps"></div>
+      <div class="bar"><input type="text" id="bpA" style="width:110px" placeholder="Adresse, Marke" aria-label="Adresse oder Marke"><button class="b" id="bpAdd">Haltepunkt</button><button class="b" id="wrAdd">Schreibwächter</button><button class="b" id="rdAdd">Lesewächter</button></div></div>
+    <div class="card"><h2>Ein- und Ausgabe</h2><table class="regs"><tbody id="devs"></tbody></table></div>
+  </div>
+  <div>
+    <div class="card"><h2>Programm</h2><div class="bar" style="margin:0 0 6px"><label class="ck">ab <input type="text" id="disA" style="width:90px" placeholder="folgt C"></label><button class="b" id="disPC">folgt C</button></div>
+      <div class="scroll"><table class="dis"><tbody id="dis"></tbody></table></div><p class="hint">Klick auf ○ setzt einen Haltepunkt, Doppelklick auf die Zeile setzt den Befehlszähler C.</p></div>
+    <div class="card"><h2>Protokoll</h2><div class="bar" style="margin:0"><label class="ck"><input type="checkbox" id="trOn"> letzte 4096 Befehle aufzeichnen</label><button class="b" id="trSave">als Text speichern</button></div><pre class="list" id="trace" style="max-height:200px"></pre></div>
+  </div></div>
+  <div class="card"><h2>Speicher</h2><div class="bar" style="margin:0 0 6px"><label class="ck">Bereich <select id="memSel"><option value="mem">Hauptspeicher 000–999</option><option value="rI">Eingaberegister rI</option><option value="rO">Ausgaberegister rO</option><option value="rY">Register rY</option></select></label>
+      <label class="ck">ab <input type="text" id="memA" value="000" style="width:80px"></label><button class="b" id="memPrev" aria-label="Zurück">◀</button><button class="b" id="memNext" aria-label="Weiter">▶</button>
+      <label class="ck">Anzeige <select id="memF"><option value="t">Zeichen</option><option value="p">Impulse (7 Bit)</option></select></label></div>
+    <div class="scroll"><table class="mem"><tbody id="mem"></tbody></table></div></div>
+</section>
+
+<section class="tab" id="tab-info"><div class="prose">
+  <div class="card"><h2>Der Rechner</h2>
+    <p>J. Presper Eckert und John Mauchly hatten den ENIAC gebaut und wollten Rechner verkaufen. Ihre Firma ging 1950 an Remington Rand. Die erste UNIVAC wurde im Juni 1951 dem Zensusamt der USA übergeben, insgesamt entstanden rund 46 Anlagen. Bekannt wurde die Maschine durch die Wahlnacht 1952 beim Sender CBS.</p>
+    <p>Neu war weniger das Rechnen als das Drumherum: Magnetbänder statt Lochkarten, ein Puffer, der das Rechnen während des Lesens erlaubte, und ein Code, in dem Buchstaben genauso gespeichert wurden wie Ziffern.</p>
+    <table class="info"><tbody>
+    <tr><th>Wort</th><td>12 Zeichen: eine Zahl mit Vorzeichen und 11 Dezimalstellen, 12 Textzeichen oder zwei Befehle</td></tr>
+    <tr><th>Zeichen</th><td>2 Zonenbits, 4 Bits Exzess-3, 1 Prüfbit (ungerade Zahl von Impulsen)</td></tr>
+    <tr><th>Speicher</th><td>1000 Wörter in 100 Quecksilberleitungen zu 10 Wörtern, Umlaufzeit 404 µs</td></tr>
+    <tr><th>Register</th><td>rA, rX, rL, rF zu einem Wort, rV zu zwei, rY zu zehn, rI und rO zu je 60 Wörtern</td></tr>
+    <tr><th>Zeiten</th><td>im Mittel mit Befehlsholen: Addieren 525 µs, Multiplizieren 2150 µs, Dividieren 3890 µs</td></tr>
+    <tr><th>Bänder</th><td>bis zu 10 Uniservos, Metallband, Blöcke zu 60 Wörtern, auch rückwärts lesbar</td></tr></tbody></table></div>
+  <div class="card"><h2>Bedienung</h2>
+    <table class="info"><tbody>
+    <tr><th>Eingabe</th><th>Wirkung</th></tr>
+    <tr><td>Tasten <kbd>A</kbd>–<kbd>Z</kbd>, <kbd>0</kbd>–<kbd>9</kbd></td><td>schreiben in das Wort an der Pulttastatur, sobald INPUT READY leuchtet</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>Wort freigeben. Fehlende Stellen werden mit Leerzeichen aufgefüllt</td></tr>
+    <tr><td>Tastenfeld unter dem Papier</td><td>wie am Original, mit den Steuertasten IGN (i), CR (r), TAB (t), LOCK, UNSH, ONE, P.ST (Σ) und P.BR (β)</td></tr>
+    <tr><td><kbd>F2</kbd> <kbd>F4</kbd></td><td>Start und Stopp, Einzelschritt</td></tr>
+    <tr><td><kbd>Bild↓</kbd> / <kbd>Ende</kbd></td><td>Schnellspeichern / Schnellladen auf dem gewählten Platz</td></tr>
+    <tr><td>Gamepad: Tasten 0, 1, 2</td><td>geben die Wörter 1, 2, 3 ein (Streichholzspiel)</td></tr>
+    <tr><td>Gamepad: Taste 3</td><td>gibt das angefangene Wort frei</td></tr>
+    <tr><td>Gamepad: Steuerkreuz ↑ ↓</td><td>zählt eine Zahl im Eingabewort hoch und runter</td></tr>
+    <tr><td>Gamepad: Start</td><td>Start und Stopp</td></tr></tbody></table>
+    <h3>Pult</h3>
+    <p>Ohne Gleichstrom vergisst der Quecksilberspeicher alles, deshalb ist nach <b>D.C. OFF</b> das Programm weg. <b>RETAIN C</b> hält den Befehlszähler fest, <b>RETAIN I</b> wiederholt immer denselben Befehl. <b>INHIBIT PMC</b> schaltet die Speicherprüfung ab. Nach einem Halt durch eine Prüfschaltung macht START weiter; Bandfehler löscht nur <b>I.S. ERROR CLEAR</b>, <b>O.S. ERROR CLEAR</b> oder <b>GENERAL CLEAR</b>. Der kleine Schalter unter jeder Lampe und <b>MASTER DELETE</b> übergehen Fehler: Die Lampe leuchtet, die Maschine rechnet weiter. Einen Lesefehler behebt <b>AUTOMATIC RE-READ</b> selbst, indem es den Block noch einmal liest. Im Original waren es bis zu fünf Versuche, hier gelingt immer der erste. <b>STALL</b> leuchtet, wenn drei Sekunden lang kein Befehl endet. Die Speicherprüfung läuft hier alle fünf Sekunden wie im Programmierhandbuch von 1959; das Wartungshandbuch von 1958 nennt drei. Ein gekippter Impuls im Speicher bleibt aber falsch, bis die Zelle neu beschrieben wird. Fehler am Band melden sich wie im Original erst, wenn dasselbe Gerät oder derselbe Kanal wieder gebraucht wird; die Lampe leuchtet sofort.</p>
+    <p><b>Servo Delta:</b> Ein Δ an der zweiten Stelle eines Bandbefehls, etwa <code>1Δ 000</code>, meint das Gerät, das am INITIAL TAPE SELECTOR gewählt ist.</p>
+    <p>Die Beschriftungen folgen der Originalzeichnung des Bedienpults. <b>INITIAL READ</b> holt den ersten Block des gewählten Bands nach 000–059 und stellt den Befehlszähler auf 000. <b>SCI CR</b> führt ein von Hand getipptes Befehlspaar aus. <b>ONE INSTRUCTION</b> hält nach jedem der vier Takte α, β, γ und δ an, <b>ONE OPERATION</b> nach jedem Befehl. <b>ONE STEP</b> und <b>ONE ADDITION</b> zerlegen auch Multiplikation und Division: Jeder Druck auf START führt einen Schritt oder eine einzelne Addition vor. Bei stehender Maschine schaltet ein Klick auf die Lampen des statischen Registers einzelne Impulse um. So lässt sich ein Befehl von Hand einstellen, START führt ihn aus. <b>FILL</b> füllt den Speicher Wort für Wort ab der Zelle des Befehlszählers. Die Tasten <b>CONDITIONAL TRANSFER BREAKPOINT</b> halten vor bedingten Sprüngen mit der passenden Ziffer, etwa vor <code>T3 120</code>.</p></div>
+  <div class="card"><h2>Was nachgebildet ist</h2>
+    <p>Alle 43 Befehle des Codes C-10, das Rechnen mit Buchstaben im Addierer, Überlauf über Zelle 000, Umlaufzeiten des Speichers auf den Minorzyklus genau, gleichzeitiges Lesen, Schreiben und Rechnen, zehn Uniservos, Pultschreibmaschine, Prüfimpulse mit der Speicherprüfung alle fünf Sekunden, Anfangslesen, Haltepunkte und der Lautsprecher.</p>
+    <p>Die Rechenzeiten stimmen in 1510 Tabellenfeldern mit den Laufzeittabellen aus Remington Rands Kurs „Advanced Programming“ überein. Multiplikation und Division liefern dieselben Zwischenwerte wie die Tabellen 2 und 3 der Beschreibung U-300.</p>
+    <p><b>Nicht nachgebildet:</b> Lochkarten- und Lochstreifenwandler. Das doppelte Rechenwerk läuft nicht wirklich doppelt mit: Die Vergleichslampen sprechen auf eingespielte Störungen an, die übrigen Prüflampen auch auf echte Fehler im Programm oder am Band.</p>
+    <p><b>Annahmen:</b> Die Speicherprüfung dauert hier ein Minorzyklus je Wort. Das Aufheizen ist von etwa einer halben Stunde auf drei Sekunden verkürzt, die Anzeige des Anfangslesens von 15 auf eine Sekunde. Ein Lesebefehl bei vollem rI hält hier mit einer Meldung an. Die Bandzeiten folgen der Tabelle im Handbuch von 1959 (105,25 ms je Block, 409 ms bei 7n, 3,04 Minuten zum Zurückspulen eines vollen Bands). Die Anlaufzeiten (1,0 s beim ersten Lesen, 1,5 s beim ersten Schreiben, 0,6 s beim Umkehren) stammen aus U-300. Der Schnelldrucker druckt fest 120 Zeichen je Zeile. Die Reihenfolge der Impulse innerhalb eines Zeichens im Monitor ist angenommen. Die Schriftzeichen der Schreibmaschine von 1951 folgen der Codekarte von Eckert-Mauchly.</p></div>
+  <div class="card"><h2>Zeichencode</h2><p>Zeile = Exzess-3-Wert, Spalte = Zone. Verglichen wird in dieser Reihenfolge, spaltenweise von oben nach unten.</p><table class="info" id="codeTab"></table></div>
+  <div class="card"><h2>Quellen</h2>
+    <p>Die Programme auf dieser Seite sind für die Werkbank geschrieben.<span class="intern"> Die Gruppe „Aus den Handbüchern“ ist aus den Scans der Handbücher von 1953, 1956, 1958 und 1959 übertragen, ihre Freigabe ist nicht geklärt.</span> Das Wissen über die Maschine stammt aus den Handbüchern im Archiv <a href="https://bitsavers.org/pdf/univac/univac1" target="_blank" rel="noopener">bitsavers.org</a>: „Preliminary Description of the UNIVAC“ (U-300), „Programming for the UNIVAC“ (1953), „UNIVAC I Programming“ (1959), „Advanced Programming Course“, das „Operating Manual“ von 1954 und die Codekarte von 1951.</p>
+    <p>Die Hinweise auf die beiden Druckfehler in den Handbüchern und die Anregung für den Impulsmonitor stammen von der <a href="https://emulators.org/machine/remington-rand/univac-1/" target="_blank" rel="noopener">UNIVAC-I-Seite bei emulators.org</a>. Programmcode wurde von dort nicht übernommen.</p>
+    <p>Verwandte Seiten: <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/whirlwind.html">Whirlwind-Werkbank</a> · <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/edsac.html">Frühe Rechner (Manchester Baby, EDSAC, ENIAC …)</a> · <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/ibm650.html">650-Werkbank</a> · <a href="https://sky4walk.github.io/itzwieseltal/SmallHtml/lgp30.html">LGP-30-Werkbank</a></p></div>
+</div></section>
+</main>
+<footer>UNIVAC-I-Werkbank · <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener">itzwieseltal.wordpress.com</a></footer>
+<div id="dlg" role="dialog" aria-modal="true"><div><p id="dlgT"></p><input type="text" id="dlgI" class="mono"><div class="bar"><button class="b" id="dlgO">OK</button><button class="b" id="dlgC">Abbrechen</button></div></div></div>
+<div id="toast" role="status"></div>
+<script>
+const PAGE_SRC = document.documentElement.outerHTML;
+const INTERN = true;
+// ==== UNIVAC I: Zeichen, Rechenwerk, Steuerung, Uniservos ====
+// Ein Zeichen: 2 Zonenbits + 4 Bits Exzess-3 (Prüfbit wird nur angezeigt). Ein Wort: 12 Zeichen.
+const GLYPH = 'iΔ-0123456789\'&(' + 'r,.;ABCDEFGHI#¢@' + 't"|)JKLMNOPQR$*?' + 'Σβ:+/STUVWXYZ%=□';
+const CODE = {}; [...GLYPH].forEach((c, i) => CODE[c] = i); CODE[' '] = 1; CODE['_'] = 1;
+const C0 = 3, CM = 2;                                      // Null (= plus) und Minus
+const ZERO12 = new Uint8Array(12).fill(C0);
+const MCS = 24725;                                         // Minorzyklen je Sekunde (40,44 µs)
+const W2S = (w, o = 0, n = 12) => { let s = ''; for (let i = 0; i < n; i++) s += GLYPH[w[o + i]]; return s; };
+function S2W(s) { const c = [...s], w = new Uint8Array(12).fill(1); if (c.length > 12) throw new Error('mehr als 12 Zeichen: ' + s); c.forEach((x, i) => { if (!(x in CODE)) throw new Error('„' + x + '“ gibt es auf der UNIVAC nicht'); w[i] = CODE[x]; }); return w; }
+const parity7 = c => { let n = 0; for (let k = c; k; k >>= 1) n += k & 1; return (n & 1 ? 0 : 64) | c; };
+const n2w = (v, sign) => { const s = String(v).padStart(11, '0').slice(-11), w = new Uint8Array(12); w[0] = sign ? CM : C0; for (let i = 0; i < 11; i++) w[i + 1] = s.charCodeAt(i) - 45; return w; };
+const raw12 = v => { const s = String(v).padStart(12, '0').slice(-12), w = new Uint8Array(12); for (let i = 0; i < 12; i++) w[i] = s.charCodeAt(i) - 45; return w; };
+const mag = w => { let v = 0; for (let i = 1; i < 12; i++) v = v * 10 + ((w[i] & 15) - 3); return v; };          // Rechenwerk liest nur die unteren 4 Bits
+const isDigit = c => c >= 3 && c <= 12;
+
+// Addierer. Buchstabe + Ziffer ergibt den Buchstaben, zwei Buchstaben halten die Maschine an.
+function addWords(a, b, out) {
+  const la = a[0] === CM || a[0] === C0, lb = b[0] === CM || b[0] === C0;
+  if (!la && !lb) return { err: true };
+  const keep = !la ? a[0] : !lb ? b[0] : -1, r = new Uint8Array(12); let c;
+  if ((a[0] === CM) === (b[0] === CM)) {
+    c = 0;
+    for (let i = 11; i; i--) {
+      const x = a[i], y = b[i];
+      if (x > 15 && y > 15) return { err: true };
+      if (x > 15 || y > 15) { r[i] = x > 15 ? x : y; c = 0; continue; }
+      let s = x + y - 6 + c; if (s > 9) { s -= 10; c = 1; } else c = 0; r[i] = (s + 3) & 15;
+    }
+    r[0] = keep >= 0 ? keep : a[0]; out.set(r); return { ovf: c === 1 };
+  }
+  let d = 0; for (let i = 1; i < 12 && !d; i++) d = a[i] - b[i];
+  const g = d >= 0 ? a : b, k = d >= 0 ? b : a; c = 1;                    // größerer Betrag + Neunerkomplement des kleineren + 1
+  for (let i = 11; i; i--) {
+    const x = g[i], y = k[i];
+    if (x > 15 && y > 15) return { err: true };
+    if (x > 15 || y > 15) { r[i] = x > 15 ? x : y; c = 1; continue; }
+    let s = x + 9 - y + c; if (s > 9) { s -= 10; c = 1; } else c = 0; r[i] = (s + 3) & 15;
+  }
+  r[0] = keep >= 0 ? keep : d === 0 ? C0 : g[0]; out.set(r); return { ovf: false };
+}
+const MADD = [0, 1, 2, 1, 2, 3, 2, 3, 4, 3];
+function multiply(L, X, round) {
+  const p = BigInt(mag(L)) * BigInt(mag(X)) + (round ? 50000000000n : 0n), neg = (L[0] === CM) !== (X[0] === CM), B = 100000000000n;
+  let adds = 0; for (let i = 1; i < 12; i++) adds += MADD[Math.max(0, Math.min(9, (X[i] & 15) - 3))];
+  return { A: n2w(p < 0n ? 0n : p / B, neg), X: n2w(p < 0n ? 0n : p % B, neg), F: raw12(Math.max(0, 3 * mag(L))), mc: 21 + adds };
+}
+const T12 = 1e12;
+function divide(D, L, log) {                                  // Division ohne Rückstellen, wie in U-300 Tabelle 3
+  const dv = Math.max(0, mag(L)), neg = (D[0] === CM) !== (L[0] === CM); let A = Math.max(0, mag(D)) * 10, q = 0, mc = 4;
+  if (log) { log(1, 'TS', W2S(D), '', ''); log(2, '1', raw(A), '', ''); }
+  for (let s = 0; s < 12; s++) {
+    let k = 0, over = false;
+    while (!over) {
+      if (s === 0 && k === 10) return { ovf: true, A: raw12(A), X: ZERO12, mc: mc + 11 };
+      k++; if (s & 1) { A += dv; if (A >= T12) { A -= T12; over = true; } } else { A -= dv; if (A < 0) { A += T12; over = true; } }
+      if (log) log(s + 3, String(k), (over ? '*' : '') + raw(A), '', s & 1 ? k - 10 : k - 1);
+      if (k > 12) break;
+    }
+    q = q * 10 + (s & 1 ? 10 - k : k - 1); A = A * 10 % T12; mc += k + 1;
+    if (log) log(s + 3, 'OR', raw(A), String(q).padStart(s + 1, '0'), '');
+  }
+  const r = Math.floor((q + 5) / 10), res = { A: n2w(r % 1e11, neg), X: n2w(Math.floor(q / 10), neg), mc: mc + 5, ovf: r >= 1e11 };
+  if (log) { log(15, '1', raw(q), '', ''); log(16, 'TO', raw(q + 5), '', ''); log(16, '1', W2S(res.A), W2S(res.X), ''); }
+  return res;
+  function raw(v) { return String(v).padStart(12, '0'); }
+}
+function mulTrace(L, X, round) {                              // Zeile für Zeile wie U-300 Tabelle 2
+  const rows = [], l = BigInt(mag(L)), f = 3n * l, r12 = v => String(v).padStart(12, '0'); let A = l, x = W2S(X), neg = (L[0] === CM) !== (X[0] === CM);
+  rows.push([1, 'TS', '', r12(A), x, '']); A += l; rows.push([2, '1', '', r12(A), '', '']); A += l; rows.push([3, '1', '', r12(A), '', '']);
+  let m = (X[11] & 15) - 3; x = ' ' + x.slice(0, 11); rows.push([4, '1', r12(f), r12(0n), x, m ? -m : 0]); A = round ? 50000000000n : 0n;
+  for (let s = 5; s <= 15; s++) {
+    let k = 0; while (m > 0) { const three = m >= 3; A += three ? f : l; m -= three ? 3 : 1; k++; rows.push([s, String(k), three ? '+3L' : '+L', r12(A), '', m ? -m : 0]); }
+    const low = A % 10n; A /= 10n; x = low + x.slice(0, 11); m = s < 15 ? (X[15 - s] & 15) - 3 : 0;
+    if (s === 15) rows.push([s, 'IER', '', (neg ? '-' : '0') + String(A).padStart(11, '0'), (neg ? '-' : '0') + x.slice(0, 11), neg ? '(-)' : '']); else rows.push([s, 'IER', '', r12(A), x, m ? -m : 0]);
+  }
+  return rows;
+}
+function greater(a, l) {                                      // T-Befehl
+  const sg = c => c === CM || c === C0; let d = 0;
+  if (sg(a[0]) && sg(l[0])) { for (let i = 1; i < 12 && !d; i++) d = a[i] - l[i]; const na = a[0] === CM, nl = l[0] === CM; if (na !== nl) return nl; return na ? d < 0 : d > 0; }
+  for (let i = 0; i < 12 && !d; i++) d = a[i] - l[i]; return d > 0;
+}
+
+const OPTXT = { A: 'addieren', B: '→ rA und rX', C: 'rA ablegen, rA löschen', D: 'dividieren', E: 'ausblenden nach rF', F: '→ rF', G: 'rF ablegen', H: 'rA ablegen', J: 'rX ablegen', K: 'rA → rL, rA löschen', L: '→ rL und rX', M: 'multiplizieren, gerundet', N: 'negativ multiplizieren', P: 'multiplizieren, 22 Stellen', Q: 'springen, wenn rA = rL', R: 'Rücksprung eintragen', S: 'subtrahieren', T: 'springen, wenn rA > rL', U: 'springen', V: '2 Wörter → rV', W: 'rV → 2 Wörter', X: 'rX addieren', Y: '10 Wörter → rY', Z: 'rY → 10 Wörter', ',': 'Komma-Haltepunkt' };
+function describe(s, o = 0) {                                 // 6 Zeichen → [Mnemonik, Adresse, Text]
+  const a = GLYPH[s[o]], b = GLYPH[s[o + 1]], x = W2S(s, o + 3, 3), T = 'Band ' + (b === '-' ? '10' : b === 'Δ' ? 'nach Wahl' : b); let t = OPTXT[a], m = x;
+  if ('KX,'.includes(a)) m = '';
+  if ('0-;.'.includes(a)) { m = ''; t = a === '0' && b === '0' ? 'überspringen' : 'rA ' + (a === '0' || a === ';' ? 'links' : 'rechts') + ' schieben um ' + b + (a === ';' || a === '.' ? ' mit Vorzeichen' : ''); }
+  else if (/[1-9]/.test(a)) {
+    if (a === '1' && b === '0') t = 'Wort eintippen'; else if (a === '5' && b === '0') t = 'Wort drucken'; else if ((a === '3' || a === '4') && b === '0') t = 'rI → 60 Wörter'; else if (a === '9') { t = b === '0' ? 'Halt' : undefined; m = ''; }
+    else if (!/[1-9\-Δ]/.test(b)) t = undefined;
+    else { t = { 1: T + ' lesen', 2: T + ' rückwärts lesen', 3: 'rI → Speicher, ' + T + ' lesen', 4: 'rI → Speicher, ' + T + ' rückwärts', 5: T + ' schreiben', 6: T + ' zurückspulen', 7: T + ' schreiben (20/Zoll)', 8: T + ' zurückspulen, sperren' }[a]; if ('1268'.includes(a)) m = ''; }
+  }
+  if (m && !/^\d{3}$/.test(m)) t = '';
+  const nm = /[A-Z]/.test(a) ? W2S(s, o, 3).replace(/0$/, '').replace(/^(.)0$/, '$1') : W2S(s, o, 3).replace(/0$/, '');
+  return [nm, m, t || ''];
+}
+
+const BLK = 720;
+class Uniservo {
+  constructor(n) { this.n = n; this.eject(); }
+  eject() { this.blocks = []; this.name = ''; this.on = false; this.pos = 0; this.first = true; this.dir = 1; this.busy = 0; this.lock = false; this.ring = false; this.mod = false; this.dens = []; }
+  mount(blocks, name, ring) { this.eject(); this.blocks = blocks; this.name = name || 'Band'; this.on = true; this.ring = !!ring; this.dens = blocks.map(() => 100); }
+}
+
+// Prüfschaltungen: [Kürzel, Beschriftung, Bedeutung, bei welchen Befehlen sie anspricht]
+const IOCHK = ['I720', 'ISOE', 'OSOE', 'IOI', 'TAPE'];                   // melden sich erst beim nächsten Zugriff
+const TAPEOPS = '1234567', MEMOPS = 'ABCDEFGHJLMNPRSVWYZ';
+const CHECKS = [
+  ['HSBOE', 'HSB<br>O-E', 'Prüfimpuls auf dem Datenbus falsch', MEMOPS], ['HSBC', 'HSB<br>COMP', 'die doppelten Busleitungen stimmen nicht überein', MEMOPS], ['MIN', 'ADDER<br>MIN', 'Prüfimpuls am ersten Addierereingang falsch (Minuend)', 'ASXMNPD'], ['SUB', 'ADDER<br>SUB', 'Prüfimpuls am zweiten Addierereingang falsch (Subtrahend)', 'ASXMNPD'], ['ALPH', 'ADDER<br>ALPH', 'zwei Buchstaben im Addierer', 'ASX'], ['ADDC', 'ADDER<br>COMP', 'die beiden Addierer rechnen verschieden', 'ASXMNPD'],
+  ['FC', 'F<br>COMP', 'rF und sein Doppel weichen ab', 'FEGMNP'], ['LC', 'L<br>COMP', 'rL und sein Doppel weichen ab', 'KLQTMNPD'], ['AC', 'A<br>COMP', 'rA und sein Doppel weichen ab', 'ABCDEHKSX0-;.QT'], ['XC', 'X<br>COMP', 'rX und sein Doppel weichen ab', 'ABJLSXMNPD'], ['CT', 'COND<br>TRANS', 'die beiden Vergleicher entscheiden verschieden', 'QT'],
+  ['TO', 'TIME<br>OUT', 'Time-Out-Signal ausgeblieben', ''], ['CYC', 'CYC<br>UNIT', 'Taktgeber außer Tritt', ''], ['FTO', 'F.T.<br>OUTPUT', 'Steuersignale der Funktionstafel falsch', ''], ['FTI', 'F.T.<br>INTER', 'kein gültiger Befehl', ''], ['TANK', 'TANK<br>SEL', 'keine oder zwei Speicherleitungen gewählt', MEMOPS], ['SERVO', 'SERVO<br>SEL', 'mehr als ein Bandgerät gewählt', TAPEOPS],
+  ['I720', 'I.S.<br>&gt;720', 'Block mit falscher Zeichenzahl gelesen', '1234'], ['ISOE', 'I.S.<br>O-E', 'Prüfimpuls beim Lesen falsch', '1234'], ['OSOE', 'O.S.<br>O-E', 'Prüfimpuls beim Schreiben falsch', '57'], ['IOI', 'I-O<br>INT', 'Verriegelung der Ein- oder Ausgabe hat nicht gegriffen', TAPEOPS], ['TAPE', 'TAPE<br>CHECK', 'Taktspur (Sprocket) auf dem Band fehlt', TAPEOPS]];
+
+class Univac {
+  constructor(host) { this.host = host || {}; this.tape = Array.from({ length: 11 }, (_, i) => new Uniservo(i)); this.breaks = new Set(); this.watch = new Map(); this.trace = null; this.tracePos = 0; this.fastPrint = true; this.bpSel = new Set(); this.bpAll = false; this.bpComma = false; this.outMode = 'normal'; this.outSel = 'M'; this.force = 'normal'; this.pmcOn = false; this.retain = 'n'; this.del = []; this.mdel = false; this.reread = true; this.irSel = 1; this.cold(); }
+  cold() { this.mem = new Uint8Array(12000).fill(C0); this.perr = new Uint8Array(1000); this.oe = -1; this.fault = ''; this.ioErr = null; this.pmcT = 5 * MCS; this.pmcN = 0; this.clearRegs(); for (const u of this.tape) u.eject(); this.t = 0; this.lat = 0; this.nIns = 0; this.nPair = 0; this.pT = undefined; this.pair = null; this.lw = 0; this.syi = ZERO12.slice(); this.rfree = 0; this.wfree = 0; this.scpFree = 0; for (const u of this.tape) u.busy = 0; }
+  clearRegs() { this.ioErr = null; this.lit = []; this.rrN = 0; this.rrT = 0; this.rA = ZERO12.slice(); this.rX = ZERO12.slice(); this.rL = ZERO12.slice(); this.rF = ZERO12.slice(); this.rV = new Uint8Array(24).fill(C0); this.rY = new Uint8Array(120).fill(C0); this.rI = new Uint8Array(BLK).fill(C0); this.rO = new Uint8Array(BLK).fill(C0); this.CR = ZERO12.slice(); this.SR = new Uint8Array(6).fill(C0); this.cc = 0; this.lc = 0; this.stage = 0; this.ovf = false; this.ovfPair = false; this.iFull = false; this.iReady = 0; this.skip = false; this.stall = ''; this.inWord = null; this.waiting = false; this.ct = false; this.watchHit = null; }
+  word(a) { return this.mem.subarray(a * 12, a * 12 + 12); }
+  rd(a, dst, o = 0) { if (this.perr[a]) this.oe = a; if (this.watch.size && (this.watch.get(a) & 1)) this.watchHit = { a, w: false }; for (let i = 0, k = a * 12; i < 12; i++) dst[o + i] = this.mem[k + i]; this.hsb = a; if (this.bus) this.bus.push(this.t); if (this.mark) this.mark(a, 2, this.lw); }
+  wr(a, src, o = 0) { this.perr[a] = 0; if (this.watch.size && (this.watch.get(a) & 2)) this.watchHit = { a, w: true }; for (let i = 0, k = a * 12; i < 12; i++) this.mem[k + i] = src[o + i]; this.hsb = a; if (this.bus) this.bus.push(this.t); if (this.mark) this.mark(a, 3, this.lw); }
+  wait(d) { const l = (d - this.t % 10 + 10) % 10; this.t += l; this.lat += l; this.lw = l; }
+  // Fehlerschalter (DELETE): die Lampe leuchtet, die Maschine läuft weiter. MASTER DELETE nimmt die fünf Bandprüfungen aus.
+  isDel(l) { return this.del.includes(l) || this.mdel && !IOCHK.includes(l); }
+  light(l) { if (!this.lit.includes(l)) this.lit.push(l); }
+  clearErr() { this.lit = this.lit.filter(l => IOCHK.includes(l)); }                        // START löscht alles außer den Bandfehlern
+  clearIO(w) { const L = w === 'r' ? ['I720', 'ISOE', 'IOI', 'TAPE'] : ['OSOE', 'IOI', 'TAPE']; this.lit = this.lit.filter(l => !L.includes(l)); if (this.ioErr && L.includes(this.ioErr.lamp)) { this.ioErr = null; if (IOCHK.includes(this.lamp)) this.stall = ''; } }
+  fail(msg, lamp) { this.stall = msg; this.lamp = lamp || ''; if (!lamp) this.lamp = ''; return { k: 'stall', msg, lamp }; }
+  // α- und β-Takt: Befehlspaar holen
+  fetch() {
+    if (this.pmcOn && this.t >= this.pmcT && this.memCheck()) return;
+    if (this.pT !== undefined) this.pair = { mc: this.t - this.pT, lat: this.lat - this.pL, a: this.lc }; this.pT = this.t; this.pL = this.lat; this.nPair++;
+    this.t += 2; const a = this.ovf ? 0 : this.cc; this.ovfPair = this.ovf; this.ovf = false;
+    this.wait(a % 10); this.rd(a, this.CR); if (this.mark) this.mark(a, 1, this.lw); this.t += 2; this.lc = a; if (!this.ovfPair && this.retain !== 'c') this.cc = (this.cc + 1) % 1000; this.stage = 1;
+  }
+  // Periodische Speicherprüfung: alle fünf Sekunden laufen alle Wörter über den Bus
+  memCheck() { this.pmcT = this.t + 5 * MCS; this.t += 1000; this.pmcN++; for (let a = 0; a < 1000 && this.oe < 0; a++) if (this.perr[a]) { this.oe = a; this.pmcHit = true; S2W('000' + String((Math.floor(a / 10) * 10 + 10) % 1000).padStart(3, '0') + '000000').subarray(0, 6).forEach((c, i) => this.SR[i] = c); } return this.oe >= 0; }   // im SR steht wie im Original schon die nächste Leitung
+  // Störung: ein Impuls einer Zelle kippt, der Prüfimpuls stimmt nicht mehr
+  corrupt(a, ch, bit) { this.mem[a * 12 + ch] ^= 1 << bit; this.perr[a] = 1; }
+  parityStop() { const a = this.oe, p = this.pmcHit; this.oe = -1; this.pmcHit = false; if (this.isDel('HSBOE')) { this.light('HSBOE'); return null; } return this.fail((p ? 'Speicherprüfung (PMC): ' : '') + 'Prüfimpuls falsch in Zelle ' + String(a).padStart(3, '0'), 'HSBOE'); }
+  // Ein Befehl. Rückgabe: null oder { k: 'stop'|'stall'|'input'|'bp', msg }
+  step() {
+    if (this.stall) return { k: 'stall', msg: this.stall };
+    if (this.stage === 0) {
+      this.fetch(); if (this.oe >= 0) { const q = this.parityStop(); if (q) return q; } if (!this.stage) this.fetch();
+      if (this.outSel === 'E') { this.stage = 0; if (this.t < this.scpFree) this.t = this.scpFree; this.t += 8; if (!this.fastPrint) this.scpFree = this.t + 1.3 * MCS; if (this.host.print) this.host.print(this.CR.slice(), this.t); return this.cc ? null : this.fail('EMPTY hat das Speicherende erreicht', 'FTI'); }
+    }
+    const o = this.stage === 1 ? 0 : 6, S = this.SR; for (let i = 0; i < 6; i++) S[i] = this.CR[o + i];
+    let late = null; if (this.fault) { const f = CHECKS.find(x => x[0] === this.fault), c = GLYPH[S[0]]; if (f && (!f[3] || f[3].includes(c) && (!TAPEOPS.includes(c) || S[1] !== C0))) { this.fault = ''; if (this.isDel(f[0])) this.light(f[0]); else if (IOCHK.includes(f[0])) late = f; else return this.fail('Prüfschaltung ' + f[1].replace('<br>', ' ').replace('&gt;', '>') + ': ' + f[2], f[0]); } }
+    const cc0 = this.cc, t0 = this.t; let r = this.exec(o);
+    if (r && r.k === 'stall' && r.lamp && !IOCHK.includes(r.lamp) && this.isDel(r.lamp)) { this.light(r.lamp); this.stall = ''; this.lamp = ''; this.t += 2; r = null; }
+    if (r && (r.k === 'input' || r.k === 'bp' || r.k === 'stall')) return r;
+    if (late && this.reread && this.lastCh === 'r' && 'ISOE TAPE'.includes(late[0])) {        // AUTOMATIC RE-READ: Block zurück und noch einmal lesen
+      const d = Math.round(2 * (0.6 + 0.10525) * MCS); this.iReady += d; this.rfree += d; this.tape[this.lastK].busy += d; this.rrN++; this.rrT = this.iReady; if (this.host.note) this.host.note('Lesefehler auf Uniservo ' + this.lastK + ' (' + late[2] + '), Block selbsttätig noch einmal gelesen');
+    } else if (late) this.ioErr = { lamp: late[0], msg: late[2], k: this.lastK, ch: this.lastCh };
+    this.skip = false; this.nIns++;
+    if (this.trace) { const e = this.trace[this.tracePos]; this.tracePos = (this.tracePos + 1) % this.trace.length; e.a = this.lc; e.d = o ? 1 : 0; e.t = t0; e.s = W2S(S, 0, 6); e.A = W2S(this.rA); e.X = W2S(this.rX); e.L = W2S(this.rL); e.f = this.ovf; }
+    if (this.retain !== 'i') this.stage = this.stage === 1 ? 2 : 0; if (this.retain === 'c') this.cc = cc0;
+    if (this.oe >= 0) { const q = this.parityStop(); if (q) return q; }
+    return r;
+  }
+  exec(o) {
+    const S = this.SR, c = GLYPH[S[0]], n = S[1], self = this; let m = -1;
+    const adr = p => isDigit(p[3]) && isDigit(p[4]) && isDigit(p[5]) ? (p[3] - 3) * 100 + (p[4] - 3) * 10 + p[5] - 3 : -1;
+    const bad = () => this.fail('Ungültige Adresse „' + W2S(S, 3, 3) + '“', 'TANK');
+    const over = r => { if (!r.ovf) return null; this.ovf = true; return n === CM ? { k: 'stop', msg: 'Überlauf mit Minus im Befehl: Halt' } : null; };
+    const add = (w, mc) => { const r = addWords(this.rA, w, this.rA); this.t += mc; return r.err ? this.fail('Buchstabenfehler im Addierer (Adder Alphabetic)', 'ALPH') : over(r); };
+    if ('ABCDEFGHJLMNPRSVWYZ'.includes(c)) { m = adr(S); if (m < 0) return bad(); if (c !== 'Y' && c !== 'Z') this.wait(m % 10); }
+    switch (c) {
+      case 'B': this.rd(m, this.rA); this.rX.set(this.rA); this.t += 2; return null;
+      case 'L': this.rd(m, this.rL); this.rX.set(this.rL); this.t += 2; return null;
+      case 'F': this.rd(m, this.rF); this.t += 2; return null;
+      case 'C': this.wr(m, this.rA); this.rA.fill(C0); this.t += 2; return null;
+      case 'H': this.wr(m, this.rA); this.t += 2; return null;
+      case 'G': this.wr(m, this.rF); this.t += 2; return null;
+      case 'J': this.wr(m, this.rX); this.t += 2; return null;
+      case 'K': this.rL.set(this.rA); this.rA.fill(C0); this.t += 2; return null;
+      case 'E': { const w = new Uint8Array(12); this.rd(m, w); for (let i = 0; i < 12; i++) if (!(this.rF[i] & 1)) this.rA[i] = w[i]; this.t += 2; return null; }
+      case 'R': { const w = S2W('000000U00' + String(this.cc).padStart(3, '0')); this.wr(m, w); this.t += 2; return null; }
+      case 'A': this.rd(m, this.rX); return add(this.rX, 4);
+      case 'S': this.rd(m, this.rX); this.rX[0] ^= 1; return add(this.rX, 4);
+      case 'X': return add(this.rX, 2);
+      case 'M': case 'N': case 'P': { this.rd(m, this.rX); if (c === 'N') this.rX[0] ^= 1; const r = multiply(this.rL, this.rX, c !== 'P'); this.lastOp = { c, L: this.rL.slice(), X: this.rX.slice() }; this.rA.set(r.A); this.rX.set(r.X); this.rF.set(r.F); this.t += r.mc; return null; }
+      case 'D': { this.rd(m, this.rA); const r = divide(this.rA, this.rL); this.lastOp = { c, L: this.rL.slice(), X: this.rA.slice() }; this.rA.set(r.A); this.rX.set(r.X); this.t += r.mc; return over(r); }
+      case 'V': { const p = m - m % 10; this.rd(m, this.rV, 12 * (this.t & 1)); this.t++; this.rd(p + (m + 1) % 10, this.rV, 12 * (this.t & 1)); this.t += 2; return null; }
+      case 'W': { const p = m - m % 10; this.wr(m, this.rV, 12 * (this.t & 1)); this.t++; this.wr(p + (m + 1) % 10, this.rV, 12 * (this.t & 1)); this.t += 2; return null; }
+      case 'Y': case 'Z': { const p = m - m % 10; for (let i = 0; i < 10; i++) { const k = this.t % 10; if (c === 'Y') this.rd(p + k, this.rY, k * 12); else this.wr(p + k, this.rY, k * 12); this.t++; } this.t++; return null; }
+      case 'U': case 'Q': case 'T': {
+        m = adr(this.CR.subarray(6)); if (m < 0) return bad();          // die Adresse kommt immer aus der rechten Hälfte
+        if (c === 'U') { this.cc = m; this.t += 2; return null; }
+        let go = c === 'T' ? greater(this.rA, this.rL) : this.rA.every((x, i) => x === this.rL[i]); if (this.force !== 'normal') go = this.force === 'jump';
+        this.ct = go; if (!this.skip && (this.bpAll || isDigit(n) && n !== C0 && this.bpSel.has(n - 3) || n === C0 && this.bpSel.has(0))) { this.skip = true; return { k: 'bp', msg: 'Haltepunkt bei ' + c + (n - 3) + ': ' + (go ? 'springt nach ' + W2S(this.CR, 9, 3) : 'springt nicht') }; }
+        if (go) this.cc = m; this.t += 4; return null;
+      }
+      case ',': if (this.bpComma && !this.skip) { this.skip = true; return { k: 'bp', msg: 'Komma-Haltepunkt' }; } this.t += 2; return null;
+      case '0': case '-': case ';': case '.': {
+        if (!isDigit(n)) return this.fail('Schiebebefehl mit „' + GLYPH[n] + '“ statt einer Ziffer', 'FTI'); const k = n - 3;
+        if (!k) { if (c !== '0') return this.fail('Schieben um 0 Stellen', 'FTI'); this.t += 2; return null; }
+        const A = this.rA, f = c === '0' || c === '-' ? 1 : 0;
+        if (c === '0' || c === ';') { for (let i = f; i < 12; i++) A[i] = i + k < 12 ? A[i + k] : C0; } else for (let i = 11; i >= f; i--) A[i] = i - k >= f ? A[i - k] : C0;
+        this.t += k + 1; return null;
+      }
+    }
+    if (c >= '1' && c <= '9') return this.io(c, n, adr(S), bad);
+    return this.fail('Kein Befehl: „' + W2S(S, 0, 3) + '“', 'FTI');
+  }
+  io(c, n, m, bad) {
+    const zero = n === C0;
+    if (c === '9' && zero) { this.t += 2; return { k: 'stop', msg: 'Halt (90)' }; }
+    if (c === '1' && zero) {
+      if (m < 0) return bad();
+      if (!this.inWord) { this.waiting = true; return { k: 'input', msg: 'Eingabe bereit: 12 Zeichen für Zelle ' + W2S(this.SR, 3, 3) }; }
+      this.waiting = false; this.wait(m % 10); this.wr(m, this.inWord); this.syi = this.inWord; this.inWord = null; this.t += 2; return null;
+    }
+    if (c === '5' && zero) {
+      if (this.outMode === 'skip') { this.t += 2; return null; }
+      if (this.outMode === 'break' && !this.skip) { this.skip = true; return { k: 'bp', msg: 'Haltepunkt vor dem Drucken' }; }
+      if (this.t < this.scpFree) this.t = this.scpFree;
+      let w; const sel = this.outSel;
+      if (sel === 'M') { if (m < 0) return bad(); this.wait(m % 10); w = new Uint8Array(12); this.rd(m, w); } else w = { A: this.rA, X: this.rX, L: this.rL, F: this.rF, C: S2W('000000000' + String(this.cc).padStart(3, '0')), CR: this.CR, SYI: this.syi }[sel].slice();
+      this.t += 2; if (!this.fastPrint) this.scpFree = this.t + 1.3 * MCS; if (this.host.print) this.host.print(w, this.t); return null;
+    }
+    if ((c === '3' || c === '4') && zero) { if (m < 0) return bad(); return this.unload(m); }
+    const k = n === CM ? 10 : n === 1 ? this.irSel : isDigit(n) ? n - 3 : 0;                 /* Servo Delta: das am Pult gewählte Band */ if (!k || c === '9') return this.fail('Kein Befehl: „' + W2S(this.SR, 0, 3) + '“', 'FTI');
+    { const e = this.ioErr, ch = '1234'.includes(c) ? 'r' : '57'.includes(c) ? 'w' : ''; if (e && (e.k === k || e.ch === ch || e.lamp === 'IOI')) return this.fail('Ein-/Ausgabefehler von vorhin, Uniservo ' + e.k + ': ' + e.msg, e.lamp); this.lastK = k; this.lastCh = ch; }
+    const u = this.tape[k]; if (!u.on) return this.fail('Auf Uniservo ' + k + ' liegt kein Band'); if (u.lock) return this.fail('Uniservo ' + k + ' ist gesperrt (8n). Band wechseln.');
+    if ('1234'.includes(c)) {
+      const back = c === '2' || c === '4';
+      if (c > '2') { if (m < 0) return bad(); this.unload(m); }
+      if (this.iFull) return this.fail('rI ist noch voll: vor dem nächsten Lesen erst 30m');
+      if (back ? u.pos === 0 : u.pos >= u.blocks.length) return this.fail('Uniservo ' + k + ': kein Block mehr ' + (back ? 'vor' : 'hinter') + ' dem Lesekopf');
+      const st = Math.max(this.t, u.busy, this.rfree); this.lat += st - this.t; this.t = st + 3;
+      u.act = 'RD'; this.rI.set(u.blocks[back ? u.pos - 1 : u.pos]); u.pos += back ? -1 : 1;
+      this.iFull = true; this.iReady = u.busy = this.rfree = this.t + this.move(u, back ? -1 : 1, 1.0, u.dens[back ? u.pos : u.pos - 1]); return null;
+    }
+    if (c === '5' || c === '7') {
+      if (m < 0) return bad(); if (u.ring) return this.fail('Uniservo ' + k + ': Band ist schreibgeschützt');
+      const st = Math.max(this.t, u.busy, this.wfree); this.lat += st - this.t; this.t = st; this.wait(0);
+      const b = new Uint8Array(BLK), ch = m - m % 10; for (let i = 0; i < 60; i++) { this.rd((ch + i) % 1000, b, i * 12); this.t++; } this.t++;
+      u.act = 'WR'; this.rO.set(b); u.blocks.length = u.pos; u.blocks.push(b); u.dens.length = u.pos; u.dens.push(c === '5' ? 100 : 20); u.pos++; u.mod = true;
+      u.busy = this.wfree = this.t + this.move(u, 1, 1.5, c === '5' ? 100 : 20); return null;
+    }
+    const st = Math.max(this.t, u.busy); this.t = st + 3; u.act = 'RW'; u.busy = this.t + Math.round((u.pos * 0.08025 + (u.pos ? 0.6 : 0)) * MCS); u.pos = 0; u.first = true; u.dir = 1; if (c === '8') u.lock = true; return null;
+  }
+  move(u, dir, first, dens) { let s = dens === 20 ? 0.409 : 0.10525; if (u.first) s += first; else if (dir !== u.dir) s += 0.6; u.first = false; u.dir = dir; return Math.round(s * MCS); }
+  unload(m) {
+    if (this.iFull && this.t < this.iReady) { this.lat += this.iReady - this.t; this.t = this.iReady; }
+    if (!this.iFull && this.host.note) this.host.note('30m bei leerem rI (Zeile ' + String(this.lc).padStart(3, '0') + ')');
+    this.wait(0); const ch = m - m % 10; for (let i = 0; i < 60; i++) { this.wr((ch + i) % 1000, this.rI, i * 12); this.t++; } this.t++; this.rI.fill(C0); this.iFull = false; return null;
+  }
+  // Anfangslesen: ein Block nach 000–059, Befehlszähler auf 000
+  initialRead(k) {
+    const u = this.tape[k]; if (!u.on || !u.blocks.length) return this.fail('Uniservo ' + k + ' hat keinen Block zum Lesen');
+    this.stall = ''; this.stage = 0; this.ovf = false; this.iFull = false; this.cc = 0; u.lock = false; if (u.pos >= u.blocks.length) { u.pos = 0; u.first = true; }
+    this.rI.set(u.blocks[u.pos++]); this.t = Math.max(this.t, u.busy) + this.move(u, 1, 1.0, 100); this.iFull = true; this.iReady = this.t; u.busy = this.t; this.rfree = this.t; this.unload(0); return null;
+  }
+  snapshot() {
+    const b = u => { let s = ''; for (let i = 0; i < u.length; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, i + 4096)); return btoa(s); }, o = { r: {} };
+    for (const k of ['mem', 'perr', 'rA', 'rX', 'rL', 'rF', 'rV', 'rY', 'rI', 'rO', 'CR', 'SR']) o.r[k] = b(this[k]);
+    for (const k of SNAP) o[k] = this[k]; o.inWord = this.inWord ? b(this.inWord) : null; o.bpSel = [...this.bpSel];
+    o.tape = this.tape.map(u => ({ on: u.on, name: u.name, pos: u.pos, first: u.first, dir: u.dir, busy: u.busy, lock: u.lock, ring: u.ring, mod: u.mod, dens: u.dens, blocks: u.blocks.map(b) })); return o;
+  }
+  restore(o) {
+    const d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)); for (const k in o.r) if (d(o.r[k]).length !== this[k].length) throw new Error('Der Zustand ist beschädigt.');
+    for (const k in o.r) this[k] = d(o.r[k]); for (const k of SNAP) if (k in o) this[k] = o[k]; this.inWord = o.inWord ? d(o.inWord) : null; this.bpSel = new Set(o.bpSel); this.watchHit = null;
+    o.tape.forEach((s, i) => Object.assign(this.tape[i], s, { blocks: s.blocks.map(d) }));
+  }
+}
+const SNAP = ['del', 'mdel', 'reread', 'lit', 'rrN', 'rrT', 'lamp', 'irSel', 'ioErr', 'pmcOn', 'pmcT', 'pmcN', 'retain', 'fault', 'hsb', 'nPair', 'cc', 'lc', 'stage', 'ovf', 'ovfPair', 'iFull', 'iReady', 'skip', 'stall', 'waiting', 'ct', 't', 'lat', 'nIns', 'rfree', 'wfree', 'scpFree', 'fastPrint', 'bpAll', 'bpComma', 'outMode', 'outSel', 'force'];
+
+// ==== Assembler für die Schreibweise der UNIVAC-Programmblätter ====
+function assemble(src) {
+  const out = new Map(), sym = {}, err = [], lines = [], lits = new Map(), txt = {}; let lc = 0, start = null, first = null, servo = {};
+  const E = (ln, msg) => err.push({ ln, msg });
+  const strip = l => { let q = false, r = ''; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === '"') { let k = i + 1; if (!q) { q = l.indexOf('"', k) >= 0; } else q = false; } if (c === ';' && !q && !/[1-9]/.test(l[i + 1] || '')) break; r += c; } return r; };
+  const place = (ln, w, kind, t) => { if (lc > 999) { E(ln, 'Der Speicher endet bei 999.'); return; } if (out.has(lc)) E(ln, 'Zelle ' + p3(lc) + ' ist doppelt belegt.'); out.set(lc, { ln, w, kind, t }); if (first === null && kind === 'i') first = lc; lc++; };
+  const p3 = a => String(a).padStart(3, '0');
+  const numWord = (s, ln) => { const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(s); if (!m || !(m[2] || m[3])) { E(ln, 'Keine Zahl: ' + s); return ZERO12.slice(); } const g = m[1] === '-'; if (m[3] !== undefined) { if (+m[2]) E(ln, 'Brüche müssen kleiner als 1 sein: ' + s); if (m[3].length > 11) E(ln, 'mehr als 11 Stellen'); return S2W((g ? '-' : '0') + m[3].padEnd(11, '0').slice(0, 11)); } if (m[2].length > 11) E(ln, 'mehr als 11 Stellen: ' + s); return S2W((g ? '-' : '0') + m[2].padStart(11, '0').slice(-11)); };
+  const strWord = (s, ln) => { try { return S2W(s); } catch (e) { E(ln, e.message); return ZERO12.slice(); } };
+  const lit = (s, ln) => { const w = s[1] === '"' ? strWord(s.slice(2, -1), ln) : numWord(s.slice(1), ln), k = W2S(w); if (!lits.has(k)) lits.set(k, { w, a: null }); return k; };
+  const addr = (s, ln) => {
+    if (s[0] === '#') { const e = lits.get(lit(s, ln)); if (e.a === null) { E(ln, 'Konstante ohne Platz'); return '000'; } return p3(e.a); }
+    if (s === '*') return p3(cur); const m = /^([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*|\d+|\*)([+-]\d+)?$/.exec(s); if (!m) { E(ln, 'Adresse unklar: ' + s); return '000'; }
+    let v = m[1] === '*' ? cur : /^\d+$/.test(m[1]) ? +m[1] : sym[m[1]]; if (v === undefined) { E(ln, 'Marke fehlt: ' + m[1]); return '000'; } v += +(m[2] || 0); if (v < 0 || v > 999) { E(ln, 'Adresse außerhalb 000–999: ' + s); v = 0; } return p3(v);
+  };
+  let cur = 0;
+  const flush = ln => { for (const [k, e] of lits) if (e.a === null) { e.a = lc; place(ln, e.w, 'c'); } };
+  const tok = s => s.match(/#?"[^"]*"|\S+/g) || [];
+  src.split(/\r?\n/).forEach((l, i) => {
+    const ln = i + 1; let s = strip(l).trim(); if (!s) return;
+    const L = /^([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß]*):\s*/.exec(s); if (L) { if (L[1] in sym) E(ln, 'Marke doppelt: ' + L[1]); sym[L[1]] = lc; s = s.slice(L[0].length); if (!s) return; }
+    const T = tok(s), d = T[0].toUpperCase();
+    if (d === 'ORG') { lc = +T[1]; if (!(lc >= 0 && lc < 1000)) { E(ln, 'ORG braucht eine Adresse 0–999.'); lc = 0; } return; }
+    if (d === 'KANAL') { lc = Math.ceil(lc / 10) * 10; return; }
+    if (d === 'START') { start = [T[1], ln]; return; }
+    if (d === 'KONSTANTEN') { flush(ln); return; }
+    if (d === 'LEER') { for (let k = 0; k < (+T[1] || 1); k++) place(ln, ZERO12.slice(), 'c'); return; }
+    if (d === 'ZAHL') { T.slice(1).forEach(x => place(ln, numWord(x, ln), 'c')); return; }
+    if (d === 'WORT') { T.slice(1).forEach(x => place(ln, x[0] === '"' ? strWord(x.slice(1, -1), ln) : strWord(x.padEnd(12, '0'), ln), 'c')); return; }
+    if (d === 'TEXT') { const q = T.slice(1).map(x => x.replace(/^"|"$/g, '')).join(''), c = [...q]; for (let k = 0; k < c.length; k += 12) place(ln, strWord(c.slice(k, k + 12).join('').padEnd(12, 'i'), ln), 'c'); return; }
+    const ins = []; let k = 0; while (k < T.length) { const op = T[k++]; let a = T[k]; if (a === undefined) { E(ln, 'Zu „' + op + '“ fehlt die Adresse.'); a = '000'; } k++; if ([...op].length > 3 || [...op].some(x => !(x in CODE))) E(ln, 'Kein Befehl: ' + op); ins.push([op, a]); if (a[0] === '#') lit(a, ln); }
+    if (ins.length > 2) E(ln, 'In eine Zeile passen zwei Befehle.'); if (ins.length === 1) ins.push(['00', '000']);
+    place(ln, null, 'i', ins.slice(0, 2));
+  });
+  flush(src.split('\n').length);
+  for (const [a, e] of out) if (e.t) { cur = a; const s = e.t.map(([o, x]) => o.padEnd(3, '0') + addr(x, e.ln)).join(''); try { e.w = S2W(s); } catch (x) { e.w = ZERO12.slice(); } }
+  let go = first || 0; if (start) go = +addr(start[0] || '0', start[1]);
+  return { mem: [...out].map(([a, e]) => [a, W2S(e.w), e.ln, e.kind]).sort((x, y) => x[0] - y[0]), sym, errors: err.sort((a, b) => a.ln - b.ln), start: go, src };
+}
+function listing(R) { const L = R.src.split('\n'), N = {}; for (const k in R.sym) (N[R.sym[k]] = N[R.sym[k]] || []).push(k); let last = 0; return R.mem.map(([a, w, ln]) => { const t = ln === last ? '' : L[ln - 1] || ''; last = ln; return String(a).padStart(3, '0') + '  ' + w.slice(0, 6) + ' ' + w.slice(6) + '  ' + t.trimEnd(); }).join('\n'); }
+function toSource(words) {                                     // Speicherabbild → Quelltext
+  const o = []; let exp = -1; for (const [a, w] of words) { if (a !== exp) o.push('        ORG ' + String(a).padStart(3, '0')); exp = a + 1; const c = S2W(w), l = describe(c, 0), r = describe(c, 6); o.push(l[2] && r[2] && /^[^0].[^ ]?.*/.test(w) && /^...\d{3}...\d{3}$/u.test(w) && !/[Δi]/.test(w) ? '        ' + w.slice(0, 3) + ' ' + w.slice(3, 6) + '   ' + w.slice(6, 9) + ' ' + w.slice(9) + '    ; ' + l[2] + ' · ' + r[2] : '        WORT "' + w + '"'); } return o.join('\n') + '\n';
+}
+// Bänder als Text: ein Wort je Zeile, Blöcke durch Leerzeile getrennt
+function tapeFromText(t) { const ws = t.split(/\r?\n/).filter(l => !l.startsWith(';;')).map(l => l.replace(/\s+$/, '')).filter(l => l), out = []; for (let i = 0; i < ws.length; i += 60) { const b = new Uint8Array(BLK).fill(1); for (let k = 0; k < 60; k++) b.set(ws[i + k] !== undefined ? S2W([...ws[i + k]].slice(0, 12).join('')) : S2W('ZZZZZZZZZZZZ'), k * 12); out.push(b); } return out; }
+function tapeToText(blocks) { return blocks.map((b, i) => ';; Block ' + (i + 1) + '\n' + Array.from({ length: 60 }, (_, k) => W2S(b, k * 12)).join('\n')).join('\n') + '\n'; }
+
+// ==== Programme der Werkbank (eigene Beispiele, geschrieben für diese Seite) ====
+const ZD = `
+; --- Unterprogramm: rA (ganze Zahl >= 0) ohne führende Nullen drucken ---
+; Aufruf:  R zdr  U zd
+zd:     C  zdn      B  zdi
+        C  zd1      00 000
+zd1:    LEER                    ; hier steht F lim+k  L lim+k
+        B  zdn      T  zd2      ; Zahl größer als 9, 99, 999 …?
+        B  zdb      E  zdn      ; nur die belegten Stellen einblenden
+        C  zdo      50 zdo
+zdr:    LEER                    ; Rücksprung
+zd2:    B  zd1      A  zds
+        C  zd1      U  zd1
+zdi:    F  lim      L  lim
+zds:    WORT "000001000001"
+zdb:    WORT "ΔΔΔΔΔΔΔΔΔΔΔΔ"
+zdn:    LEER
+zdo:    LEER
+lim:    ZAHL 9 99 999 9999 99999 999999 9999999
+        ZAHL 99999999 999999999 9999999999 99999999999
+`;
+const LIB = [
+{ id: 'gruss', g: 'Erste Schritte', t: 'Gruß aus der Werkbank', d: 'Druckt einen Text auf der Schreibmaschine des Bedienpults. Eine Schleife zählt dazu die Adresse im eigenen Druckbefehl hoch, denn Indexregister hat die UNIVAC nicht.', s: `; Text drucken: die Adresse im 50er-Befehl wird hochgezählt
+        ORG 000
+        90 000      00 000      ; Zelle 000 gehört dem Überlauf
+        START los
+los:    B  muster   C  druck
+druck:  LEER                    ; 50 text  00 000, wird hochgezählt
+        B  druck    A  eins
+        C  druck    B  druck
+        L  ende     Q  halt     ; alle Wörter gedruckt?
+        00 000      U  druck
+halt:   90 000      00 000
+muster: 50 text     00 000
+ende:   50 text+8   00 000
+eins:   WORT "000001000000"
+text:   TEXT "UNIVACΔIrGUTENΔTAGΔAUSΔDERΔWERKBANK.r"
+        TEXT "1000ΔWOERTERΔQUECKSILBER,Δ5200ΔROEHREN.r"
+` },
+{ id: 'probe', g: 'Erste Schritte', t: 'Rechenprobe aus dem Handbuch', d: 'Das Zahlenbeispiel aus der Beschreibung U-300: 0,11111111111 mal −0,12345678901, danach das Produkt wieder geteilt. Im Reiter „Rechenwerk“ siehst du jeden Minorzyklus davon.', s: `; Zahlenbeispiel aus U-300 (Preliminary Description of the UNIVAC)
+        ORG 000
+        90 000      00 000
+        START los
+los:    L  x        M  y        ; Produkt gerundet nach rA
+        H  prod     50 t1
+        50 prod     J  rest     ; rX: untere Stellen
+        L  x        D  prod     ; prod / x
+        C  quot     50 t2
+        50 quot     90 000
+x:      ZAHL .11111111111
+y:      ZAHL -.12345678901
+prod:   LEER
+rest:   LEER
+quot:   LEER
+t1:     WORT "PRODUKTΔΔΔΔΔ"
+t2:     WORT "rQUOTIENTΔΔΔ"
+` },
+{ id: 'fibo', g: 'Rechnen', t: 'Fibonacci bis zum Überlauf', d: 'Addiert, bis die elf Stellen nicht mehr reichen. Der Überlauf holt von selbst das Befehlspaar aus Zelle 000, dort endet das Programm. So brach man auf der UNIVAC gern Schleifen ab.', s: `; Fibonacci: Zelle 000 fängt den Überlauf
+        ORG 000
+        50 ende     90 000
+        START los
+los:    B  b        A  a        ; a + b, beim Überlauf geht es in 000 weiter
+        C  c        B  b
+        C  a        B  c
+        C  b        B  b
+        R  zdr      U  zd
+        50 zeile    U  los
+a:      ZAHL 0
+b:      ZAHL 1
+c:      LEER
+zeile:  WORT "riiiiiiiiiii"
+ende:   WORT "UEBERLAUFrii"
+${ZD}` },
+{ id: 'prim', g: 'Rechnen', t: 'Primzahlen', d: 'Prüft ungerade Zahlen durch Probedivision. Weil die UNIVAC nur Brüche kleiner als 1 kennt, wird der Teiler vor der Division um fünf Stellen nach links geschoben.', s: `; Primzahlen bis 200 durch Probedivision
+        ORG 000
+        90 000      00 000
+        START los
+los:    50 titel    50 titel+1
+        B  zwei     U  neu
+weiter: B  n        A  zwei
+        C  n        B  n
+        L  grenze   T  halt
+        B  drei     C  d
+probe:  B  d        05 000      ; Teiler mal 100000
+        K  000      D  n        ; n / (d * 100000)
+        J  h        B  h
+        -6 000      C  q        ; ganzzahliger Quotient
+        L  q        P  d        ; q * d, Ergebnis in rX
+        J  h        B  h
+        L  n        Q  weiter   ; geht auf: keine Primzahl
+        B  d        L  q
+        00 000      T  prim     ; d > q: kein Teiler mehr möglich
+        B  d        A  zwei
+        C  d        U  probe
+prim:   B  n        00 000
+neu:    R  zdr      U  zd
+        B  spalte   A  zahl1
+        C  spalte   B  spalte
+        L  vier     Q  umbr
+        00 000      U  weiter
+umbr:   50 zeile    B  null
+        C  spalte   U  weiter
+halt:   50 zeile    90 000
+n:      ZAHL 1
+d:      LEER
+q:      LEER
+h:      LEER
+spalte: ZAHL 0
+null:   ZAHL 0
+zahl1:  ZAHL 1
+zwei:   ZAHL 2
+drei:   ZAHL 3
+vier:   ZAHL 4
+grenze: ZAHL 200
+titel:  TEXT "PRIMZAHLENΔBISΔ200rr"
+zeile:  WORT "riiiiiiiiiii"
+${ZD}` },
+{ id: 'wurzel', g: 'Rechnen', t: 'Wurzeltafel nach Newton', d: 'Quadratwurzeln von 0,05 bis 0,95. Die Näherung y = (x/y + y)/2 läuft, bis sie nicht mehr kleiner wird, und liefert elf Stellen.', s: `; Wurzeltafel: Näherung nach Newton
+        ORG 000
+        90 000      00 000
+        START los
+los:    50 titel    50 titel+1
+zeile:  B  eins     C  y        ; Startwert 0,99999999999
+naeh:   L  y        D  x        ; x / y
+        C  h        L  h
+        M  halb     C  h        ; halbieren
+        L  y        M  halb
+        A  h        L  y        ; neue Näherung in rA, alte in rL
+        C  neu      B  y
+        L  neu      T  kleiner  ; alt > neu: weiter
+        F  punkt    B  x
+        E  punkt    C  h        ; Vorzeichen durch Punkt ersetzen
+        50 h        B  y
+        E  punkt    C  h
+        50 luecke   50 h
+        50 vor      B  x
+        A  schritt  C  x
+        B  x        L  grenze
+        00 000      T  halt
+        00 000      U  zeile
+kleiner: B neu      C  y
+        00 000      U  naeh
+halt:   90 000      00 000
+x:      ZAHL .05
+y:      LEER
+h:      LEER
+neu:    LEER
+halb:   ZAHL .5
+eins:   ZAHL .99999999999
+schritt: ZAHL .05
+grenze: ZAHL .95
+punkt:  WORT ".00000000000"
+luecke: WORT "ΔΔΔiiiiiiiii"
+vor:    WORT "riiiiiiiiiii"
+titel:  WORT "ΔXΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔWURZELΔXr"
+` },
+{ id: 'euler', g: 'Rechnen', t: 'e auf 100 Stellen', d: 'Rechnet mit 22 Speicherzellen zu je fünf Stellen. Von innen nach außen: x = (x + 1)/n für n = 70 bis 2, das Ergebnis ist e − 2.', s: `; Die Zahl e mit langer Arithmetik: 22 Zellen zu 5 Stellen
+        ORG 000
+        90 000      00 000
+        START los
+los:    B  n        05 000      ; Teiler: n mal 100000
+        C  n5       B  e5
+        C  rest     B  lies0    ; Übertrag 1: die Eins vor dem Komma
+        C  lies     B  leg0
+        C  leg      00 000
+lies:   LEER                    ; hier steht B rest  A zelle+k
+        C  cur      L  n5
+        D  cur      J  h        ; Quotient: die ersten 5 Stellen
+        B  h        -6 000
+        C  q        B  q
+leg:    LEER                    ; hier steht H zelle+k  L q
+        P  n        J  h        ; q * n
+        B  cur      S  h
+        05 000      C  rest     ; Rest wandert in die nächste Zelle
+        B  leg      A  links
+        C  leg      B  lies
+        A  rechts   C  lies
+        B  lies     L  lende
+        00 000      Q  fertig
+        00 000      U  lies
+fertig: B  n        S  eins
+        C  n        B  n
+        L  eins     Q  aus
+        00 000      U  los
+aus:    50 titel    00 000
+        R  drr      U  dr
+        50 vor      00 000
+        R  drr      U  dr
+        50 cr       90 000
+; zehn Fünfergruppen drucken
+dr:     B  zehn     00 000
+        C  h2       00 000
+dr1:    B  zelle    ;7 000      ; die Adresse zählt hoch
+        C  h        F  maske
+        B  leer     E  h
+        C  h        50 h
+        B  dr1      A  links
+        C  dr1      B  h2
+        S  eins     C  h2
+        B  h2       L  null
+        00 000      Q  drr
+        00 000      U  dr1
+drr:    LEER
+lies0:  B  rest     A  zelle
+lende:  B  rest     A  zelle+22
+leg0:   H  zelle    L  q
+links:  WORT "000001000000"
+rechts: WORT "000000000001"
+maske:  WORT "111110000000"
+leer:   WORT "iiiiiΔiiiiii"
+e5:     ZAHL 100000
+eins:   ZAHL 1
+null:   ZAHL 0
+zehn:   ZAHL 10
+n:      ZAHL 70
+n5:     LEER
+cur:    LEER
+rest:   LEER
+q:      LEER
+h:      LEER
+h2:     LEER
+titel:  TEXT "EΔ=Δ2,"
+vor:    WORT "rΔΔΔΔΔΔiiiii"
+cr:     WORT "riiiiiiiiiii"
+zelle:  LEER 23
+` },
+{ id: 'gut', g: 'Quecksilberspeicher', t: 'Summe 1 bis 1000, geschickt gelegt', d: 'Ein Wort läuft in seiner Quecksilberleitung um und kommt nur alle 404 µs vorbei. Hier liegen die Daten so, dass sie genau dann ankommen, wenn der Befehl sie braucht. Vergleiche die Maschinenzeit mit dem nächsten Programm.', s: '@LAT best' },
+{ id: 'schlecht', g: 'Quecksilberspeicher', t: 'Summe 1 bis 1000, ungeschickt gelegt', d: 'Dieselben Befehle, nur stehen die Daten an den ungünstigsten Plätzen. Jeder Zugriff wartet fast eine volle Umlaufzeit.', s: '@LAT worst' },
+{ id: 'tag', g: 'Eingabe am Pult', t: 'Wochentag', d: 'Fragt nach einem Datum und nennt den Wochentag (gregorianischer Kalender).', h: 'Datum als JJJJMMTT eintippen, zum Beispiel 19510614 für die Übergabe der ersten UNIVAC an das Census Bureau, dann Enter.', keys: ['19510614', '19521104', '20261224'], s: `; Wochentag: Tageszahl modulo 7
+        ORG 000
+        90 000      00 000
+        START los
+los:    50 frage    50 frage+1
+        10 ein      50 vor
+        B  ein      .4 000      ; 0000JJJJMMTT
+        C  ein      B  ein
+        -4 000      C  j        ; Jahr
+        F  mtag     B  null
+        E  ein      C  t        ; Tag
+        F  mmon     B  null
+        E  ein      -2 000
+        C  m        B  drei     ; Monat
+        L  m        T  frueh    ; Januar und Februar zählen zum Vorjahr
+        00 000      U  rechne
+frueh:  B  j        S  eins
+        C  j        00 000
+rechne: B  m        06 000
+        A  hol0     C  hol      ; Monatszahl aus der Tabelle holen
+hol:    LEER                    ; hier steht B mon+m  A t
+        A  j        C  s
+        L  j        P  viertel  ; Jahr / 4, unten abgeschnitten
+        A  s        C  s
+        B  j        -2 000      ; Jahr / 100
+        C  h        B  s
+        S  h        C  s
+        L  j        P  vh       ; Jahr / 400
+        A  s        C  s
+        L  s        P  siebtel
+        C  h        L  h
+        P  sieben   J  h
+        B  s        S  h        ; Rest 0 bis 6
+        06 000      A  dru0
+        C  dru      00 000
+dru:    LEER                    ; hier steht 50 namen+r  50 vor
+        00 000      U  los
+hol0:   B  mon      A  t
+dru0:   50 namen    50 vor
+mon:    ZAHL 0 0 3 2 5 0 3 5 1 4 6 2 4
+namen:  WORT "SONNTAGiiiii" "MONTAGiiiiii" "DIENSTAGiiii" "MITTWOCHiiii"
+        WORT "DONNERSTAGii" "FREITAGiiiii" "SAMSTAGiiiii"
+mtag:   WORT "000000000011"
+mmon:   WORT "000000001100"
+null:   ZAHL 0
+eins:   ZAHL 1
+drei:   ZAHL 3
+sieben: ZAHL 7
+viertel: ZAHL .25
+vh:     ZAHL .0025
+siebtel: ZAHL .14285714286
+ein:    LEER
+j:      LEER
+m:      LEER
+t:      LEER
+s:      LEER
+h:      LEER
+frage:  TEXT "DATUMΔJJJJMMTT:Δiiiiiiii"
+vor:    WORT "riiiiiiiiiii"
+` },
+{ id: 'nim', g: 'Eingabe am Pult', t: 'Streichholzspiel gegen die UNIVAC', d: 'Jeder nimmt 1 bis 3 Hölzer. Wer das letzte nimmt, verliert. Die Maschine spielt fehlerlos, aber mit der richtigen Anfangszahl kannst du gewinnen.', h: 'Zuerst die Zahl der Hölzer zweistellig (zum Beispiel 21 oder 23), danach immer 1, 2 oder 3, jeweils mit Enter. Gamepad: Tasten 0, 1, 2 für 1, 2, 3 Hölzer.', keys: ['21', '23', '1', '2', '3'], s: `; Streichholzspiel
+        ORG 000
+        90 000      00 000
+        START los
+los:    50 titel    50 titel+1
+        50 titel+2  50 wie
+        50 wie+1    10 ein
+        50 vor      B  ein
+        .9 000      .1 000      ; die ersten zwei Zeichen als Zahl
+        C  rest     B  rest
+        L  hundert  T  los      ; Buchstaben gelten nicht
+        B  vier     L  rest
+        00 000      T  los
+runde:  50 liegen   B  rest
+        R  zdr      U  zd
+        50 zug      10 ein
+        50 vor      B  ein
+        .9 000      .2 000      ; erstes Zeichen als Zahl
+        C  z        B  z
+        L  drei     T  runde    ; mehr als 3 oder ein Buchstabe
+        B  eins     L  z
+        00 000      T  runde    ; weniger als 1
+        B  z        L  rest
+        00 000      T  runde    ; mehr als da ist
+        B  rest     S  z
+        C  rest     B  rest
+        L  null     Q  verl
+        B  rest     L  eins
+        00 000      Q  gew
+        S  eins     C  h        ; (rest-1) modulo 4 stellt dem Gegner die Falle
+        L  h        P  viertel
+        C  z        L  z
+        P  vier     J  z
+        B  h        S  z
+        C  z        B  z
+        L  null     Q  not
+        00 000      U  nimm
+not:    B  eins     C  z
+nimm:   50 nehme    B  z
+        R  zdr      U  zd
+        50 vor      B  rest
+        S  z        C  rest
+        00 000      U  runde
+gew:    50 tgew     50 tgew+1
+        50 tgew+2   90 000
+verl:   50 tver     50 tver+1
+        50 tver+2   90 000
+rest:   LEER
+ein:    LEER
+z:      LEER
+h:      LEER
+null:   ZAHL 0
+eins:   ZAHL 1
+drei:   ZAHL 3
+vier:   ZAHL 4
+hundert: ZAHL 99
+viertel: ZAHL .25
+titel:  TEXT "WERΔDASΔLETZTEΔNIMMT,ΔVERLIERT.r"
+wie:    TEXT "WIEΔVIELEΔHOELZER?Δiiiii"
+liegen: WORT "ESΔLIEGEN:ii"
+zug:    WORT "ΔΔDEINΔZUG:Δ"
+nehme:  WORT "ICHΔNEHME:ii"
+vor:    WORT "riiiiiiiiiii"
+tgew:   TEXT "ICHΔVERLIERE.ΔDUΔSIEGST.r"
+tver:   TEXT "DASΔWARΔDASΔLETZTE.ΔICHΔGEWINNE.r"
+${ZD}` },
+{ id: 'wahl', g: 'Eingabe am Pult', t: 'Hochrechnung am Wahlabend', d: 'Am 4. November 1952 rechnete eine UNIVAC für den Sender CBS die US-Präsidentenwahl hoch. Dieses Beispiel ist viel einfacher als das Original: Es vergleicht ausgezählte Bezirke mit ihrem früheren Ergebnis und überträgt die Verschiebung auf das ganze Land. Parteien und Zahlen sind erfunden.', h: 'Drei Werte in Prozent eintippen, vierstellig ohne Komma, jeweils mit Enter: Partei A heute in den ausgezählten Bezirken, dort beim letzten Mal, landesweit beim letzten Mal. Beispiel: 5320, 4890, 4710.', keys: ['5320', '4890', '4710'], s: `; Hochrechnung: Verschiebung der ausgezählten Bezirke aufs Land übertragen
+        ORG 000
+        90 000      00 000
+        START los
+los:    50 t1       50 t1+1
+        10 e1       50 vor
+        50 t2       50 t2+1
+        10 e2       50 vor
+        50 t3       50 t3+1
+        10 e3       50 vor
+        B  e1       .8 000      ; vier Ziffern als ganze Zahl
+        C  e1       B  e2
+        .8 000      C  e2
+        B  e3       .8 000
+        A  e1       S  e2       ; Land früher + heute - früher
+        C  a        50 t4
+        50 t4+1     B  a
+        R  prr      U  pr
+        50 t5       50 t5+1
+        B  hundert  S  a
+        R  prr      U  pr
+        B  a        L  halb
+        00 000      Q  patt
+        00 000      T  vorn
+        50 th       90 000
+vorn:   50 tv       90 000
+patt:   50 tp       90 000
+; Hundertstelprozent als dd,dd drucken
+pr:     ;8 000      C  h
+        B  h        .1 000
+        C  h2       F  m1
+        B  form     E  h
+        F  m2       E  h2
+        C  h        50 h
+prr:    LEER
+m1:     WORT "110000000000"
+m2:     WORT "000110000000"
+form:   WORT "00,00Δ%riiii"
+hundert: ZAHL 10000
+halb:   ZAHL 5000
+e1:     LEER
+e2:     LEER
+e3:     LEER
+a:      LEER
+h:      LEER
+h2:     LEER
+vor:    WORT "riiiiiiiiiii"
+t1:     TEXT "AΔINΔBEZIRKENΔHEUTE:Δiii"
+t2:     TEXT "AΔINΔBEZIRKENΔFRUEHER:Δi"
+t3:     TEXT "AΔIMΔLANDΔFRUEHER:Δiiiii"
+t4:     TEXT "HOCHRECHNUNGΔPARTEIΔA:Δi"
+t5:     TEXT "ΔΔΔΔΔΔΔΔΔΔΔΔΔPARTEIΔB:Δi"
+tv:     WORT "AΔLIEGTΔVORN"
+th:     WORT "BΔLIEGTΔVORN"
+tp:     WORT "GLEICHSTANDi"
+` },
+{ id: 'lohn', g: 'Magnetband', t: 'Lohnabrechnung', d: 'Liest Stundenzettel von Uniservo 2, rechnet Überstunden mit halbem Zuschlag und 18 % Abzug und schreibt die Lohnliste auf Uniservo 3. Namen und Sätze sind erfunden. Die Lohnabrechnung war eine der ersten kaufmännischen Aufgaben der UNIVAC.', h: 'Nach dem Lauf im Reiter „Bänder & Drucker“ das Band von Uniservo 3 auf dem Schnelldrucker ausgeben.', tapes: { 2: 'lohn', 3: '' }, s: `; Lohnabrechnung: 6 Sätze zu 10 Wörtern je Block
+        ORG 000
+        90 000      00 000
+        START anf
+anf:    R  blr      U  putz     ; Kopfzeile in einen eigenen Block
+        Y  kopf     Z  aus
+        53 aus      00 000
+        R  blr      U  putz
+los:    12 000      B  ho0
+        C  ho       B  ab0
+        C  ab       30 ein
+ho:     LEER                    ; hier steht Y ein+10k  Z satz
+        B  satz     L  zz
+        00 000      Q  schluss
+        B  satz+2   L  voll     ; mehr als 40 Stunden?
+        00 000      T  ueber
+        00 000      U  brut
+ueber:  S  voll     C  h
+        L  h        P  halb
+        A  satz+2   00 000
+brut:   C  h        L  h
+        P  satz+3   J  h        ; Stunden mal Lohn, Einheit 1/10000
+        B  h        A  rund
+        -2 000      C  br
+        L  br       M  abzug
+        C  st       B  br
+        S  st       C  net
+        B  sbr      A  br
+        C  sbr      B  snet
+        A  net      C  snet
+        V  satz     W  aus0
+        B  satz+2   00 000
+        R  fmr      U  fm
+        C  aus0+2   B  satz+3
+        R  fmr      U  fm
+        C  aus0+3   B  br
+        R  fmr      U  fm
+        C  aus0+4   B  st
+        R  fmr      U  fm
+        C  aus0+5   B  net
+        R  fmr      U  fm
+        C  aus0+6   00 000
+ab:     LEER                    ; hier steht Y aus0  Z aus+10k
+        B  ho       A  zehn
+        C  ho       B  ab
+        A  zehnr    C  ab
+        B  ab       L  abend
+        00 000      Q  block
+        00 000      U  ho
+block:  53 aus      00 000
+        R  blr      U  putz
+        00 000      U  los
+schluss: 53 aus     63 000
+        62 000      50 ts
+        50 ts+1     B  sbr
+        R  fmr      U  fm
+        C  h        50 h
+        50 tn       50 tn+1
+        B  snet     00 000
+        R  fmr      U  fm
+        C  h        50 h
+        50 cr       90 000
+; Ausgabeblock mit Leerzeichen füllen
+putz:   Y  leer     Z  aus
+        Z  aus+10   Z  aus+20
+        Z  aus+30   Z  aus+40
+        Z  aus+50   00 000
+blr:    LEER
+; Betrag in rA (Cent) als dddd.dd
+fm:     C  fn       B  fi
+        C  f1       00 000
+f1:     LEER                    ; hier steht F li+k  L li+k
+        B  fn       T  f2
+        B  fb       E  fn
+        C  fw       B  fw
+        ;1 000      F  fm1
+        E  fp       F  fm2
+        E  fw       00 000
+fmr:    LEER
+f2:     B  f1       A  fs
+        C  f1       U  f1
+fi:     F  li       L  li
+fs:     WORT "000001000001"
+fb:     WORT "ΔΔΔΔΔΔΔΔΔΔΔΔ"
+fm1:    WORT "000000000100"
+fm2:    WORT "000000000011"
+fp:     WORT "000000000.00"
+li:     ZAHL 999 9999 99999 999999 9999999 99999999 999999999
+fn:     LEER
+fw:     LEER
+h:      LEER
+br:     LEER
+st:     LEER
+net:    LEER
+sbr:    ZAHL 0
+snet:   ZAHL 0
+voll:   ZAHL 4000
+halb:   ZAHL .5
+rund:   ZAHL 50
+abzug:  ZAHL .18
+zehn:   WORT "000010000000"
+zehnr:  WORT "000000000010"
+zz:     WORT "ZZZZZZZZZZZZ"
+ho0:    Y  ein      Z  satz
+ab0:    Y  aus0     Z  aus
+abend:  Y  aus0     Z  aus+60
+ts:     TEXT "LOHNLISTEΔFERTIG.rBRUTTO"
+tn:     TEXT "rNETTOΔΔΔΔΔΔiiiiiiiiiiii"
+cr:     WORT "riiiiiiiiiii"
+        KANAL
+leer:   WORT "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ"
+        WORT "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ"
+satz:   LEER 10
+aus0:   LEER 7
+        WORT "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ"
+kopf:   WORT "NAMEΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔSTUNDEN" "ΔΔΔΔΔΔΔΔLOHN" "ΔΔΔΔΔΔBRUTTO" "ΔΔΔΔΔΔΔABZUG" "ΔΔΔΔΔΔΔNETTO" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ" "ΔΔΔΔΔΔΔΔΔΔΔΔ"
+ein:    LEER 60
+aus:    LEER 60
+` },
+{ id: 'sort', g: 'Magnetband', t: 'Namen sortieren', d: 'Liest 60 Namen von Uniservo 2, sortiert sie im Speicher durch Vertauschen von Nachbarn und schreibt sie auf Uniservo 3. Der Vergleich nutzt, dass Buchstaben im UNIVAC-Code schon alphabetisch liegen.', tapes: { 2: 'namen', 3: '' }, s: `; Sortieren durch Vertauschen von Nachbarn
+        ORG 000
+        90 000      00 000
+        START los
+los:    12 000      30 liste
+runde:  B  ver0     C  ver
+        B  tau0     C  tau
+ver:    LEER                    ; hier steht B liste+k  L liste+k+1
+        00 000      T  tau      ; falsche Reihenfolge
+weiter: B  tau      A  schritt
+        C  tau      B  ver
+        A  schritt  C  ver
+        B  ver      L  grenze
+        00 000      Q  kuerzer
+        00 000      U  ver
+tau:    LEER                    ; hier steht H liste+k+1  J liste+k
+        00 000      U  weiter
+kuerzer: B grenze   S  schritt  ; der größte Name steht jetzt hinten
+        C  grenze   B  grenze
+        L  ver0     Q  druck
+        00 000      U  runde
+druck:  53 liste    62 000
+        63 000      00 000
+zeile:  50 liste    50 vor
+        B  zeile    A  links
+        C  zeile    B  zeile
+        L  zende    Q  halt
+        00 000      U  zeile
+halt:   90 000      00 000
+ver0:   B  liste    L  liste+1
+tau0:   H  liste+1  J  liste
+grenze: B  liste+59 L  liste+60
+schritt: WORT "000001000001"
+links:  WORT "000001000000"
+zende:  50 liste+60 50 vor
+vor:    WORT "riiiiiiiiiii"
+        KANAL
+liste:  LEER 60
+` },
+{ id: 'zensus', g: 'Magnetband', t: 'Volkszählung', d: 'Zählt 170 erfundene Personen nach Alter und Geschlecht aus. Die Zieladresse entsteht direkt aus den Ziffern des Datensatzes. Die erste UNIVAC ging 1951 an das US-Zensusamt.', tapes: { 2: 'zensus' }, s: `; Volkszählung: 0 g aa … (g = 1 Mann, 2 Frau, aa = Alter)
+        ORG 000
+        90 000      00 000
+        START los
+los:    12 000      30 block
+        B  hol0     C  hol
+hol:    LEER                    ; hier steht B block+k  L zz
+        00 000      Q  tafel
+        -9 000      C  h        ; g und Zehnerstelle des Alters
+        B  h        06 000
+        C  h        B  h
+        A  zae0     C  zae      ; Adresse aus den Ziffern bilden
+        B  h        A  abl0
+        C  abl      00 000
+zae:    LEER                    ; hier steht B zahl+ga  A eins
+abl:    LEER                    ; hier steht C zahl+ga  00 000
+        B  hol      A  links
+        C  hol      B  hol
+        L  hende    Q  los
+        00 000      U  hol
+tafel:  62 000      50 kopf
+        50 kopf+1   50 kopf+2
+        50 kopf+3   00 000
+zeile:  50 alter    B  h2
+        A  mann0    C  mann
+        B  h2       A  frau0
+        C  frau     00 000
+mann:   LEER                    ; hier steht B zahl+10+a  00 000
+        R  zdr      U  zd
+frau:   LEER
+        R  zdr      U  zd
+        50 vor      B  zeile
+        A  links    C  zeile
+        B  h2       A  links
+        C  h2       B  h2
+        L  neun     Q  halt
+        00 000      U  zeile
+halt:   90 000      00 000
+hol0:   B  block    L  zz
+hende:  B  block+60 L  zz
+zae0:   B  zahl     A  eins
+abl0:   C  zahl     00 000
+mann0:  B  zahl+10  00 000
+frau0:  B  zahl+20  00 000
+eins:   ZAHL 1
+links:  WORT "000001000000"
+neun:   WORT "000009000000"
+h:      LEER
+h2:     ZAHL 0
+zz:     WORT "ZZZZZZZZZZZZ"
+kopf:   WORT "ALTERiiiiiii" "ΔΔΔΔΔMAENNER" "ΔΔΔΔΔΔFRAUEN" "riiiiiiiiiii"
+alter:  WORT "Δ0-Δ9iiiiiii" "10-19iiiiiii" "20-29iiiiiii" "30-39iiiiiii" "40-49iiiiiii"
+        WORT "50-59iiiiiii" "60-69iiiiiii" "70-79iiiiiii" "80-89iiiiiii"
+vor:    WORT "riiiiiiiiiii"
+${ZD}
+zahl:   LEER 30
+        KANAL
+block:  LEER 60
+` },
+{ id: 'rueck', g: 'Magnetband', t: 'Rückwärts lesen', d: 'Schreibt fünf nummerierte Blöcke auf Uniservo 2 und liest sie ohne Zurückspulen von hinten nach vorn. Die Wörter kommen trotzdem in richtiger Reihenfolge an.', tapes: { 2: '' }, s: `; Band vorwärts schreiben, rückwärts lesen
+        ORG 000
+        90 000      00 000
+        START los
+los:    B  nr       A  eins
+        C  nr       B  nr
+        C  puffer   52 puffer
+        B  nr       L  fuenf
+        00 000      Q  zurueck
+        00 000      U  los
+zurueck: 50 t1      50 t1+1
+lies:   22 000      30 puffer   ; 2n: rückwärts
+        B  puffer   00 000
+        R  zdr      U  zd
+        50 vor      B  puffer
+        L  eins     Q  halt
+        00 000      U  lies
+halt:   90 000      00 000
+nr:     ZAHL 0
+eins:   ZAHL 1
+fuenf:  ZAHL 5
+t1:     TEXT "RUECKWAERTSΔGELESEN:riii"
+vor:    WORT "riiiiiiiiiii"
+${ZD}
+        KANAL
+puffer: LEER 60
+` },
+{ id: 'test', g: 'Prüfen', t: 'Selbsttest des Befehlssatzes', d: 'Prüft Addierer, Rechenwerk, Schiebebefehle, Ausblenden, Vergleiche, Überlauf, rV und rY gegen bekannte Ergebnisse. Druckt am Ende ALLES IN ORDNUNG oder die Adresse des ersten Fehlers.', s: '@TEST' },
+{ id: 'lied', g: 'Prüfen', t: 'Lautsprecher am Datenbus', d: 'Das Pult hatte einen Lautsprecher, der jeden Worttransport hörbar machte. Schleifen passender Länge ergeben Töne, hier ein Kinderlied. Die Tonhöhen treffen nur ungefähr, weil jede Schleife ein Vielfaches von 404 µs dauert.', h: 'Oben „Ton“ einschalten, Tempo 1×.', s: '@LIED' },
+];
+
+const GENSRC = {"gut":"; Summe 1 bis 1000: Daten günstig gelegt\n        ORG 000\n        90 000      00 000\n        START los\nlos:    B  null     C  s\n        B  eins     C  i\nschleife: B s       A  i\n        C  s        B  i\n        L  grenze   Q  fertig\n        A  eins     C  i\n        00 000      U  schleife\nfertig: 50 text     B  s\n        R  zdr      U  zd\n        90 000      00 000\nnull:   ZAHL 0\ntext:   WORT \"SUMMEΔiiiiii\"\n; Die letzte Ziffer der Adresse bestimmt, wann das Wort vorbeikommt.\n        ORG 206\ns:      LEER\n        ORG 218\ni:      LEER\n        ORG 220\neins:   ZAHL 1\n        ORG 237\ngrenze: ZAHL 1000\n        ORG 300\n\n; --- Unterprogramm: rA (ganze Zahl >= 0) ohne führende Nullen drucken ---\n; Aufruf:  R zdr  U zd\nzd:     C  zdn      B  zdi\n        C  zd1      00 000\nzd1:    LEER                    ; hier steht F lim+k  L lim+k\n        B  zdn      T  zd2      ; Zahl größer als 9, 99, 999 …?\n        B  zdb      E  zdn      ; nur die belegten Stellen einblenden\n        C  zdo      50 zdo\nzdr:    LEER                    ; Rücksprung\nzd2:    B  zd1      A  zds\n        C  zd1      U  zd1\nzdi:    F  lim      L  lim\nzds:    WORT \"000001000001\"\nzdb:    WORT \"ΔΔΔΔΔΔΔΔΔΔΔΔ\"\nzdn:    LEER\nzdo:    LEER\nlim:    ZAHL 9 99 999 9999 99999 999999 9999999\n        ZAHL 99999999 999999999 9999999999 99999999999\n","schlecht":"; Summe 1 bis 1000: Daten ungünstig gelegt\n        ORG 000\n        90 000      00 000\n        START los\nlos:    B  null     C  s\n        B  eins     C  i\nschleife: B s       A  i\n        C  s        B  i\n        L  grenze   Q  fertig\n        A  eins     C  i\n        00 000      U  schleife\nfertig: 50 text     B  s\n        R  zdr      U  zd\n        90 000      00 000\nnull:   ZAHL 0\ntext:   WORT \"SUMMEΔiiiiii\"\n; Die letzte Ziffer der Adresse bestimmt, wann das Wort vorbeikommt.\n        ORG 203\ns:      LEER\n        ORG 214\ni:      LEER\n        ORG 221\neins:   ZAHL 1\n        ORG 230\ngrenze: ZAHL 1000\n        ORG 300\n\n; --- Unterprogramm: rA (ganze Zahl >= 0) ohne führende Nullen drucken ---\n; Aufruf:  R zdr  U zd\nzd:     C  zdn      B  zdi\n        C  zd1      00 000\nzd1:    LEER                    ; hier steht F lim+k  L lim+k\n        B  zdn      T  zd2      ; Zahl größer als 9, 99, 999 …?\n        B  zdb      E  zdn      ; nur die belegten Stellen einblenden\n        C  zdo      50 zdo\nzdr:    LEER                    ; Rücksprung\nzd2:    B  zd1      A  zds\n        C  zd1      U  zd1\nzdi:    F  lim      L  lim\nzds:    WORT \"000001000001\"\nzdb:    WORT \"ΔΔΔΔΔΔΔΔΔΔΔΔ\"\nzdn:    LEER\nzdo:    LEER\nlim:    ZAHL 9 99 999 9999 99999 999999 9999999\n        ZAHL 99999999 999999999 9999999999 99999999999\n","test":"; Selbsttest: jeder Block rechnet und vergleicht mit dem Sollwert\n        ORG 000\n        C  w        B  acht     ; wird beim Überlauf ausgeführt\n        START los\nlos:    50 titel    50 titel+1\n        B  #5               A  #7\n        L  #12              Q  *+2\n        R  feh              U  fehl\n        B  #5               S  #7\n        L  #-2              Q  *+2\n        R  feh              U  fehl\n        B  #5               S  #5\n        L  #0               Q  *+2\n        R  feh              U  fehl\n        B  #\"A-0939C00939\"  S  #\"000001000001\"\n        L  #\"A09062C99062\"  Q  *+2\n        R  feh              U  fehl\n        B  #3               K  000\n        L  #0               Q  *+2\n        R  feh              U  fehl\n        L  #.5              M  #-.5\n        L  #-.25            Q  *+2\n        R  feh              U  fehl\n        L  #.5              N  #.5\n        L  #-.25            Q  *+2\n        R  feh              U  fehl\n        L  #123456789       P  #3\n        J  w                B  w\n        L  #370370367       Q  *+2\n        R  feh              U  fehl\n        L  #.8              D  #.2\n        L  #.25             Q  *+2\n        R  feh              U  fehl\n        L  #.11111111111    D  #-.01371742100\n        L  #-.12345678900   Q  *+2\n        R  feh              U  fehl\n        B  #\"-12345678901\"  03 000\n        L  #\"-45678901000\"  Q  *+2\n        R  feh              U  fehl\n        B  #\"-12345678901\"  -2 000\n        L  #\"-00123456789\"  Q  *+2\n        R  feh              U  fehl\n        B  #\"-12345678901\"  ;1 000\n        L  #\"123456789010\"  Q  *+2\n        R  feh              U  fehl\n        B  #\"-12345678901\"  .1 000\n        L  #\"0-1234567890\"  Q  *+2\n        R  feh              U  fehl\n        F  #\"000011000000\"  B  #\"B00200H00400\"\n        E  #\"123417032657\"  00 000\n        L  #\"B00217H00400\"  Q  *+2\n        R  feh              U  fehl\n        L  #-7              B  #-5\n        00 000              T  *+2\n        R  feh              U  fehl\n        B  #1               00 000\n        L  #1               Q  *+2\n        R  feh              U  fehl\n        L  #\"HUND\"          B  #\"KATZE\"\n        00 000              T  *+2\n        R  feh              U  fehl\n        B  #1               00 000\n        L  #1               Q  *+2\n        R  feh              U  fehl\n        V  vq               W  w+2\n        B  w+3              00 000\n        L  #22              Q  *+2\n        R  feh              U  fehl\n        Y  yq               Z  yz\n        B  yz+7             00 000\n        L  #77              Q  *+2\n        R  feh              U  fehl\n        B  #.6              A  #.6\n        L  acht             Q  *+2\n        R  feh              U  fehl\n        B  w                00 000\n        L  #.2              Q  *+2\n        R  feh              U  fehl\n        50 gut      50 gut+1\n        90 000      00 000\nfehl:   50 schl     50 schl+1\n        50 feh      90 000\nfeh:    LEER\nacht:   ZAHL 8\ntitel:  TEXT \"SELBSTTESTΔLAEUFTriiiiii\"\ngut:    TEXT \"ALLESΔINΔORDNUNGriiiiiii\"\nschl:   TEXT \"FEHLERΔVORΔZEILE:Δiiiiii\"\n        KANAL\nw:      LEER 4\n        KANAL\nvq:     ZAHL 11 22\n        KANAL\nyq:     ZAHL 70 71 72 73 74 75 76 77 78 79\nyz:     LEER 10\n        KONSTANTEN\n","lied":"; Töne aus Schleifen passender Länge, zu hören am Buslautsprecher\n        ORG 000\n        90 000      00 000\n        START naechst\n        ORG 010\nton:    B  zahl     S  eins     ; eine Schwingung\n        H  zahl     L  null\n        00 000      Q  naechst\nwarte:  LEER                    ; Verzögerung aus der Notentabelle\n        00 000      U  ton\n        ORG 026\nzahl:   LEER\n        ORG 029\neins:   ZAHL 1\n        ORG 037\nnull:   ZAHL 0\n        ORG 040\nnaechst: B lade     A  zwei     ; Adressen der nächsten Note\n        C  lade     B  lade+1\n        A  zwei     C  lade+1\n        B  lade     L  schluss\n        00 000      Q  halt\nlade:   B  noten-2  C  warte\n        B  noten-1  C  zahl\n        00 000      U  ton\nhalt:   90 000      00 000\nschluss: B noten+54 C  warte\nzwei:   WORT \"000002000000\"\n        ORG 060\nnoten:\n        WORT \"P00010P00010\"\n        ZAHL 43\n        WORT \"M00029M00029\"\n        ZAHL 49\n        WORT \"050000P00010\"\n        ZAHL 54\n        WORT \"000000M00026\"\n        ZAHL 58\n        WORT \"000000M00029\"\n        ZAHL 129\n        WORT \"000000M00029\"\n        ZAHL 129\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000M00029\"\n        ZAHL 257\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000050000\"\n        ZAHL 71\n        WORT \"000000M00029\"\n        ZAHL 257\n        WORT \"000000M00026\"\n        ZAHL 58\n        WORT \"000000M00026\"\n        ZAHL 58\n        WORT \"000000M00026\"\n        ZAHL 58\n        WORT \"000000M00026\"\n        ZAHL 58\n        WORT \"050000P00010\"\n        ZAHL 107\n        WORT \"050000P00010\"\n        ZAHL 107\n        WORT \"M00029M00029\"\n        ZAHL 49\n        WORT \"M00029M00029\"\n        ZAHL 49\n        WORT \"M00029M00029\"\n        ZAHL 49\n        WORT \"M00029M00029\"\n        ZAHL 49\n        WORT \"P00010P00010\"\n        ZAHL 171\n"};
+for (const p of LIB) if (GENSRC[p.id]) p.s = GENSRC[p.id];
+const TAPENAME = { namen: "Namen", zensus: "Zensus", lohn: "Stundenzettel" };
+const TAPETXT = {"namen":"EBERTΔΔTHEOΔ\nHOPFΔΔΔSUSIΔ\nLANGΔΔΔOTTOΔ\nWOLFΔΔΔBERTA\nURBANΔΔCARLΔ\nNAGELΔΔIGNAZ\nEBERTΔΔIGNAZ\nWOLFΔΔΔMAXΔΔ\nRUPPΔΔΔRUDIΔ\nNAGELΔΔDORAΔ\nLANGΔΔΔBERTA\nNAGELΔΔBERTA\nDORNΔΔΔOTTOΔ\nNAGELΔΔTHEOΔ\nAMANNΔΔPAULA\nTHOMAΔΔKONRA\nURBANΔΔSUSIΔ\nRUPPΔΔΔOTTOΔ\nEBERTΔΔGEORG\nLANGΔΔΔPAULA\nURBANΔΔNELLY\nLANGΔΔΔEMILΔ\nMOSERΔΔGEORG\nHOPFΔΔΔJOSEF\nCLAUSΔΔFRIED\nIMHOFΔΔFRIED\nMOSERΔΔFRIED\nNAGELΔΔLINAΔ\nMOSERΔΔHANNA\nPABSTΔΔSUSIΔ\nFINKΔΔΔRUDIΔ\nMOSERΔΔURSUL\nNAGELΔΔHANNA\nBRAUNΔΔGEORG\nRUPPΔΔΔMAXΔΔ\nGRAFΔΔΔHANNA\nTHOMAΔΔBERTA\nOTTΔΔΔΔIGNAZ\nLANGΔΔΔTHEOΔ\nKERNΔΔΔDORAΔ\nURBANΔΔKONRA\nNAGELΔΔIGNAZ\nTHOMAΔΔEMILΔ\nAMANNΔΔNELLY\nZAHNΔΔΔHANNA\nEBERTΔΔKONRA\nAMANNΔΔURSUL\nCLAUSΔΔANNAΔ\nAMANNΔΔGEORG\nSEITZΔΔBERTA\nMOSERΔΔOTTOΔ\nOTTΔΔΔΔJOSEF\nVOGELΔΔANNAΔ\nJUNGΔΔΔTHEOΔ\nRUPPΔΔΔOTTOΔ\nTHOMAΔΔIGNAZ\nCLAUSΔΔBERTA\nIMHOFΔΔIGNAZ\nKERNΔΔΔDORAΔ\nKERNΔΔΔFRIED","zensus":"0107ΔP001ΔΔΔ\n0128ΔP002ΔΔΔ\n0140ΔP003ΔΔΔ\n0133ΔP004ΔΔΔ\n0140ΔP005ΔΔΔ\n0287ΔP006ΔΔΔ\n0232ΔP007ΔΔΔ\n0263ΔP008ΔΔΔ\n0261ΔP009ΔΔΔ\n0278ΔP010ΔΔΔ\n0181ΔP011ΔΔΔ\n0211ΔP012ΔΔΔ\n0177ΔP013ΔΔΔ\n0205ΔP014ΔΔΔ\n0223ΔP015ΔΔΔ\n0249ΔP016ΔΔΔ\n0102ΔP017ΔΔΔ\n0286ΔP018ΔΔΔ\n0209ΔP019ΔΔΔ\n0251ΔP020ΔΔΔ\n0204ΔP021ΔΔΔ\n0226ΔP022ΔΔΔ\n0236ΔP023ΔΔΔ\n0117ΔP024ΔΔΔ\n0224ΔP025ΔΔΔ\n0231ΔP026ΔΔΔ\n0251ΔP027ΔΔΔ\n0152ΔP028ΔΔΔ\n0188ΔP029ΔΔΔ\n0208ΔP030ΔΔΔ\n0254ΔP031ΔΔΔ\n0160ΔP032ΔΔΔ\n0188ΔP033ΔΔΔ\n0142ΔP034ΔΔΔ\n0153ΔP035ΔΔΔ\n0259ΔP036ΔΔΔ\n0258ΔP037ΔΔΔ\n0262ΔP038ΔΔΔ\n0109ΔP039ΔΔΔ\n0137ΔP040ΔΔΔ\n0268ΔP041ΔΔΔ\n0181ΔP042ΔΔΔ\n0123ΔP043ΔΔΔ\n0287ΔP044ΔΔΔ\n0101ΔP045ΔΔΔ\n0142ΔP046ΔΔΔ\n0239ΔP047ΔΔΔ\n0158ΔP048ΔΔΔ\n0135ΔP049ΔΔΔ\n0269ΔP050ΔΔΔ\n0142ΔP051ΔΔΔ\n0112ΔP052ΔΔΔ\n0162ΔP053ΔΔΔ\n0209ΔP054ΔΔΔ\n0114ΔP055ΔΔΔ\n0159ΔP056ΔΔΔ\n0232ΔP057ΔΔΔ\n0119ΔP058ΔΔΔ\n0241ΔP059ΔΔΔ\n0107ΔP060ΔΔΔ\n0249ΔP061ΔΔΔ\n0255ΔP062ΔΔΔ\n0183ΔP063ΔΔΔ\n0249ΔP064ΔΔΔ\n0203ΔP065ΔΔΔ\n0178ΔP066ΔΔΔ\n0143ΔP067ΔΔΔ\n0144ΔP068ΔΔΔ\n0126ΔP069ΔΔΔ\n0151ΔP070ΔΔΔ\n0221ΔP071ΔΔΔ\n0226ΔP072ΔΔΔ\n0123ΔP073ΔΔΔ\n0154ΔP074ΔΔΔ\n0204ΔP075ΔΔΔ\n0124ΔP076ΔΔΔ\n0167ΔP077ΔΔΔ\n0281ΔP078ΔΔΔ\n0249ΔP079ΔΔΔ\n0140ΔP080ΔΔΔ\n0217ΔP081ΔΔΔ\n0255ΔP082ΔΔΔ\n0144ΔP083ΔΔΔ\n0248ΔP084ΔΔΔ\n0203ΔP085ΔΔΔ\n0181ΔP086ΔΔΔ\n0278ΔP087ΔΔΔ\n0129ΔP088ΔΔΔ\n0164ΔP089ΔΔΔ\n0103ΔP090ΔΔΔ\n0240ΔP091ΔΔΔ\n0144ΔP092ΔΔΔ\n0100ΔP093ΔΔΔ\n0254ΔP094ΔΔΔ\n0264ΔP095ΔΔΔ\n0202ΔP096ΔΔΔ\n0149ΔP097ΔΔΔ\n0154ΔP098ΔΔΔ\n0129ΔP099ΔΔΔ\n0256ΔP100ΔΔΔ\n0120ΔP101ΔΔΔ\n0262ΔP102ΔΔΔ\n0118ΔP103ΔΔΔ\n0138ΔP104ΔΔΔ\n0250ΔP105ΔΔΔ\n0120ΔP106ΔΔΔ\n0260ΔP107ΔΔΔ\n0142ΔP108ΔΔΔ\n0157ΔP109ΔΔΔ\n0230ΔP110ΔΔΔ\n0127ΔP111ΔΔΔ\n0230ΔP112ΔΔΔ\n0150ΔP113ΔΔΔ\n0139ΔP114ΔΔΔ\n0259ΔP115ΔΔΔ\n0121ΔP116ΔΔΔ\n0258ΔP117ΔΔΔ\n0230ΔP118ΔΔΔ\n0131ΔP119ΔΔΔ\n0271ΔP120ΔΔΔ\n0164ΔP121ΔΔΔ\n0263ΔP122ΔΔΔ\n0220ΔP123ΔΔΔ\n0243ΔP124ΔΔΔ\n0101ΔP125ΔΔΔ\n0211ΔP126ΔΔΔ\n0128ΔP127ΔΔΔ\n0232ΔP128ΔΔΔ\n0108ΔP129ΔΔΔ\n0160ΔP130ΔΔΔ\n0234ΔP131ΔΔΔ\n0262ΔP132ΔΔΔ\n0125ΔP133ΔΔΔ\n0263ΔP134ΔΔΔ\n0160ΔP135ΔΔΔ\n0227ΔP136ΔΔΔ\n0130ΔP137ΔΔΔ\n0152ΔP138ΔΔΔ\n0102ΔP139ΔΔΔ\n0121ΔP140ΔΔΔ\n0121ΔP141ΔΔΔ\n0153ΔP142ΔΔΔ\n0110ΔP143ΔΔΔ\n0223ΔP144ΔΔΔ\n0212ΔP145ΔΔΔ\n0116ΔP146ΔΔΔ\n0278ΔP147ΔΔΔ\n0135ΔP148ΔΔΔ\n0217ΔP149ΔΔΔ\n0218ΔP150ΔΔΔ\n0121ΔP151ΔΔΔ\n0265ΔP152ΔΔΔ\n0129ΔP153ΔΔΔ\n0187ΔP154ΔΔΔ\n0259ΔP155ΔΔΔ\n0126ΔP156ΔΔΔ\n0136ΔP157ΔΔΔ\n0260ΔP158ΔΔΔ\n0230ΔP159ΔΔΔ\n0253ΔP160ΔΔΔ\n0125ΔP161ΔΔΔ\n0259ΔP162ΔΔΔ\n0232ΔP163ΔΔΔ\n0153ΔP164ΔΔΔ\n0165ΔP165ΔΔΔ\n0118ΔP166ΔΔΔ\n0263ΔP167ΔΔΔ\n0246ΔP168ΔΔΔ\n0115ΔP169ΔΔΔ\n0255ΔP170ΔΔΔ","lohn":"DORNΔCARLΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000004200\n000000000235\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nIMHOFΔJOSEFA\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000003850\n000000000175\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nNAGELΔRUDIΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000003200\n000000000215\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nTHOMAΔDORAΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000003200\n000000000285\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nAMANNΔKONRAD\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000003650\n000000000125\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nFINKΔSUSIΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000003400\n000000000125\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nKERNΔEMILΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000004450\n000000000265\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nPABSTΔLINAΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000004250\n000000000285\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nVOGELΔTHEOΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000004650\n000000000295\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nCLAUSΔFRIEDA\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000004650\n000000000295\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nHOPFΔMAXΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000003800\n000000000225\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nMOSERΔURSULA\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000003800\n000000000275\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nSEITZΔGEORGΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\n000000004400\n000000000235\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ\nΔΔΔΔΔΔΔΔΔΔΔΔ"};
+
+// ==== Nur interne Fassung: Programme aus den Handbüchern, aus den Scans übertragen ====
+const HAND = { flush: ['1 07', '2 10', '3 02', '2 14', '4 09', '2 12', '1 13', '2 11', '3 14', '2 13', '4 05', '1 02', '3 08'], keiner: ['1 07', '2 10', '3 02', '2 14', '4 09', '2 12', '1 13', '3 11', '3 14', '2 13', '4 05', '1 02', '3 08'] };
+const ROYAL = (shift, hand) => `; Royal Flush: „Programming for the UNIVAC Fac-Tronic System“,
+; Januar 1953, Beispiel 2, Seiten 193 bis 196. Karte: 0F0 000 000 0WW
+; F = Farbe (1 Karo, 2 Herz, 3 Kreuz, 4 Pik), WW = Wert (11 Bube … 14 As)
+        ORG 000
+        START 000
+        L  021      B  101      ; Karte i, die Adresse zählt hoch
+        .${shift} 000      Q  005      ; Farbe gleich?${shift === 3 ? ' (gedruckt steht hier .2)' : ' (Druckfehler, richtig wäre .3)'}
+        B  000      L  022
+        A  026      Q  014      ; war das die letzte Karte?
+        C  000      U  000
+        K  000      X  000
+        01 000      L  027
+        00 000      Q  009      ; Wert gleich?
+        00 000      U  002
+        B  027      A  028
+        L  029      Q  018      ; auch das As gefunden?
+        C  027      00 000
+        B  030      C  000      ; wieder bei der ersten Karte anfangen
+        00 000      U  000
+        B  021      A  031
+        L  032      Q  019      ; alle vier Farben geprüft?
+        C  021      B  033
+        C  027      U  012
+        50 025      90 000
+        50 023      50 024
+        00 000      90 000
+        WORT "000010000000" "L00021B00114" "rNOΔROYALΔFL" "USHiiiiiiiii"
+        WORT "rROYALΔFLUSH" "000000000001" "000000000100" "000000000010"
+        WORT "000000000150" "L00021B00101" "000010000000" "000050000000" "000000000100"
+; Die 13 Karten stehen nicht im Handbuch
+        ORG 101
+        WORT ${HAND[hand].slice(0, 7).map(c => `"0${c[0]}00000000${c.slice(2)}"`).join(' ')}
+        WORT ${HAND[hand].slice(7).map(c => `"0${c[0]}00000000${c.slice(2)}"`).join(' ')}
+`;
+const U300 = `; Vorführprogramm aus „Preliminary Description of the UNIVAC“ (U-300),
+; Text von 1950, Druck Februar 1956, Seiten 6 bis 28
+        ORG 000
+        START 000
+        B  041      L  042      ; x0, y0
+        F  043      V  048      ; y1 sowie z0 und z1
+        W  042      J  048      ; y und z tauschen die Plätze
+        G  049      H  201
+        C  301      K  000
+        Y  050      Z  210      ; c0 bis c9 umspeichern
+        B  039      C  000      ; Vorsorge für den Überlauf
+        B  041      A  048      ; x0 + y0
+        S  042      X  000      ; - 2 z0
+        ;1 000      .3 000      ; Vorzeichen abwerfen: Betrag
+        A  038      .1 000      ; runden
+        03 000      C  044      ; w0
+        L  041      M  048      ; x0 * y0
+        C  045      L  041
+        D  045      C  046      ; und wieder geteilt
+        F  042      B  043
+        E  049      C  017      ; Adresse aus y1 einsetzen
+        00 000      00 000      ; wird zu B 217 H 400
+        L  044      T  027      ; c > w0?
+        00 000      Q  029      ; c = w0?
+        12 000      31 120      ; c < w0: Daten von Band 2
+        30 060      50 400      ; Programmblock 060 holen, c drucken
+        R  119      U  060
+        55 480      76 480      ; gedruckt steht 76 000, gemeint ist 76 480
+        61 000      86 000
+        ,0 000      10 043
+        10 026      90 000
+        23 000      40 120      ; c > w0: Band 3 rückwärts
+        11 000      U  021
+        14 000      31 120      ; c = w0: Daten von Band 4
+        00 000      U  021
+        ORG 033
+        A  037      C  044      ; Überlauf: alles durch 10 teilen
+        B  042      -1 000
+        C  042      B  044
+        00 000      U  008
+        WORT "010000000000" "000000000005"
+        -1 000      U  033
+        ORG 041
+        ZAHL .11111111111 -.12345678901
+        WORT "123417032657"
+        ORG 048
+        WORT "000011000000" "B00200H00400"
+; c0 bis c9 stehen nicht im Handbuch. c7 entscheidet über das Band:
+; kleiner als w0 = 0,01256 Band 2, größer Band 3
+        ORG 050
+        ZAHL .10 .20 .30 .40 .50 .60 .70 .01 .80 .90
+`;
+const BLOCK60 = Array.from({ length: 6 }, (_, i) => 'Y00' + (120 + i * 10) + 'Z00' + (480 + i * 10)).concat(['000000U00119']); while (BLOCK60.length < 60) BLOCK60.push('000000000000');
+const u300raw = n => Array.from({ length: 60 }, (_, i) => 'BAND' + n + 'ΔWORT' + String(i + 1).padStart(2, '0')).join('\n');
+TAPETXT.u1 = '000000000000\n'.repeat(60) + BLOCK60.join('\n'); TAPETXT.u2 = u300raw(2); TAPETXT.u3 = u300raw(3); TAPETXT.u4 = u300raw(4);
+Object.assign(TAPENAME, { u1: 'Programm', u2: 'Rohdaten 2', u3: 'Rohdaten 3', u4: 'Rohdaten 4' });
+const OG = 'Aus den Handbüchern (intern)';
+LIB.push(
+  { id: 'royal', g: OG, t: 'Royal Flush, 1953', d: 'Beispiel 2 aus dem Programmierhandbuch vom Januar 1953: Steckt in 13 Karten ein Royal Flush? Das gedruckte Listing hat einen Fehler, hier ist ein Zeichen berichtigt (.3 statt .2). Dieses Blatt enthält einen Royal Flush in Herz.', h: 'Die Karten stehen ab Zelle 101 und lassen sich im Debugger ändern.', s: ROYAL(3, 'flush') },
+  { id: 'royal2', g: OG, t: 'Royal Flush, 1953: Blatt ohne', d: 'Dasselbe Programm, aber der Bube ist jetzt Kreuz statt Herz.', s: ROYAL(3, 'keiner') },
+  { id: 'royal3', g: OG, t: 'Royal Flush, 1953: wie gedruckt', d: 'Der Wortlaut des Handbuchs mit dem Druckfehler in Zeile 001. Obwohl das Blatt einen Royal Flush enthält, lautet die Antwort NO ROYAL FLUSH.', s: ROYAL(2, 'flush') },
+  { id: 'u300', g: OG, t: 'Vorführprogramm U-300, 1950', d: 'Das durchgehende Beispiel aus der ersten Beschreibung der UNIVAC. Es benutzt fast jeden Befehl, rechnet, wählt ein Datenband aus und schreibt auf zwei Bänder. Die Werte c0 bis c9, die Rohdaten und der nachgeladene Programmblock sind ergänzt, weil das Handbuch sie offenlässt.', h: 'Am Ende wartet es auf zwei Wörter vom Pult. Danach Uniservo 5 im Reiter „Bänder & Drucker“ ansehen.', keys: ['B00200H00400', '000000900000'], tapes: { 1: 'u1', 2: 'u2', 3: 'u3', 4: 'u4', 5: '', 6: '' }, pos: { 1: 1, 3: 1 }, s: U300 });
+
+// ---- „UNIVAC I Programming“, 1958/59 ----
+const raw59 = t => t.trim().split(/\n/).map(l => '        WORT ' + l.trim().split(/\s+/).map(x => '"' + x + '"').join(' ')).join('\n');
+const HEAD = (t, s) => `; ${t}\n; aus „UNIVAC I Programming“ (Remington Rand, 1958/59), ${s}\n        ORG 000\n        START 000\n`;
+const GEN = 'R00004U00002 000000000001 B00004A00001 C00004000000 000000000000';
+const VERK = HEAD('Umsätze zweier Verkäufer', 'Seite 92 und 93') + `        12 000      30 880      ; im Buch steht nur READ DATA\n` + raw59(`
+B00880L00030 000000Q00013 B00027A00881 C00027B00881 S00882S00883 S00884L00031 000000T00021
+Y00890Z00880 B00008L00032 000000Q00023 A00033C00008 000000U00001 B00026A00881 C00026B00881
+S00882S00883 S00884L00031 000000T00019 000000U00008 B00028A00034 C00028U00008 B00029A00034
+C00029U00008 500026500028 500027500029 900000000000 000000000000 000000000000 000000000000
+000000000000 AAAAAAAAAAAA 000000024999 Y00940Z00880 000010000000 000000000001`) + '\n';
+const KREDIT = HEAD('Kreditauskunft mit allgemeiner Überlaufsteuerung', 'Seite 118 und 119') + raw59(GEN) + `
+        00 000      U  100      ; im Buch steht nur READ DATA
+` + raw59(`
+B00820L00880 000000Q00017 B40881C00880 B00008000000 A00026C00008 000000U00006 B00820F00027
+E00028C00999 R00023U00019 B00029C00008 000000U00006 F00027E00030 C00999U00014 B00999000000
+C40940B00821 C00820B00020 A00031C00020 000000U00015`) + `
+        53 940      63 000      ; im Buch steht nur WRITE DATA
+` + raw59(`900000000000 001001000000 100000000000 G00000000000 B40881C00880 B00000000000 001001000001`) + `
+; Lesen der beiden Blöcke, ergänzt
+        ORG 100
+        12 000      30 820
+        12 000      30 880
+        62 000      U  006
+`;
+const PROFIT = HEAD('Gewinn je Auftrag, Band zu Band', 'Seite 138 bis 140') + raw59(GEN + ` B00007L00010 000000Q00012
+110000300060 A00011C00007 000000U00005 110000300060 000000000060 810000120000 320880000000 B00880C00998
+B00881S00882 S00883S00884 C00999000000 R00024U00021 R00030U00027 000000U00014 V70998W00940 B00021000000
+A00048C00021 000000U00019 B00049C00021 530940U00024 Y40890Z00880 B00027000000 A00050C00027 000000U00020
+320880B00051 C00027F00052 E00939L00053 000000Q00036 000000U00030 820000000000 R00014U00030 K00000F00052
+E00880L00053 000000Q00043 B00880C00998 000000U00015 H00998H00999 R00022U00021 530940B00054 C00999530940
+830000900000 001000000002 V70998W00940 010010000000 Y40890Z00880 111111000000 ZZZZZZ000000 HHHHHHHHHHHH`) + '\n';
+const LAGER = (e, rw) => HEAD('Lagerfortschreibung mit Vorauswahl', 'Seite 147 bis 149') + raw59(GEN + ` B00007L00010 000000Q00012
+110000300060 A00011C00007 000000U00005 110000300120 000000000060 810000120000 330880300820 R00056U00052
+B00880L00820 000000Q00019 R00027U00023 000000U00015 B00881000000 S00821C00881 R00039U00036 000000U00015
+Y00880B00024 Z40940Y00890 Z00880000000 A00062C00024 000000U00018 B00063C00024 540940300880 F00064E00939
+L00065Q00034 R00056U00052 000000U00027 820000C00930 000000U00032 V70822W00820 B00036000000 A00066C00036
+000000U00022 B00067C00036 300820F00064 E00${e}L00065 000000Q00046 R00056U00052 000000U00039 ${rw}30000C00878
+R00019U00044 K00000F00064 E00880L00065 000000Q00057 B00881U00020 B00878L00930 000000T00055 130000U00056
+120000000000 000000000000 R00025U00023 B00065H00999 540940B00068 C00999540940 840000900000 010010000010
+Z40940Y00890 111111000000 ZZZZZZ000000 001002000000 V70822W00820 HHHHHHHHHHHH`) + '\n';
+{ // Daten: im Buch nur beschrieben, hier erfunden
+  const n12 = v => String(v).padStart(12, '0'), x = 'XXXXXXXXXXXX', Z = 'ZZZZZZ000000', H = 'HHHHHHHHHHHH', fill = (w, last) => { while (w.length % 60) w.push(x); w[w.length - 1] = last; return w; };
+  const job = (k, i) => [k, n12(60000 + i * 7310), n12(21000 + i * 1510), n12(11000 + i * 2790 % 9000), n12(6000 + i * 830), x, x, x, x, x];
+  TAPETXT.v59 = [0, 1, 2, 3, 4, 5].flatMap(i => job((i % 2 ? 'B' : 'A').repeat(12), i * 1.7 | 0)).join('\n');
+  TAPETXT.p59 = [...fill([...Array(8)].flatMap((_, i) => job('AUFTRAGΔ' + (1001 + i), i)).concat([Z]), Z), ...fill([x], H)].join('\n');
+  const kd = i => n12(40010000000 + i * 1370011);
+  TAPETXT.k59 = [...Array.from({ length: 60 }, (_, i) => kd(i)), ...Array.from({ length: 60 }, (_, j) => j % 5 ? n12(70000000000 + j) : kd(j))].join('\n');
+  const nr = [1142, 1145, 1149, 1150, 1153, 1154, 1160, 1165], q = [35070, 54064, 16450, 43218, 20000, 9950, 31000, 12345], qw = v => '0' + String(v).padStart(5, '0') + '000000';
+  TAPETXT.i59 = [...fill(nr.flatMap((n, i) => [n12(n), qw(q[i]), x, x, x, x, x, x, x, x]).concat([Z]), Z), ...fill([x], H)].join('\n');
+  const sale = []; for (const [n, l] of [[1142, [840, 250, 150, 435]], [1150, [840, 250, 585]], [1153, [...Array(14)].map((_, i) => 100 + i * 10)], [1154, [...Array(9)].map((_, i) => 75 + i)], [1165, [500, 45, 300, 1000, 500]]]) for (const v of l) sale.push(n12(n), qw(v));
+  TAPETXT.s59 = [...fill(sale.concat([Z]), Z), ...fill([x], H)].join('\n');
+  Object.assign(TAPENAME, { v59: 'Aufträge', p59: 'Aufträge', k59: 'Konten', i59: 'Lager', s59: 'Verkäufe' });
+}
+const ADDT = `; Prüfschleife für den Addierer
+; aus dem UNIVAC-I-Wartungshandbuch (Remington Rand, 1958), Seite 5-32
+; Im Original tippte der Techniker die Zeilen einzeln ein und ließ 003 wiederholen.
+        ORG 003
+        START 003
+` + raw59('B00005A00007 C00008U00009 055555555555 000000000000 033333333333 000000000000 500008900000 000000U00003') + '\n';
+LIB.push(
+  { id: 'add58', g: OG, t: 'Addiererprüfung, 1958', d: 'Aus dem Wartungshandbuch: 55555555555 + 33333333333. Steht nicht 088888888888 da, ist ein Addierer defekt. Drucken und Halt sind ergänzt.', h: 'Mit der Störung ADDER COMP hält die Maschine beim Addieren an.', s: ADDT },
+  { id: 'verk59', g: OG, t: 'Verkäuferumsatz, 1959', d: 'Zählt für die Verkäufer A und B den Umsatz und die Aufträge mit mindestens 250 Dollar Gewinn. Druckt hintereinander: Umsatz A, Anzahl A, Umsatz B, Anzahl B, Beträge in Cent.', tapes: { 2: 'v59' }, s: VERK },
+  { id: 'kredit59', g: OG, t: 'Kreditauskunft, 1959', d: 'Vergleicht 60 Kontonummern mit 60 säumigen Konten und schreibt vor jede ein G (gut) oder B (kein Kredit). Die Schleifen enden durch Überlauf.', h: 'Ergebnis auf Uniservo 3 im Reiter „Bänder & Drucker“ anzeigen.', tapes: { 2: 'k59', 3: '' }, s: KREDIT },
+  { id: 'profit59', g: OG, t: 'Gewinn je Auftrag, 1959', d: 'Ein vollständiges Bandprogramm: Es wird per Anfangslesen von Uniservo 1 geladen, liest Aufträge von Uniservo 2 und schreibt Nummer und Gewinn in Cent auf Uniservo 3, samt den üblichen Endeblöcken.', h: 'Ergebnis auf Uniservo 3 im Reiter „Bänder & Drucker“ anzeigen.', tapes: { 2: 'p59', 3: '' }, ir: true, s: PROFIT },
+  { id: 'lager59', g: OG, t: 'Lagerfortschreibung, 1959', d: 'Mischt Lagerbestand (Uniservo 2) und Verkäufe (Uniservo 3) zum neuen Bestand auf Uniservo 4. Dabei entscheidet das Programm im Voraus, von welchem Band der nächste Block kommt. Zwei Stellen des Buchs sind berichtigt: In Zeile 042 steht 879 statt 789, und Zeile 046 spult das Verkaufsband nur zurück (63), statt es zu sperren (83). Sonst liest das Programm am Schluss noch einmal vom gesperrten Band und bleibt stehen.', h: 'Ergebnis auf Uniservo 4 im Reiter „Bänder & Drucker“ anzeigen.', tapes: { 2: 'i59', 3: 's59', 4: '' }, ir: true, s: LAGER('879', 6) },
+  { id: 'lager59b', g: OG, t: 'Lagerfortschreibung, 1959: wie gedruckt', d: 'Der Wortlaut des Buchs. Wegen der falschen Adresse in Zeile 042 erkennt das Programm das Ende der Verkäufe nicht.', tapes: { 2: 'i59', 3: 's59', 4: '' }, ir: true, s: LAGER('789', 8) });
+
+// ==== Oberfläche ====
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const p3 = a => String(a).padStart(3, '0');
+const FORMAT = 'univac1-werkbank';
+let prog = null, sym = {}, running = false, speed = 1, uiDirty = true, tab = 'werk', fill = false, lastR = null, irTape = 1;
+
+function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3200); }
+function ask(txt, val) {
+  return new Promise(r => {
+    $('dlgT').textContent = txt; const i = $('dlgI'); i.style.display = val === undefined ? 'none' : ''; i.value = val === undefined ? '' : val; $('dlg').classList.add('on'); (val === undefined ? $('dlgO') : i).focus(); i.select();
+    const end = v => { $('dlg').classList.remove('on'); $('dlgO').onclick = $('dlgC').onclick = $('dlg').onkeydown = null; r(v); };
+    $('dlgO').onclick = () => end(val === undefined ? true : i.value); $('dlgC').onclick = () => end(null);
+    $('dlg').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $('dlgO').click(); } if (e.key === 'Escape') end(null); };
+  });
+}
+function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: type || 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }
+const notes = [];
+function note(s) { notes.push(s); if (notes.length > 200) notes.shift(); $('log').textContent = notes.slice(-40).join('\n'); $('log').scrollTop = 1e6; }
+
+// ---- Pultschreibmaschine ----
+// Codekarte 1951: je Taste ein kleines und ein großes Zeichen
+const T51 = [['', ''], [' ', ' '], ['-', '—'], ['0', ')'], ['1', '½'], ['2', '"'], ['3', '#'], ['4', '$'], ['5', '%'], ['6', '*'], ['7', '&'], ['8', "'"], ['9', '('], , , , , [',', "'"], ['.', '.'], [';', ':'], , , , , , , , , , , , , , , , ['/', '?'], , , , , , , , , , , , , , , , , ['+', '@']];
+const typ = { lines: [''], lock: false, one: false, dirty: true };
+function emit(s) { const L = typ.lines; if (s === '\n') { L.push(''); if (L.length > 3000) L.shift(); } else if (s === '\t') L[L.length - 1] = L[L.length - 1].padEnd((Math.floor(L[L.length - 1].length / 12) + 1) * 12); else L[L.length - 1] += s; typ.dirty = true; }
+function typeWord(w, t) {
+  if (t !== undefined) { if (prevPrint) printGap = t - prevPrint; prevPrint = t; }
+  if ($('oDigit').checked) { let s = ''; for (const c of w) s += GLYPH[c] === 'i' ? 'x' : GLYPH[c] === 'r' ? '/' : GLYPH[c]; const l = typ.lines[typ.lines.length - 1].length; if (l + 12 > 39) emit('\n'); emit(s + ' '); return; }
+  const old = $('model').value === '1951';
+  for (const c of w) {
+    const g = GLYPH[c];
+    if (g === 'i' || g === 'Σ' || g === 'β') continue; if (g === 'r') { emit('\n'); continue; } if (g === 't') { emit('\t'); continue; } if (g === 'Δ') { emit(' '); continue; }
+    if (!old) { emit(g); continue; }
+    if (c === 45) { typ.lock = true; continue; } if (c === 47) { typ.lock = false; continue; } if (c === 61) { typ.one = true; continue; }
+    const up = typ.lock || typ.one; typ.one = false; if (/[A-Z]/.test(g)) emit(up ? g : g.toLowerCase()); else if (T51[c]) emit(T51[c][up ? 1 : 0]);
+  }
+}
+const host = { print: typeWord, note };
+const uv = new Univac(host);
+const heat = new Float32Array(1000), kind = new Uint8Array(1000); let prevPrint = 0, printGap = 0;
+uv.pmcOn = true;
+uv.mark = (a, k, l) => { heat[a] = 1; kind[a] = l >= 6 ? 4 : k; };
+const KCOL = ['', '95,224,138', '255,194,60', '255,106,74', '224,92,255'];
+
+// ---- Lautsprecher: jeder Worttransport ist ein Impuls ----
+let AC = null, sndT = 0;
+let lastEnd = -1e9, wasStall = false; const stalled = () => pwr.dc && performance.now() - lastEnd > 3000;       // drei Sekunden ohne beendeten Befehl
+const spkStall = () => AC && $('spk').value === 'stall' && stalled();
+const sndOn = () => AC && $('sound').checked && speed === 1;
+$('sound').onchange = () => { $('spk').value = $('sound').checked ? 'hsb' : 'off'; audioOn($('sound').checked); };
+$('spk').onchange = () => { $('sound').checked = $('spk').value === 'hsb'; audioOn($('spk').value !== 'off'); $('spk').blur(); };
+function audioOn(want) { if (want && !AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); AC.f = AC.createBiquadFilter(); AC.f.type = 'highpass'; AC.f.frequency.value = 50; AC.g = AC.createBiquadFilter(); AC.g.type = 'lowpass'; AC.g.frequency.value = 1500; const v = AC.createGain(); v.gain.value = 0.5; AC.f.connect(AC.g); AC.g.connect(v); v.connect(AC.destination); } catch (e) { toast('Dieser Browser gibt keinen Ton frei.'); } } if (AC) AC.resume(); sndT = 0; if (speed !== 1 && $('sound').checked) toast('Zu hören ist der Lautsprecher nur bei Tempo 1×.'); $('sound').blur(); }
+function sound(t0, t1, ev) {
+  const sr = AC.sampleRate, n = Math.min(Math.floor((t1 - t0) / MCS * sr), sr); if (n < 8) return;
+  const b = AC.createBuffer(1, n, sr), d = b.getChannelData(0), wd = Math.max(1, Math.round(sr / MCS)); for (const e of ev) { const k = Math.floor((e - t0) / MCS * sr); for (let i = 0; i < wd; i++) if (k + i >= 0 && k + i < n) d[k + i] = 0.8; }
+  if (sndT < AC.currentTime + 0.01) sndT = AC.currentTime + 0.06;
+  const s = AC.createBufferSource(); s.buffer = b; s.connect(AC.f); s.start(sndT); sndT += n / sr;
+}
+
+// ---- Laufsteuerung ----
+let carry = 0, runTo = null, lastFrame = 0, waitIn = false;
+const lineName = a => { for (const k in sym) if (sym[k] === a) return p3(a) + ' (' + k + ')'; return p3(a); };
+function handle(r) {
+  if (r.k === 'input') { waitIn = true; status(r.msg + '. Eintippen und Enter.'); if (tab === 'werk') $('key').focus({ preventScroll: true }); return; }
+  stop(r.msg + ' in Zeile ' + lineName(uv.lc) + '. Maschinenzeit ' + clock(uv.t) + '.', r.k === 'stall');
+}
+function runFor(mc, maxMs) {
+  const t0 = uv.t, goal = t0 + mc, dl = performance.now() + maxMs, ev = sndOn() ? [] : null; let k = 0; uv.bus = ev;
+  while (uv.t < goal) {
+    const r = uv.step();
+    if (r) { handle(r); break; }
+    if (uv.watchHit) { const h = uv.watchHit; uv.watchHit = null; stop('Wächter: Zelle ' + lineName(h.a) + (h.w ? ' beschrieben' : ' gelesen') + ' mit ' + W2S(uv.word(h.a))); break; }
+    if (uv.stage === 0) { const a = uv.ovf ? 0 : uv.cc; if (uv.breaks.size && uv.breaks.has(a)) { stop('Haltepunkt bei ' + lineName(a)); break; } if (runTo !== null && a === runTo) { runTo = null; stop('Angekommen bei ' + lineName(a)); break; }  }
+    if (/[oi]/.test($('ios').value)) { const d = describe(uv.SR); stop('Ausgeführt: ' + d[0] + ' ' + d[1] + ' (' + d[2] + ')'); break; }
+    if ((++k & 255) === 0 && performance.now() > dl) break;
+  }
+  uv.bus = null; if (ev && uv.t > t0) sound(t0, Math.min(uv.t, t0 + MCS / 2), ev);
+  return uv.t - t0;
+}
+const clock = t => { const s = t / MCS; return s < 1 ? (s * 1000).toFixed(1).replace('.', ',') + ' ms' : s < 60 ? s.toFixed(2).replace('.', ',') + ' s' : Math.floor(s / 60) + ' min ' + Math.floor(s % 60) + ' s'; };
+// ONE STEP und ONE ADDITION: Multiplikation und Division in ihre Schritte zerlegen
+let alpha = false;
+const again = () => { uv.stall = ''; uv.clearErr(); lastEnd = performance.now(); };       // was die Starttaste zurücksetzt
+function quarter() {                                          // ONE INSTRUCTION: ein Takt des Vierertakts je START
+  if (running) stop(); again(); const a = uv.ovf ? '000 (Überlauf)' : lineName(uv.cc);
+  if (!uv.stage && !alpha) { alpha = true; status('α: Adresse ' + a + ' steht im statischen Register.'); }
+  else if (!uv.stage) { alpha = false; uv.fetch(); const q = uv.oe >= 0 && uv.parityStop(); if (q) handle(q); else status('β: Zeile ' + a + ' ins Steuerregister geholt: ' + W2S(uv.CR)); }
+  else { const g = uv.stage === 1 ? 'γ' : 'δ', r = uv.step(); if (r) { handle(r); if (r.k === 'input') running = true; } else { const d = describe(uv.SR); status(g + ': ' + d[0] + ' ' + d[1] + ' (' + d[2] + ')'); } }
+  uiDirty = true;
+}
+let mic = null, inErr = false, irOn = false, pmcSeen = 0, pmcAt = -1e9;
+function micro() {
+  const how = $('ios').value; if (running) stop(); again();
+  if (!mic && uv.stage === 0) { uv.fetch(); status('Befehlspaar aus Zeile ' + lineName(uv.lc) + ' geholt: ' + W2S(uv.CR)); uiDirty = true; return; }
+  if (!mic) {
+    const o = uv.CR.subarray(uv.stage === 1 ? 0 : 6), c = GLYPH[o[0]], a = W2S(o, 3, 3);
+    if ('MNPD'.includes(c) && /^\d{3}$/.test(a)) { const X = uv.word(+a).slice(), rows = []; if (c === 'N') X[0] ^= 1; if (c === 'D') divide(X, uv.rL, (p, z, A, q, m) => rows.push({ p, z, A, m })); else for (const r of mulTrace(uv.rL, X, c !== 'P')) rows.push({ p: r[0], z: r[1], op: r[2], A: r[3], m: r[5] }); mic = { c, rows, i: 0 }; }
+  }
+  if (mic) {
+    if (how === 's') while (mic.i + 1 < mic.rows.length && mic.rows[mic.i + 1].p === mic.rows[mic.i].p) mic.i++;
+    const r = mic.rows[mic.i++]; if (r) { mic.now = r; status((mic.c === 'D' ? 'Dividieren' : 'Multiplizieren') + ', Schritt ' + r.p + ' von ' + (mic.c === 'D' ? 16 : 15) + ', Zyklus ' + r.z + ': rA ' + r.A); if (mic.i < mic.rows.length) { uiDirty = true; return; } }
+    mic = null; const e = uv.step(); if (e) handle(e); else status('Fertig: rA ' + W2S(uv.rA) + ', rX ' + W2S(uv.rX)); uiDirty = true; return;
+  }
+  stepOne();
+}
+// ---- Strom ----
+const pwr = { heat: true, warm: true, dc: true, timer: 0 }; const ready = () => pwr.warm && pwr.dc;
+$('bHeat').onclick = () => { if (pwr.heat) { pwr.heat = pwr.warm = false; clearTimeout(pwr.timer); if (pwr.dc) dcOff(); status('Heizung aus.'); } else { pwr.heat = true; status('Die Röhren heizen auf …'); pwr.timer = setTimeout(() => { pwr.warm = true; status('Röhren warm. Jetzt D.C. einschalten.'); uiDirty = true; }, 3000); } uiDirty = true; };
+function dcOff() { pwr.dc = false; if (running) stop(); uv.mem.fill(C0); uv.perr.fill(0); uv.clearRegs(); heat.fill(0); mic = null; status('Gleichstrom aus. Der Speicher ist leer.'); }
+$('bDC').onclick = () => { if (pwr.dc) dcOff(); else if (!pwr.warm) toast('Erst heizen und warten, bis die Röhren warm sind.'); else { pwr.dc = true; status('Bereit. Der Speicher ist leer, bitte ein Programm laden.'); } uiDirty = true; };
+function start(msg) { if (!ready()) { toast('Die Maschine hat keinen Strom.'); status('Kein Strom: HEATERS und D.C. einschalten.', true); return; } if (!msg && /[sa]/.test($('ios').value) && !uv.waiting) { micro(); return; } if (!msg && $('ios').value === 'i' && !uv.waiting) { quarter(); return; } mic = null; again(); running = true; waitIn = false; lastFrame = 0; carry = 0; status(msg || 'Läuft.'); uiDirty = true; }
+function stop(msg, al) { running = false; waitIn = false; status(msg || 'Angehalten. Nächste Zeile: ' + lineName(uv.stage ? uv.lc : uv.cc) + '.', al); uiDirty = true; }
+function status(s, al) { $('status').textContent = s; $('status').className = al ? 'al' : ''; }
+function stepOne() { if (running) stop(); if (!ready()) { toast('Die Maschine hat keinen Strom.'); return; } again(); const r = uv.step(); uv.watchHit = null; if (r) { handle(r); if (r.k === 'input') running = true; } else { const d = describe(uv.SR); status('Ausgeführt: ' + d[0] + ' ' + d[1] + ' (' + d[2] + ')'); } uiDirty = true; }
+function frame(ts) {
+  requestAnimationFrame(frame); pad();
+  const dt = lastFrame ? Math.min(0.1, (ts - lastFrame) / 1000) : 1 / 60; lastFrame = ts;
+  if (running && !waitIn) {
+    if (speed) { carry = Math.min(carry + dt * MCS * speed, 0.2 * MCS * speed + 1); if (carry > 0) carry -= runFor(carry, 14); } else runFor(1e12, 12);
+    uiDirty = true;
+  }
+  if (running && !waitIn) lastEnd = performance.now(); if (stalled() !== wasStall) { wasStall = !wasStall; uiDirty = true; }
+  if (spkStall()) { const n = dt * MCS, ev = []; for (let e = 0; e < n; e += 31) ev.push(e); sound(0, n, ev); }
+  if (typ.dirty) { typ.dirty = false; $('paper').textContent = typ.lines.slice(-400).join('\n'); $('paper').scrollTop = 1e6; }
+  if (tab === 'werk') { drawTank(dt); drawReels(ts); drawScope(); }
+  if (uiDirty && ts - (frame.u || 0) > 60) { frame.u = ts; uiDirty = false; refresh(); }
+}
+
+// ---- Bilder ----
+const tank = $('tank').getContext('2d'), reels = $('reels').getContext('2d');
+let tankSel = -1;
+function drawTank(dt) {
+  const g = tank, W = 800, H = 330, vt = Math.floor(uv.t + Math.min(0, carry)), tsc = ((vt % 10) + 10) % 10, tgt = running && carry < 0 && speed && speed < .5 ? uv.hsb : -1; g.fillStyle = '#14181c'; g.fillRect(0, 0, W, H); const cw = 74, ch = 29, w = 6.4;
+  g.font = '11px ui-monospace,Consolas,monospace';
+  for (let c = 0; c < 100; c++) {
+    const x = 34 + (c % 10) * cw + 4, y = 22 + Math.floor(c / 10) * (ch + 1.5);
+    const gr = g.createLinearGradient(0, y, 0, y + 18); gr.addColorStop(0, '#59636c'); gr.addColorStop(.4, '#aab4bb'); gr.addColorStop(1, '#3a424a'); g.fillStyle = gr; g.fillRect(x, y, 68, 18);
+    for (let i = 0; i < 10; i++) { const a = c * 10 + i, h = heat[a], o = a * 12; let nz = false; for (let k = 0; k < 12; k++) if (uv.mem[o + k] !== C0) { nz = true; break; } if (nz || h > 0.02) { g.fillStyle = h > 0.02 ? `rgba(${KCOL[kind[a] || 2]},${0.35 + 0.65 * h})` : '#2b4f63'; g.fillRect(x + 2 + i * w, y + 3, w - 1.4, 12); } if (uv.perr[a]) { g.fillStyle = '#ff2020'; g.fillRect(x + 2 + i * w, y + 15, w - 1.4, 3); } if (a === tgt) { g.strokeStyle = '#e05cff'; g.lineWidth = 2; g.strokeRect(x + 1 + i * w, y + 1, w, 16); g.lineWidth = 1; } if (a === tankSel) { g.strokeStyle = '#fff'; g.strokeRect(x + 1 + i * w, y + 1.5, w, 15); } }
+    g.fillStyle = '#ffffffaa'; g.fillRect(x + 2 + tsc * w, y - 1, w - 1.4, 2);
+  }
+  g.fillStyle = '#98a1aa'; for (let i = 0; i < 10; i++) { g.fillText(i + '0', 34 + i * cw + 30, 14); g.fillText(i + '__', 6, 22 + i * (ch + 1.5) + 13); }
+  if (running) for (let i = 0; i < 1000; i++) heat[i] *= Math.pow(0.12, dt);
+}
+$('tank').onclick = e => { const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 800 - 38, y = (e.clientY - r.top) / r.height * 330 - 22, c = Math.floor(x / 74), l = Math.floor(y / 30.5), i = Math.floor((x - c * 74 - 2) / 6.4); if (c < 0 || c > 9 || l < 0 || l > 9 || i < 0 || i > 9) return; tankSel = l * 100 + c * 10 + i; uiDirty = true; };
+const spin = new Float32Array(11);
+function drawReels(ts) {
+  const g = reels; g.fillStyle = '#14181c'; g.fillRect(0, 0, 800, 150);
+  for (let k = 1; k <= 10; k++) {
+    const u = uv.tape[k], x = 6 + (k - 1) * 79, act = running && u.busy > uv.t; if (act) spin[k] += 0.18 * (u.dir || 1);
+    g.fillStyle = '#6d7a80'; g.fillRect(x, 6, 73, 138); g.fillStyle = '#4d585e'; g.fillRect(x + 4, 22, 65, 82);
+    g.fillStyle = '#e8e4da'; g.font = 'bold 12px system-ui'; g.textAlign = 'center'; g.fillText(k === 10 ? '10 (-)' : String(k), x + 36, 18);
+    if (u.on) {
+      const f = Math.min(1, u.pos / 60); for (const [cx, rr] of [[x + 20, 14 - 6 * f], [x + 53, 7 + 6 * f]]) { g.fillStyle = '#c9ced1'; g.beginPath(); g.arc(cx, 46, 15, 0, 7); g.fill(); g.fillStyle = '#7b6a4c'; g.beginPath(); g.arc(cx, 46, rr, 0, 7); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 2; for (let s = 0; s < 3; s++) { const a = spin[k] + s * 2.094; g.beginPath(); g.moveTo(cx, 46); g.lineTo(cx + 5 * Math.cos(a), 46 + 5 * Math.sin(a)); g.stroke(); } }
+      g.strokeStyle = '#d8d3c0'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 20, 61); g.lineTo(x + 30, 80); g.lineTo(x + 43, 80); g.lineTo(x + 53, 61); g.stroke(); g.fillStyle = '#222'; g.fillRect(x + 29, 76, 16, 9);
+    }
+    [['R', u.on && !act && !u.lock], ['RD', act && u.act === 'RD'], ['WR', act && u.act === 'WR'], ['RW', act && u.act === 'RW'], ['IL', u.lock]].forEach(([t, v], i) => { g.fillStyle = v ? i ? '#ff9d4d' : '#5fe08a' : '#2a3035'; g.beginPath(); g.arc(x + 10 + i * 13.5, 110, 3.6, 0, 7); g.fill(); g.fillStyle = '#14181a'; g.font = '8px system-ui'; g.fillText(t, x + 10 + i * 13.5, 123); }); g.font = '10px system-ui'; g.fillText(!u.on ? 'leer' : 'Block ' + u.pos + '/' + u.blocks.length, x + 36, 135); g.fillStyle = '#e8e4da'; g.font = '9px system-ui'; g.fillText(u.on ? u.name.slice(0, 13) : '', x + 36, 98); g.textAlign = 'left';
+  }
+}
+$('reels').onclick = () => showTab('tape');
+// Monitor: die Impulse eines umlaufenden Worts, niedrigste Stelle zuerst
+const scope = $('scope').getContext('2d');
+function drawScope() {
+  const sel = $('scopeSel').value, g = scope, ch = (tankSel < 0 ? 0 : tankSel) - (tankSel < 0 ? 0 : tankSel % 10); $('scopeInfo').textContent = sel === 'mem' ? 'Zellen ' + p3(ch) + ' bis ' + p3(ch + 9) + '. Ein Klick in den Speicher wählt eine andere Leitung.' : '';
+  if (sel === 'mem' || sel === 'rY' || sel === 'rV') { drawMany(sel === 'mem' ? uv.mem.subarray(ch * 12, ch * 12 + 120) : uv[sel], sel === 'mem' ? ch : 0); return; }
+  const w = sel === 'HS' ? uv.word(uv.hsb || 0) : sel === 'C' ? S2W('000000000' + p3(uv.cc)) : sel === 'SYI' ? uv.syi : uv[sel], pw = 780 / 84; g.fillStyle = '#06120c'; g.fillRect(0, 0, 800, 120);
+  g.strokeStyle = '#1b3a2a'; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= 12; i++) { const x = 10 + i * 7 * pw; g.moveTo(x, 8); g.lineTo(x, 92); } g.stroke();
+  g.font = '15px ui-monospace,Consolas,monospace'; g.textAlign = 'center'; g.fillStyle = '#7fd8a0'; g.strokeStyle = '#8dffb4'; g.lineWidth = 2; g.shadowColor = '#4dff8f'; g.shadowBlur = 6; g.beginPath(); g.moveTo(10, 84);
+  for (let i = 0; i < 12; i++) { const c = parity7(w[11 - i]); for (let b = 0; b < 7; b++) { const x = 10 + (i * 7 + b) * pw, on = c >> b & 1; if (on) { g.lineTo(x + 1, 84); g.lineTo(x + 2, 24); g.lineTo(x + pw * .55, 24); g.lineTo(x + pw * .55 + 1, 84); } g.lineTo(x + pw, 84); } }
+  g.stroke(); g.shadowBlur = 0; for (let i = 0; i < 12; i++) g.fillText(GLYPH[w[11 - i]], 10 + (i + .5) * 7 * pw, 110); g.textAlign = 'left';
+}
+
+function drawMany(m, base) {                                   // mehrere Wörter hintereinander: rV, rY oder eine Leitung
+  const g = scope, n = m.length / 12, pw = 780 / (n * 84); g.fillStyle = '#06120c'; g.fillRect(0, 0, 800, 120); g.fillStyle = '#143824'; const k = uv.t % n; g.fillRect(10 + k * 84 * pw, 8, 84 * pw, 84); g.fillStyle = '#8dffb4';
+  for (let w = 0; w < n; w++) for (let i = 0; i < 12; i++) { const c = parity7(m[w * 12 + 11 - i]); for (let b = 0; b < 7; b++) if (c >> b & 1) g.fillRect(10 + ((w * 12 + i) * 7 + b) * pw, 24, Math.max(.6, pw * .6), 60); }
+  g.fillRect(10, 84, 780, 1.5); g.fillStyle = '#7fd8a0'; g.font = '13px ui-monospace,Consolas,monospace'; g.textAlign = 'center'; for (let w = 0; w < n; w++) g.fillText(n > 2 ? p3(base + w) : w ? 'ungerade' : 'gerade', 10 + (w + .5) * 84 * pw, 108); g.textAlign = 'left';
+}
+
+// ---- Pult ----
+{
+  const grp = (id, n, l) => `<div class="lg"><div class="r" id="${id}">${'<i></i>'.repeat(n)}</div><span class="ch" id="${id}c">&nbsp;</span>${l}</div>`;
+  $('lamps').innerHTML = `<div class="lg"><div class="r" id="lCY">${'<i></i>'.repeat(2)}</div><span class="ch" id="lCYc">α</span>CYCLE<br>COUNTER</div>` + grp('l1', 7, 'FIRST<br>INSTRUCTION DIGIT') + grp('l2', 5, 'SECOND<br>INSTRUCTION DIGIT') + grp('l4', 5, 'FOURTH') + grp('l5', 5, 'FIFTH') + grp('l6', 5, 'SIXTH');
+  $('lamps').innerHTML += grp('lPC', 4, 'PROGRAM<br>COUNTER') + grp('lMQ', 4, 'MULT.-QUOT.<br>COUNTER');
+  $('ones').innerHTML = [['oStop', 'STOP'], ['oStall', 'STALL'], ['oOvf', 'OVERFLOW'], ['oCT', 'CONDITIONAL TRANSFER'], ['oIn', 'INPUT READY'], ['o12', '12TH DIGIT'], ['oOut', 'OUTPUT READY'], ['oInE', 'INPUT ERROR'], ['oIR', 'IR TIMER'], ['oDir', 'DIRECTION'], ['oRI', 'READ INTERLOCK'], ['oWI', 'WRITE INTERLOCK'], ['oRew', 'REWIND'], ['oTO', 'TO'], ['oTS', 'TS'], ['oIER', 'IER'], ['oOR', 'OR'], ['oG3', '≥3']].map(([i, t]) => `<span class="one"><i id="${i}"></i>${t}</span>`).join('');
+  $('iTape').innerHTML = Array.from({ length: 10 }, (_, i) => `<button class="pk sm" data-i="${i + 1}">${i === 9 ? '−' : i + 1}</button>`).join(' ');
+  $('cbp').innerHTML = '<button class="pk sm" data-c="r" title="alle lösen">RELEASE</button> <button class="pk sm" data-c="a">ALL</button> ' + Array.from({ length: 10 }, (_, i) => `<button class="pk sm" data-c="${i}">${i}</button>`).join(' ');
+  $('osel').innerHTML = [['M', 'M'], ['A', 'A'], ['X', 'X'], ['L', 'L'], ['F', 'F'], ['C', 'C'], ['CR', 'CR'], ['SYI', 'SYI'], ['E', 'EMPTY']].map(([k, t]) => `<button class="pk sm" data-o="${k}" title="${k === 'M' ? '50m druckt Zelle m' : k === 'E' ? 'druckt ab START den Speicher ab der Zelle des Befehlszählers, bis ein anderer Knopf gedrückt wird' : '50m druckt stattdessen ' + t}">${t}</button>`).join(' ');
+  $('checks').innerHTML = CHECKS.map(c => `<div class="chk" title="${c[2]}"><i data-c="${c[0]}"></i>${c[1]}<button data-d="${c[0]}" aria-pressed="false" aria-label="${c[1].replace('<br>', ' ')} übergehen" title="Fehlerschalter: Lampe leuchtet, Maschine läuft weiter"></button></div>`).join('');
+  $('fSel').innerHTML = CHECKS.filter(c => c[0] !== 'HSBOE' && c[0] !== 'ALPH').map(c => `<option value="${c[0]}">${c[1].replace('<br>', ' ')}: ${c[2]}</option>`).join('');
+  $('matrix').innerHTML = ['-0123456789', ',.;ABCDEFGHI', 'JKLMNOPQR', 'STUVWXYZ'].map(r => '<div>' + [...r].map(c => `<b data-g="${c}">${c}</b>`).join('') + '</div>').join('');
+  $('rsel').innerHTML = [['HS', 'HS'], ['rF', 'F'], ['rL', 'L'], ['rA', 'A'], ['rX', 'X'], ['C', 'C'], ['rV', 'V'], ['rY', 'Y'], ['CR', 'CR'], ['SYI', 'SY']].map(([k, t]) => `<button class="pk sm" data-r="${k}">${t}</button>`).join(' ');
+  $('mselH').innerHTML = Array.from({ length: 10 }, (_, i) => `<button class="pk sm" data-h="${i}">${i}0</button>`).join(' '); $('mselT').innerHTML = Array.from({ length: 10 }, (_, i) => `<button class="pk sm" data-h="${i}">${i}</button>`).join(' ');
+  $('scopeSel').value = 'rA'; $('rsel').onclick = e => { if (e.target.dataset.r) { $('scopeSel').value = e.target.dataset.r; uiDirty = true; } };
+  const pick = f => e => { if (e.target.dataset.h === undefined) return; const c = tankSel < 0 ? 0 : Math.floor(tankSel / 10); tankSel = f(c, +e.target.dataset.h) * 10; $('scopeSel').value = 'mem'; uiDirty = true; }; $('mselH').onclick = pick((c, n) => n * 10 + c % 10); $('mselT').onclick = pick((c, n) => Math.floor(c / 10) * 10 + n);
+  $('fMem').onclick = () => { const used = []; for (let a = 0; a < 1000; a++) for (let i = 0; i < 12; i++) if (uv.mem[a * 12 + i] !== C0) { used.push(a); break; } const a = tankSel >= 0 ? tankSel : used.length ? used[Math.random() * used.length | 0] : 0, ch = Math.random() * 12 | 0, b = Math.random() * 6 | 0, v = W2S(uv.word(a)); uv.corrupt(a, ch, b); $('fInfo').textContent = 'Zelle ' + lineName(a) + ': aus ' + v + ' wurde ' + W2S(uv.word(a)) + '. ' + (uv.pmcOn ? 'Spätestens die nächste Speicherprüfung findet das.' : 'Die Speicherprüfung ist abgeschaltet: Der Fehler fällt erst auf, wenn die Zelle gelesen wird.'); uiDirty = true; };
+  $('fGo').onclick = () => { uv.fault = $('fSel').value; $('fInfo').textContent = 'Die Störung tritt beim nächsten passenden Befehl auf.'; };
+  $('oInh').onchange = () => { uv.pmcOn = !$('oInh').checked; uv.pmcT = uv.t + 5 * MCS; }; $('oRet').onchange = () => { uv.retain = $('oRet').value; $('oRet').blur(); };
+  $('checks').onclick = e => { const d = e.target.dataset.d; if (!d) return; uv.del.includes(d) ? uv.del = uv.del.filter(x => x !== d) : uv.del.push(d); uiDirty = true; };
+  $('oMD').onchange = () => { uv.mdel = $('oMD').checked; uiDirty = true; }; $('oRR').onchange = () => { uv.reread = $('oRR').value === 'n'; $('oRR').blur(); };
+  $('kISC').onclick = () => { uv.clearIO('r'); status('Lesefehler gelöscht. START macht weiter.'); uiDirty = true; }; $('kOSC').onclick = () => { uv.clearIO('w'); status('Schreibfehler gelöscht. START macht weiter.'); uiDirty = true; };
+  $('kCY').onclick = () => { if (running) stop(); uv.stage = 0; mic = null; stop('Zyklenzähler auf α.'); }; $('kPC').onclick = () => { mic = null; status('Programmzähler gelöscht.'); uiDirty = true; };
+  $('iTape').onclick = e => { if (e.target.dataset.i) { irTape = uv.irSel = +e.target.dataset.i; uiDirty = true; } };
+  $('cbp').onclick = e => { const c = e.target.dataset.c; if (!c) return; if (c === 'r') { uv.bpSel.clear(); uv.bpAll = false; } else if (c === 'a') uv.bpAll = !uv.bpAll; else uv.bpSel.has(+c) ? uv.bpSel.delete(+c) : uv.bpSel.add(+c); uiDirty = true; };
+  $('osel').onclick = e => { if (e.target.dataset.o) { uv.outSel = e.target.dataset.o; uiDirty = true; } };
+  for (const id of ['tN', 'hN']) $(id).innerHTML = Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}${i === 9 ? ' (−)' : ''}</option>`).join(''); $('tN').value = '2'; $('hN').value = '3';
+  $('codeTab').innerHTML = '<tr><th></th><th>00</th><th>01</th><th>10</th><th>11</th></tr>' + Array.from({ length: 16 }, (_, r) => `<tr><th>${r.toString(2).padStart(4, '0')}</th>` + [0, 1, 2, 3].map(z => { const c = z * 16 + r, g = GLYPH[c]; return '<td>' + ({ i: 'i Auslassen', 'Δ': 'Δ Leerzeichen', r: 'r neue Zeile', t: 't Tabulator', 'Σ': 'Σ Druckerhalt', 'β': 'β Haltepunkt', '□': 'unbenutzt' }[g] || esc(g)) + '</td>'; }).join('') + '</tr>').join('');
+}
+const lampset = (id, v, n) => { const c = $(id).children; for (let i = 0; i < n; i++) c[i].classList.toggle('on', !!(v >> (n - 1 - i) & 1)); };
+$('kStart').onclick = () => { fill = false; start(); $('kStart').blur(); }; $('kStop').onclick = () => { fill = false; stop(); };
+$('kClC').onclick = () => { uv.cc = 0; uv.stage = 0; uv.ovf = false; uv.stall = ''; uiDirty = true; };
+$('kGen').onclick = () => { if (running) stop(); uv.clearRegs(); mic = null; stop('Register gelöscht, Befehlszähler auf 000.'); }; $('kMem').onclick = () => { if (running) stop(); uv.mem.fill(C0); uv.perr.fill(0); heat.fill(0); stop('Hauptspeicher gelöscht.'); }; $('kIO').onclick = () => { uv.rI.fill(C0); uv.rO.fill(C0); uv.iFull = false; uv.rfree = uv.wfree = uv.t; for (const u of uv.tape) u.busy = 0; status('Pufferregister rI und rO gelöscht.'); uiDirty = true; };
+// Lampen des statischen Registers sind bei stehender Maschine auch Schalter
+$('lamps').onclick = e => { const g = e.target.tagName === 'I' && e.target.parentNode, d = g && { l1: 0, l2: 1, l4: 3, l5: 4, l6: 5 }[g.id]; if (d === undefined || d === false) return; let b = g.children.length - 1 - [...g.children].indexOf(e.target); if (d && b === 4) b = 6; if (running) return toast('Erst anhalten, dann einstellen.'); if (b === 6) return toast('Der Prüfimpuls ergibt sich von selbst.'); if (!uv.stage) { uv.CR.fill(C0); uv.CR.set(uv.SR); uv.stage = 1; uv.lc = uv.cc; } uv.CR[(uv.stage === 1 ? 0 : 6) + d] ^= 1 << b; mic = null; uv.stall = ''; const s = describe(uv.CR, uv.stage === 1 ? 0 : 6); status('Eingestellt: ' + s[0] + ' ' + s[1] + (s[2] ? ' (' + s[2] + ')' : ' (kein Befehl)')); uiDirty = true; };
+$('kIR').onclick = async () => { if (!ready()) { toast('Die Maschine hat keinen Strom.'); return; } if (running) stop(); const u = uv.tape[irTape]; if (u.on && u.blocks.length) { irOn = true; status('Anfangslesen von Uniservo ' + irTape + ' …'); uiDirty = true; await new Promise(r => setTimeout(r, 1000)); irOn = false; } const r = uv.initialRead(irTape); if (r) { stop(r.msg, true); return; } prog = null; note('Anfangslesen von Uniservo ' + irTape); stop('Block 1 steht in 000–059. START beginnt bei 000.'); };
+$('kCR').onclick = async () => { if (running) stop(); const s = await ask('Zwei Befehle für das Steuerregister, zum Beispiel B00100500100', W2S(uv.CR)); if (s === null) return; try { const w = typed(s); uv.CR.set(w); uv.stage = 1; uv.lc = uv.cc; uv.stall = ''; status('Steuerregister gesetzt. Einzelschritt führt es aus.'); } catch (e) { toast(e.message); } uiDirty = true; };
+$('kFill').onclick = () => { if (running) stop(); fill = !fill; status(fill ? 'Füllen ab Zelle ' + p3(uv.cc) + ': Wort eintippen, Enter. Noch einmal FILL beendet.' : 'Füllen beendet.'); if (fill) $('key').focus(); uiDirty = true; };
+$('omode').onchange = () => uv.outMode = $('omode').value; $('oforce').onchange = () => uv.force = $('oforce').value; $('oComma').onchange = () => uv.bpComma = $('oComma').checked; $('fast').onchange = () => { uv.fastPrint = $('fast').checked; uv.scpFree = uv.t; };
+
+// ---- Tastenfeld der Pultschreibmaschine ----
+const KEYS = [[...'1234567890-'], [...'QWERTYUIOP/'], [...'ASDFGHJKL;+'], [...'ZXCVBNM,.'], [['SPACE', 'Δ', 'w'], ['ERASE', '', ''], ['WORD RELEASE', '\n', 'w']], [['START BAR', 'START', 'w sb']], [['IGN', 'i'], ['CR', 'r'], ['TAB', 't'], ['LOCK', '$'], ['UNSH', '?'], ['ONE', '%'], ['P.ST', 'Σ'], ['P.BR', 'β']]];
+const KTIP = { IGN: 'Auslassen', CR: 'neue Zeile', TAB: 'Tabulator', LOCK: 'Umschalten fest (Modell 1951)', UNSH: 'Umschalten aus (Modell 1951)', ONE: 'nur das nächste Zeichen umschalten (Modell 1951)', 'P.ST': 'Druckerhalt', 'P.BR': 'Druckerhaltepunkt', ERASE: 'angefangenes Wort löschen' };
+$('kbd').innerHTML = KEYS.map(r => '<div>' + r.map(k => { const [t, c, w] = Array.isArray(k) ? k : [k, k]; return `<button data-k="${esc(c)}" class="${w || ''}" title="${KTIP[t] || ''}">${esc(t)}</button>`; }).join('') + '</div>').join('');
+const put = c => { const i = $('key'); if ([...i.value].length >= 12 && i.selectionStart === i.selectionEnd) { inErr = true; uiDirty = true; toast('Ein Wort hat 12 Zeichen. ERASE löscht es.'); return; } i.setRangeText(c, i.selectionStart, i.selectionEnd, 'end'); uiDirty = true; };
+$('kbd').onpointerdown = e => { if (e.target.dataset.k !== undefined) e.preventDefault(); };
+$('kbd').onclick = e => { const c = e.target.dataset.k; if (c === undefined) return; if (c === 'START') { $('kStart').click(); return; } if (c === '') { $('key').value = ''; inErr = false; } else if (c === '\n' || c === '\\n') release(); else put(c); uiDirty = true; };
+$('key').addEventListener('beforeinput', e => { if (e.data && /^insert(Text|CompositionText)$/.test(e.inputType) && !e.isComposing) { e.preventDefault(); for (const c of e.data.toUpperCase()) put(c === ' ' || c === '_' ? 'Δ' : c); } });
+$('key').addEventListener('input', () => uiDirty = true);
+const typedKey = s => S2W([...s].map(c => c === ' ' ? 'Δ' : c).join('').padEnd(12, 'Δ').replace(/[a-hj-qsu-z]/g, c => c.toUpperCase()));
+function typed(s) { return S2W([...s.toUpperCase().replace(/[ _]/g, 'Δ').replace(/­/g, '')].join('').padEnd(12, 'Δ')); }
+function release() {
+  inErr = false;
+  const s = $('key').value; let w; try { w = typedKey(s); } catch (e) { toast(e.message); return; }
+  if (fill) { uv.word(uv.cc).set(w); uv.perr[uv.cc] = 0; heat[uv.cc] = 1; uv.cc = (uv.cc + 1) % 1000; $('key').value = ''; status('Füllen: nächste Zelle ' + p3(uv.cc)); uiDirty = true; return; }
+  if (!uv.waiting) { toast('Der Rechner erwartet gerade keine Eingabe.'); return; }
+  typeWord(w.subarray(0, [...s].length)); uv.inWord = w; $('key').value = ''; if (running) { waitIn = false; carry = 0; status('Läuft.'); } else start(); uiDirty = true;
+}
+$('keyGo').onclick = () => { release(); $('key').focus(); }; $('key').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); release(); } };
+
+// ---- Anzeige ----
+const num = w => { if ((w[0] !== C0 && w[0] !== CM)) return ''; let v = 0; for (let i = 1; i < 12; i++) { if (!isDigit(w[i])) return ''; v = v * 10 + w[i] - 3; } return (w[0] === CM ? '−' : '') + v; };
+const REG = [['rA', 'Akkumulator'], ['rX', 'X-Register'], ['rL', 'L-Register'], ['rF', 'F-Register'], ['CR', 'Steuerregister']];
+function refresh() {
+  $('bRun').textContent = $('dRun').textContent = running ? '⏸ Pause' : '▶ Start'; $('bRun').classList.toggle('on', running);
+  if (tab === 'werk') {
+    { const y = running && !waitIn ? uv.nIns & 3 : uv.stage === 0 ? alpha ? 1 : 0 : uv.stage + 1; lampset('lCY', y, 2); $('lCYc').textContent = 'αβγδ'[y]; }
+    const S = uv.stage && !running ? uv.CR.subarray(uv.stage === 1 ? 0 : 6) : uv.SR; [['l1', 0], ['l2', 1], ['l4', 3], ['l5', 4], ['l6', 5]].forEach(([id, i]) => { const v = parity7(S[i]); lampset(id, i ? v >> 2 & 16 | v & 15 : v, i ? 5 : 7); $(id + 'c').textContent = GLYPH[S[i]]; });
+    const on = (id, v) => $(id).classList.toggle('on', !!v); on('oStop', !running); on('oRRL', uv.t < uv.rrT); on('jDel', uv.mdel || uv.del.length || !uv.pmcOn); on('jIos', $('ios').value !== 'n'); on('jBp', uv.bpAll || uv.bpSel.size || uv.bpComma); document.querySelectorAll('#checks button').forEach(b => b.setAttribute('aria-pressed', uv.del.includes(b.dataset.d))); $('oMD').checked = uv.mdel; $('oRR').value = uv.reread ? 'n' : 'l'; on('oStall', stalled()); on('oOvf', uv.ovf || uv.ovfPair); on('oCT', uv.ct); on('oIn', uv.waiting || fill); document.querySelectorAll('#checks i').forEach(i => i.classList.toggle('on', !!uv.stall && uv.lamp === i.dataset.c || !!uv.ioErr && uv.ioErr.lamp === i.dataset.c || uv.lit.includes(i.dataset.c))); { const r = mic && mic.now, z = r ? r.z : ''; on('oTO', !running && !r); on('oTS', z === 'TS'); on('oIER', z === 'IER'); on('oOR', z === 'OR'); on('oG3', r && r.op === '+3L'); } on('oInE', inErr); on('oIR', irOn); on('oDir', uv.tape.some(u => u.on && u.dir < 0 && u.busy > uv.t)); on('oRew', uv.tape.some(u => u.act === 'RW' && u.busy > uv.t)); on('pHeat', pwr.heat); on('pDC', pwr.dc); on('pRdy', ready()); if (uv.pmcN !== pmcSeen) { pmcSeen = uv.pmcN; pmcAt = performance.now(); } on('oPMC', performance.now() - pmcAt < 250); $('bHeat').textContent = 'HEATERS ' + (pwr.heat ? 'OFF' : 'ON'); $('bDC').textContent = 'D.C. ' + (pwr.dc ? 'OFF' : 'ON');
+    document.querySelectorAll('#matrix b').forEach(b => b.classList.toggle('on', b.dataset.g === GLYPH[S[0]])); document.querySelectorAll('#rsel button').forEach(b => b.classList.toggle('on', b.dataset.r === $('scopeSel').value)); { const m = $('scopeSel').value === 'mem', c = tankSel < 0 ? 0 : Math.floor(tankSel / 10); document.querySelectorAll('#mselH button').forEach(b => b.classList.toggle('on', m && +b.dataset.h === Math.floor(c / 10))); document.querySelectorAll('#mselT button').forEach(b => b.classList.toggle('on', m && +b.dataset.h === c % 10)); } on('o12', [...$('key').value].length === 12); on('oOut', uv.scpFree <= uv.t);
+    { const r = mic && mic.now, q = r && r.m !== '' && r.m !== undefined ? (+r.m % 10 + 10) % 10 : null; lampset('lPC', r ? r.p - 1 : 0, 4); $('lPCc').textContent = r ? r.p : '\u00a0'; lampset('lMQ', q === null ? 0 : q + 3, 4); $('lMQc').textContent = r && r.m !== '' && r.m !== undefined ? r.m : '\u00a0'; }
+    $('tankStat').textContent = (uv.pair ? 'Letzte Zeile ' + p3(uv.pair.a) + ': ' + uv.pair.mc + ' Minorzyklen, davon ' + uv.pair.lat + ' gewartet. ' : '') + uv.nPair.toLocaleString('de-DE') + ' Befehlspaare.' + (printGap ? ' Zwischen den letzten zwei Ausdrucken: ' + clock(printGap) + '.' : ''); on('oRI', uv.rfree > uv.t); on('oWI', uv.wfree > uv.t);
+    document.querySelectorAll('#iTape button').forEach(b => b.classList.toggle('on', +b.dataset.i === irTape)); document.querySelectorAll('#cbp button').forEach(b => b.classList.toggle('on', b.dataset.c === 'a' ? uv.bpAll : b.dataset.c !== 'r' && uv.bpSel.has(+b.dataset.c))); document.querySelectorAll('#osel button').forEach(b => b.classList.toggle('on', b.dataset.o === uv.outSel)); $('kFill').classList.toggle('on', fill); $('keyin').classList.toggle('rdy', uv.waiting || fill);
+    $('mini').innerHTML = REG.map(([k, t]) => `<tr><td class="n">${k}</td><td>${esc(W2S(uv[k]))}</td><td>${num(uv[k])}</td><td class="n">${t}</td></tr>`).join('') + `<tr><td class="n">C</td><td>${p3(uv.cc)}</td><td></td><td class="n">Befehlszähler</td></tr><tr><td class="n">Zeit</td><td colspan="3">${clock(uv.t)} · ${uv.nIns.toLocaleString('de-DE')} Befehle · ${uv.t ? Math.round(uv.lat / uv.t * 100) : 0} % davon Warten</td></tr>`;
+    if (tankSel >= 0) { const w = uv.word(tankSel), a = describe(w), b = describe(w, 6); $('tankInfo').textContent = 'Zelle ' + lineName(tankSel) + ': ' + W2S(w) + (a[2] && b[2] ? '  =  ' + a[0] + ' ' + a[1] + ' (' + a[2] + '), ' + b[0] + ' ' + b[1] + ' (' + b[2] + ')' : ''); }
+  }
+  if (tab === 'tape') refreshTapes(); if (tab === 'dbg') refreshDbg();
+}
+
+// ---- Programme ----
+function loadProg(R, p, go) {
+  if (!ready()) { clearTimeout(pwr.timer); pwr.heat = pwr.warm = pwr.dc = true; note('Strom eingeschaltet.'); }
+  uv.cold(); heat.fill(0); fill = false; mic = null; alpha = false; prevPrint = printGap = 0; for (const [a, w] of R.mem) uv.mem.set(S2W(w), a * 12); uv.cc = R.start; sym = R.sym; prog = p; lastR = R; $('progName').textContent = p ? p.t : 'eigenes Programm'; $('key').value = ''; runTo = null; if ($('trOn').checked) traceOn(true);
+  if (p) for (const k in p.tapes || {}) { const c = p.tapes[k]; uv.tape[k].mount(c ? tapeFromText(TAPETXT[c]) : [], c ? TAPENAME[c] : 'Leerband'); if (p.pos && p.pos[k]) { uv.tape[k].pos = p.pos[k]; uv.tape[k].first = false; } }
+  if (p && p.ir) { const n = Math.floor(Math.max(...R.mem.map(x => x[0])) / 60) + 1, m = uv.mem.slice(0, n * BLK); uv.mem.fill(C0); uv.tape[1].mount(Array.from({ length: n }, (_, i) => m.slice(i * BLK, i * BLK + BLK)), 'Programm'); irTape = uv.irSel = 1; uv.initialRead(1); note('Anfangslesen von Uniservo 1'); }
+  buildQuick(); if (go) start(); else stop('Geladen. Start bei ' + lineName(R.start) + '.');
+}
+function runLib(id, go = true) { const p = LIB.find(x => x.id === id); if (!p) return; $('lib').value = id; libInfo(); typ.lines = ['']; typ.lock = typ.one = false; typ.dirty = true; $('src').value = p.s; loadProg(assemble(p.s), p, go); }
+function libInfo() { const p = LIB.find(x => x.id === $('lib').value); if (!p) return; $('libInfo').textContent = p.d; $('libHow').innerHTML = p.h ? '<b>So geht’s:</b> ' + esc(p.h) : ''; }
+function buildQuick() { $('quick').innerHTML = prog && prog.keys ? '<span class="hint" style="margin:0">Eintippen lassen:</span> ' + prog.keys.map(k => `<button class="b" data-q="${esc(k)}">${esc(k)}</button>`).join(' ') : ''; }
+$('quick').onclick = e => { const q = e.target.dataset.q; if (!q) return; $('key').value = q; release(); };
+{ const g = {}; for (const p of LIB) (g[p.g] = g[p.g] || []).push(p); $('lib').innerHTML = Object.keys(g).map(n => `<optgroup label="${esc(n)}">` + g[n].map(p => `<option value="${p.id}">${esc(p.t)}</option>`).join('') + '</optgroup>').join(''); $('lib').onchange = libInfo; $('libRun').onclick = () => { $('libRun').blur(); runLib($('lib').value); }; }
+
+// ---- Reiter und Knöpfe ----
+function showTab(t) { tab = t; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('act', b.dataset.t === t)); document.querySelectorAll('.tab').forEach(s => s.classList.toggle('act', s.id === 'tab-' + t)); uiDirty = true; typ.dirty = true; }
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+const toggleRun = () => running ? stop() : start();
+$('bRun').onclick = $('dRun').onclick = toggleRun; $('bStep').onclick = $('dStep').onclick = stepOne;
+$('bFrame').onclick = () => { if (running) stop(); uv.stall = ''; running = true; runFor(MCS / 60, 200); if (running && !waitIn) { running = false; status('Ein Bild weiter, nächste Zeile ' + lineName(uv.cc)); } uiDirty = true; };
+$('bReset').onclick = () => { if (prog) runLib(prog.id); else if (lastR) loadProg(lastR, null, true); };
+$('bCold').onclick = async () => { if (!await ask('Speicher, Register und alle Bänder leeren?')) return; uv.cold(); prog = null; sym = {}; lastR = null; heat.fill(0); $('progName').textContent = 'leerer Speicher'; buildQuick(); stop('Kaltstart: überall Nullen.'); };
+$('speed').onchange = () => { speed = +$('speed').value; carry = 0; $('speed').blur(); }; $('model').onchange = () => { typ.lock = typ.one = false; toast($('model').value === '1951' ? 'Kleinbuchstaben, solange die Umschaltung nicht gesetzt ist' : 'Zeichensatz des Handbuchs von 1959'); $('model').blur(); }; $('ios').onchange = () => $('ios').blur();
+$('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('bench').requestFullscreen().catch(() => toast('Vollbild ist hier nicht möglich.'));
+$('pClear').onclick = () => { typ.lines = ['']; typ.dirty = true; }; $('pTxt').onclick = () => save('univac-papier.txt', typ.lines.join('\n'));
+function textPng(L, name, green) { L = L.slice(-500); const w = Math.max(40, ...L.map(l => l.length)), c = document.createElement('canvas'); c.width = Math.ceil(w * 9.62) + 48; c.height = L.length * 20 + 40; const g = c.getContext('2d'); g.fillStyle = '#f6f1e2'; g.fillRect(0, 0, c.width, c.height); if (green) { g.fillStyle = '#dfeadd'; for (let y = 40; y < c.height; y += 80) g.fillRect(0, y, c.width, 40); } g.fillStyle = '#23211c'; g.font = '16px "Courier New",Courier,monospace'; L.forEach((l, i) => g.fillText(l, 24, 34 + i * 20)); c.toBlob(b => save(name, b)); }
+$('pPng').onclick = $('bShot').onclick = () => textPng(typ.lines, 'univac-papier.png');
+
+// ---- Tastatur und Gamepad ----
+document.addEventListener('keydown', e => {
+  if ($('dlg').classList.contains('on')) return;
+  const el = e.target, typing = /^(TEXTAREA|SELECT)$/.test(el.tagName) || el.tagName === 'INPUT' && el.type !== 'checkbox';
+  if (e.key === 'F2') { e.preventDefault(); toggleRun(); return; } if (e.key === 'F4') { e.preventDefault(); stepOne(); return; }
+  if (typing && el.id !== 'key' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'PageDown') { e.preventDefault(); slotSave(); return; } if (e.key === 'End' && !typing) { e.preventDefault(); slotLoad(); return; }
+  if (!typing && tab === 'werk' && (uv.waiting || fill) && e.key.length === 1 && el.tagName !== 'BUTTON') $('key').focus();
+});
+let padOld = [];
+function pad() {
+  if (!navigator.getGamepads) return; let g = null; for (const p of navigator.getGamepads()) if (p && p.connected) { g = p; break; } if (!g) { padOld = []; return; }
+  const b = g.buttons.map(k => k.pressed), y = g.axes[1] || 0; b[12] = b[12] || y < -0.4; b[13] = b[13] || y > 0.4; const n = i => b[i] && !padOld[i];
+  for (let i = 0; i < 3; i++) if (n(i) && uv.waiting) { $('key').value = String(i + 1); release(); } if (n(3)) release(); if (n(9)) toggleRun();
+  if (n(12) || n(13)) $('key').value = String(Math.max(0, (parseInt($('key').value, 10) || 0) + (b[12] ? 1 : -1))); padOld = b;
+}
+
+// ---- Zustand ----
+function getState() { return { format: FORMAT, version: 1, prog: prog && prog.id, title: $('progName').textContent, sym, cpu: uv.snapshot(), speed, model: $('model').value, digit: $('oDigit').checked, ios: $('ios').value, irTape, paper: typ.lines.slice(-300), lock: typ.lock, src: $('src').value, breaks: [...uv.breaks], watch: [...uv.watch], mem0: lastR && !prog ? { mem: lastR.mem, sym: lastR.sym, start: lastR.start } : null }; }
+function setState(s) {
+  if (!s || s.format !== FORMAT) throw new Error('Das ist kein Zustand der UNIVAC-I-Werkbank.'); if (s.version > 1) throw new Error('Der Zustand stammt aus einer neueren Fassung.');
+  pwr.heat = pwr.warm = pwr.dc = true; uv.restore(Object.assign({}, s.cpu, { r: Object.assign({ perr: btoa('\0'.repeat(1000)) }, s.cpu.r) })); $('oInh').checked = !uv.pmcOn; $('oRet').value = uv.retain; prog = LIB.find(p => p.id === s.prog) || null; sym = s.sym || {}; lastR = s.mem0 || null; uv.breaks = new Set(s.breaks || []); uv.watch = new Map(s.watch || []); speed = s.speed; $('speed').value = String(speed); $('model').value = s.model; $('oDigit').checked = !!s.digit; $('ios').value = s.ios || 'n'; irTape = uv.irSel = s.irTape || 1; $('fast').checked = uv.fastPrint; $('omode').value = uv.outMode; $('oforce').value = uv.force; $('oComma').checked = uv.bpComma;
+  typ.lines = s.paper && s.paper.length ? s.paper : ['']; typ.lock = !!s.lock; typ.dirty = true; if (s.src) $('src').value = s.src; if (prog) { $('lib').value = prog.id; libInfo(); } $('progName').textContent = s.title || '–'; heat.fill(0); mic = null; prevPrint = printGap = 0; runTo = null; fill = false; waitIn = false; if ($('trOn').checked) traceOn(true); buildQuick(); uiDirty = true;
+}
+const wasRunning = f => { const r = running; try { f(); } catch (e) { toast(e.message); return; } if (r) start(); else status('Zustand geladen. ▶ setzt fort.'); };
+$('bSave').onclick = () => save('univac-' + (prog ? prog.id : 'zustand') + '.json', JSON.stringify(getState()), 'application/json');
+$('bLoad').onclick = $('tLoad').onclick = () => $('file').click();
+function db() { return new Promise((ok, no) => { try { const r = indexedDB.open(FORMAT, 1); r.onupgradeneeded = () => r.result.createObjectStore('slots'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } }); }
+async function slotSave() { try { const d = await db(), t = d.transaction('slots', 'readwrite'); t.objectStore('slots').put(JSON.stringify(getState()), $('slot').value); await new Promise((a, b) => { t.oncomplete = a; t.onerror = b; }); toast('Auf Platz ' + $('slot').value + ' gesichert.'); } catch (e) { toast('Der Browser erlaubt hier keine Schnellspeicherplätze. Bitte „Zustand sichern“ nehmen.'); } }
+async function slotLoad() { try { const d = await db(); const v = await new Promise((a, b) => { const r = d.transaction('slots').objectStore('slots').get($('slot').value); r.onsuccess = () => a(r.result); r.onerror = b; }); if (!v) return toast('Platz ' + $('slot').value + ' ist leer.'); wasRunning(() => setState(JSON.parse(v))); toast('Platz ' + $('slot').value + ' geladen.'); } catch (e) { toast('Laden vom Schnellspeicherplatz ist nicht möglich.'); } }
+$('bQS').onclick = slotSave; $('bQL').onclick = slotLoad;
+function bundleHTML() {
+  const st = $('bundleState').checked, B = { state: getState(), run: st && running, fresh: !st };
+  const open = '<scr' + 'ipt id="univacbundle">', close = '</scr' + 'ipt>'; let h = PAGE_SRC; const i = h.indexOf(open); if (i >= 0) h = h.slice(0, i) + h.slice(h.indexOf(close, i) + close.length);
+  const at = h.indexOf('<scr' + 'ipt'); h = h.slice(0, at) + open + 'const BUNDLE = ' + JSON.stringify(B).replace(/<\//g, '<\\/') + ';' + close + h.slice(at); return '<!DOCTYPE html>\n' + h;
+}
+$('bBundle').onclick = () => save('univac-' + (prog ? prog.id : 'eigenes') + '.html', bundleHTML(), 'text/html');
+
+// ---- Dateien ----
+async function unzip(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('Kein gültiges ZIP-Archiv.');
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true), out = [];
+  for (let i = 0; i < n; i++) { const m = dv.getUint16(p + 10, true), cs = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true), name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)); const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = u8.slice(ds, ds + cs); if (!name.endsWith('/')) out.push([name.split('/').pop(), m === 0 ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())]); p += 46 + nl + xl + cl; }
+  return out;
+}
+async function openFiles(list) {
+  let all = []; for (const f of list) { const u = new Uint8Array(await f.arrayBuffer()); if (/\.zip$/i.test(f.name)) all.push(...await unzip(u)); else if (/\.gz$/i.test(f.name)) all.push([f.name.replace(/\.gz$/i, ''), new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())]); else all.push([f.name, u]); }
+  for (const [n, u] of all) {
+    const t = new TextDecoder().decode(u);
+    if (/\.json$/i.test(n)) { wasRunning(() => setState(JSON.parse(t))); return; }
+    if (/\.(uvt|txt)$/i.test(n)) { let k = 2; while (k < 10 && uv.tape[k].on) k++; uv.tape[k].mount(tapeFromText(t), n.replace(/\.\w+$/, '')); toast(n + ' liegt auf Uniservo ' + k + '.'); uiDirty = true; }
+    else if (/\.uni$/i.test(n)) { $('src').value = t; const R = translate(); if (R) { loadProg(R, null, true); showTab('werk'); } else showTab('prog'); }
+    else toast(n + ': unbekannte Dateiart.');
+  }
+}
+const safeOpen = l => openFiles(l).catch(e => toast('Laden fehlgeschlagen: ' + e.message));
+$('file').onchange = () => { safeOpen([...$('file').files]); $('file').value = ''; };
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); }); document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
+document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (e.dataTransfer.files.length) safeOpen([...e.dataTransfer.files]); });
+
+// ---- Assembler ----
+function translate() { const r = assemble($('src').value); $('aMsg').innerHTML = r.errors.length ? '<span class="err">' + r.errors.slice(0, 30).map(e => 'Zeile ' + e.ln + ': ' + esc(e.msg)).join('\n') + '</span>' : `<span class="ok">Fehlerfrei: ${r.mem.length} Zellen belegt, Start bei ${p3(r.start)}.</span>`; $('aList').textContent = listing(r); return r.errors.length ? null : r; }
+const ownProg = () => { const p = LIB.find(x => x.s === $('src').value); return p || null; };
+$('aChk').onclick = translate; $('aRun').onclick = () => { const r = translate(); if (r) { loadProg(r, ownProg(), true); showTab('werk'); } };
+// Lader: Blöcke ab 060, zuletzt 000–059. Das letzte Paar steht schon im Steuerregister, wenn es überschrieben wird.
+function programTape(R) {
+  const M = new Map(R.mem.map(x => [x[0], x[1]])), n = Math.ceil((Math.max(0, ...M.keys()) + 1) / 60), blk = b => { const u = new Uint8Array(BLK).fill(C0); for (let i = 0; i < 60; i++) if (M.has(b * 60 + i)) u.set(S2W(M.get(b * 60 + i)), i * 12); return u; }, L = new Uint8Array(BLK).fill(C0), out = [L]; let k = 0;
+  if (n > 16) throw new Error('Das Programm reicht über Zelle 959 hinaus, dafür ist der Lader zu einfach.');
+  for (let b = 1; b < n; b++) { L.set(S2W('110000300' + p3(b * 60)), 12 * k++); out.push(blk(b)); } L.set(S2W('110000000000'), 12 * k++); L.set(S2W('300000U00' + p3(R.start)), 12 * k); out.push(blk(0)); return out;
+}
+$('aTape').onclick = () => { const r = translate(); if (!r) return; try { const t = programTape(r), p = ownProg(); loadProg(r, p, false); uv.mem.fill(C0); uv.tape[1].mount(t, 'Programm'); irTape = uv.irSel = 1; const e = uv.initialRead(1); showTab('werk'); if (e) stop(e.msg, true); else start('Anfangslesen von Uniservo 1, der Lader holt den Rest.'); } catch (e) { toast(e.message); } };
+$('aFromLib').onclick = () => { $('src').value = LIB.find(x => x.id === $('lib').value).s; translate(); };
+$('aDis').onclick = () => { const o = []; for (let a = 0; a < 1000; a++) { const w = W2S(uv.word(a)); if (w !== '000000000000') o.push([a, w]); } $('src').value = '        START ' + p3(uv.cc) + '\n' + toSource(o); translate(); };
+$('aSave').onclick = () => save('programm.uni', $('src').value);
+
+// ---- Bänder ----
+function refreshTapes() {
+  $('servos').innerHTML = uv.tape.slice(1).map((u, i) => { const k = i + 1; return `<div class="servo"><h3>Uniservo ${k}${k === 10 ? ' (−)' : ''}</h3><div class="hint" style="margin:0">${u.on ? esc(u.name) + ' · ' + u.blocks.length + ' Blöcke · Kopf bei ' + u.pos + (u.lock ? ' · <b style="color:#ff8b7a">gesperrt</b>' : '') + (u.busy > uv.t ? ' · läuft' : '') : 'kein Band'}</div><div class="bar">${u.on ? `<button class="b" data-a="save" data-k="${k}">speichern</button><button class="b" data-a="rew" data-k="${k}" title="zurückspulen und entsperren">⏮</button><button class="b" data-a="eject" data-k="${k}" title="Band abnehmen">⏏</button><label class="ck"><input type="checkbox" data-a="ring" data-k="${k}"${u.ring ? ' checked' : ''}> Schreibsperre</label>` : `<button class="b" data-a="blank" data-k="${k}">Leerband auflegen</button>`}</div></div>`; }).join('');
+}
+$('servos').onclick = e => { const a = e.target.dataset.a, k = +e.target.dataset.k; if (!a) return; const u = uv.tape[k]; if (a === 'save') save('uniservo-' + k + '.uvt', tapeToText(u.blocks)); else if (a === 'rew') { u.pos = 0; u.first = true; u.lock = false; u.busy = 0; } else if (a === 'eject') u.eject(); else if (a === 'blank') u.mount([], 'Leerband'); else if (a === 'ring') u.ring = e.target.checked; uiDirty = true; };
+$('tPunch').onclick = () => { try { const k = +$('tN').value, b = tapeFromText($('tText').value); if (!b.length) return toast('Der Text ist leer.'); uv.tape[k].mount(b, 'Unityper'); uiDirty = true; toast(b.length + ' Blöcke auf Uniservo ' + k + '.'); } catch (e) { toast(e.message); } };
+$('tShow').onclick = () => { const u = uv.tape[+$('tN').value]; if (!u.on) return toast('Kein Band aufgelegt.'); $('tText').value = tapeToText(u.blocks); };
+let hspLines = [];
+const hspShow = () => { $('hsp').textContent = hspLines.join('\n'); $('hsp').scrollTop = 1e6; };
+$('hGo').onclick = () => { const u = uv.tape[+$('hN').value]; if (!u.on || !u.blocks.length) return toast('Auf Uniservo ' + $('hN').value + ' ist nichts zu drucken.'); for (const b of u.blocks) for (let i = 0; i < 6; i++) hspLines.push(W2S(b, i * 120, 120).replace(/[Δirt]/g, ' ').replace(/[Σβ□]/g, ' ').trimEnd()); hspLines = hspLines.slice(-3000); hspShow(); };
+$('hClr').onclick = () => { hspLines = []; hspShow(); }; $('hTxt').onclick = () => save('univac-drucker.txt', hspLines.join('\n')); $('hPng').onclick = () => textPng(hspLines, 'univac-drucker.png', true);
+
+// ---- Rechenwerk ----
+function alu() {
+  try {
+    const op = $('uOp').value, L = typed($('uL').value), X = typed($('uX').value); let rows = [], res = '';
+    if (op === 'D') { const r = divide(X, L, (...a) => rows.push(a)); res = r.ovf ? 'Überlauf: Der Dividend muss kleiner als der Teiler sein.\nrA ' + W2S(r.A) : `rA (gerundet)    ${W2S(r.A)}\nrX (ungerundet)  ${W2S(r.X)}`; res += `\nDauer: ${r.mc} Minorzyklen = ${(r.mc * 1000 / MCS).toFixed(2).replace('.', ',')} ms`; $('uTab').innerHTML = '<tr><th>Schritt</th><th>Zyklus</th><th>rA</th><th>Quotient</th><th>Zähler</th></tr>' + tr(rows); }
+    else { if (op === 'N') X[0] ^= 1; const r = multiply(L, X, op !== 'P'); rows = mulTrace(L, X, op !== 'P'); res = `rA ${W2S(r.A)}\nrX ${W2S(r.X)}\nrF ${W2S(r.F)}  (dreimal rL)\nDauer: ${r.mc} Minorzyklen = ${(r.mc * 1000 / MCS).toFixed(2).replace('.', ',')} ms`; $('uTab').innerHTML = '<tr><th>Schritt</th><th>Zyklus</th><th></th><th>rA</th><th>rX</th><th>Zähler</th></tr>' + tr(rows); }
+    $('uRes').textContent = res;
+  } catch (e) { toast(e.message); }
+  function tr(R) { let l = 0; return R.map(r => { const s = r[0] !== l; l = r[0]; return `<tr${s ? ' class="s"' : ''}><td>${s ? r[0] : ''}</td>` + r.slice(1).map(x => `<td>${esc(x)}</td>`).join('') + '</tr>'; }).join(''); }
+}
+$('uGo').onclick = alu; $('uOp').onchange = alu; $('uLast').onclick = () => { const o = uv.lastOp; if (!o) return toast('Es wurde noch nicht multipliziert oder dividiert.'); $('uOp').value = o.c; $('uL').value = W2S(o.L); const x = o.X.slice(); if (o.c === 'N') x[0] ^= 1; $('uX').value = W2S(x); alu(); };
+
+// ---- Debugger ----
+let disFrom = null, memFrom = 0;
+const parseAddr = s => { s = String(s).trim(); if (s in sym) return sym[s]; return /^\d{1,3}$/.test(s) ? +s : null; };
+const needAddr = id => { const a = parseAddr($(id).value); if (a === null) toast('Adresse 000–999 oder Marke eingeben.'); return a; };
+function traceOn(on) { uv.trace = on ? Array.from({ length: 4096 }, () => ({ a: -1 })) : null; uv.tracePos = 0; }
+function traceText(n) { if (!uv.trace) return ''; const o = [], N = 4096; for (let i = N - n; i < N; i++) { const r = uv.trace[(uv.tracePos + i) % N]; if (r.a < 0) continue; const d = describe(S2W(r.s.padEnd(12, '0'))); o.push((r.t * 1000 / MCS).toFixed(2).padStart(11) + ' ms  ' + p3(r.a) + (r.d ? 'δ' : 'γ') + '  ' + (d[0] + ' ' + d[1]).padEnd(8) + ' rA ' + r.A + '  rX ' + r.X + '  rL ' + r.L + (r.f ? '  ÜBERLAUF' : '')); } return o.join('\n'); }
+$('trOn').onchange = () => { traceOn($('trOn').checked); uiDirty = true; }; $('trSave').onclick = () => uv.trace ? save('univac-protokoll.txt', traceText(4096)) : toast('Erst die Aufzeichnung einschalten.');
+$('dPair').onclick = () => { if (running) stop(); uv.stall = ''; let r = null, i = 0; do r = uv.step(); while (!r && uv.stage && ++i < 3); uv.watchHit = null; if (r) { handle(r); if (r.k === 'input') running = true; } else status('Nächste Zeile: ' + lineName(uv.ovf ? 0 : uv.cc)); uiDirty = true; };
+$('dOver').onclick = () => { const w = uv.word(uv.cc); if (!uv.stage && GLYPH[w[0]] === 'R' && GLYPH[w[6]] === 'U') { runTo = (uv.cc + 1) % 1000; start('Läuft bis ' + lineName(runTo)); } else $('dPair').click(); };
+$('dToGo').onclick = () => { const a = needAddr('dTo'); if (a !== null) { runTo = a; start('Läuft bis ' + lineName(a)); } };
+$('bpAdd').onclick = () => { const a = needAddr('bpA'); if (a !== null) { uv.breaks.add(a); uiDirty = true; } }; const wat = m => () => { const a = needAddr('bpA'); if (a !== null) { uv.watch.set(a, (uv.watch.get(a) || 0) | m); uiDirty = true; } }; $('wrAdd').onclick = wat(2); $('rdAdd').onclick = wat(1);
+$('disA').onchange = () => { disFrom = parseAddr($('disA').value); if (disFrom === null) $('disA').value = ''; uiDirty = true; }; $('disPC').onclick = () => { disFrom = null; $('disA').value = ''; uiDirty = true; };
+const area = () => uv[$('memSel').value], memGo = a => { memFrom = Math.max(0, Math.min(Math.max(0, area().length / 12 - 100), a - a % 10)); $('memA').value = p3(memFrom); uiDirty = true; };
+$('memSel').onchange = () => memGo(0); $('memA').onchange = () => memGo(parseAddr($('memA').value) || 0); $('memPrev').onclick = () => memGo(memFrom - 100); $('memNext').onclick = () => memGo(memFrom + 100); $('memF').onchange = () => uiDirty = true;
+async function editWord(name, w) { const s = await ask(name + ' (12 Zeichen, Δ oder Leertaste für Leerzeichen):', W2S(w)); if (s === null) return; try { w.set(S2W([...s].map(c => c === ' ' ? 'Δ' : c).join('').padEnd(12, 'Δ'))); } catch (e) { toast(e.message); } uiDirty = true; }
+$('regs').onclick = async e => { const k = e.target.dataset.r; if (!k) return; if (k === 'cc') { const s = await ask('Befehlszähler (000–999):', p3(uv.cc)); if (s === null) return; const a = parseAddr(s); if (a === null) return toast('Adresse 000–999 eingeben.'); uv.cc = a; uv.stage = 0; uv.stall = ''; uiDirty = true; } else if (k === 'V0' || k === 'V1') editWord('rV, Wort ' + (+k[1] + 1), uv.rV.subarray(k[1] * 12, k[1] * 12 + 12)); else editWord(k, uv[k]); };
+$('mem').onclick = e => { const a = e.target.closest('[data-m]'); if (a && $('memSel').value === 'mem') uv.perr[+a.dataset.m] = 0; if (a) editWord($('memSel').value + ' ' + p3(+a.dataset.m), area().subarray(a.dataset.m * 12, a.dataset.m * 12 + 12)); };
+$('dis').onclick = e => { const a = e.target.dataset.b; if (a === undefined) return; uv.breaks.has(+a) ? uv.breaks.delete(+a) : uv.breaks.add(+a); uiDirty = true; };
+$('dis').ondblclick = e => { const r = e.target.closest('tr'); if (r && e.target.dataset.b === undefined) { uv.cc = +r.dataset.a; uv.stage = 0; uv.stall = ''; uiDirty = true; } };
+$('bps').onclick = e => { const b = e.target.dataset.b, w = e.target.dataset.w; if (b) uv.breaks.delete(+b); if (w) uv.watch.delete(+w); uiDirty = true; };
+function refreshDbg() {
+  const row = (k, id, w, x) => `<tr><td class="n">${k}</td><td class="ev" data-r="${id}">${esc(typeof w === 'string' ? w : W2S(w))}</td><td>${x || ''}</td></tr>`;
+  $('regs').innerHTML = row('C', 'cc', p3(uv.cc), ['β: Befehl holen', 'γ: linker Befehl', 'δ: rechter Befehl'][uv.stage] + (uv.ovf ? ', Überlauf' : '')) + REG.map(([k]) => row(k, k, uv[k], num(uv[k]))).join('') + row('rV gerade', 'V0', uv.rV.subarray(0, 12), '') + row('rV ungerade', 'V1', uv.rV.subarray(12, 24), '') + `<tr><td class="n">Zeit</td><td colspan="2">${clock(uv.t)}, ${uv.t} Minorzyklen, Zeitwähler ${uv.t % 10}</td></tr>`;
+  $('bps').innerHTML = [...uv.breaks].map(a => `<span class="chip" data-b="${a}">● ${lineName(a)} ✕</span>`).join('') + [...uv.watch].map(([a, m]) => `<span class="chip" data-w="${a}">${m & 1 ? 'L' : ''}${m & 2 ? 'S' : ''} ${lineName(a)} ✕</span>`).join('') || '<span class="hint">keine</span>';
+  const rest = t => t > uv.t ? 'belegt, noch ' + clock(t - uv.t) : 'frei';
+  $('devs').innerHTML = `<tr><td class="n">rI</td><td>${uv.iFull ? 'voll' : 'leer'}</td></tr><tr><td class="n">Lesekanal</td><td>${rest(uv.rfree)}</td></tr><tr><td class="n">Schreibkanal</td><td>${rest(uv.wfree)}</td></tr><tr><td class="n">Schreibmaschine</td><td>${rest(uv.scpFree)}</td></tr><tr><td class="n">Eingabe</td><td>${uv.waiting ? 'wartet auf ein Wort' : '–'}</td></tr>`;
+  const cur = uv.stage ? uv.lc : uv.ovf ? 0 : uv.cc, from = disFrom !== null ? disFrom : Math.max(0, Math.min(976, cur - 6)), cell = d => d[2] ? `${esc(d[0])} ${esc(d[1])}` : `<span style="color:#98a1aa">${esc(d[0])}${esc(d[1])}</span>`; let h = ''; const inv = {}; for (const k in sym) inv[sym[k]] = (inv[sym[k]] ? inv[sym[k]] + ', ' : '') + k;
+  for (let a = from; a < Math.min(1000, from + 24); a++) { const w = uv.word(a), l = describe(w), r = describe(w, 6), nm = d => d[1] && inv[+d[1]] ? d[2] + ' ' + inv[+d[1]] : d[2]; h += `<tr data-a="${a}" class="${a === cur ? 'cur' : ''} ${uv.breaks.has(a) ? 'bp' : ''}"><td class="g" data-b="${a}">${uv.breaks.has(a) ? '●' : '○'}</td><td>${p3(a)}</td><td class="sy">${esc(inv[a] || '')}</td><td>${esc(W2S(w))}</td><td${a === cur && uv.stage === 1 ? ' style="outline:1px solid #fff"' : ''}>${cell(l)}</td><td${a === cur && uv.stage === 2 ? ' style="outline:1px solid #fff"' : ''}>${cell(r)}</td><td class="cm">${l[2] && r[2] ? esc(nm(l) + ' · ' + nm(r)) : ''}</td></tr>`; } $('dis').innerHTML = h;
+  if (uv.trace) $('trace').textContent = traceText(20);
+  const M = area(), n = M.length / 12, f = $('memF').value; h = '<tr><th></th>' + Array.from({ length: f === 't' ? 10 : 2 }, (_, i) => `<th>${i}</th>`).join('') + '</tr>'; const per = f === 't' ? 10 : 2;
+  for (let a = memFrom; a < Math.min(n, memFrom + (f === 't' ? 100 : 20)); a += per) { h += `<tr><th>${p3(a)}</th>`; for (let i = 0; i < per && a + i < n; i++) { const w = M.subarray((a + i) * 12, (a + i) * 12 + 12), s = W2S(w); h += `<td data-m="${a + i}" class="${M === uv.mem && a + i === cur ? 'pc' : s === '000000000000' ? 'z' : 'nz'}">${f === 't' ? esc(s) : [...w].map(c => parity7(c).toString(2).padStart(7, '0')).join(' ')}</td>`; } h += '</tr>'; } $('mem').innerHTML = h;
+}
+
+// ---- Los ----
+libInfo(); alu(); $('tText').value = TAPETXT.namen;
+if (typeof BUNDLE !== 'undefined') { try { if (BUNDLE.fresh) { const s = BUNDLE.state; if (s.prog) runLib(s.prog); else { setState(s); if (lastR) loadProg(lastR, null, true); } } else { setState(BUNDLE.state); if (BUNDLE.run) start(); else status('Zustand geladen. ▶ setzt fort.'); } } catch (e) { toast(e.message); } } else runLib('gruss');
+if (INTERN) { document.title += ' (intern)'; document.querySelector('h1').textContent += ' (intern)'; } document.querySelectorAll('.intern').forEach(e => e.hidden = !INTERN);
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>
