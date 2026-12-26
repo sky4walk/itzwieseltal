@@ -4784,13 +4784,22 @@ Object.assign(System.prototype, {
         const dummy = addr === 0x0801 &&
                       (data.length <= 4 || (data[2] === 0 && data[3] === 0));
         if (!dummy) {
-          if (first) return { pattern: "*", addr };
+          // Lader unter $0801, die eine BASIC-Zeile mit SYS bei $0801 mitbringen
+          // (z. B. ab $07F0): ",8,1" laden, aber mit RUN statt SYS starten.
+          let run = false;
+          if (addr >= 0x0400 && addr < 0x0801) {
+            const o = 0x0801 - addr + 2;           // Dateiposition von $0801
+            const e = (data[o] | (data[o + 1] << 8)) - addr + 2;   // nächste Zeile
+            run = e > o + 5 && e < o + 90 && e < data.length &&
+                  data[e - 1] === 0 && data[o + 4] === 0x9E;
+          }
+          if (first) return { pattern: "*", addr, run };
           let pat = "";
           for (const c of name) {
             if (c < 0x20 || c > 0x5F || c === 0x22) { pat += "*"; break; }
             pat += String.fromCharCode(c);
           }
-          return { pattern: pat || "*", addr };
+          return { pattern: pat || "*", addr, run };
         }
         first = false;
       }
@@ -7083,7 +7092,7 @@ function autoLoadDisk() {
   } else {
     queueType('LOAD"' + pat + '",8,1\r');
     if (addr >= 0x0400 && $("chkAutorun").checked)
-      armAfterQueue = "SYS" + addr + "\r";
+      armAfterQueue = tgt.run ? "RUN\r" : "SYS" + addr + "\r";
     // addr < $0400: selbststartender Loader — kein SYS nötig
   }
 }
