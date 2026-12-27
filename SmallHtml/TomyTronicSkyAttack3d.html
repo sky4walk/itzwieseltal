@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D SKY ATTACK — Hommage v15</title>
+<style>
+:root{
+  --shell:#3a352d; --shell-hi:#544d42; --print:#b3ad9f; --print-dim:#7b7568;
+  --trigger:#b23f26; --trigger-lo:#65200f;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:#100e0c; color:var(--print);
+  font-family:"Arial Narrow","Helvetica Neue",Helvetica,Arial,sans-serif;
+  display:flex; align-items:center; justify-content:center; padding:16px 12px 28px;
+}
+.rig{width:min(900px,100%)}
+.lightbar{
+  height:20px; margin:0 60px -6px; background:#cfcabc;
+  border:3px solid #14110e; border-bottom:0; border-radius:3px 3px 0 0; position:relative;
+}
+.lightbar::before{content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 4px)}
+.lightbar::after{content:"LIGHT";position:absolute;right:10px;top:4px;
+  font-size:8px;font-weight:700;letter-spacing:.34em;color:#5d574c}
+.hood{background:var(--shell);border:3px solid #14110e;border-top-color:var(--shell-hi);
+  border-radius:6px;padding:12px;position:relative}
+.hood::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:repeating-linear-gradient(37deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px),
+                   repeating-linear-gradient(-51deg,rgba(0,0,0,.03) 0 1px,transparent 1px 4px)}
+.hood::after{content:"";position:absolute;left:50%;top:6px;bottom:6px;width:2px;
+  background:linear-gradient(90deg,rgba(0,0,0,.45),rgba(255,255,255,.07))}
+.well{background:#070606;border:2px solid #14110e;padding:7px}
+canvas{display:block;width:calc(var(--size,1)*100%);height:auto;margin:0 auto}
+.readout{grid-column:2/4;justify-self:end;display:flex;gap:18px;font-size:10px;font-weight:700;
+  letter-spacing:.16em;color:#9a9385}
+.readout b{display:block;margin-top:3px;font-size:16px;letter-spacing:.08em;color:#d6d0c2;font-variant-numeric:tabular-nums}
+.off{opacity:.35}
+/* Vollbild: nur die Okulare, darueber unsichtbare Tippzonen */
+#touch,#exitFull{display:none}
+body.full{padding:0;overflow:hidden;background:#000}
+body.full .rig{position:fixed;inset:0;width:auto;background:#000;z-index:5}
+body.full .lightbar,body.full .panel,body.full .hint{display:none}
+body.full .hood{position:absolute;inset:0;border:0;border-radius:0;padding:0;background:#000}
+body.full .hood::before,body.full .hood::after{display:none}
+body.full .well{position:absolute;inset:0;border:0;padding:0;background:#000;display:flex;align-items:center;justify-content:center}
+body.full canvas{margin:0;width:calc(var(--size,1)*min(100vw,100vh*820/530));width:calc(var(--size,1)*min(100dvw,100dvh*820/530))}
+body.full #touch{display:block;position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#touch span{position:absolute;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(214,208,194,.45);
+  color:#d6d0c2;font-size:15px;font-weight:700;letter-spacing:.16em;opacity:0;transition:opacity .5s;pointer-events:none}
+#touch.show span{opacity:.8}
+#touch .zf{left:0;right:0;top:0;height:35%} #touch .zm{left:30%;right:30%;top:35%;bottom:0}
+#touch .zl{left:0;width:30%;top:35%;bottom:0} #touch .zr{right:0;width:30%;top:35%;bottom:0}
+body.full #exitFull{display:block;position:absolute;right:max(8px,env(safe-area-inset-right));top:8px;width:44px;height:44px;
+  border:0;background:transparent;color:#8b8474;font-size:22px;cursor:pointer}
+.panel{margin-top:10px;background:var(--shell);border:3px solid #14110e;
+  border-top-color:var(--shell-hi);border-radius:6px;padding:13px 15px 14px;
+  display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center}
+.brand b{display:block;font-size:19px;font-weight:700;letter-spacing:.22em;color:#d6d0c2}
+.brand span{display:block;margin-top:4px;font-size:7.5px;letter-spacing:.3em;color:var(--print-dim)}
+.controls{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;
+  gap:10px;margin-top:4px}
+.dpad{width:84px;height:52px;cursor:pointer;background:#4d4740;border:2px solid #14110e;
+  border-bottom:5px solid #1d1915;border-radius:3px;color:#d6d0c2;font-family:inherit;
+  font-size:17px;font-weight:700;line-height:1}
+.dpad:active,.dpad.on{border-bottom-width:2px;margin-top:3px;background:#3b3630}
+.trigger{width:118px;height:52px;cursor:pointer;background:var(--trigger);
+  border:2px solid #14110e;border-bottom:5px solid var(--trigger-lo);border-radius:3px;
+  color:#efd9d0;font-family:inherit;font-size:9px;font-weight:700;letter-spacing:.2em}
+.trigger:active,.trigger.on{border-bottom-width:2px;margin-top:3px;background:#98341e}
+.trigger:focus-visible,.dpad:focus-visible{outline:2px solid #e8c07a;outline-offset:2px}
+.switches{grid-column:1/-1;margin-top:2px;padding-top:11px;border-top:2px solid #14110e;
+  display:flex;flex-wrap:wrap;gap:13px 22px;align-items:center}
+.sw{display:flex;align-items:center;gap:8px}
+.sw>label{font-size:7.5px;letter-spacing:.24em;color:var(--print-dim);font-weight:700}
+.seg{display:flex;background:#0a0807;border:2px solid #14110e}
+.seg button{border:0;border-right:1px solid #1e1a16;background:transparent;color:#6f695d;
+  cursor:pointer;font-family:inherit;font-size:9px;font-weight:700;letter-spacing:.12em;padding:6px 10px}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--print);color:#14110e}
+.seg button:focus-visible{outline:2px solid #e8c07a;outline-offset:-2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:6px;
+  background:#0a0807;border:2px solid #14110e;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:20px;
+  border:2px solid #14110e;background:var(--print)}
+input[type=range]::-moz-range-thumb{width:13px;height:20px;border:0;background:var(--print)}
+.hint{margin:12px 4px 0;font-size:10.5px;line-height:1.7;color:#6b665b}
+.hint kbd{font-family:inherit;font-size:9.5px;background:#241f1a;padding:2px 6px;color:#a7a196}
+@media (max-width:720px){.panel{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .switches{justify-content:center} .readout{grid-column:1;justify-self:center}}
+</style>
+</head>
+<body>
+<div class="rig">
+  <div class="lightbar"></div>
+  <div class="hood"><div class="well">
+    <canvas id="scope" width="820" height="530" aria-label="Spielfeld"></canvas>
+    <div id="touch"><span class="zf">FIRE</span><span class="zm">FIRE</span><span class="zl">&#9664;</span><span class="zr">&#9654;</span></div>
+    <button type="button" id="exitFull" aria-label="Vollbild verlassen">&#10005;</button>
+  </div></div>
+
+  <div class="panel">
+    <div class="brand"><b>3D SKY ATTACK</b><span>STEREO OPTICAL GAME &middot; HOMMAGE v15</span></div>
+    <div class="readout">
+      <span>RUNDE<b id="roRound">1</b></span><span>ABSCH&Uuml;SSE<b id="roKills">0/20</b></span><span>REKORD<b id="roBest">0000</b></span>
+    </div>
+    <div class="controls">
+      <button class="dpad" id="btnLeft" type="button" aria-label="nach links">&#9664;</button>
+      <button class="trigger" id="btnFire" type="button">FIRE</button>
+      <button class="dpad" id="btnRight" type="button" aria-label="nach rechts">&#9654;</button>
+    </div>
+    <div class="switches">
+      <div class="sw"><label id="lblView">SICHT</label>
+        <div class="seg" role="group" aria-labelledby="lblView">
+          <button type="button" data-view="parallel" aria-pressed="true">PARALLEL</button>
+          <button type="button" data-view="cross" aria-pressed="false">KREUZ</button>
+          <button type="button" data-view="anaglyph" aria-pressed="false">ROT/CYAN</button>
+          <button type="button" data-view="mono" aria-pressed="false">MONO</button>
+        </div></div>
+      <div class="sw"><label id="lblRules">REGELN</label>
+        <div class="seg" role="group" aria-labelledby="lblRules">
+          <button type="button" data-rules="orig" aria-pressed="true">ORIGINAL</button>
+          <button type="button" data-rules="free" aria-pressed="false">FREI</button>
+        </div></div>
+      <div class="sw"><label id="lblGame">SPIEL</label>
+        <div class="seg" role="group" aria-labelledby="lblGame">
+          <button type="button" data-game="A" aria-pressed="true">A</button>
+          <button type="button" data-game="B" aria-pressed="false">B</button>
+        </div></div>
+      <div class="sw off" id="swLane"><label id="lblLane">SPURWECHSEL</label>
+        <div class="seg" role="group" aria-labelledby="lblLane">
+          <button type="button" data-lane="off" aria-pressed="true">AUS</button>
+          <button type="button" data-lane="on" aria-pressed="false">AN</button>
+        </div></div>
+      <div class="sw"><label for="amb">GL&Uuml;HEN</label><input type="range" id="amb" min="20" max="180" value="100"></div>
+      <div class="sw"><label for="sep">AUGENABSTAND</label><input type="range" id="sep" min="0" max="200" value="100"></div>
+      <div class="sw"><label for="size">BILDGR&Ouml;SSE</label><input type="range" id="size" min="35" max="100" value="100"></div>
+      <div class="sw"><label id="lblSnd">TON</label>
+        <div class="seg" role="group" aria-labelledby="lblSnd"><button type="button" id="sndBtn" aria-pressed="true">AN</button></div></div>
+      <div class="sw"><label for="hum">BRUMMEN</label><input type="range" id="hum" min="0" max="100" value="40"></div>
+      <div class="sw"><div class="seg"><button type="button" id="testBtn">LAMPENTEST</button><button type="button" id="pauseBtn" aria-pressed="false">PAUSE</button><button type="button" id="fullBtn">VOLLBILD</button></div></div>
+    </div>
+  </div>
+
+  <p class="hint">
+    <kbd>←</kbd> <kbd>→</kbd> Position wechseln &middot; <kbd>Leertaste</kbd> oder FIRE &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Lampentest &middot; <kbd>F</kbd> Vollbild &middot; Gamepad: Steuerkreuz/Stick, A = FIRE, Start = Pause<br>
+    <b>ORIGINAL:</b> Gegner sind nur in der 3. Reihe von hinten zu treffen (5 Punkte). Nur die &auml;u&szlig;eren Spalten schie&szlig;en. Nach 20 Absch&uuml;ssen kommen 4 schnelle Bonusschiffe zu je 50 Punkten. <b>FREI:</b> die Regeln aus v13.<br>
+    <b>PARALLEL:</b> BILDGR&Ouml;SSE verkleinern, bis die Mitten beider Bilder h&ouml;chstens etwa 6 cm auseinanderliegen, sonst lassen sie sich kaum verschmelzen.<br>
+    Nach dem Lampentest bleibt die Anzeige dunkel, bis du FIRE drückst — das startet das Spiel, wie am Gerät.<br>Kein Ton? Einmal auf TON tippen — das gibt eine Hörprobe und schaltet die Audioausgabe des Browsers frei.<br>
+    Mehr Projekte: <a href="https://itzwieseltal.wordpress.com" target="_blank" rel="noopener" style="color:#a7a196">itzwieseltal.wordpress.com</a>
+  </p>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   3D SKY ATTACK — Hommage an Tomytronic 3D (1983)
+   v15: Andrang steigt langsam an (ein Schiff zu Beginn).
+   v14: Originalregeln mit Bonusrunde, Lebensanzeige, Brummen,
+        Tiefe der Schuesse korrigiert, Vollbild, Gamepad.
+   v4: Geometrie und Farben aus einer Videoaufnahme des Originals
+       (rechtes Okular) vermessen. Kein Hintergrund - das Feld ist
+       schwarz, sichtbar ist ausschliesslich, was gerade leuchtet.
+
+   MESSWERTE (Feld normiert auf 220 breit x 275 hoch):
+     Sprite-Breite je Stufe  8 / 14 / 23 / 35 / 48 px
+     Fit y = -2.03*Breite + 141.1  (Residuen < 0.5 px)
+     -> Fluchtpunkt bei y = 141, Massstab 0.167/0.292/0.479/0.729/1.0
+     Spaltenversatz ~ 1.35 * Breite
+     Spieler y = 200, Score y = 246, Spielerpositionen x = 110 +/- 50
+     Gruene Schussleiter y = 192 / 178 / 156 / 143 / 128
+     Piezo-Grundton ~ 1350 Hz
+   ============================================================ */
+
+const COLS = 3, STEPS = 5;
+const VW = 380, VH = 490, LENS_BLUR = 0.8;
+
+/* --- Aus dem Video gefittete Geometrie, Stufe 0 = fern ... 4 = nah --- */
+const SCALE = [0.167, 0.292, 0.479, 0.729, 1.000];
+const EY    = [0.455, 0.411, 0.342, 0.255, 0.160];   // Anteil der Feldhoehe
+const EOFF  = [0.049, 0.086, 0.141, 0.215, 0.295];   // Spaltenversatz, Anteil Breite
+const EW    = 0.218;                                 // Sprite-Breite bei Stufe 4
+const HIT_STEP  = 2;                                 // Spieler trifft nur hier
+const PLAYER_Y  = 0.727, PLAYER_DX = 0.227, SCORE_Y = 0.895;
+const SHOT_Y    = [0.698, 0.635, 0.560, 0.460, EY[HIT_STEP]];
+const BULLET_Y  = [0.240, 0.360, 0.470, 0.585, 0.700];
+
+/* --- Parallaxe je Auge in px. Gross = nah.
+   PAR_CONV legt die Bildebene in die Mitte der Tiefe: Fernes liegt etwas
+   dahinter, Nahes davor. So bleiben die vordersten Gegner in den aeusseren
+   Spalten in beiden Augen vollstaendig sichtbar. --- */
+const PAR_ENEMY = 18, PAR_PLAYER = 22, PAR_CONV = 7, LENS_R = 96;
+const eyeX = (x, par, eye) => eye ? x - eye * (par - PAR_CONV) * S.sep : x;
+const mix = (a, b, t) => a + (b - a) * t;
+
+/* --- Vorberechnete Slots: alles diskret, nichts wird interpoliert --- */
+const ESLOT = [];                       // ESLOT[col][step]
+for (let c = 0; c < COLS; c++) {
+  ESLOT[c] = [];
+  for (let k = 0; k < STEPS; k++) {
+    const s = SCALE[k];
+    ESLOT[c][k] = {
+      x: VW * (0.5 + (c - 1) * EOFF[k]),
+      y: VH * EY[k],
+      w: VW * EW * s,
+      par: PAR_ENEMY * s * s   // Parallaxe waechst mit der Naehe
+    };
+  }
+}
+const PSLOT = [0, 1, 2].map(c => ({ x: VW * (0.5 + (c - 1) * PLAYER_DX), y: VH * PLAYER_Y }));
+const SSLOT = [];                       // Spielerschuss SSLOT[col][i]
+for (let c = 0; c < COLS; c++) {
+  SSLOT[c] = SHOT_Y.map((fy, i) => {
+    const t = i / (SHOT_Y.length - 1);
+    return { x: PSLOT[c].x + (ESLOT[c][HIT_STEP].x - PSLOT[c].x) * t, y: VH * fy, size: 1 - t * .75,
+             par: mix(PAR_PLAYER, ESLOT[c][HIT_STEP].par, t) };     // fliegt vom Spieler weg
+  });
+}
+const BSLOT = [];                       // Gegnergeschoss BSLOT[fromCol][toCol][i]
+for (let a = 0; a < COLS; a++) {
+  BSLOT[a] = [];
+  for (let b = 0; b < COLS; b++) {
+    BSLOT[a][b] = BULLET_Y.map((fy, i) => {
+      const t = (i + 1) / BULLET_Y.length;
+      return { x: ESLOT[a][STEPS - 1].x + (PSLOT[b].x - ESLOT[a][STEPS - 1].x) * t, y: VH * fy, size: mix(.55, 1, t),
+               par: mix(PAR_ENEMY, PAR_PLAYER, t) };                // kommt auf den Spieler zu
+    });
+  }
+}
+
+/* --- Farben, aus dem Video abgenommen --- */
+const C_ENEMY  = "#ff2814";
+const C_BULLET = "#ff5a1e";
+const C_SHOT   = "#7dff35";
+const C_SHIP   = "#8ceaff";
+const C_NOSE   = "#7dff35";
+const C_SCORE  = "#ff2010";
+const C_BOOM   = "#fff0c8";
+const IDLE_SHIP = 0;      /* unbesetzte Spielerpositionen: am Geraet unsichtbar */
+
+/* --- Staub und Kratzer, einmalig --- */
+let seed = 20260805;
+const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+const DUST = Array.from({ length: 44 }, () => ({ x: rnd() * VW, y: rnd() * VH, r: .5 + rnd() * 1.8, a: .08 + rnd() * .22 }));
+const SCRATCH = Array.from({ length: 5 }, () => { const a = rnd() * 6.28, L = 20 + rnd() * 70;
+  return { x: rnd() * VW, y: rnd() * VH, dx: Math.cos(a) * L, dy: Math.sin(a) * L, a: .04 + rnd() * .06 }; });
+
+/* --- Spielzustand --- */
+const S = {
+  enemies: [], bullets: [], shot: null, booms: [],
+  col: 1, score: 0, lives: 3, wave: 1, kills: 0,
+  over: false, paused: false, idle: false, test: 0, frame: 0, hurt: 0,
+  view: "parallel", game: "A", sound: true, glow: 1.0, sep: 1, laneChange: false,
+  rules: "orig", phase: "normal", level: 1, round: 0, bonusLeft: 0, wait: 0, gap: 0,
+  resume: false, hum: .4, dirty: true
+};
+/* Originalregeln (Quelle: Beschreibung der RetroFab-Simulation) */
+const ROUND_KILLS = 20, BONUS_SHIPS = 4, PTS = 5, PTS_BONUS = 50;
+const best = {};                         /* Rekord je Regelwerk und Spiel, nur fuer diese Sitzung */
+const bestKey = () => S.rules + S.game;
+/* Taktung: Verweildauer je Entfernungsstufe im Video ~1.0-1.4 s */
+const TICK_MS = 140;
+/* Ein Gegner feuert auf der vordersten Stufe GENAU EINMAL und dreht dann
+   ab. Mehr Beschuss entsteht ueber mehr gleichzeitige Gegner, nicht ueber
+   Dauerfeuer eines einzelnen.
+     adv        Ticks je Entfernungsstufe (im Video ~1.0-1.4 s)
+     fire       Wahrscheinlichkeit, dass ueberhaupt geschossen wird
+     max/spawn  wie viele Gegner gleichzeitig und wie schnell sie nachruecken
+     frontTicks wie lange er vorne stehen bleibt, bevor er abdreht          */
+const SPEED = { A: { adv: 8, fire: 0.85, max: 4, spawn: 0.16, frontTicks: 5 },
+                B: { adv: 6, fire: 1.00, max: 5, spawn: 0.24, frontTicks: 5 } };
+const FIRE_DELAY  = 2;    /* Ticks auf der vordersten Stufe bis zum Schuss */
+const MAX_BULLETS = 4;
+const BOOM_TICKS  = 4;    /* Dauer des Zerfalls */
+let acc = 0, last = performance.now();
+
+/* --- Ton, aus der Tonspur der Aufnahme vermessen --------------------
+   Der Piezo wird nicht durchgehend angesteuert, sondern getastet.
+   Genau dieses Tasten macht den typischen Schnarrton aus.
+
+     SCHUSS   1335 Hz, 7 Impulse a 11 ms an / 18 ms aus  (~197 ms)
+              Oberwellen 2670 und 4005 Hz -> Rechteck, ungerade dominant
+              Deckt sich auf +-0.06 s mit dem gruenen Segment im Bild
+     TREFFER    646 Hz, 2 Impulse a 12 ms an / 24 ms aus  (~49 ms)
+              Ausloeser nicht sicher belegt - siehe Kommentar unten
+     GAME OVER 2950 Hz, 160 ms durchgehend, 7x im Abstand 490 ms
+------------------------------------------------------------------- */
+let ac = null, master = null;
+/* Brummen des Panzers: laeuft durch, solange gespielt wird. Der Piezo hat nur
+   einen Kanal, deshalb setzt es aus, waehrend ein anderer Ton klingt.
+   HUM_HZ ist GESCHAETZT, nicht gemessen - hier anpassen.                   */
+const HUM_HZ = 62, HUM_MAX = .07;
+let humVol = null, humDuck = null, duckEnd = 0, voice = null, humLevel = -1;
+function duck(t0, t1) {                  /* Kanal belegen: Brummen und Vorgaengerton aus */
+  duckEnd = t1;
+  humDuck.gain.cancelScheduledValues(t0);
+  humDuck.gain.setValueAtTime(0, t0); humDuck.gain.setValueAtTime(1, duckEnd);
+}
+function take(o, t0) { if (voice) try { voice.stop(t0); } catch (e) {} voice = o; }
+const running = () => !(S.idle || S.over || S.paused || S.test > 0);
+function updateHum() {
+  if (!humVol) return;
+  const v = running() && S.sound && !document.hidden ? S.hum * HUM_MAX : 0;
+  if (v === humLevel) return;
+  humLevel = v; humVol.gain.setValueAtTime(v, ac.currentTime);
+}
+
+/* Browser starten einen AudioContext nur aus einer echten Eingabe heraus,
+   und resume() ist asynchron: legt man Toene bei ac.currentTime ab, waehrend
+   der Kontext noch anlaeuft, liegen sie in der Vergangenheit und bleiben
+   stumm. Deshalb einmalig freischalten und danach mit Vorlauf planen. */
+function audioReady() {
+  try {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      ac = new AC();
+      master = ac.createGain(); master.gain.value = 1; master.connect(ac.destination);
+      const o = ac.createOscillator(), g = ac.createGain();   /* stiller Anstoss */
+      g.gain.value = 0; o.connect(g); g.connect(master);
+      o.start(); o.stop(ac.currentTime + .02);
+      const h = ac.createOscillator(), hp = ac.createBiquadFilter();
+      humVol = ac.createGain(); humDuck = ac.createGain(); humVol.gain.value = 0;
+      h.type = "square"; h.frequency.value = HUM_HZ;
+      hp.type = "highpass"; hp.frequency.value = 250;        /* duenner Piezoklang */
+      h.connect(hp); hp.connect(humVol); humVol.connect(humDuck); humDuck.connect(master); h.start();
+    }
+    if (ac.state !== "running") ac.resume();
+    return ac.state === "running";
+  } catch (e) { return false; }
+}
+["pointerdown", "keydown", "touchstart"].forEach(ev =>
+  addEventListener(ev, audioReady, { capture: true, passive: true }));
+
+function tone(f0, onS, offS, count, vol, f1) {
+  if (!S.sound) return;
+  if (!audioReady()) {
+    /* Kontext laeuft gerade erst an: Ton einmal nachreichen statt verschlucken */
+    if (ac && ac.state === "suspended")
+      ac.resume().then(() => { if (S.sound && ac.state === "running") play(); }).catch(() => {});
+    return;
+  }
+  play();
+  function play() { try {
+    const o = ac.createOscillator(), g = ac.createGain();
+    const t0 = ac.currentTime + .015;            /* Vorlauf, nie in der Vergangenheit */
+    o.type = "square"; o.frequency.setValueAtTime(f0, t0);
+    if (f1) o.frequency.linearRampToValueAtTime(f1, t0 + (onS + offS) * count);
+    g.gain.setValueAtTime(0, t0);
+    let t = t0;
+    for (let i = 0; i < count; i++) {            /* Tastung des Piezo */
+      g.gain.setValueAtTime(vol, t);
+      g.gain.setValueAtTime(0, t + onS);
+      t += onS + offS;
+    }
+    take(o, t0); duck(t0, t);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t + .03);
+  } catch (e) {} }
+}
+/* Kurze Tonfolgen: [Hz, ms]. Eigene Melodien, NICHT vom Geraet abgenommen. */
+function melody(notes, vol) {
+  if (!S.sound || !audioReady()) return;
+  try {
+    const o = ac.createOscillator(), g = ac.createGain();
+    const t0 = ac.currentTime + .015; let t = t0;
+    o.type = "square"; g.gain.setValueAtTime(0, t0);
+    for (const [f, ms] of notes) {
+      o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(vol, t);
+      t += ms / 1000; g.gain.setValueAtTime(0, t - .012);
+    }
+    take(o, t0); duck(t0, t);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t + .03);
+  } catch (e) {}
+}
+let overTimers = [];
+function stopOverSound() { overTimers.forEach(clearTimeout); overTimers = []; }
+const sfx = {
+  shoot: () => tone(1335, .011, .018, 7, .050),
+  hit:   () => tone( 646, .012, .024, 2, .060),
+  hurt:  () => tone( 646, .030, .020, 5, .065, 380),   /* nicht gemessen */
+  start: () => melody([[668,90],[890,90],[1335,170]], .045),
+  bonus: () => melody([[1335,70],[1780,70],[1335,70],[1780,70],[2003,70],[2670,190]], .045),
+  level: () => melody([[890,90],[1122,90],[1335,90],[1780,220]], .045),
+  over:  () => { stopOverSound(); for (let i = 0; i < 7; i++)
+                   overTimers.push(setTimeout(() => tone(2950, .16, .0, 1, .045), 300 + i * 490)); }
+};
+
+
+/* ============================ LOGIK ============================ */
+/* Ein Slot (Spalte + Stufe) kann am Geraet nur eine Lampe zeigen */
+const slotBusy = (col, step, self) =>
+  S.enemies.some(o => o !== self && o.col === col && o.step === step);
+function spawn(bonus) {
+  const free = [0, 1, 2].filter(c => !slotBusy(c, 0));
+  if (!free.length) return;
+  S.enemies.push({ col: free[(Math.random() * free.length) | 0], step: 0, t: 0, dying: 0, front: 0, fired: false, bonus: !!bonus });
+}
+/* Original: aus der mittleren Spalte wird nicht geschossen */
+const canFire = e => !e.bonus && (S.rules === "free" || e.col !== 1);
+function advTicks(e) {                   /* Ticks je Entfernungsstufe */
+  const cfg = SPEED[S.game];
+  if (e.bonus) return S.level > 1 ? 3 : 4;
+  return S.rules === "free" ? Math.max(3, cfg.adv - ((S.wave - 1) / 2 | 0))
+                            : Math.max(3, cfg.adv - (S.level - 1));
+}
+function changeLane(e) {                 /* e.step ist bereits die neue Stufe */
+  let nc = e.col;
+  if (S.rules === "free") {
+    if (S.laneChange && Math.random() < 0.25) nc = Math.max(0, Math.min(COLS - 1, e.col + (Math.random() < .5 ? -1 : 1)));
+  } else if (e.col === 1 && e.step >= 2 && !e.bonus && Math.random() < 0.3) nc = Math.random() < .5 ? 0 : 2;
+  if (nc !== e.col && !slotBusy(nc, e.step, e)) e.col = nc;
+}
+function shotTarget(col) {
+  if (S.rules === "free") return Math.max(0, Math.min(COLS - 1, col + [-1, 0, 0, 1][(Math.random() * 4) | 0]));
+  return Math.random() < .5 ? col : 1;   /* gerade herunter oder zur Mitte: kein sicherer Platz */
+}
+function addScore(p) {
+  S.score = Math.min(9999, S.score + p);
+  if (S.score > (best[bestKey()] || 0)) best[bestKey()] = S.score;
+}
+function kill(e) {
+  e.dying = BOOM_TICKS; S.kills++;
+  if (S.rules === "free") { addScore(10); if (S.kills % 10 === 0) S.wave++; }
+  else if (e.bonus) addScore(PTS_BONUS);
+  else {
+    addScore(PTS);
+    if (S.phase === "normal" && ++S.round >= ROUND_KILLS) S.phase = "clear";
+  }
+  sfx.hit();
+}
+/* Andrang (Originalregeln): wie viele Schiffe gleichzeitig unterwegs sein duerfen.
+   Runde 1 beginnt mit einem, ab 4 Abschuessen zwei, ab 10 drei. Jede weitere
+   Runde beginnt mit einem mehr. Spiel B liegt immer um eins hoeher.
+   Der Verlauf ist nach Spielgefuehl gewaehlt, nicht am Geraet gemessen. */
+function crowd() {
+  const inRound = S.round < 4 ? 0 : S.round < 10 ? 1 : 2, b = S.game === "B" ? 1 : 0;
+  return Math.min(5 + b, S.level + inRound + b);
+}
+/* Rundenablauf: normal (20 Abschuesse) -> clear (Feld laeuft leer) -> bonus -> naechste Runde */
+function director() {
+  if (S.wait > 0) { S.wait--; return; }
+  const empty = !S.enemies.length && !S.bullets.length;
+  if (S.phase === "clear") {
+    if (empty) { S.phase = "bonus"; S.bonusLeft = BONUS_SHIPS; S.wait = 8; sfx.bonus(); }
+  } else if (S.phase === "bonus") {
+    if (!empty) return;
+    if (S.bonusLeft > 0) { S.bonusLeft--; spawn(true); }
+    else { S.phase = "normal"; S.level++; S.round = 0; S.wait = 8; sfx.level(); }
+  } else {
+    const cfg = SPEED[S.game];
+    if (S.rules === "free") { if (S.enemies.length < cfg.max && Math.random() < cfg.spawn) spawn(); return; }
+    if (S.gap > 0) { S.gap--; return; }
+    const n = crowd();
+    if (S.enemies.length < n && Math.random() < cfg.spawn) { spawn(); S.gap = Math.max(2, 10 - 2 * n); }
+  }
+}
+function tick() {
+  if (S.test > 0) {
+    if (--S.test === 0) { S.dirty = true; if (!S.resume) S.idle = true; S.resume = false; }
+    return;
+  }
+  if (S.idle || S.over || S.paused) return;
+  S.frame++; S.dirty = true;
+  const cfg = SPEED[S.game];
+
+  /* Spielerschuss: eine Stufe je Tick. Er trifft, sobald er die 3. Reihe
+     erreicht, und einen Tick laenger. */
+  if (S.shot) {
+    S.shot.i++;
+    if (S.shot.i >= SSLOT[0].length - 1) {
+      const tgt = S.enemies.find(e => !e.dying && e.col === S.shot.col && e.step === HIT_STEP);
+      if (tgt) kill(tgt);
+      if (tgt || S.shot.i >= SSLOT[0].length) S.shot = null;
+    }
+  }
+
+  /* Gegnergeschosse */
+  for (let i = S.bullets.length - 1; i >= 0; i--) {
+    const b = S.bullets[i];
+    if (++b.t < 2) continue;
+    b.t = 0; b.i++;
+    if (b.i >= BULLET_Y.length) {
+      S.bullets.splice(i, 1);
+      if (b.to === S.col && !S.over) {
+        S.lives--; S.hurt = 10; sfx.hurt();
+        if (S.lives <= 0) { S.over = true; sfx.over(); }
+      }
+    }
+  }
+  if (S.over) return;
+
+  /* Gegner ruecken vor */
+  for (let i = S.enemies.length - 1; i >= 0; i--) {
+    const e = S.enemies[i];
+    if (e.dying) { if (--e.dying <= 0) S.enemies.splice(i, 1); continue; }
+    if (e.step < STEPS - 1) {
+      if (++e.t < advTicks(e)) continue;
+      if (slotBusy(e.col, e.step + 1, e)) continue;   /* vorne noch besetzt: warten */
+      e.t = 0; e.step++;
+      changeLane(e);
+    } else {
+      /* Vorderste Stufe: ein einziger Schuss, dann abdrehen */
+      e.front++;
+      if (canFire(e) && !e.fired && e.front >= FIRE_DELAY
+          && S.bullets.length < MAX_BULLETS && Math.random() < cfg.fire) {
+        e.fired = true;
+        S.bullets.push({ from: e.col, to: shotTarget(e.col), i: 0, t: 0 });
+      }
+      if (e.front >= (e.bonus ? 2 : cfg.frontTicks)) S.enemies.splice(i, 1);
+    }
+  }
+
+  director();
+  if (S.hurt > 0) S.hurt--;
+}
+function fire() {
+  if (S.test > 0) return;
+  if (S.idle || S.over) { start(); return; }        /* Gestartet wird mit FIRE */
+  if (!S.paused && !S.shot) { S.shot = { col: S.col, i: 0 }; S.dirty = true; sfx.shoot(); }
+}
+function clearGame() {
+  stopOverSound();
+  S.enemies = []; S.bullets = []; S.shot = null;
+  S.col = 1; S.score = 0; S.lives = 3; S.wave = 1; S.kills = 0;
+  S.phase = "normal"; S.level = 1; S.round = 0; S.bonusLeft = 0; S.wait = 3; S.gap = 0;
+  S.idle = false; S.over = false; S.paused = false; S.hurt = 0; S.test = 0; S.resume = false;
+  S.dirty = true;
+}
+function start() { clearGame(); sfx.start(); }
+function move(d) {
+  if (!running()) return;
+  S.col = Math.max(0, Math.min(COLS - 1, S.col + d)); S.dirty = true;
+}
+function reset(testLen) {
+  clearGame();
+  S.test = testLen === undefined ? 18 : testLen;      /* ~2.5 s Lampentest */
+}
+/* Lampentest: ein laufendes Spiel bleibt erhalten und geht danach weiter */
+function lampTest() {
+  if (S.test > 0) return;
+  S.resume = !S.idle; S.test = 25; S.dirty = true;
+}
+function setPause(on) {
+  if (S.over || S.idle || (S.test > 0 && !S.resume)) return;
+  S.paused = on; S.dirty = true; updateHum();
+}
+
+/* ========================== RENDERING ========================== */
+const cv = document.getElementById("scope"), cx = cv.getContext("2d");
+const mk = () => { const c = document.createElement("canvas"); c.width = VW; c.height = VH; return c; };
+const eyeCv = mk(), eyeCx = eyeCv.getContext("2d");
+const lampCv = mk(), lampCx = lampCv.getContext("2d");
+const tintCv = mk(), tintCx = tintCv.getContext("2d");
+
+/* Gegner: kantiges Segment-Sprite, aus Rechtecken wie ein Foliendruck */
+/* ---- Sprites: Strichfiguren ---------------------------------------
+   Aus Einzelframes des Originals abgenommen. Die Segmente sind keine
+   Flaechen, sondern Umrisse mit Innenzeichnung. Deshalb wird gestrichen
+   statt gefuellt, und die Innendetails erscheinen erst ab genuegend
+   Groesse - genau wie am Geraet, wo die fernen Stufen nur noch grobe
+   Umrisse sind. */
+function pen(g, col, w, f) {
+  g.strokeStyle = col; g.fillStyle = col;
+  g.lineJoin = "round"; g.lineCap = "round";
+  g.lineWidth = Math.max(0.9, w * (f || 0.055));
+}
+function poly(g, pts, close) {
+  g.beginPath();
+  pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+  if (close !== false) g.closePath();
+  g.stroke();
+}
+
+/* Gegner: aus dem Video vektorisiert.
+   Die letzten 181 Frames der Aufnahme zeigen den eingefrorenen
+   Game-Over-Bildschirm - ein voellig statisches Bild. Darauf registriert
+   und gemittelt, an der Mittelachse gespiegelt (das Sprite ist
+   symmetrisch, das halbiert das Rauschen nochmals), dann die
+   Innenlinien ueber lokalen Kontrast zurueckgeholt: Bildpunkte, die
+   dunkler sind als ihre weichgezeichnete Umgebung, sind die dunklen
+   Striche der Zeichnung. Fuellung nach evenodd.
+   Original 70 x 35 px.                                              */
+const ENEMY_AR = 0.500;
+const ENEMY_PATHS = [
+  [[-0.486,-0.471],[-0.5,0.186],[-0.486,0.329],[-0.443,0.357],[-0.414,0.471],[-0.329,0.471],[-0.286,0.357],[-0.314,0.157],[-0.357,0.129],[-0.343,-0.043],[-0.2,-0.014],[-0.157,-0.043],[-0.114,0.071],[0.1,0.071],[0.143,-0.043],[0.171,-0.014],[0.329,-0.043],[0.343,0.129],[0.3,0.157],[0.271,0.271],[0.286,0.414],[0.314,0.471],[0.4,0.471],[0.414,0.386],[0.471,0.329],[0.486,0.186],[0.471,-0.471],[0.4,-0.5],[0.343,-0.471],[0.329,-0.414],[0.3,-0.443],[0.229,-0.414],[0.214,-0.471],[0.157,-0.5],[-0.171,-0.5],[-0.229,-0.471],[-0.243,-0.414],[-0.271,-0.443],[-0.343,-0.414],[-0.357,-0.471],[-0.414,-0.5]],
+  [[-0.157,-0.243],[-0.143,-0.271],[0.129,-0.271],[0.143,-0.243],[0.143,-0.157],[0.129,-0.129],[0.1,-0.129],[0.086,-0.157],[-0.1,-0.157],[-0.114,-0.129],[-0.143,-0.129],[-0.157,-0.157]],
+  [[-0.071,-0.071],[-0.057,-0.1],[0.043,-0.1],[0.057,-0.071],[0.057,-0.014],[0.043,0.014],[-0.057,0.014],[-0.071,-0.014]],
+  [[0.2,-0.3],[0.214,-0.329],[0.329,-0.329],[0.343,-0.3],[0.343,-0.271],[0.329,-0.243],[0.214,-0.243],[0.2,-0.271]],
+  [[-0.357,-0.3],[-0.343,-0.329],[-0.229,-0.329],[-0.214,-0.3],[-0.214,-0.271],[-0.229,-0.243],[-0.343,-0.243],[-0.357,-0.271]],
+  [[0.4,0.071],[0.414,0.071],[0.429,0.1],[0.429,0.214],[0.414,0.243],[0.386,0.243],[0.371,0.214],[0.371,0.186],[0.386,0.157],[0.386,0.1]],
+  [[-0.429,0.071],[-0.414,0.071],[-0.4,0.1],[-0.4,0.157],[-0.386,0.186],[-0.386,0.214],[-0.4,0.243],[-0.429,0.243],[-0.443,0.214],[-0.443,0.1]],
+  [[0.129,-0.329],[0.143,-0.357],[0.157,-0.357],[0.171,-0.329],[0.171,-0.271],[0.157,-0.243],[0.143,-0.243],[0.129,-0.271]],
+  [[-0.186,-0.329],[-0.171,-0.357],[-0.157,-0.357],[-0.143,-0.329],[-0.143,-0.271],[-0.157,-0.243],[-0.171,-0.243],[-0.186,-0.271]],
+  [[0.386,-0.157],[0.4,-0.186],[0.414,-0.186],[0.429,-0.157],[0.429,-0.129],[0.414,-0.1],[0.4,-0.1],[0.386,-0.129]],
+  [[-0.443,-0.157],[-0.429,-0.186],[-0.414,-0.186],[-0.4,-0.157],[-0.4,-0.129],[-0.414,-0.1],[-0.429,-0.1],[-0.443,-0.129]],
+];
+/* Ab welcher Sprite-Breite die Innenzeichnung mitkommt. Auf den fernen
+   Stufen ist das Sprite nur 14 px breit - dort bleibt der Umriss. */
+const DETAIL_W = 26;
+
+function drawPlane(g, x, y, w, col) {
+  const h = w * ENEMY_AR;
+  const n = w >= DETAIL_W ? ENEMY_PATHS.length : 1;
+  g.save(); g.fillStyle = col;
+  g.beginPath();
+  for (let k = 0; k < n; k++) {
+    ENEMY_PATHS[k].forEach((p, i) => {
+      const px = x + p[0] * w, py = y + p[1] * h;
+      i ? g.lineTo(px, py) : g.moveTo(px, py);
+    });
+    g.closePath();
+  }
+  g.fill("evenodd");
+  g.restore();
+}
+/* Zerfall: das Sprite bricht in seine eigenen Segmente auf und driftet
+   auseinander. Die Teile entsprechen den Baugruppen des Sprites, damit
+   es aussieht wie einzeln erloeschende Lampen, nicht wie ein Partikeleffekt.
+   [ Ruhelage x, y, Breite, Hoehe, Driftrichtung x, y ] */
+const DEBRIS = [
+  [-0.34, -0.02, 0.32, 0.24, -1.05,  0.30],   // linke Tragflaeche
+  [ 0.34, -0.02, 0.32, 0.24,  1.05,  0.30],   // rechte Tragflaeche
+  [ 0.00, -0.05, 0.24, 0.62,  0.00, -0.75],   // Rumpf
+  [-0.41,  0.29, 0.15, 0.34, -0.60,  1.15],   // linke Finne
+  [ 0.41,  0.29, 0.15, 0.34,  0.60,  1.15]    // rechte Finne
+];
+function drawDebris(g, x, y, w, ph, col) {     /* ph = 0 .. 1 */
+  const h = w * 0.5, d = ph * 0.85, sc = 1 - ph * 0.45;
+  g.save(); pen(g, col, w);
+  for (const [dx, dy, dw, dh, vx, vy] of DEBRIS) {
+    const px = x + (dx + vx * d) * w, py = y + (dy + vy * d) * h;
+    g.beginPath();
+    g.rect(px - dw * w * sc / 2, py - dh * h * sc / 2, dw * w * sc, dh * h * sc);
+    g.stroke();
+  }
+  g.restore();
+}
+/* Spieler: drei eigene Zeichnungen, eine je Position.
+   Das Geraet zeichnet die drei Plaetze nicht als verschobene Kopie,
+   sondern jeweils in eigener Perspektive - links sieht man das Schiff
+   von rechts, rechts von links, in der Mitte fast frontal.
+   Ermittelt aus Strecken ohne Positionswechsel, auf die Bounding Box
+   registriert und gemittelt (209 / 140 / 277 Frames), Innenzeichnung ueber
+   lokalen Kontrast zurueckgeholt, Konturen vereinfacht, Fuellung evenodd.
+   Reihenfolge: 0 = links, 1 = mitte, 2 = rechts.                      */
+const SHIP = [
+  { /* links  Original 128x73 px */
+    ar: 0.57,
+    nose: { x: 0.15, y: -0.47, w: 0.128, h: 0.145 },
+    paths: [
+    [[0.492,-0.308],[0.359,-0.336],[0.258,-0.281],[0.297,-0.226],[0.242,-0.199],[0.211,-0.226],[0.234,-0.473],[0.133,-0.5],[0.062,-0.349],[-0.148,-0.281],[-0.305,-0.021],[-0.5,0.144],[-0.5,0.253],[-0.359,0.24],[-0.5,0.336],[-0.5,0.432],[-0.273,0.473],[-0.227,0.226],[0.086,0.199],[0.125,0.226],[0.086,0.295],[0.125,0.486],[0.344,0.404],[0.445,0.185],[0.375,0.253],[0.492,-0.007],[0.492,-0.199],[0.352,-0.021],[0.383,-0.212],[0.273,-0.021],[0.266,0.062],[0.328,0.075],[0.469,-0.103],[0.359,0.158],[0.164,0.103],[0.359,-0.281]],
+    [[-0.023,-0.267],[-0.039,-0.226],[-0.055,-0.226],[-0.102,-0.185],[-0.148,-0.103],[-0.18,-0.007],[-0.273,0.116],[-0.305,0.144],[-0.391,0.158],[-0.43,0.185],[-0.445,0.171],[-0.414,0.103],[-0.297,0.021],[-0.133,-0.24],[-0.055,-0.281],[-0.031,-0.281]],
+    [[0.234,-0.144],[0.242,-0.13],[0.242,-0.103],[0.227,-0.075],[0.219,-0.075],[0.211,-0.062],[0.211,-0.048],[0.188,-0.007],[0.188,0.007],[0.172,0.034],[0.172,0.048],[0.156,0.075],[0.156,0.089],[0.141,0.116],[0.133,0.116],[0.125,0.103],[0.125,0.089],[0.133,0.075],[0.133,0.021],[0.141,0.007],[0.141,-0.062],[0.133,-0.075],[0.133,-0.089],[0.148,-0.116],[0.148,-0.144],[0.172,-0.185],[0.18,-0.185],[0.188,-0.171],[0.195,-0.171],[0.219,-0.144]],
+    [[0.086,0.116],[0.086,0.13],[0.078,0.144],[-0.133,0.144],[-0.141,0.158],[-0.164,0.158],[-0.172,0.144],[-0.172,0.13],[-0.156,0.103],[0.039,0.103],[0.047,0.089],[0.07,0.089]],
+    [[0.18,-0.349],[0.18,-0.336],[0.164,-0.308],[0.156,-0.308],[0.156,-0.295],[0.164,-0.295],[0.172,-0.281],[0.172,-0.253],[0.156,-0.226],[0.078,-0.226],[0.07,-0.24],[0.07,-0.267],[0.086,-0.295],[0.102,-0.295],[0.109,-0.308],[0.117,-0.308],[0.117,-0.349],[0.133,-0.377],[0.156,-0.377],[0.164,-0.363],[0.172,-0.363]],
+    [[0.156,0.336],[0.156,0.281],[0.148,0.267],[0.148,0.212],[0.172,0.185],[0.18,0.185],[0.188,0.199],[0.25,0.199],[0.258,0.212],[0.289,0.212],[0.297,0.226],[0.297,0.24],[0.289,0.253],[0.188,0.253],[0.188,0.267],[0.18,0.281],[0.18,0.336],[0.172,0.349],[0.164,0.349]],
+    [[0.047,-0.253],[0.047,-0.24],[0.023,-0.199],[0.023,-0.185],[0.016,-0.171],[0.016,-0.158],[0,-0.13],[-0.008,-0.13],[-0.016,-0.116],[-0.062,-0.116],[-0.07,-0.13],[-0.07,-0.144],[-0.062,-0.158],[-0.055,-0.158],[-0.047,-0.171],[-0.039,-0.171],[-0.031,-0.185],[-0.023,-0.185],[-0.016,-0.199],[-0.008,-0.199],[0.031,-0.267],[0.039,-0.267]],
+    [[0.039,-0.13],[0.039,-0.158],[0.047,-0.171],[0.055,-0.171],[0.062,-0.185],[0.102,-0.185],[0.109,-0.171],[0.109,-0.144],[0.102,-0.13],[0.07,-0.13],[0.062,-0.116],[0.047,-0.116]],
+    [[0.336,0.226],[0.352,0.253],[0.352,0.308],[0.328,0.349],[0.32,0.349],[0.312,0.336],[0.312,0.322],[0.32,0.308],[0.32,0.24],[0.328,0.226]],
+    [[0.133,-0.432],[0.133,-0.445],[0.148,-0.473],[0.188,-0.473],[0.195,-0.459],[0.195,-0.445],[0.188,-0.432],[0.172,-0.432],[0.164,-0.418],[0.141,-0.418]],
+    [[-0.305,0.349],[-0.297,0.363],[-0.297,0.39],[-0.305,0.404],[-0.305,0.418],[-0.312,0.432],[-0.328,0.432],[-0.336,0.418],[-0.336,0.404],[-0.328,0.39],[-0.32,0.39],[-0.32,0.363],[-0.312,0.349]],
+    [[0.156,0.377],[0.164,0.363],[0.172,0.363],[0.188,0.39],[0.188,0.404],[0.18,0.418],[0.164,0.418],[0.156,0.404]],
+    ] },
+  { /* mitte  Original 115x71 px */
+    ar: 0.617,
+    nose: { x: 0.043, y: -0.454, w: 0.157, h: 0.162 },
+    paths: [
+    [[0.43,-0.246],[0.378,-0.12],[0.465,0.148],[0.239,0.106],[0.23,-0.261],[0.274,-0.303],[0.135,-0.275],[0.1,-0.472],[0.065,-0.5],[0.083,-0.444],[0.013,-0.415],[-0.004,-0.5],[-0.065,-0.204],[-0.117,-0.204],[-0.126,-0.246],[-0.083,-0.275],[-0.135,-0.317],[-0.37,-0.218],[-0.396,0.007],[-0.5,0.204],[-0.491,0.401],[-0.239,0.486],[-0.178,0.232],[0.222,0.218],[0.196,0.289],[0.213,0.486],[0.483,0.401],[0.491,0.176]],
+    [[-0.17,-0.261],[-0.161,-0.246],[-0.161,-0.204],[-0.196,-0.063],[-0.196,-0.021],[-0.204,-0.007],[-0.222,0.106],[-0.248,0.148],[-0.317,0.148],[-0.326,0.162],[-0.361,0.162],[-0.404,0.19],[-0.439,0.19],[-0.448,0.176],[-0.448,0.148],[-0.43,0.092],[-0.413,0.063],[-0.378,0.063],[-0.361,0.035],[-0.335,-0.049],[-0.335,-0.077],[-0.309,-0.148],[-0.309,-0.176],[-0.335,-0.176],[-0.343,-0.204],[-0.326,-0.232],[-0.257,-0.232],[-0.248,-0.246]],
+    [[0.204,-0.12],[0.204,-0.021],[0.196,0.007],[0.178,0.021],[0.178,0.12],[0.161,0.148],[0.143,0.148],[0.135,0.162],[0.117,0.162],[0.109,0.148],[0.091,0.162],[-0.135,0.162],[-0.143,0.148],[-0.143,0.12],[-0.126,0.092],[-0.1,0.092],[-0.091,0.106],[0.091,0.106],[0.1,0.092],[0.135,0.092],[0.152,0.106],[0.152,-0.021],[0.135,-0.063],[0.135,-0.12],[0.17,-0.148],[0.187,-0.148]],
+    [[-0.222,0.218],[-0.23,0.246],[-0.23,0.373],[-0.239,0.387],[-0.239,0.43],[-0.248,0.444],[-0.274,0.444],[-0.283,0.43],[-0.283,0.401],[-0.265,0.345],[-0.274,0.261],[-0.291,0.275],[-0.326,0.275],[-0.335,0.289],[-0.404,0.289],[-0.43,0.317],[-0.43,0.359],[-0.439,0.373],[-0.457,0.373],[-0.465,0.359],[-0.465,0.275],[-0.448,0.246],[-0.422,0.246],[-0.413,0.232],[-0.361,0.232],[-0.352,0.218],[-0.274,0.218],[-0.265,0.204],[-0.23,0.204]],
+    [[0.239,0.401],[0.239,0.204],[0.248,0.19],[0.274,0.19],[0.283,0.204],[0.361,0.204],[0.37,0.218],[0.404,0.218],[0.413,0.232],[0.413,0.246],[0.387,0.275],[0.317,0.275],[0.309,0.261],[0.283,0.261],[0.274,0.275],[0.274,0.373],[0.283,0.387],[0.283,0.415],[0.274,0.43],[0.257,0.43]],
+    [[0.457,0.246],[0.457,0.345],[0.448,0.359],[0.439,0.359],[0.43,0.373],[0.396,0.373],[0.387,0.387],[0.361,0.387],[0.352,0.401],[0.326,0.401],[0.317,0.415],[0.3,0.415],[0.291,0.401],[0.291,0.387],[0.3,0.373],[0.309,0.373],[0.335,0.345],[0.352,0.345],[0.361,0.331],[0.404,0.331],[0.422,0.303],[0.422,0.275],[0.413,0.261],[0.413,0.246],[0.43,0.218],[0.439,0.218]],
+    [[-0.222,-0.176],[-0.248,-0.176],[-0.265,-0.148],[-0.265,-0.12],[-0.274,-0.106],[-0.274,-0.077],[-0.283,-0.063],[-0.283,-0.049],[-0.291,-0.035],[-0.291,-0.021],[-0.3,-0.007],[-0.3,0.007],[-0.309,0.021],[-0.309,0.049],[-0.3,0.063],[-0.274,0.063],[-0.257,0.035],[-0.257,0.007],[-0.248,-0.007],[-0.248,-0.021],[-0.239,-0.035],[-0.239,-0.063],[-0.23,-0.077],[-0.23,-0.12],[-0.222,-0.134]],
+    [[-0.03,-0.261],[-0.013,-0.289],[0.074,-0.289],[0.083,-0.275],[0.083,-0.232],[0.074,-0.218],[0.065,-0.218],[0.057,-0.204],[-0.013,-0.204],[-0.03,-0.232]],
+    [[0.03,-0.148],[0.048,-0.176],[0.126,-0.176],[0.143,-0.148],[0.143,-0.134],[0.135,-0.12],[0.039,-0.12],[0.03,-0.134]],
+    [[-0.109,-0.12],[-0.109,-0.148],[-0.091,-0.176],[-0.074,-0.176],[-0.065,-0.162],[-0.039,-0.162],[-0.03,-0.176],[-0.013,-0.176],[-0.004,-0.162],[-0.004,-0.134],[-0.013,-0.12],[-0.065,-0.12],[-0.074,-0.106],[-0.1,-0.106]],
+    [[0.109,-0.246],[0.117,-0.261],[0.187,-0.261],[0.204,-0.232],[0.204,-0.204],[0.196,-0.19],[0.178,-0.19],[0.17,-0.204],[0.126,-0.204],[0.109,-0.232]],
+    [[-0.143,-0.148],[-0.135,-0.134],[-0.135,-0.106],[-0.143,-0.092],[-0.143,-0.077],[-0.152,-0.063],[-0.152,-0.021],[-0.161,-0.007],[-0.161,0.007],[-0.17,0.021],[-0.178,0.021],[-0.187,0.007],[-0.187,-0.007],[-0.178,-0.021],[-0.178,-0.063],[-0.17,-0.077],[-0.17,-0.12],[-0.152,-0.148]],
+    [[-0.013,-0.331],[-0.013,-0.345],[0.004,-0.373],[0.074,-0.373],[0.083,-0.359],[0.083,-0.345],[0.074,-0.331],[0.03,-0.331],[0.022,-0.317],[-0.004,-0.317]],
+    [[-0.074,-0.035],[-0.065,-0.021],[-0.065,-0.007],[-0.091,0.035],[-0.1,0.035],[-0.109,0.021],[-0.109,-0.007],[-0.091,-0.035]],
+    [[-0.343,0.401],[-0.335,0.387],[-0.309,0.387],[-0.3,0.401],[-0.3,0.415],[-0.309,0.43],[-0.335,0.43],[-0.343,0.415]],
+    ] },
+  { /* rechts  Original 116x70 px */
+    ar: 0.603,
+    nose: { x: -0.101, y: -0.522, w: 0.156, h: 0.197 },
+    paths: [
+    [[-0.5,-0.257],[-0.5,-0.071],[-0.362,0.414],[-0.138,0.471],[-0.095,0.214],[0.241,0.186],[0.276,0.243],[0.284,0.486],[0.491,0.4],[0.483,0.257],[0.353,0.257],[0.353,0.371],[0.457,0.371],[0.319,0.4],[0.328,0.186],[0.474,0.214],[0.474,0.171],[0.319,0.114],[0.112,-0.314],[0,-0.343],[-0.026,-0.471],[-0.052,-0.429],[-0.164,-0.471],[-0.172,-0.2],[-0.276,-0.3],[-0.147,0.157],[-0.345,0.171],[-0.379,0.114],[-0.353,-0.043],[-0.388,-0.171],[-0.466,-0.243],[-0.336,-0.329]],
+    [[-0.138,0.214],[-0.138,0.371],[-0.155,0.429],[-0.216,0.414],[-0.241,0.386],[-0.233,0.357],[-0.181,0.371],[-0.172,0.343],[-0.181,0.314],[-0.181,0.257],[-0.198,0.257],[-0.207,0.271],[-0.241,0.271],[-0.25,0.286],[-0.267,0.271],[-0.284,0.286],[-0.319,0.286],[-0.319,0.343],[-0.328,0.357],[-0.353,0.357],[-0.362,0.343],[-0.362,0.257],[-0.345,0.229],[-0.302,0.229],[-0.293,0.214],[-0.233,0.214],[-0.224,0.2],[-0.172,0.2],[-0.164,0.186],[-0.155,0.186]],
+    [[0.224,0.114],[0.224,0.143],[0.216,0.157],[0.19,0.157],[0.181,0.143],[-0.034,0.143],[-0.043,0.157],[-0.052,0.157],[-0.069,0.129],[-0.069,0.1],[-0.06,0.086],[0.155,0.086],[0.164,0.071],[0.19,0.071],[0.198,0.086],[0.207,0.086]],
+    [[-0.069,-0.043],[-0.06,-0.057],[-0.06,-0.071],[-0.043,-0.1],[0.017,-0.1],[0.026,-0.086],[0.026,-0.057],[0.034,-0.057],[0.034,-0.086],[0.043,-0.1],[0.052,-0.1],[0.06,-0.086],[0.086,-0.086],[0.095,-0.1],[0.129,-0.1],[0.138,-0.086],[0.138,-0.057],[0.147,-0.057],[0.164,-0.029],[0.164,-0.014],[0.155,0],[0.129,0],[0.112,-0.029],[0.112,-0.057],[0.095,-0.057],[0.095,-0.029],[0.086,-0.014],[-0.026,-0.014],[-0.034,0],[-0.052,0],[-0.069,-0.029]],
+    [[-0.121,-0.357],[-0.095,-0.4],[-0.086,-0.4],[-0.078,-0.386],[-0.034,-0.386],[-0.026,-0.371],[-0.026,-0.357],[-0.052,-0.329],[-0.078,-0.329],[-0.078,-0.314],[-0.06,-0.314],[-0.052,-0.3],[-0.043,-0.3],[-0.034,-0.314],[-0.017,-0.314],[0.009,-0.271],[0.009,-0.229],[0,-0.214],[-0.017,-0.214],[-0.026,-0.229],[-0.086,-0.229],[-0.103,-0.271],[-0.103,-0.329],[-0.112,-0.329],[-0.121,-0.343]],
+    [[-0.155,-0.186],[-0.138,-0.186],[-0.129,-0.171],[-0.129,-0.157],[-0.112,-0.129],[-0.112,-0.029],[-0.121,-0.014],[-0.121,0.043],[-0.129,0.057],[-0.138,0.057],[-0.147,0.043],[-0.147,0.029],[-0.155,0.014],[-0.155,0],[-0.164,-0.014],[-0.164,-0.029],[-0.172,-0.043],[-0.172,-0.057],[-0.19,-0.086],[-0.19,-0.1],[-0.198,-0.114],[-0.198,-0.129],[-0.181,-0.157],[-0.172,-0.157]],
+    [[0.293,-0.214],[0.284,-0.2],[0.284,-0.157],[0.379,0],[0.388,0],[0.397,0.014],[0.405,0.014],[0.405,0],[0.397,0],[0.353,-0.071],[0.353,-0.086],[0.345,-0.1],[0.345,-0.143],[0.336,-0.157],[0.336,-0.171],[0.31,-0.214]],
+    [[-0.095,-0.143],[-0.095,-0.171],[-0.086,-0.186],[-0.009,-0.186],[0,-0.171],[0,-0.157],[-0.017,-0.129],[-0.086,-0.129]],
+    [[0.034,-0.186],[0.043,-0.2],[0.078,-0.2],[0.086,-0.186],[0.121,-0.186],[0.129,-0.171],[0.129,-0.157],[0.112,-0.129],[0.095,-0.129],[0.086,-0.143],[0.043,-0.143],[0.034,-0.157]],
+    [[-0.448,-0.114],[-0.44,-0.114],[-0.431,-0.1],[-0.431,-0.029],[-0.44,-0.014],[-0.448,-0.014],[-0.457,-0.029],[-0.457,-0.1]],
+    [[0.026,-0.257],[0.034,-0.271],[0.052,-0.271],[0.069,-0.243],[0.069,-0.229],[0.06,-0.214],[0.043,-0.214],[0.026,-0.243]],
+    [[-0.405,-0.071],[-0.397,-0.071],[-0.388,-0.057],[-0.388,-0.014],[-0.397,0],[-0.405,0],[-0.414,-0.014],[-0.414,-0.057]],
+    ] },
+];
+
+function drawShip(g, x, y, w, col, noseCol, variant) {
+  const S = SHIP[variant === undefined ? 1 : variant], h = w * S.ar;
+  g.save(); g.fillStyle = col;
+  g.beginPath();
+  for (const path of S.paths) {
+    path.forEach((p, i) => {
+      const px = x + p[0] * w, py = y + p[1] * h;
+      i ? g.lineTo(px, py) : g.moveTo(px, py);
+    });
+    g.closePath();
+  }
+  g.fill("evenodd");
+  if (noseCol) {                       /* gruene Spitze, je Position gemessen */
+    const n = S.nose, nx = x + n.x * w, ny = y + n.y * h,
+          nw = n.w * w, nh = n.h * h;
+    g.fillStyle = noseCol;
+    g.beginPath();
+    g.moveTo(nx, ny - nh / 2);
+    g.lineTo(nx + nw / 2, ny + nh / 2);
+    g.lineTo(nx - nw / 2, ny + nh / 2);
+    g.closePath(); g.fill();
+  }
+  g.restore();
+}
+function dashPath(g, x, y, s) { g.beginPath(); g.rect(x - 2 - 2 * s, y - 5 - 7 * s, 4 + 4 * s, 10 + 14 * s); }
+
+/* Vierstellige 7-Segment-Anzeige */
+const SEG = [0x7e,0x30,0x6d,0x79,0x33,0x5b,0x5f,0x70,0x7f,0x7b];
+function digit(g, n, x, y, w) {
+  const h = w * 1.7, t = w * 0.22, m = SEG[n] || 0;
+  const seg = [[0,0,1,0],[1,0,0,1],[1,1,0,1],[0,2,1,0],[0,1,0,1],[0,0,0,1],[0,1,1,0]];
+  for (let i = 0; i < 7; i++) {
+    if (!(m & (1 << (6 - i)))) continue;
+    const [sx, sy, hor] = seg[i];
+    g.beginPath();
+    if (hor) g.rect(x + t * .6, y + sy * h / 2 - t / 2, w - t * 1.2, t);
+    else     g.rect(x + sx * (w - t), y + sy * h / 2 + t * .6, t, h / 2 - t * 1.2);
+    g.fill();
+  }
+}
+/* Verbliebene Panzer. Wie das Geraet sie anzeigt, ist nicht belegt. */
+function drawLives(g, n, eye) {
+  for (let i = 0; i < n; i++) drawShip(g, eyeX(VW / 2 + (i - 1) * 30, PAR_CONV, eye), VH * .848, 21, C_SHIP, null, 1);
+}
+function drawScore(g, val) {
+  const w = VW * 0.036, gap = w * 1.5, x0 = VW / 2 - (3 * gap + w) / 2, y = VH * SCORE_Y;
+  const s = String(Math.min(9999, val)).padStart(4, "0");
+  for (let i = 0; i < 4; i++) digit(g, +s[i], x0 + i * gap, y, w);
+}
+
+/* --------- Schicht 1: nichts. Das Feld ist schwarz. ---------
+   Korrektur nach Rueckmeldung: Sky Attack hat keine bedruckte Folie,
+   keinen Horizont, keine Kulisse. Unbeleuchtete Segmente sind
+   unsichtbar - es gibt nur schwarz und Lampen. */
+function drawFilm(g) {
+  g.fillStyle = "#000"; g.fillRect(0, 0, VW, VH);
+}
+
+/* --------- Schicht 2: Lampen --------- */
+function drawLamps(eye) {
+  const g = lampCx; g.clearRect(0, 0, VW, VH);
+
+  if (S.test > 0) {                       /* Einschalttest: alles an */
+    g.fillStyle = C_ENEMY;
+    for (let c = 0; c < COLS; c++) for (let k = 0; k < STEPS; k++) {
+      const s = ESLOT[c][k]; drawPlane(g, eyeX(s.x, s.par, eye), s.y, s.w, C_ENEMY);
+    }
+    g.fillStyle = C_BULLET;
+    for (let a = 0; a < COLS; a++) for (let b = 0; b < COLS; b++)
+      for (const p of BSLOT[a][b]) { dashPath(g, eyeX(p.x, p.par, eye), p.y, p.size); g.fill(); }
+    g.fillStyle = C_SHOT;
+    for (let c = 0; c < COLS; c++) for (const p of SSLOT[c]) { dashPath(g, eyeX(p.x, p.par, eye), p.y, p.size); g.fill(); }
+    for (let c = 0; c < COLS; c++)
+      drawShip(g, eyeX(PSLOT[c].x, PAR_PLAYER, eye), PSLOT[c].y, VW * .30, C_SHIP, C_NOSE, c);
+    g.fillStyle = C_SCORE; drawScore(g, 8888); drawLives(g, 3, eye);
+    return;
+  }
+
+  if (S.idle) return;                     /* vor dem Start: alles aus */
+
+  for (const e of S.enemies) {
+    const s = ESLOT[e.col][e.step], x = eyeX(s.x, s.par, eye);
+    g.globalAlpha = .9 + Math.random() * .1;
+    if (e.dying) {
+      const ph = (BOOM_TICKS - e.dying) / BOOM_TICKS;   /* stufig, kein Weichzeichnen */
+      drawDebris(g, x, s.y, s.w, ph, ph < .34 ? C_BOOM : C_ENEMY);
+    } else {
+      /* vorderste Stufe blinkt, kurz bevor sie feuert */
+      if (!S.over && canFire(e) && e.step === STEPS - 1 && (S.frame & 2)) continue;
+      drawPlane(g, x, s.y, s.w, C_ENEMY);
+    }
+  }
+  g.globalAlpha = 1;
+
+  g.fillStyle = C_BULLET;
+  for (const b of S.bullets) { const p = BSLOT[b.from][b.to][b.i];
+    dashPath(g, eyeX(p.x, p.par, eye), p.y, p.size); g.fill(); }
+
+  if (S.shot) { g.fillStyle = C_SHOT; const p = SSLOT[S.shot.col][Math.min(S.shot.i, SHOT_Y.length - 1)];
+    dashPath(g, eyeX(p.x, p.par, eye), p.y, p.size); g.fill(); }
+
+  /* Spielerschiff, blinkt nach einem Treffer */
+  if (!(S.hurt > 0 && (S.frame & 1)) && !S.over) {
+    const ps = PSLOT[S.col], x = eyeX(ps.x, PAR_PLAYER, eye);
+    drawShip(g, x, ps.y, VW * .30, C_SHIP, C_NOSE, S.col);
+  }
+  /* Die beiden unbesetzten Positionen sind am Geraet nicht zu sehen.
+     IDLE_SHIP > 0 blendet sie schwach ein, falls man sie doch will. */
+  if (IDLE_SHIP > 0 && !S.over) {
+    g.globalAlpha = IDLE_SHIP; g.fillStyle = C_SHIP;
+    for (let c = 0; c < COLS; c++) if (c !== S.col) {
+      drawShip(g, eyeX(PSLOT[c].x, PAR_PLAYER, eye), PSLOT[c].y, VW * .30, C_SHIP, null, c);
+    }
+    g.globalAlpha = 1;
+  }
+
+  g.fillStyle = C_SCORE; drawScore(g, S.score); drawLives(g, S.lives, eye);
+
+  if (S.over || S.paused) {
+    g.fillStyle = C_ENEMY; g.textAlign = "center";
+    g.font = "700 26px Arial,Helvetica,sans-serif";
+    g.fillText(S.over ? "GAME OVER" : "PAUSE", VW / 2, VH * .60);
+    g.font = "700 11px Arial,Helvetica,sans-serif";
+    g.fillText(S.over ? "FIRE = NEU STARTEN" : "P = WEITER", VW / 2, VH * .60 + 20);
+  }
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+
+function renderEye(g, eye) {
+  g.save();
+  roundRect(g, 6, 6, VW - 12, VH - 12, LENS_R); g.clip();
+  drawFilm(g);
+  drawLamps(eye);
+
+  /* Drei Ebenen. Auf schwarzem Grund traegt allein die Lampe das Bild:
+     Dunst (Streulicht in der Plastiklinse), Schleier, Kern. */
+  const G = S.glow;
+  g.globalCompositeOperation = "lighter";
+  g.filter = "blur(" + (26 * G).toFixed(1) + "px)"; g.globalAlpha = .30 * G; g.drawImage(lampCv, 0, 0);
+  g.filter = "blur(" + (9 * G).toFixed(1) + "px)";  g.globalAlpha = .80 * G; g.drawImage(lampCv, 0, 0);
+  g.filter = "blur(2.2px)"; g.globalAlpha = .95; g.drawImage(lampCv, 0, 0);
+  g.filter = "none"; g.globalAlpha = 1;
+
+  /* Staub und Kratzer auf der Scheibe fangen nur Lampenlicht ein */
+  g.globalAlpha = .5 * G;
+  for (const p of DUST) { g.fillStyle = "rgba(255,236,208," + p.a * .5 + ")";
+    g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.3); g.fill(); }
+  g.lineWidth = 1;
+  for (const s of SCRATCH) { g.strokeStyle = "rgba(255,246,228," + s.a + ")";
+    g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x + s.dx, s.y + s.dy); g.stroke(); }
+  g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+
+  /* Optik: Farbsaum und Vignette der Plastiklinse */
+  const cxp = VW / 2, cyp = VH / 2, R = VH * .56;
+  const fr = g.createRadialGradient(cxp, cyp, R * .62, cxp, cyp, R);
+  fr.addColorStop(0, "rgba(0,0,0,0)"); fr.addColorStop(.72, "rgba(90,60,255,.05)");
+  fr.addColorStop(1, "rgba(255,140,40,.10)");
+  g.globalCompositeOperation = "lighter"; g.fillStyle = fr; g.fillRect(0, 0, VW, VH);
+  g.globalCompositeOperation = "source-over";
+  const v = g.createRadialGradient(cxp, cyp, R * .48, cxp, cyp, R);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.93)");
+  g.fillStyle = v; g.fillRect(0, 0, VW, VH);
+  g.restore();
+
+  g.strokeStyle = "#000"; g.lineWidth = 12;
+  roundRect(g, 6, 6, VW - 12, VH - 12, LENS_R); g.stroke();
+}
+
+function blit(dx, dy, tint) {
+  if (tint) {
+    tintCx.globalCompositeOperation = "source-over";
+    tintCx.clearRect(0, 0, VW, VH); tintCx.drawImage(eyeCv, 0, 0);
+    tintCx.globalCompositeOperation = "multiply";
+    tintCx.fillStyle = tint; tintCx.fillRect(0, 0, VW, VH);
+    tintCx.globalCompositeOperation = "destination-in";   /* Ecken ausserhalb der Linse transparent halten */
+    tintCx.drawImage(eyeCv, 0, 0);
+    cx.globalCompositeOperation = "lighter"; cx.filter = "blur(" + LENS_BLUR + "px)";
+    cx.drawImage(tintCv, dx, dy);
+    cx.filter = "none"; cx.globalCompositeOperation = "source-over";
+  } else {
+    cx.filter = "blur(" + LENS_BLUR + "px)"; cx.drawImage(eyeCv, dx, dy); cx.filter = "none";
+  }
+}
+function draw() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  const y = (cv.height - VH) / 2, mid = (cv.width - VW) / 2;
+  if (S.view === "mono") { eyeCx.clearRect(0,0,VW,VH); renderEye(eyeCx, 0); blit(mid, y); }
+  else if (S.view === "anaglyph") {
+    eyeCx.clearRect(0,0,VW,VH); renderEye(eyeCx, -1); blit(mid, y, "#ff0000");
+    eyeCx.clearRect(0,0,VW,VH); renderEye(eyeCx, +1); blit(mid, y, "#00ffff");
+  } else {
+    const sw = S.view === "cross", xL = 20, xR = cv.width - VW - 20;
+    eyeCx.clearRect(0,0,VW,VH); renderEye(eyeCx, -1); blit(sw ? xR : xL, y);
+    eyeCx.clearRect(0,0,VW,VH); renderEye(eyeCx, +1); blit(sw ? xL : xR, y);
+  }
+}
+function loop(now) {
+  acc += Math.min(now - last, 200); last = now;
+  while (acc >= TICK_MS) { tick(); acc -= TICK_MS; }
+  pollPad(); updateHum();
+  /* Zwischen zwei Takten aendert sich nichts: nur bei Bedarf neu zeichnen */
+  if (S.dirty) { S.dirty = false; draw(); readout(); }
+  requestAnimationFrame(loop);
+}
+
+/* ============================== UI ============================== */
+function segGroup(attr, apply) {
+  const all = document.querySelectorAll("[data-" + attr + "]");
+  all.forEach(b => b.addEventListener("click", () => {
+    all.forEach(o => o.setAttribute("aria-pressed", String(o === b)));
+    apply(b.dataset[attr]); S.dirty = true;
+  }));
+}
+segGroup("view", v => S.view = v);
+segGroup("game", g => { S.game = g; reset(0); });
+segGroup("rules", v => {
+  S.rules = v; document.getElementById("swLane").classList.toggle("off", v === "orig");
+  document.querySelectorAll("[data-lane]").forEach(b => b.disabled = v === "orig");
+  reset(0);
+});
+document.querySelectorAll("[data-lane]").forEach(b => b.disabled = true);
+segGroup("lane", v => S.laneChange = v === "on");
+document.getElementById("amb").addEventListener("input", e => { S.glow = e.target.value / 100; S.dirty = true; });
+document.getElementById("sep").addEventListener("input", e => { S.sep = e.target.value / 100; S.dirty = true; });
+document.getElementById("hum").addEventListener("input", e => { S.hum = e.target.value / 100; updateHum(); });
+document.getElementById("size").addEventListener("input", e =>
+  document.documentElement.style.setProperty("--size", e.target.value / 100));
+
+/* Anzeige im Bedienfeld */
+const $ = id => document.getElementById(id);
+function readout() {
+  $("roRound").textContent = S.phase === "bonus" ? "BONUS" : S.rules === "free" ? S.wave : S.level;
+  $("roKills").textContent = S.rules === "free" ? S.kills
+    : S.phase === "bonus" ? (BONUS_SHIPS - S.bonusLeft) + "/" + BONUS_SHIPS : S.round + "/" + ROUND_KILLS;
+  $("roBest").textContent = String(best[bestKey()] || 0).padStart(4, "0");
+  $("pauseBtn").setAttribute("aria-pressed", String(S.paused));
+}
+
+/* Automatische Pause, sobald der Tab verdeckt ist */
+document.addEventListener("visibilitychange", () => { if (document.hidden) setPause(true); updateHum(); });
+
+/* Gamepad: Flankenauswertung, damit Halten nicht durchrutscht */
+let padPrev = {};
+function pollPad() {
+  let pads; try { pads = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return; }
+  const now = { l: false, r: false, f: false, p: false };
+  for (const g of pads) {
+    if (!g || !g.connected) continue;
+    const on = (...n) => n.some(i => g.buttons[i] && g.buttons[i].pressed), ax = g.axes[0] || 0;
+    now.l = now.l || on(14) || ax < -.5; now.r = now.r || on(15) || ax > .5;
+    now.f = now.f || on(0, 1, 2, 3, 4, 5, 6, 7); now.p = now.p || on(9);
+  }
+  if (now.l && !padPrev.l) move(-1);
+  if (now.r && !padPrev.r) move(1);
+  if (now.f && !padPrev.f) fire();
+  if (now.p && !padPrev.p) setPause(!S.paused);
+  padPrev = now;
+}
+
+/* Vollbild. Wo der Browser es nicht kann (iPhone), fuellt die Seite wenigstens das Fenster. */
+const touch = $("touch");
+let touchTimer = 0;
+function setFull(on) {
+  document.body.classList.toggle("full", on);
+  if (on) {
+    touch.classList.add("show"); clearTimeout(touchTimer);
+    touchTimer = setTimeout(() => touch.classList.remove("show"), 2500);
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen({ navigationUI: "hide" }).then(() =>
+      screen.orientation && screen.orientation.lock ? screen.orientation.lock("landscape") : 0).catch(() => {});
+  } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setFull(false); });
+$("fullBtn").addEventListener("click", () => setFull(true));
+$("exitFull").addEventListener("click", () => setFull(false));
+$("pauseBtn").addEventListener("click", () => setPause(!S.paused));
+/* oben oder Mitte = FIRE, unten links/rechts = Position */
+touch.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  if (S.paused) { setPause(false); return; }
+  const b = touch.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+  if (y < .35 || (x > .3 && x < .7)) fire(); else move(x < .5 ? -1 : 1);
+});
+touch.addEventListener("contextmenu", e => e.preventDefault());
+/* Nach einem Mausklick den Fokus abgeben, sonst loest die Leertaste den Schalter aus */
+document.querySelectorAll(".switches button,#exitFull").forEach(b =>
+  b.addEventListener("click", e => { if (e.detail > 0) b.blur(); }));
+const sndBtn = document.getElementById("sndBtn");
+sndBtn.addEventListener("click", () => {
+  S.sound = !S.sound;
+  sndBtn.setAttribute("aria-pressed", String(S.sound));
+  if (!S.sound) { sndBtn.textContent = "AUS"; return; }
+  /* Freischalten und sofort hoerbar bestaetigen */
+  sndBtn.textContent = "AN";
+  if (audioReady()) { sfx.shoot(); return; }
+  if (!ac) { sndBtn.textContent = "BLOCKIERT"; return; }
+  ac.resume().then(() => {
+    if (ac.state === "running") sfx.shoot(); else sndBtn.textContent = "BLOCKIERT";
+  }).catch(() => { sndBtn.textContent = "BLOCKIERT"; });
+});
+document.getElementById("testBtn").addEventListener("click", lampTest);
+const bFire = document.getElementById("btnFire"),
+      bLeft = document.getElementById("btnLeft"),
+      bRight = document.getElementById("btnRight");
+bFire.addEventListener("pointerdown", e => { e.preventDefault(); fire(); });
+bLeft.addEventListener("pointerdown", e => { e.preventDefault(); move(-1); });
+bRight.addEventListener("pointerdown", e => { e.preventDefault(); move(1); });
+/* click mit detail 0 = Ausloesung per Tastatur auf dem fokussierten Knopf */
+bFire.addEventListener("click", e => { if (e.detail === 0) fire(); });
+bLeft.addEventListener("click", e => { if (e.detail === 0) move(-1); });
+bRight.addEventListener("click", e => { if (e.detail === 0) move(1); });
+addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (e.target.closest && e.target.closest("input")) return;   /* Regler bedienen, nicht spielen */
+  if (e.ctrlKey && k !== "control" || e.metaKey || e.altKey) return;                /* Browserkuerzel durchlassen */
+  if (k === " " && e.target.closest && e.target.closest(".switches")) return;       /* Schalter per Tastatur */
+  if (["arrowleft","arrowright","arrowup","arrowdown"," "].includes(k)) e.preventDefault();
+  if (k === "arrowleft" || k === "a") bLeft.classList.add("on");
+  if (k === "arrowright" || k === "d") bRight.classList.add("on");
+  if (k === " " || k === "control") bFire.classList.add("on");
+  if (e.repeat) return;              /* gehaltene Taste: kein Durchrutschen, kein Pause-Flackern */
+  if (k === "arrowleft" || k === "a") move(-1);
+  if (k === "arrowright" || k === "d") move(1);
+  if (k === " " || k === "control") fire();
+  if (k === "p") setPause(!S.paused);
+  if (k === "r") lampTest();
+  if (k === "f") setFull(!document.body.classList.contains("full"));
+  if (k === "escape") setFull(false);
+});
+addEventListener("keyup", () => {
+  bFire.classList.remove("on"); bLeft.classList.remove("on"); bRight.classList.remove("on");
+});
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
