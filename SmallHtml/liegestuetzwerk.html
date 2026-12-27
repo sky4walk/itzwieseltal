@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Liegestützwerk</title>
+<meta name="claude:search" content="Rechner und Trainingsplan für 100 Liegestütze am Stück bei täglichem Training. Aus dem Maximaltest berechnet die Seite Zieltermin, Wochenplan mit konkreten Wiederholungen, Pausen mit Timer, eigenen Wachstumsfaktor und die bewegte Last. Gestaltet wie ein Turnhallenboden mit blauen Matten. Push-up planner, workout calculator.">
+<style>
+/* Turnhalle: Holzboden, blaue Matte, rote Spielfeldlinie. Keine externen Dateien, kein localStorage. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14171d);--ink:light-dark(#16202e,#eef1f5);--mut:light-dark(#55606f,#a9b3c0);--wood:light-dark(#f0b765,#5b3a17);--woodl:light-dark(#e3a54d,#6a4520);--mat:light-dark(#174a9c,#1b4a94);--red:light-dark(#c4201d,#ff7b6b);--line:light-dark(#d5dae1,#333b47);--soft:light-dark(#eaf0fa,#1d2632)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Avenir Next Condensed",Bahnschrift,"Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:32px;margin-bottom:8px}h3{font-size:21px}p{margin:6px 0;max-width:68ch}
+.band{padding:clamp(24px,4vw,48px) max(16px,calc((100vw - 1180px)/2))}
+label{display:block;font-size:14px;font-weight:600}
+input,select,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
+input:not([type=checkbox]):not([type=range]),select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1.5px solid var(--mut);border-radius:6px;background:var(--bg)}
+input[type=range]{width:100%;height:44px;accent-color:var(--mat);margin:0}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--mat);margin:0;flex:none}
+button{min-height:44px;padding:8px 16px;border:1.5px solid var(--mat);border-radius:6px;background:var(--bg);font-weight:600;cursor:pointer}
+button.p,button[aria-pressed=true]{background:var(--mat);color:#fff}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.mut{color:var(--mut);font-size:14px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hall{background:repeating-linear-gradient(0deg,transparent 0 30px,var(--woodl) 30px 31px),var(--wood)}
+.hero{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;margin-top:18px;align-items:start}
+.form{background:var(--bg);padding:18px;border-radius:8px;display:grid;gap:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#datum{font-size:clamp(38px,7vw,68px)}
+#kurve{width:100%;height:320px;display:block;margin-top:8px}
+#kurve text{font-size:13px;fill:var(--ink)}
+.trio{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:15px}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band hall">
+  <h1>Liegestützwerk</h1>
+  <div class="hero">
+    <div class="form">
+      <div class="two">
+        <label>Dein Maximum<input id="max" type="number" inputmode="numeric" min="1" max="500"></label>
+        <label>Ziel<input id="ziel" type="number" inputmode="numeric" min="10" max="500"></label>
+      </div>
+      <label>Datum des letzten Tests<input id="tag" type="date"></label>
+      <label>Zuwachs pro 4 Wochen: <span id="fTxt"></span><input id="faktor" type="range" min="5" max="60" step="1"></label>
+      <div class="row" id="vor"></div>
+      <label class="row" style="flex-wrap:nowrap"><input id="eigen" type="checkbox"><span id="eigenTxt"></span></label>
+      <p class="mut" id="bsp">Die 20 ist nur ein Beispielwert. Trag dein eigenes Maximum ein.</p>
+    </div>
+    <div>
+      <div id="satz"></div>
+      <div class="big" id="datum" aria-live="polite"></div>
+      <svg id="kurve" role="img" aria-label="Verlauf des Maximums bis zum Ziel"></svg>
+      <div class="trio" id="trio"></div>
+      <p style="font-size:14px">Der Zuwachs ist eine Annahme, keine Studienformel. Ab dem zweiten Test rechnet die Seite mit deinem Messwert.</p>
+    </div>
+  </div>
+</header>
+
+<style>
+.tage{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:16px}
+.tag{border:1.5px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);text-align:left;font-weight:400;display:flex;flex-direction:column;gap:4px;min-height:150px}
+.tag.h{background:var(--soft)}.tag[aria-pressed=true]{outline:3px solid var(--mat);background:var(--bg);color:var(--ink)}
+.tag.h[aria-pressed=true]{background:var(--soft)}
+.tag b{font-size:19px;line-height:1.2}.tag .s{margin-top:auto;font-size:14px}
+.heute{color:var(--red);font-weight:700}
+.wbar{display:grid;grid-template-columns:76px minmax(0,1fr) 60px;gap:10px;align-items:center;margin:6px 0}
+.wbar i{display:block;height:20px;background:var(--mat);border-radius:3px}
+@media(max-width:900px){.tage{grid-template-columns:minmax(0,1fr)}.tag{min-height:0;display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:2px 10px}.tag .s{margin:0}}
+</style>
+<section class="band">
+  <h2>Dein Plan</h2>
+  <div class="two" style="max-width:640px">
+    <label>Block<select id="block"></select></label>
+    <label>Woche<select id="woche"></select></label>
+  </div>
+  <p id="phase"></p>
+  <div class="tage" id="tage"></div>
+  <h3 style="margin-top:26px">Wiederholungen pro Woche in diesem Block</h3>
+  <div id="wbars" style="max-width:720px"></div>
+</section>
+
+<style>
+.matte{background:var(--mat);color:#fff}.matte button{border-color:#fff;color:var(--ink)}.matte button.p{background:#fff;color:#123a7a}
+.matte :focus-visible{outline-color:#fff}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center}
+#gross{font-size:clamp(84px,17vw,170px);font-variant-numeric:tabular-nums}
+.saetze{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.saetze span{min-width:46px;padding:8px;text-align:center;border:1.5px solid #ffffff90;border-radius:6px}
+.saetze .ok{background:#ffffff40}.saetze .jetzt{background:#fff;color:#123a7a;font-weight:700}
+@media(max-width:700px){.tr{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band matte">
+  <h2 id="tTitel"></h2>
+  <div class="tr">
+    <div><div id="tPhase" aria-live="polite"></div><div class="big" id="gross"></div>
+      <div class="row"><button class="p" id="weiter"></button><button id="zurueck">Von vorn</button></div></div>
+    <div><p id="tInfo"></p><div class="saetze" id="saetze"></div>
+      <label class="row"><input type="checkbox" id="erledigt">Einheit erledigt</label></div>
+  </div>
+</section>
+
+<style>
+.test{display:grid;grid-template-columns:minmax(0,170px) minmax(0,110px) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.half{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,64px)}
+.zahl{font-size:44px}.werte{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+@media(max-width:800px){.half{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.test{grid-template-columns:minmax(0,1fr) 84px 44px}.test .z{grid-column:1/-1;grid-row:2}.test button{padding:0}}
+</style>
+<section class="band">
+  <div class="half">
+    <div>
+      <h2>Deine Tests</h2>
+      <p>Trag jeden Maximaltest ein. Plan und Termin starten dann neu ab dem folgenden Montag.</p>
+      <div id="tests"></div>
+      <div class="row" style="margin-top:14px;align-items:end">
+        <label style="flex:1 1 150px">Datum<input id="nTag" type="date"></label><label style="flex:1 1 90px">Geschafft<input id="nMax" type="number" inputmode="numeric" min="1" max="500"></label>
+        <button class="p" id="neu">Eintragen</button></div>
+      <p id="meld" class="mut" role="status"></p>
+    </div>
+    <div>
+      <h2>Wie viel drückst du?</h2>
+      <div class="two">
+        <label>Körpergewicht in kg<input id="kg" type="number" inputmode="decimal" min="30" max="250"></label>
+        <label>Hub in cm<input id="hub" type="number" inputmode="numeric" min="10" max="80"></label>
+      </div>
+      <label style="margin-top:10px">Variante<select id="vari"></select></label>
+      <div class="werte" id="werte"></div>
+      <p class="mut">Spitzenlast nach Messungen von Wurm u. a. mit der Kraftmessplatte. Arbeit vereinfacht als Last × Hub, Verbrauch mit 20 % Wirkungsgrad.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band hall">
+  <h2>Daten sichern</h2>
+  <p>Die Seite speichert nichts im Browser. Nach dem Neuladen sind Änderungen weg, wenn du sie nicht sicherst.</p>
+  <div class="row"><button class="p" id="html" hidden>Als HTML mit meinen Daten speichern</button><button id="kopie">Sicherung kopieren</button><button id="lade">Sicherung laden</button></div>
+  <label style="margin-top:12px">Sicherungstext<textarea id="text" rows="3" spellcheck="false"></textarea></label>
+  <p id="smeld" role="status"></p>
+  <p style="margin-top:22px;font-size:14px">Bei stechendem Gelenkschmerz pausieren. Bei Brustschmerz, Atemnot oder Schwindel sofort abbrechen und 112 rufen. Bei Herzproblemen, Bluthochdruck oder nach langer Sportpause vor dem ersten Maximaltest ärztlich abklären.</p>
+  <p style="font-size:14px"><a href="https://itzwieseltal.wordpress.com">itzwieseltal.wordpress.com</a> · <a href="https://zwieselbrau.wordpress.com">zwieselbrau.wordpress.com</a></p>
+</section>
+
+<script type="application/json" id="daten">null</script>
+<script>
+{
+const QUELLE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;   // vor dem ersten Rendern
+const $ = id => document.getElementById(id);
+
+/* ---------- Datum ---------- */
+const TAGE = ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const von = s => { const [y,m,t] = s.split('-').map(Number); return new Date(y, m-1, t, 12); };
+const plus = (d,n) => { const e = new Date(d); e.setDate(e.getDate()+n); return e; };
+const diff = (a,b) => Math.round((b-a)/864e5);
+const kurz = d => d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
+const lang = d => d.toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'});
+const heute = () => von(iso(new Date()));
+const naechsterMontag = d => plus(d, (8 - d.getDay()) % 7 || 7);     // immer nach dem Test
+
+/* ---------- Zustand ---------- */
+const neuS = () => ({tests:[{d:iso(new Date()),m:20}], ziel:100, f:30, eigen:true, kg:80, hub:40, vari:2, done:{}, bsp:true});
+let S = neuS(), wahl = {b:0,w:0,t:0}, T = {i:0,pause:false,ende:0};
+const zahl = (v,a,b,s) => { const n = Number(v); return Number.isFinite(n) && v !== '' && v !== null ? Math.min(b,Math.max(a,n)) : s; };
+const datOk = s => typeof s==='string' && /^\d{4}-\d\d-\d\d$/.test(s) && iso(von(s))===s;
+function pruefe(o){
+  const n = neuS();
+  if(!o || typeof o!=='object' || !Array.isArray(o.tests)) return null;
+  const t = o.tests.filter(x=>x && datOk(x.d) && Number(x.m)>=1).map(x=>({d:x.d,m:Math.round(zahl(x.m,1,500,20))}));
+  if(!t.length) return null;
+  t.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  const done = {};
+  for(const k in (o.done||{})) if(datOk(k) && o.done[k]) done[k]=1;
+  return {tests:t, ziel:Math.round(zahl(o.ziel,10,500,n.ziel)), f:Math.round(zahl(o.f,5,60,n.f)), eigen:o.eigen!==false,
+    kg:zahl(o.kg,30,250,n.kg), hub:zahl(o.hub,10,80,n.hub), vari:Math.round(zahl(o.vari,0,5,2)), done, bsp:!!o.bsp};
+}
+
+/* ---------- Rechnen ---------- */
+const letzter = () => S.tests[S.tests.length-1];
+function eigenerFaktor(){
+  const a = S.tests[0], b = letzter(), t = diff(von(a.d),von(b.d));
+  return t >= 14 ? Math.pow(b.m/a.m, 28/t) : null;
+}
+function faktor(){
+  const e = eigenerFaktor();
+  return S.eigen && e && e >= 1.02 ? Math.min(e,2) : 1 + S.f/100;
+}
+function prognose(m, f, ziel){
+  let n = 0, x = m;
+  while(x < ziel - 1e-9 && n < 260){ x *= f; n++; }
+  return n;
+}
+const start = () => naechsterMontag(von(letzter().d));
+const maxIn = b => Math.round(letzter().m * Math.pow(faktor(), b));
+const wdh = (M,p) => Math.max(1, Math.round(M*p/100));
+const mal = (n,r,p) => Array.from({length:n},()=>[r,p]);
+
+function verteile(gesamt, M){           // Gesamtzahl in möglichst wenigen Sätzen
+  const s = []; let r = wdh(M,75), rest = gesamt;
+  while(rest > 0){ const x = Math.min(rest, Math.max(5,r)); s.push([x,120]); rest -= x; r = Math.round(r*.8); }
+  return s;
+}
+function woche(M, w){                   // w = 0..3, liefert 7 Tage
+  const r = p => wdh(M,p), L = (n,p,name='Leicht',i='Pausen nach Gefühl. Die Sätze dürfen über den Tag verteilt sein.') => ({name,s:mal(n,r(p),60),i});
+  const test = {name:'Maximaltest', s:[[0,0]], i:'Aufwärmen, zwei Minuten Pause, dann so viele saubere Wiederholungen wie möglich. Danach unter „Deine Tests“ eintragen.', test:1};
+  const sam = 'Drei Sekunden ablassen, eine Sekunde halten, zügig hoch.';
+  if(M >= S.ziel*.6){
+    const e = w===3;
+    return [
+      {name:'Volumen',h:1,s:mal(e?2:4,r(50),90),i:'90 Sekunden Pause, gleichmäßiges Tempo.'},
+      L(e?1:2,25),
+      {name:'Gesamtzahl',h:1,s:verteile(e?Math.round(S.ziel/2):S.ziel,M),i:'Möglichst wenige Sätze. Notiere die Gesamtzeit.'},
+      L(e?1:2,25),
+      e ? {name:'Locker',s:mal(1,r(50),60),i:'Nur ein lockerer Satz vor dem Test.'}
+        : {name:'Lange Sätze',h:1,s:[[r(75),240],[r(75),240],[r(50),0]],i:'Vier Minuten Pause zwischen den langen Sätzen.'},
+      L(e?2:3,20,'Technik',sam),
+      e ? test : L(2,20,'Mini')];
+  }
+  if(w===3) return [{name:'Volumen',s:mal(3,r(50),90),i:'Entlastungswoche: 90 Sekunden Pause.'},L(2,30),
+    {name:'Dichte',s:mal(4,r(40),45),i:'45 Sekunden Pause.'},L(2,30),L(2,40,'Locker'),L(2,20,'Technik',sam),test];
+  const v=[[5,50],[6,50],[6,55]][w], d=[[8,40],[8,45],[10,45]][w], k=[[80,50],[85,50],[90,55]][w];
+  return [
+    {name:'Volumen',h:1,s:mal(v[0],r(v[1]),90),i:'90 Sekunden Pause, gleichmäßiges Tempo.'}, L(3,30),
+    {name:'Dichte',h:1,s:mal(d[0],r(d[1]),45),i:'Nur 45 Sekunden Pause. Das trainiert die Ausdauer.'}, L(3,30),
+    {name:'Intensität',h:1,s:[[r(k[0]),180],...mal(3,r(k[1]),120)],i:'Ein langer Satz, drei Minuten Pause, dann drei kürzere mit je zwei Minuten.'},
+    L(4,30,'Technik',sam), L(2,25,'Mini')];
+}
+const summe = t => t.s.reduce((a,x)=>a+x[0],0);
+function textS(t){
+  if(t.test) return 'Alles geben';
+  const g=[]; for(const [n] of t.s){ const l=g[g.length-1]; if(l&&l[1]===n) l[0]++; else g.push([1,n]); }
+  return g.map(([a,n])=>a>1?a+' × '+n:n).join(' + ');
+}
+const LAST=[['Hände 60 cm erhöht',41],['Auf den Knien',49],['Normal',64],['Hände 30 cm erhöht',55],['Füße 30 cm erhöht',70],['Füße 60 cm erhöht',74]];
+
+/* ---------- Anzeige ---------- */
+const anzahlB = () => Math.max(1, prognose(letzter().m, faktor(), S.ziel));
+const planTag = () => plus(start(), wahl.b*28 + wahl.w*7 + wahl.t);
+function heuteWaehlen(){
+  const n = diff(start(), heute());
+  wahl = n>=0 && n<anzahlB()*28 ? {b:Math.floor(n/28),w:Math.floor(n%28/7),t:n%7} : {b:0,w:0,t:0};
+  timerNull();
+}
+function alles(){ formular(); ergebnis(); plan(); training(); tests(); last(); }
+function formular(){
+  $('max').value=letzter().m; $('tag').value=letzter().d; $('ziel').value=S.ziel; $('faktor').value=S.f;
+  $('kg').value=S.kg; $('hub').value=S.hub; $('vari').value=S.vari; $('eigen').checked=S.eigen; $('bsp').hidden=!S.bsp;
+  $('fTxt').textContent='+'+S.f+' %';
+  $('vor').innerHTML=[['Vorsichtig',20],['Mittel',30],['Schnell',40]].map(([n,v])=>`<button data-f="${v}" aria-pressed="${S.f===v}" style="padding:8px 10px">${n}</button>`).join('');
+  const e=eigenerFaktor(), p=e&&Math.round((e-1)*100);
+  $('eigen').disabled=!e||e<1.02;
+  $('eigenTxt').textContent = !e ? 'Eigener Messwert: braucht zwei Tests mit mindestens 14 Tagen Abstand' :
+    e<1.02 ? 'Kein messbarer Zuwachs, es gilt der Regler' : `Eigenen Messwert nutzen: +${p} % pro 4 Wochen`;
+}
+function ergebnis(){
+  const m=letzter().m, f=faktor(), n=prognose(m,f,S.ziel), st=start();
+  if(m>=S.ziel){ $('satz').textContent='Glückwunsch,'; $('datum').textContent=S.ziel+' geschafft'; $('trio').textContent='Setz dir ein höheres Ziel, dann rechnet die Seite weiter.'; }
+  else{
+    $('satz').textContent=`${S.ziel} Liegestütze am Stück schaffst du voraussichtlich bis zum`;
+    $('datum').textContent=lang(plus(st,28*n-1));
+    const z=(name,g)=>{const k=prognose(m,g,S.ziel);return `<span><b>${name}</b> (+${Math.round((g-1)*100)} %): ${k>=260?'nicht absehbar':lang(plus(st,28*k-1))}</span>`};
+    $('trio').innerHTML=`<span><b>${n} ${n===1?'Block':'Blöcke'}</b>, ${n*4} Wochen ab ${kurz(st)}</span>`+z('10 Punkte langsamer',Math.max(1.03,f-.1))+z('10 Punkte schneller',f+.1);
+  }
+  kurve();
+}
+function kurve(){
+  const svg=$('kurve'), W=svg.clientWidth, H=320; if(!W) return;
+  const l=34,r=14,o=26,u=28,m=letzter().m,f=faktor(),st=start(),n=Math.max(1,prognose(m,f,S.ziel));
+  const a=von(S.tests[0].d), nL=Math.min(prognose(m,Math.max(1.03,f-.1),S.ziel),Math.ceil(n*1.5)+1);
+  const ende=plus(st,28*Math.max(n,nL)), sp=diff(a,ende), top=Math.max(S.ziel,...S.tests.map(t=>t.m))*1.06;
+  const X=d=>l+(W-l-r)*diff(a,d)/sp, Y=v=>H-u-(H-o-u)*v/top;
+  const pf=(g,k)=>{let s=`M${X(von(letzter().d))} ${Y(m)}`;for(let i=1;i<=k;i++){const v=m*g**i;if(v>=S.ziel){s+=`L${X(plus(st,28*i-1))} ${Y(S.ziel)}`;break}s+=`L${X(plus(st,28*i-1))} ${Y(v)}`}return s};
+  let h='';
+  for(const v of [0,.25,.5,.75,1].map(x=>Math.round(x*S.ziel))) h+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===S.ziel?'var(--red)':'var(--ink)'}" stroke-width="${v===S.ziel?4:1}" opacity="${v===S.ziel?1:.25}"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  const mon=sp/30.4, schritt=[1,2,3,4,6,12].find(s=>mon/s*52<W-l-r)||24;
+  for(let d=new Date(a.getFullYear(),a.getMonth()+1,1,12),i=0;d<ende;d=new Date(d.getFullYear(),d.getMonth()+1,1,12),i++)
+    if(i%schritt===0 && X(d)<W-34 && X(d)>l+14) h+=`<text x="${X(d)}" y="${H-8}" text-anchor="middle">${d.toLocaleDateString('de-DE',{month:'short'}).replace('.','')} ${String(d.getFullYear()).slice(2)}</text>`;
+  if(m<S.ziel){
+    for(const g of [Math.max(1.03,f-.1),f+.1]) h+=`<path d="${pf(g,nL)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 5" opacity=".6"/>`;
+    h+=`<path d="${pf(f,n)}" fill="none" stroke="var(--mat)" stroke-width="6" stroke-linejoin="round"/>`;
+    for(let i=1;i<=n;i++){const v=Math.min(S.ziel,m*f**i),x=X(plus(st,28*i-1));h+=`<circle cx="${x}" cy="${Y(v)}" r="6" fill="#fff" stroke="var(--mat)" stroke-width="3"/>`;if(i<n&&(W-l-r)/sp*28>26)h+=`<text x="${x+9}" y="${Y(v)+17}" font-weight="700">${Math.round(v)}</text>`}
+  }
+  if(S.tests.length>1) h+=`<path d="M${S.tests.map(t=>X(von(t.d))+' '+Y(t.m)).join('L')}" fill="none" stroke="var(--red)" stroke-width="4"/>`;
+  for(const t of S.tests) h+=`<circle cx="${X(von(t.d))}" cy="${Y(t.m)}" r="6" fill="var(--red)"/>`;
+  svg.innerHTML=h;
+}
+function plan(){
+  const n=anzahlB(), st=start(); wahl.b=Math.min(wahl.b,n-1);
+  $('block').innerHTML=Array.from({length:n},(_,b)=>`<option value="${b}">${b+1}: ${kurz(plus(st,28*b))}–${kurz(plus(st,28*b+27))}, Max ${maxIn(b)}</option>`).join('');
+  $('block').value=wahl.b;
+  $('woche').innerHTML=[0,1,2,3].map(w=>`<option value="${w}">${w+1}: ab ${kurz(plus(st,28*wahl.b+7*w))}${w===3?', Test':''}</option>`).join('');
+  $('woche').value=wahl.w;
+  const M=maxIn(wahl.b), wo=[0,1,2,3].map(w=>woche(M,w)), h=iso(heute());
+  $('phase').textContent=(M<5?'Unter 5 Wiederholungen: Beginne mit erhöhten Händen und teste das Maximum in dieser Variante. ':M>=S.ziel*.6?'Spezialphase: Lange Sätze bereiten dich aufs Ziel vor. ':'Grundphase: Drei harte Tage, dazwischen bleibt es leicht. ')+(wahl.b?'Dieser Block rechnet mit einem erwarteten Maximum. Nach deinem nächsten Test passt er sich an.':'Alle Zahlen gelten für dein aktuelles Maximum von '+M+'.');
+  $('tage').innerHTML=wo[wahl.w].map((t,i)=>{const d=plus(st,28*wahl.b+7*wahl.w+i),k=iso(d);
+    return `<button class="tag${t.h?' h':''}" data-t="${i}" aria-pressed="${i===wahl.t}"><span>${TAGE[i].slice(0,2)} ${kurz(d)}${k===h?'<br><span class="heute">Heute</span>':''}</span><span><b>${textS(t)}</b><br>${t.name}</span><span class="s">${S.done[k]?'✓ erledigt':t.test?'':summe(t)+' gesamt'}</span></button>`}).join('');
+  const su=wo.map(w=>w.reduce((a,t)=>a+summe(t),0)), gr=Math.max(...su);
+  $('wbars').innerHTML=su.map((x,i)=>`<div class="wbar"><span>Woche ${i+1}</span><i style="width:${x/gr*100}%"></i><b>${x}${i===3?' + T.':''}</b></div>`).join('');
+}
+
+/* ---------- Training und Pausentimer ---------- */
+let ton=null, wach=null;
+const einheit = () => woche(maxIn(wahl.b),wahl.w)[wahl.t];
+function timerNull(){ T={i:0,pause:false,ende:0}; }
+function piep(){ if(!ton) return; try{ [0,.25,.5].forEach(t=>{const o=ton.createOscillator(),g=ton.createGain();o.frequency.value=880;g.gain.setValueAtTime(.25,ton.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,ton.currentTime+t+.18);o.connect(g).connect(ton.destination);o.start(ton.currentTime+t);o.stop(ton.currentTime+t+.2)}) }catch(e){} }
+function training(){
+  const t=einheit(), k=iso(planTag()), fertig=T.i>=t.s.length;
+  $('tTitel').textContent=`${TAGE[wahl.t]}, ${kurz(planTag())}: ${t.name}`;
+  $('tInfo').textContent=t.i;
+  $('saetze').innerHTML=t.s.map((x,i)=>`<span class="${i<T.i?'ok':i===T.i?'jetzt':''}">${x[0]||'Max'}</span>`).join('');
+  $('erledigt').checked=!!S.done[k];
+  if(fertig){ $('tPhase').textContent='Einheit geschafft'; $('gross').textContent=t.test?'✓':summe(t); $('weiter').textContent=t.test?'Ergebnis eintragen':'Noch einmal'; }
+  else if(T.pause){ $('tPhase').textContent=`Pause, danach ${t.s[T.i][0]} Wiederholungen`; uhr(); $('weiter').textContent='Pause beenden'; }
+  else{ $('tPhase').textContent=`Satz ${T.i+1} von ${t.s.length}`; $('gross').textContent=t.s[T.i][0]||'Max'; $('weiter').textContent='Satz fertig'; }
+}
+function uhr(){ const s=Math.max(0,Math.ceil((T.ende-Date.now())/1000)); $('gross').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); return s; }
+setInterval(()=>{ if(T.pause && uhr()===0){ T.pause=false; piep(); training(); } },200);
+$('weiter').onclick=()=>{
+  try{ ton=ton||new (window.AudioContext||window.webkitAudioContext)(); ton.resume(); }catch(e){}
+  try{ if(!wach||wach.released) navigator.wakeLock?.request('screen').then(w=>wach=w,()=>{}); }catch(e){}
+  const t=einheit();
+  if(T.i>=t.s.length){ if(t.test){ $('nTag').value=iso(new Date()); $('nMax').focus(); return; } timerNull(); }
+  else if(T.pause) T.pause=false;
+  else{ const p=t.s[T.i][1]; T.i++;
+    if(T.i<t.s.length){ T.pause=true; T.ende=Date.now()+p*1000; }
+    else{ S.done[iso(planTag())]=1; plan(); wach?.release?.().catch(()=>{}); } }
+  training();
+};
+$('zurueck').onclick=()=>{ timerNull(); training(); };
+$('erledigt').onchange=e=>{ const k=iso(planTag()); if(e.target.checked) S.done[k]=1; else delete S.done[k]; plan(); };
+
+/* ---------- Tests und Last ---------- */
+function tests(){
+  $('tests').innerHTML=S.tests.map((t,i)=>{ const v=S.tests[i-1], d=v&&t.m-v.m;
+    return `<div class="test"><span>${lang(von(t.d))}</span><b class="big" style="font-size:26px">${t.m}</b><span class="z mut">${v?(d>=0?'+':'−')+Math.abs(d)+' in '+diff(von(v.d),von(t.d))+' Tagen':'Startwert'}</span>${S.tests.length>1?`<button data-x="${i}" aria-label="Test vom ${kurz(von(t.d))} löschen">✕</button>`:'<span></span>'}</div>`}).join('');
+}
+function last(){
+  const p=LAST[S.vari][1], kg=S.kg*p/100, J=kg*9.81*S.hub/100, z=S.ziel, f=(x,n=0)=>x.toLocaleString('de-DE',{maximumFractionDigits:n});
+  $('werte').innerHTML=[[f(kg,1)+' kg','Spitzenlast auf beiden Händen'],[p+' %','deines Körpergewichts'],[f(J)+' J','Hubarbeit pro Wiederholung'],[f(J*z/4184/.2)+' kcal','für '+z+' Wiederholungen']]
+    .map(([a,b])=>`<div><div class="big zahl">${a}</div>${b}</div>`).join('');
+}
+
+/* ---------- Eingaben ---------- */
+const nimm=(id,fn)=>$(id).addEventListener('change',e=>{fn(e.target.value);alles()});
+nimm('max',v=>{letzter().m=Math.round(zahl(v,1,500,letzter().m));S.bsp=false;heuteWaehlen()});
+nimm('ziel',v=>{S.ziel=Math.round(zahl(v,10,500,S.ziel));heuteWaehlen()});
+nimm('tag',v=>{ if(!datOk(v)) return; const t=S.tests.pop(); S.tests=S.tests.filter(x=>x.d!==v); t.d=v; S.tests.push(t); S.tests.sort((a,b)=>a.d<b.d?-1:1); heuteWaehlen(); });
+$('faktor').addEventListener('input',e=>{S.f=+e.target.value;S.eigen=false;timerNull();formular();ergebnis();plan();training()});
+$('vor').onclick=e=>{const b=e.target.closest('[data-f]');if(b){S.f=+b.dataset.f;S.eigen=false;timerNull();alles()}};
+$('eigen').onchange=e=>{S.eigen=e.target.checked;timerNull();alles()};
+nimm('kg',v=>S.kg=zahl(v,30,250,S.kg)); nimm('hub',v=>S.hub=zahl(v,10,80,S.hub)); nimm('vari',v=>S.vari=+v);
+nimm('block',v=>{wahl={b:+v,w:0,t:0};timerNull()}); nimm('woche',v=>{wahl.w=+v;wahl.t=0;timerNull()});
+$('tage').onclick=e=>{const b=e.target.closest('[data-t]');if(b){wahl.t=+b.dataset.t;timerNull();plan();training();$('tage').querySelector(`[data-t="${wahl.t}"]`).focus()}};
+$('neu').onclick=()=>{
+  const d=$('nTag').value, m=Number($('nMax').value);
+  if(!datOk(d)||!(m>=1)){ $('meld').textContent='Bitte Datum und Anzahl eingeben.'; return; }
+  S.tests=S.tests.filter(x=>x.d!==d); S.tests.push({d,m:Math.min(500,Math.round(m))}); S.tests.sort((a,b)=>a.d<b.d?-1:1);
+  S.eigen=true; S.bsp=false; $('nMax').value=''; heuteWaehlen(); alles();
+  $('meld').textContent='Eingetragen. Plan und Termin sind neu berechnet.';
+};
+let weg=null;
+$('tests').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;const i=+b.dataset.x;weg=S.tests.splice(i,1)[0];heuteWaehlen();alles();
+  $('meld').innerHTML='Test gelöscht. <button id="undo">Rückgängig</button>';$('undo').onclick=()=>{S.tests=S.tests.filter(x=>x.d!==weg.d);S.tests.push(weg);S.tests.sort((a,b)=>a.d<b.d?-1:1);heuteWaehlen();alles();$('meld').textContent='Wiederhergestellt.'}};
+
+/* ---------- Sichern ---------- */
+$('html').hidden = window.self!==window.top;      // Downloads gehen nur auf der eigenständigen Seite
+$('html').onclick=()=>{
+  const j=JSON.stringify(S).replace(/</g,'\\u003c');
+  const s=QUELLE.replace(/(<script type="application\/json" id="daten">)[^<]*/,(_,a)=>a+j);
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([s],{type:'text/html'})); a.download='liegestuetzwerk.html'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000); $('smeld').textContent='Gespeichert. Öffne beim nächsten Mal diese Datei.';
+};
+$('kopie').onclick=()=>{ $('text').value=JSON.stringify(S);
+  const n=()=>{$('text').select();$('smeld').textContent='Der Text ist markiert. Bitte mit Strg+C kopieren.'};
+  try{ navigator.clipboard.writeText($('text').value).then(()=>$('smeld').textContent='Kopiert. Bewahre den Text zum Beispiel in einer Notiz auf.',n) }catch(e){n()} };
+$('lade').onclick=()=>{ let o=null; try{o=pruefe(JSON.parse($('text').value))}catch(e){}
+  if(!o){$('smeld').textContent='Das ist keine gültige Sicherung. Füge den kopierten Text oben ein.';return}
+  S=o; heuteWaehlen(); alles(); $('smeld').textContent='Sicherung geladen.'; };
+
+/* ---------- Start ---------- */
+$('vari').innerHTML=LAST.map((l,i)=>[l,i]).sort((a,b)=>a[0][1]-b[0][1]).map(([l,i])=>`<option value="${i}">${l[0]} (${l[1]} %)</option>`).join('');
+$('nTag').value=iso(new Date());
+const los=d=>{ let o=null; try{o=pruefe(d&&d.S)||pruefe(JSON.parse($('daten').textContent))}catch(e){} if(o)S=o; heuteWaehlen();
+  if(d&&d.wahl) wahl={b:zahl(d.wahl.b,0,anzahlB()-1,0),w:zahl(d.wahl.w,0,3,0),t:zahl(d.wahl.t,0,6,0)};
+  if(d&&d.T) T=d.T; alles(); };
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({S,wahl,T}));
+if(hot?.ready) hot.ready(los); else los(hot?.data||{});
+const ro=new ResizeObserver(()=>kurve()); ro.observe($('kurve'));
+}
+</script>
+</body>
+</html>
