@@ -4502,6 +4502,60 @@ const EXAMPLES = [
     b.w(b.p(d1, 'K'), [390, 190], b.p(c, '+')); b.w([390, 190], b.p(d2, 'A')); b.w(b.p(c, '+'), [480, 220], b.p(vm, '+'));
     b.w(b.p(d2, 'K'), b.p(r, '1')); b.w(b.p(r, '2'), b.p(aml, '+')); b.w(b.p(aml, '-'), [700, 190], b.p(d, 'A'));
    }},
+  {group:'Musikelektronik', title:'Theremin: Tonhöhenteil mit Lautstärkeregler', speed:1e-4, id:'theremin',
+  text:[
+      'Zwei gleiche Colpitts-Oszillatoren (rund 180 kHz): Q1 schwingt fest, an Q2 hängt die Pitch-Antenne. CH ist die Kapazität zwischen Antenne und Hand.',
+      'Kommt die Hand näher, wächst CH und Q2 schwingt etwas langsamer. Q3 mischt beide Signale, R11 und C8 lassen nur die Schwebung übrig – das ist der Ton.',
+      'CA ist die Eigenkapazität der Antenne, CT gleicht sie auf der festen Seite aus (Pitch-Knopf).',
+      'RV1 steht für die linke Hand. Im echten Theremin erledigt das ein dritter Oszillator mit der Schleifenantenne; er ist hier durch das Poti ersetzt.',
+      'Ausprobieren: Simulation beenden, CH ändern (1p = Hand weit weg, 5p = Hand nah), neu starten. Je Picofarad steigt der Ton um rund 300 Hz.',
+      'Die Simulation läuft in Zeitlupe (100 µs/s): Eine Tonperiode dauert mehrere Sekunden, der Ton im Lautsprecher kommt erst nach einiger Zeit.'],
+  build(b){
+   const V='+12V', rv={rot:90,ref:[28,-6],val:[28,12]};
+   const osc=(x,y,vx,o)=>{
+    const q=b.add('npn',x,y,{value:'BC547'});
+    const l=b.add('inductor',x+10,y-110,{value:'3.3m'}); b.pwr([x+10,y-140],V); b.w([x+10,y-80],[x+10,y-30]);
+    const c1=b.add('capacitor',x+100,y,{value:'330p',val:[38,12]}), c2=b.add('capacitor',x+100,y+70,{value:'1.5n',val:[38,12]}), re=b.add('resistor',x+10,y+70,Object.assign({value:'4k7'},rv));
+    b.w([x+10,y-30],[x+100,y-30]); b.w([x+10,y+30],[x+10,y+40]); b.w([x+10,y+30],[x+100,y+30]); b.w([x+100,y+30],[x+100,y+40]); b.gnd([x+100,y+100]); b.gnd([x+10,y+100]);
+    const r1=b.add('resistor',x-80,y-60,Object.assign({value:'47k'},rv)), r2=b.add('resistor',x-80,y+60,Object.assign({value:'22k'},rv)), cb=b.add('capacitor',x-150,y+60,{value:'10n'});
+    b.pwr([x-80,y-90],V); b.w([x-80,y-30],[x-80,y+30]); b.w([x-80,y],[x-30,y]); b.w([x-80,y],[x-150,y],[x-150,y+30]); b.gnd([x-80,y+90]); b.gnd([x-150,y+90]);
+   };
+   const x=250; osc(x,220); 
+   b.w([x+100,190],[x+200,190],[x+200,220]); b.gnd([x+200,280]);
+   osc(x,560);
+   
+   b.w([x+100,530],[x+200,530],[x+200,560]); b.w([x+200,530],[x+280,530],[x+280,560]); b.gnd([x+200,620]); b.gnd([x+280,620]);
+   b.w([x+280,530],[x+280,480]);
+   b.txt(x+290,488,'Pitch-Antenne',13); b.txt(x+300,628,'Hand',13);
+   b.txt(90,80,'Fester Oszillator',15); b.txt(90,420,'Variabler Oszillator',15);
+   // Mischer
+   const m1=b.add('resistor',620,340,{value:'22k'}), m2=b.add('resistor',620,440,{value:'22k'});
+   b.w([x+100,250],[x+150,250],[x+150,340],[590,340]);
+   b.w([x+100,590],[x+150,590],[x+150,440],[590,440]);
+   b.w([650,340],[680,340],[680,440],[650,440]);
+   const rs=b.add('resistor',680,500,Object.assign({value:'1k'},rv)); b.w([680,440],[680,470]); b.gnd([680,530]);
+   const ck=b.add('capacitor',730,390,{rot:90,value:'100n',ref:[0,-24],val:[0,32]}); b.w([680,390],[700,390]);
+   const q3=b.add('npn',830,390,{value:'BC547'}); b.w([760,390],[800,390]); b.gnd([840,420]);
+   const rb=b.add('resistor',790,300,Object.assign({value:'1M'},rv)); b.w([790,330],[790,390]); b.w([790,270],[790,260],[840,260]);
+   const rc=b.add('resistor',840,200,Object.assign({value:'10k'},rv)); b.pwr([840,170],V); b.w([840,230],[840,260]); b.w([840,260],[840,360]);
+   const cl=b.add('capacitor',930,330,{value:'3.3n',val:[34,12]}); b.w([840,260],[930,260],[930,300]); b.gnd([930,360]);
+   b.txt(710,105,'Mischer und Tiefpass',15);
+   // Ausgang
+   const cc=b.add('capacitor',980,260,{rot:90,value:'22n',ref:[0,-24],val:[0,32]}); b.w([930,260],[950,260]);
+   const pot=b.add('pot',1060,310,{rot:90,mirror:false,value:'47k',ref:[-34,-14],val:[-34,4],sim:{pos:0.2}});
+   b.w([1010,260],[1060,260],[1060,280]);
+   const q4=b.add('npn',1160,310,{value:'BC547'}); b.w([1090,310],[1130,310]); b.pwr([1170,280],V);
+   const r1=b.add('resistor',1000,400,{value:'10k',rot:90,ref:[-28,-6],val:[-28,12]}), r2=b.add('resistor',1060,430,Object.assign({value:'4k7'},rv));
+   b.pwr([1000,370],V); b.w([1000,430],[1000,440]);
+   b.w([1060,340],[1060,400]); b.gnd([1060,460]);
+   b.w([1000,440],[1030,440],[1030,380],[1060,380]);
+   const r5=b.add('resistor',1170,400,Object.assign({value:'1k'},rv)); b.w([1170,340],[1170,370]); b.gnd([1170,430]);
+   const co=b.add('capacitor_pol',1240,350,{rot:270,value:'1u',ref:[0,-24],val:[0,32]}); b.w([1170,350],[1210,350]);
+   const ls=b.add('speaker',1350,360,{value:'2k'}); b.w([1270,350],[1320,350]); b.gnd([1320,370]);
+   b.txt(1040,220,'Lautstärke und Ausgang',15);
+   const os=b.add('scope',1420,230); b.w([1290,350],[1290,210],[1350,210]); b.w([680,340],[680,120],[1320,120],[1320,230],[1350,230]); b.gnd([1350,250]);
+   const nm=(c,i)=>{c.id=i}; nm(b.add('capacitor',x+200,250,{value:'15p'}),'CT'); nm(b.add('capacitor',x+200,590,{value:'15p'}),'CA'); nm(b.add('capacitor',x+280,590,{value:'2.2p'}),'CH');
+  }},
 ];
 function exampleDoc(ex){
   if(ex.doc) return JSON.parse(JSON.stringify(ex.doc));
