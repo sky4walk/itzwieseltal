@@ -23,7 +23,10 @@
   main{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,540px); gap:22px; padding:22px; align-items:start}
   @media (max-width:1100px){ main{grid-template-columns:minmax(0,1fr)} }
 
-  .bezel{background:#000; border:3px solid var(--kante); border-bottom-color:var(--akzent); padding:6px}
+  .bezel:fullscreen, .bezel.ganz{border:0; padding:0; display:flex; align-items:center; justify-content:center; background:#000}
+  .bezel.ganz{position:fixed; inset:0; z-index:50}
+  .bezel:fullscreen canvas, .bezel.ganz canvas{width:min(100vw, calc(100vh * 720 / 560))!important; height:auto!important; max-width:none!important; max-height:none!important}
+  .bezel{position:relative; background:#000; border:3px solid var(--kante); border-bottom-color:var(--akzent); padding:6px}
   canvas{display:block; width:100%; height:auto; image-rendering:pixelated; background:#000}
 
   .controls{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px}
@@ -145,6 +148,7 @@
           <option value="0">so schnell wie möglich</option>
         </select>
       </label>
+      <button id="btnFull" title="auch mit Alt + Enter">⛶ Vollbild</button>
       <label>Bildgröße
         <select id="scale">
           <option value="fit">ins Fenster</option>
@@ -195,11 +199,11 @@
     </div>
     <div class="controls">
       <label><input type="checkbox" id="joyKeys" checked=""> Ziffernblock = Joystick, Feuer: 0 oder Enter</label>
-      <label>Gamepad
-        <select id="gamepad">
-          <option value="">keines</option>
-        </select>
+      <label>Controller
+        <select id="gamepad"></select>
       </label>
+      <button id="padFire">Feuer belegen</button>
+      <span class="hint" id="padInfo"></span>
       <label>Joystick-Port
         <select id="joyPort">
           <option value="2">Port 2 (Maus in Port 1)</option>
@@ -293,6 +297,7 @@
     <li>Sprites, Tastatur und Maus sind dabei: acht Sprites mit Steuerworten und Farben 17–31, die Tastatur über die serielle Leitung von CIA-A mit der üblichen Invertierung und Rotation, die Maus über die Zähler in JOY0DAT (rücksetzbar per JOYTEST) und die Knöpfe an CIA-A PRA und POTGOR. Tastatureingaben gehen an den Emulator, sobald er läuft. Ein angeschlossenes Gamepad lässt sich in der Liste auswählen und steuert den Joystick parallel zum Ziffernblock.</li>
     <li>Noch nicht dabei: HAM, Dual-Playfield, Diskettenlaufwerk über MFM, Audio sowie die zyklusgenaue DMA-Verteilung. Der Blitter arbeitet sofort statt über die Zeit verteilt.</li>
     <li>Mit Kickstart 1.3 läuft exec 34.2 vollständig hoch: exec, expansion, graphics, layers, intuition, mathffp und romboot sind offen, dazu keyboard, gameport, timer, audio, input, console und trackdisk. ExecBase landet bei $676, dem richtigen Wert für einen unerweiterten A500. Das Startbild fehlt noch: Intuition öffnet keinen Bildschirm, die View bleibt ohne ViewPort, und <code>LoadView</code> liest die Copperliste über einen Nullzeiger – der Copper läuft dann über ExecBase und beschreibt unter anderem INTENA.</li>
+    <li>USB- oder Bluetooth-Controller (wird beim ersten Knopfdruck erkannt, der Feuerknopf ist frei belegbar) oder Ziffernblock. »⛶ Vollbild« oder Alt + Enter zeigt nur den Bildschirm.</li>
   </ul>
 </footer>
 
@@ -3276,6 +3281,29 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
   $('scale').addEventListener('change', () => applyScale($('scale').value));
   applyScale($('scale').value);
 
+  // --- Vollbild: nur der Bildschirm, Seitenverhaeltnis bleibt -------------------
+  const bezel = document.querySelector('.bezel');
+  const isFull = () => document.fullscreenElement === bezel || bezel.classList.contains('ganz');
+  async function toggleFull() {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    if (bezel.classList.contains('ganz')) { bezel.classList.remove('ganz'); return; }
+    try {
+      await bezel.requestFullscreen({ navigationUI: 'hide' });
+      // Esc soll beim Amiga ankommen; wo das geht (Chrome, Edge), beendet langes Druecken das Vollbild
+      let lang = false;
+      if (navigator.keyboard && navigator.keyboard.lock) try { await navigator.keyboard.lock(['Escape']); lang = true; } catch (e) { /* bleibt bei Esc */ }
+      log(`Vollbild – beenden mit ${lang ? 'Alt + Enter oder langem Druck auf Esc' : 'Esc oder Alt + Enter'}.`);
+    } catch (e) { bezel.classList.add('ganz'); log('Der Browser erlaubt hier kein echtes Vollbild; das Bild füllt das Fenster. Zurück mit Alt + Enter.'); }
+  }
+  $('btnFull').onclick = () => { $('btnFull').blur(); toggleFull(); };
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Enter' || !e.altKey || e.repeat) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    for (const k of [0x64, 0x65]) machine.keyQueue.push(k | 0x80);     // Alt beim Amiga wieder loslassen
+    toggleFull();
+  }, true);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); });
+
   function draw() {
     const W = machine.FB_W, lines = machine.linesPerFrame;
     setCrop(machine.ntsc);
@@ -3425,12 +3453,14 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
   // Stick (Totzone 0,5) geben die Richtung, die vier Aktionsknoepfe und die
   // Schultertasten feuern. Nichts davon wird gespeichert – die Kennung eines
   // Gamepads ist von Sitzung zu Sitzung nicht stabil.
-  let padIndex = -1;
+  let padIndex = -1, padOff = false, padLearn = '', padHeld = null;
+  const PAD_STD = { fire: [0, 1, 2, 3, 4, 5], fire2: [] };
+  let padMap = { fire: [...PAD_STD.fire], fire2: [...PAD_STD.fire2] };
   function refreshPads() {
     const sel = $('gamepad');
     const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
     const cur = sel.value;
-    sel.innerHTML = '<option value="">keines</option>';
+    sel.innerHTML = '<option value="">keiner</option>';
     for (const p of pads) {
       if (!p) continue;
       const o = document.createElement('option');
@@ -3439,34 +3469,83 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
       sel.appendChild(o);
     }
     sel.value = Array.from(sel.options).some(o => o.value === cur) ? cur : '';
-    if (sel.value === '') { padIndex = -1; clearJoy(padJoy); syncJoy(); }
+    if (sel.value === '' && !padOff && sel.options.length > 1) sel.value = sel.options[1].value;     // der erste Controller gilt sofort
+    const neu = sel.value === '' ? -1 : parseInt(sel.value, 10);
+    if (neu !== padIndex) { padIndex = neu; clearJoy(padJoy); syncJoy(); if (neu >= 0) log(`Controller erkannt: ${sel.selectedOptions[0].textContent}. Er steuert den Joystick in Port ${machine.joyPort}.`); }
+    $('padFire').disabled = padIndex < 0;
+    if (padIndex < 0) { padLearn = ''; $('padInfo').textContent = padOff ? '' : 'USB- oder Bluetooth-Controller anschließen und einen Knopf drücken'; }
   }
+  // Einfache USB-Pads melden das Steuerkreuz als eine Achse mit acht Stufen (Achse 9)
+  function hat(p) {
+    const v = p.mapping === 'standard' || p.axes.length < 10 ? 9 : p.axes[9];
+    if (v < -1.01 || v > 1.01) return {};
+    const k = Math.round((v + 1) * 3.5);          // 0 = oben, im Uhrzeigersinn
+    return { up: k === 7 || k <= 1, right: k >= 1 && k <= 3, down: k >= 3 && k <= 5, left: k >= 5 && k <= 7 };
+  }
+  let padText = null;
   function pollPad() {
     if (padIndex < 0 || !navigator.getGamepads) return;
     const p = navigator.getGamepads()[padIndex];
     if (!p || !p.connected) { if (padJoy.up || padJoy.down || padJoy.left || padJoy.right || padJoy.fire) { clearJoy(padJoy); syncJoy(); } return; }
     const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
-    const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0, h = hat(p);
     const n = {
-      up: b(12) || ay < -0.5, down: b(13) || ay > 0.5,
-      left: b(14) || ax < -0.5, right: b(15) || ax > 0.5,
-      fire: b(0) || b(1) || b(2) || b(3) || b(4) || b(5),
+      up: b(12) || ay < -0.5 || !!h.up, down: b(13) || ay > 0.5 || !!h.down,
+      left: b(14) || ax < -0.5 || !!h.left, right: b(15) || ax > 0.5 || !!h.right,
+      fire: padMap.fire.some(b), fire2: padMap.fire2.some(b),
     };
+    const down = p.buttons.map((x, i) => (x.pressed ? i : -1)).filter((i) => i >= 0);
+    if (padLearn) {                               // anlernen: der naechste neu gedrueckte Knopf zaehlt
+      const k = down.find((i) => !padHeld.includes(i));
+      padHeld = down;
+      if (k === undefined) return;
+      const other = padLearn === 'fire' ? 'fire2' : 'fire';
+      padMap[padLearn] = [k]; padMap[other] = padMap[other].filter((i) => i !== k);
+      log(`${padLearn === 'fire' ? 'Feuer' : 'Zweite Taste'} liegt jetzt auf Knopf ${k + 1}.`);
+      padLearn = ''; padHeld = null; return;
+    }
+    const t = [n.up && 'oben', n.down && 'unten', n.left && 'links', n.right && 'rechts', n.fire && 'Feuer', n.fire2 && '2. Taste', ...down.map((i) => 'Knopf ' + (i + 1))].filter(Boolean).join(', ');
+    if (padText !== t) { padText = t; $('padInfo').textContent = t || 'bereit'; }
     let changed = false;
     for (const k in n) if (padJoy[k] !== n[k]) { padJoy[k] = n[k]; changed = true; }
     if (changed) syncJoy();
   }
   $('gamepad').onchange = () => {
     padIndex = $('gamepad').value === '' ? -1 : parseInt($('gamepad').value, 10);
-    clearJoy(padJoy); syncJoy();
-    if (padIndex >= 0) log(`Gamepad #${padIndex} steuert den Joystick in Port ${machine.joyPort}.`);
+    padOff = padIndex < 0; padText = null;
+    clearJoy(padJoy); syncJoy(); refreshPads();
+    if (padIndex >= 0) log(`Der Controller steuert den Joystick in Port ${machine.joyPort}.`);
   };
-  window.addEventListener('gamepadconnected', (e) => { log(`Gamepad erkannt: ${e.gamepad.id}`); refreshPads(); });
-  window.addEventListener('gamepaddisconnected', () => refreshPads());
+  const learn = (what, name) => () => { const p = navigator.getGamepads()[padIndex]; padHeld = p ? p.buttons.map((x, i) => (x.pressed ? i : -1)) : []; padLearn = what; padText = null; $('padInfo').textContent = `Jetzt den Knopf für »${name}« drücken …`; };
+  $('padFire').onclick = learn('fire', 'Feuer');
+  window.addEventListener('gamepadconnected', refreshPads);
+  window.addEventListener('gamepaddisconnected', () => { padText = null; refreshPads(); });
   refreshPads();
+  setInterval(() => { if (!running) pollPad(); }, 50);        // Anzeige und Anlernen auch bei angehaltenem Amiga
   // Umschaltung: 'chars' = Zeichen auf USA-Belegung umsetzen, 'pos' = Tastenposition
   // durchreichen (fuer Amiga-Keymaps wie SetMap d).
-  let shiftHeld = { phys: false, synth: false };
+  let shiftHeld = { synth: false, muted: false };
+  const physShift = new Set();                  // tatsaechlich gehaltene Umschalttasten
+  // Vor einem Zeichen: Umschalt so stellen, wie die USA-Belegung es braucht
+  function shiftFor(need) {
+    if (need) {
+      if (shiftHeld.muted) { for (const c of physShift) sendKey(c, true); shiftHeld.muted = false; }
+      if (!physShift.size && !shiftHeld.synth) { sendKey(0x60, true); shiftHeld.synth = true; }
+    } else {
+      if (shiftHeld.synth) { sendKey(0x60, false); shiftHeld.synth = false; }
+      if (physShift.size && !shiftHeld.muted) { for (const c of physShift) sendKey(c, false); shiftHeld.muted = true; }
+    }
+  }
+  function shiftBack() {
+    if (shiftHeld.synth) { sendKey(0x60, false); shiftHeld.synth = false; }
+    if (shiftHeld.muted) { for (const c of physShift) sendKey(c, true); shiftHeld.muted = false; }
+  }
+  function shiftKey(code, down) {
+    if (down) { if (!physShift.has(code)) { physShift.add(code); if (!shiftHeld.muted) sendKey(code, true); } return; }
+    if (physShift.delete(code) && !shiftHeld.muted) sendKey(code, false);
+    if (!physShift.size) shiftHeld.muted = false;
+  }
+  window.addEventListener('blur', () => { for (const c of [...physShift]) shiftKey(c, false); });
   let dead = new Set();
   function amigaKeyMode() { return $('keyMode').value; }
   function sendKey(code, down) { machine.keyQueue.push(down ? code : (code | 0x80)); }
@@ -3493,16 +3572,14 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
         return;
       }
       const [code, shift] = m;
-      // Shift so setzen, wie das Zeichen es braucht, unabhaengig von der physischen Taste
-      if (shift && !shiftHeld.synth) { sendKey(0x60, true); shiftHeld.synth = true; }
-      if (!shift && shiftHeld.synth) { sendKey(0x60, false); shiftHeld.synth = false; }
+      shiftFor(shift);
       sendKey(code, true);
       return;
     }
     if (posCode === undefined) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (amigaKeyMode() === 'chars' && (posCode === 0x60 || posCode === 0x61)) return;   // Shift wird im Zeichenmodus synthetisch gesetzt
+    if (amigaKeyMode() === 'chars' && (posCode === 0x60 || posCode === 0x61)) { shiftKey(posCode, true); return; }
     sendKey(posCode, true);
   });
   window.addEventListener('keyup', (e) => {
@@ -3515,11 +3592,11 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
       e.preventDefault();
       const m = USA_CHARS[e.key] || (e.key.length === 1 ? USA_CHARS[e.key.toLowerCase()] : null);
       if (m) sendKey(m[0], false);
-      // Shift-Zustand nach dem Loslassen aufraeumen
-      if (shiftHeld.synth) { sendKey(0x60, false); shiftHeld.synth = false; }
+      shiftBack();
       return;
     }
     if (posCode === undefined) return;
+    if (posCode === 0x60 || posCode === 0x61) { if (physShift.has(posCode)) { e.preventDefault(); shiftKey(posCode, false); return; } if (amigaKeyMode() === 'chars') return; }
     e.preventDefault();
     if (amigaKeyMode() === 'chars' && (posCode === 0x60 || posCode === 0x61)) return;
     sendKey(posCode, false);
@@ -3948,7 +4025,7 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
     // Diskettenbox: jede Diskette als eigener Block box0, box1, ...
     st.box = diskBox.map((d, i) => { list.push({ name: 'box' + i, length: d.data.length }); parts.push(d.data); return d.name; });
     st.blobList = list;
-    st.ui = { chipSize: $('chipSize').value, slowRam: $('slowRam').checked, videoNorm: $('videoNorm').value, speed: $('speed').value, scale: $('scale').value,
+    st.ui = { padMap, chipSize: $('chipSize').value, slowRam: $('slowRam').checked, videoNorm: $('videoNorm').value, speed: $('speed').value, scale: $('scale').value,
               turbo: $('turbo').checked, wprot: $('wprot').checked, joyKeys: $('joyKeys').checked, joyPort: machine.joyPort,
               blitTiming: $('blitTiming').checked, dmaContention: $('dmaContention').checked, keyMode: $('keyMode').value, romName };
     const json = new TextEncoder().encode(JSON.stringify(st));
@@ -4038,6 +4115,7 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
     if (ui.scale !== undefined) { $('scale').value = ui.scale; applyScale(ui.scale); }
     $('turbo').checked = !!ui.turbo; $('wprot').checked = !!ui.wprot;
     $('joyKeys').checked = ui.joyKeys !== false;
+    if (ui.padMap) padMap = ui.padMap;
     machine.joyPort = ui.joyPort === 1 ? 1 : 2; $('joyPort').value = String(machine.joyPort);
     $('blitTiming').checked = ui.blitTiming !== false; machine.blitTiming = ui.blitTiming !== false;
     $('dmaContention').checked = ui.dmaContention !== false; machine.dmaContention = ui.dmaContention !== false;
@@ -4405,7 +4483,7 @@ const BUILTIN_TESTS = [["c903 [ABCD D3, D4] 5284",[2636742918,4193478974,7923469
     $('chipSize').value = '512'; $('slowRam').checked = false; $('videoNorm').value = 'pal'; machine.setNTSC(false); $('speed').value = '1'; speed = 1;
     $('turbo').checked = false; machine.floppy.turbo = false;
     $('wprot').checked = false; $('joyKeys').checked = true; $('joyPort').value = '2'; machine.joyPort = 2;
-    $('gamepad').value = ''; padIndex = -1; clearJoy(padJoy); clearJoy(keyJoy); syncJoy();
+    padMap = { fire: [...PAD_STD.fire], fire2: [...PAD_STD.fire2] }; padOff = false; refreshPads(); clearJoy(padJoy); clearJoy(keyJoy); syncJoy();
     $('blitTiming').checked = true; machine.blitTiming = true;
     $('dmaContention').checked = true; machine.dmaContention = true;
     $('sound').checked = true; machine.paula.muted = false; $('volume').value = '70';
