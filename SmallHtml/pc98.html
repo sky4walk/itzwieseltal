@@ -214,7 +214,7 @@ pre.dbg { white-space: pre; }
       <tr><td class="ok">Stufe 9</td><td>Prüfdiskette mit 18 Messungen und sechs Prüfungen zum Ansehen, Hören und Bedienen</td></tr>
       <tr><td class="miss">offen</td><td>PEGC im Ebenenbetrieb und mit 480 Zeilen, ADPCM des YM2608, MIDI-Karte, Start von 1,44-MB-Disketten, eigenes BIOS als Ersatz</td></tr>
     </tbody></table>
-    <p class="note">Zuletzt: 200-Zeilen-Grafik älterer Spiele, Start von Disketten mit kurzem Startcode, DOS bemerkt den Diskettenwechsel.</p>
+    <p class="note">Zuletzt: 200-Zeilen-Grafik älterer Spiele, Start von Disketten mit kurzem Startcode, DOS bemerkt den Diskettenwechsel, Maus in Spielen mit eigenem Treiber (Space Quest IV).</p>
     <h3>Tastatur</h3>
     <div class="row"><select id="kmode"><option value="z">nach Zeichen (deutsche Tastatur)</option><option value="l">nach Lage (für Spiele)</option></select></div>
     <table class="kv">
@@ -4325,11 +4325,11 @@ function createPC98(cfg) {
 
   // ---- PIC (Master 00/02, Slave 08/0A an IR7)
   const mk = b => ({ irr: 0, isr: 0, imr: 0xFF, base: b, step: 0, ic4: false, single: false, readIsr: false, aeoi: false });
-  const pic = [mk(8), mk(16)];
-  const pick = p => { const r = p.irr & ~p.imr; for (let i = 0; i < 8; i++) { const b = 1 << i; if (p.isr & b) return -1; if (r & b) return i; } return -1; };
+  const pic = [mk(8), mk(16)]; pic[0].sfnm = true;
+  const pick = p => { const r = p.irr & ~p.imr; for (let i = 0; i < 8; i++) { const b = 1 << i; if (p.isr & b) return i === 7 && p.sfnm && r & b ? 7 : -1; if (r & b) return i; } return -1; };
   function picUpd() {
     if (pick(pic[1]) >= 0) pic[0].irr |= 0x80; else pic[0].irr &= 0x7F;
-    // vollverschachtelt: ein laufender Slave-Interrupt sperrt höhere Slave-Anforderungen am Master nicht aus
+    // SFNM: ein laufender Slave-Interrupt sperrt weitere Slave-Anforderungen am Master nicht aus. Maustreiber wie der von Space Quest IV quittieren nur den Slave
     cpu.intr = pick(pic[0]) >= 0;
   }
   function irq(n) { pic[n >> 3].irr |= 1 << (n & 7); picUpd(); }
@@ -4348,7 +4348,7 @@ function createPC98(cfg) {
       else if (v & 0x20) { if (v & 0x40) p.isr &= ~(1 << (v & 7)); else p.isr &= p.isr - 1; }
     } else if (p.step === 1) { p.base = v & 0xF8; p.step = p.single ? (p.ic4 ? 3 : 0) : 2; }
     else if (p.step === 2) p.step = p.ic4 ? 3 : 0;
-    else if (p.step === 3) { p.aeoi = !!(v & 2); p.step = 0; }
+    else if (p.step === 3) { p.aeoi = !!(v & 2); p.sfnm = !k && !!(v & 16); p.step = 0; }
     else p.imr = v;
     picUpd();
   }
